@@ -2,7 +2,11 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import { useToast } from "@/contexts/toast-context";
-import { planPinnedSidebarReorder, type PinnedSidebarGroups } from "@/hooks/use-sidebar-pins";
+import {
+  planPinnedSidebarReorder,
+  planPinnedSlotOrder,
+  type PinnedSidebarGroups,
+} from "@/hooks/use-sidebar-pins";
 import type {
   SidebarWorkspaceEntry,
   SidebarWorkspacePlacement,
@@ -10,7 +14,6 @@ import type {
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
 import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
-import { mergeWithRemainder } from "@/utils/sidebar-reorder";
 
 // Everything the pin toggle actually needs. Kept narrower than SidebarWorkspaceEntry so the
 // global keyboard handler can build one from the active route selection without a sidebar row.
@@ -73,17 +76,14 @@ export function usePinnedWorkspaceReorder(pins: PinnedSidebarGroups) {
   return useCallback(
     (reordered: SidebarWorkspacePlacement[]) => {
       const { getPinnedWorkspaceOrder, setPinnedWorkspaceOrder } = useSidebarOrderStore.getState();
+      // Read before saving: a host without ranks seeds them from the order this device showed.
+      const localOrder = getPinnedWorkspaceOrder();
+      // Saved for every drag, so a move across hosts sticks. It also orders the pins of
+      // hosts that cannot store an order.
+      const slotOrder = planPinnedSlotOrder(pins, reordered, localOrder);
+      if (slotOrder) setPinnedWorkspaceOrder(slotOrder);
       for (const [serverId, workspaces] of planPinnedSidebarReorder(pins, reordered)) {
-        const localOrder = getPinnedWorkspaceOrder();
-        if (serverId === null) {
-          setPinnedWorkspaceOrder(
-            mergeWithRemainder({
-              currentOrder: localOrder,
-              reorderedVisibleKeys: workspaces.map((workspace) => workspace.workspaceKey),
-            }),
-          );
-          continue;
-        }
+        if (serverId === null) continue;
 
         const client = getHostRuntimeStore().getClient(serverId);
         if (!client) {

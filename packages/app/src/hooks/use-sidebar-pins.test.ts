@@ -3,7 +3,11 @@ import type {
   SidebarProjectEntry,
   SidebarWorkspacePlacement,
 } from "@/hooks/sidebar-workspaces-view-model";
-import { planPinnedSidebarReorder, splitPinnedSidebarGroups } from "@/hooks/use-sidebar-pins";
+import {
+  planPinnedSidebarReorder,
+  planPinnedSlotOrder,
+  splitPinnedSidebarGroups,
+} from "@/hooks/use-sidebar-pins";
 
 function placement(workspaceKey: string, serverId = "s1"): SidebarWorkspacePlacement {
   return {
@@ -122,7 +126,7 @@ describe("splitPinnedSidebarGroups", () => {
 });
 
 describe("host pin order", () => {
-  it("applies host ranks within their slots and ignores local order for upgraded hosts", () => {
+  it("applies host ranks within the slots this device saved, ignoring its order inside them", () => {
     const a = placement("a");
     const b = placement("b");
     const newPin = placement("new");
@@ -145,7 +149,7 @@ describe("host pin order", () => {
       pinnedWorkspaceOrder: ["b", "a", "c", "d"],
     });
 
-    expect(pinGroups.pinnedChats).toEqual([newPin, c, d, a, b]);
+    expect(pinGroups.pinnedChats).toEqual([newPin, a, b, c, d]);
     expect(planPinnedSidebarReorder(pinGroups, [c, newPin, d, a, b]).size).toBe(0);
     expect(planPinnedSidebarReorder(pinGroups, [newPin, c, d, b, a])).toEqual(
       new Map([["s1", [newPin, b, a]]]),
@@ -153,5 +157,62 @@ describe("host pin order", () => {
     expect(planPinnedSidebarReorder(pinGroups, [newPin, d, c, a, b])).toEqual(
       new Map([[null, [d, c]]]),
     );
+  });
+
+  it("keeps a pin moved above another host's pins there", () => {
+    const a = placement("a");
+    const b = placement("b");
+    const retro = placement("retro", "s2");
+    const keys = {
+      pinnedWorkspaceKeys: ["a", "b", "retro"],
+      pinnedAtByKey: {
+        a: "2026-03-01T00:00:00Z",
+        retro: "2026-02-01T00:00:00Z",
+        b: "2026-01-01T00:00:00Z",
+      },
+      pinnedOrderByKey: { a: 0, b: 1 },
+    };
+    const split = (pinnedWorkspaceOrder: string[]) =>
+      splitPinnedSidebarGroups({
+        projects: [project("p1", [a, b, retro])],
+        keys,
+        syncedHostIds: new Set(["s1", "s2"]),
+        pinnedWorkspaceOrder,
+      });
+
+    const before = split([]);
+    expect(before.pinnedChats).toEqual([a, retro, b]);
+    // Neither host's own order changed, so no host is told anything...
+    expect(planPinnedSidebarReorder(before, [retro, a, b]).size).toBe(0);
+    // ...and the device's saved order is what keeps the move.
+    const saved = planPinnedSlotOrder(before, [retro, a, b], []);
+    expect(saved).toEqual(["retro", "a", "b"]);
+    expect(split(saved!).pinnedChats).toEqual([retro, a, b]);
+    expect(planPinnedSlotOrder(before, [a, retro, b], [])).toBeNull();
+    // A filtered drag of a and b leaves the hidden retro in its slot.
+    expect(planPinnedSlotOrder(before, [b, a], ["gone"])).toEqual(["b", "retro", "a", "gone"]);
+  });
+
+  it("puts a new pin first without moving the saved cross-host order", () => {
+    const a = placement("a");
+    const b = placement("b");
+    const fresh = placement("fresh");
+    const retro = placement("retro", "s2");
+    const result = splitPinnedSidebarGroups({
+      projects: [project("p1", [a, b, fresh, retro])],
+      keys: {
+        pinnedWorkspaceKeys: ["a", "b", "fresh", "retro"],
+        pinnedAtByKey: {
+          fresh: "2026-04-01T00:00:00Z",
+          a: "2026-03-01T00:00:00Z",
+          retro: "2026-02-01T00:00:00Z",
+          b: "2026-01-01T00:00:00Z",
+        },
+        pinnedOrderByKey: { a: 0, b: 1 },
+      },
+      syncedHostIds: new Set(["s1", "s2"]),
+      pinnedWorkspaceOrder: ["retro", "a", "b"],
+    });
+    expect(result.pinnedChats).toEqual([fresh, retro, a, b]);
   });
 });

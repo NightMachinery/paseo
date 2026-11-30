@@ -8,7 +8,7 @@ import type {
 import { applyStoredOrdering } from "@/hooks/sidebar-workspaces-view-model";
 import { useHostFeatureMap } from "@/runtime/host-features";
 import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
-import { hasVisibleOrderChanged } from "@/utils/sidebar-reorder";
+import { hasVisibleOrderChanged, mergeWithRemainder } from "@/utils/sidebar-reorder";
 
 type WorkspacePin = Pick<WorkspaceDescriptor, "pinnedAt" | "pinnedOrder">;
 
@@ -159,18 +159,17 @@ export function splitPinnedSidebarGroups(input: {
     ) || a.workspaceKey.localeCompare(b.workspaceKey);
   pinnedChats.sort(byRecency);
 
-  // A combined sidebar uses pin recency to place each host's slots, then
-  // applies that host's order within its own slots.
-  const byHost = groupPinsByOrderOwner(pinnedChats, syncedHostIds);
+  // A combined sidebar places each host's slots by this device's saved order,
+  // which records drags across hosts; a pin it has not seen keeps its recency
+  // slot. Each synced host's own order then fills that host's slots, so
+  // reordering within a host still follows the host across clients.
+  const slots = applyStoredOrdering({
+    items: pinnedChats,
+    storedOrder: pinnedWorkspaceOrder,
+    getKey: (workspace) => workspace.workspaceKey,
+  });
+  const byHost = groupPinsByOrderOwner(slots, syncedHostIds);
   const ranks = keys.pinnedOrderByKey;
-  byHost.set(
-    null,
-    applyStoredOrdering({
-      items: byHost.get(null) ?? [],
-      storedOrder: pinnedWorkspaceOrder,
-      getKey: (workspace) => workspace.workspaceKey,
-    }),
-  );
   for (const [serverId, workspaces] of byHost) {
     if (serverId === null) continue;
     workspaces.sort(
@@ -179,7 +178,7 @@ export function splitPinnedSidebarGroups(input: {
   }
   const offsets = new Map<string | null, number>();
   return {
-    pinnedChats: pinnedChats.map((workspace) => {
+    pinnedChats: slots.map((workspace) => {
       const owner = syncedHostIds.has(workspace.serverId) ? workspace.serverId : null;
       const index = offsets.get(owner) ?? 0;
       offsets.set(owner, index + 1);
@@ -221,4 +220,28 @@ export function planPinnedSidebarReorder(
     }
   }
   return byOwner;
+}
+
+// The device-local order that places each host's slots after a drag, or null
+// when the drag left the combined order as it was. It is the only record of a
+// move across hosts: no host can store where another host's pins sit.
+export function planPinnedSlotOrder(
+  current: PinnedSidebarGroups,
+  reordered: SidebarWorkspacePlacement[],
+  localOrder: string[],
+): string[] | null {
+  const currentKeys = current.pinnedChats.map((workspace) => workspace.workspaceKey);
+  const currentSet = new Set(currentKeys);
+  const movedKeys = reordered
+    .map((workspace) => workspace.workspaceKey)
+    .filter((key) => currentSet.has(key));
+  if (!hasVisibleOrderChanged({ currentOrder: currentKeys, reorderedVisibleKeys: movedKeys })) {
+    return null;
+  }
+  // A filtered sidebar drags only the pins it shows: they take over the slots
+  // they held, and hidden pins keep theirs.
+  const movedSet = new Set(movedKeys);
+  let next = 0;
+  const combined = currentKeys.map((key) => (movedSet.has(key) ? movedKeys[next++]! : key));
+  return mergeWithRemainder({ currentOrder: localOrder, reorderedVisibleKeys: combined });
 }
