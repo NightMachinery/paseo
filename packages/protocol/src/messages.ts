@@ -1,3 +1,4 @@
+import { WorkspacePinSortKeySchema } from "./workspace-pin-sort-key.js";
 import {
   WorkspaceSplitSyncModeSchema,
   WorkspaceTabLayoutApplyRequestSchema,
@@ -1191,10 +1192,9 @@ export const WorkspacePinSetRequestSchema = z.object({
   requestId: z.string(),
 });
 
-export const WorkspacePinOrderSetRequestSchema = z.object({
-  type: z.literal("workspace.pin.order.set.request"),
-  workspaceIds: z.array(z.string()).min(2),
-  legacyWorkspaceIds: z.array(z.string()).optional(),
+export const WorkspacePinSortKeysSetRequestSchema = z.object({
+  type: z.literal("workspace.pin.sort_keys.set.request"),
+  keysByWorkspaceId: z.record(z.string(), WorkspacePinSortKeySchema),
   requestId: z.string(),
 });
 
@@ -2489,8 +2489,8 @@ export const WorkspacePinSetResponseSchema = z.object({
   payload: WorkspacePinSetResponsePayloadSchema,
 });
 
-export const WorkspacePinOrderSetResponseSchema = z.object({
-  type: z.literal("workspace.pin.order.set.response"),
+export const WorkspacePinSortKeysSetResponseSchema = z.object({
+  type: z.literal("workspace.pin.sort_keys.set.response"),
   payload: z.object({
     requestId: z.string(),
     accepted: z.boolean(),
@@ -3753,7 +3753,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   AgentMetadataUpdateRequestSchema,
   WorkspaceMetadataUpdateRequestSchema,
   WorkspacePinSetRequestSchema,
-  WorkspacePinOrderSetRequestSchema,
+  WorkspacePinSortKeysSetRequestSchema,
   WorkspaceTabLayoutApplyRequestSchema,
   WorkspaceBaseBranchSetRequestSchema,
   WorkspaceLabelListRequestSchema,
@@ -4307,7 +4307,7 @@ export const ServerInfoStatusPayloadSchema = z
         providerSubagentNesting: z.boolean().optional(),
         // COMPAT(workspacePinning): added in v0.1.107, remove gate after 2027-01-12.
         workspacePinning: z.boolean().optional(),
-        workspacePinOrder: z.boolean().optional(),
+        workspacePinSortKeys: z.boolean().optional(),
         // COMPAT(workspaceTabSync): added in v0.17.0, remove gate after 2027-05-21.
         workspaceTabSync: z.boolean().optional(),
         // COMPAT(workspaceMarkUnread): added in v0.5.0, remove after 2027-08-20.
@@ -4726,7 +4726,7 @@ export const WorkspaceDescriptorPayloadSchema = z
     title: z.string().nullable().optional(),
     // COMPAT(workspacePinning): added in v0.1.107, remove optional after 2027-01-12.
     pinnedAt: z.string().nullable().optional(),
-    pinnedOrder: z.number().int().nonnegative().optional(),
+    pinnedSortKey: WorkspacePinSortKeySchema.optional(),
     // COMPAT(workspaceTabSync): added in v0.17.0, remove optional after 2027-05-21.
     tabLayout: WorkspaceTabLayoutStateSchema.optional(),
     // COMPAT(workspaceLabels): added in v0.5.0, remove optional after 2027-08-14.
@@ -8152,7 +8152,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   AgentMetadataUpdateResponseSchema,
   WorkspaceMetadataUpdateResponseSchema,
   WorkspacePinSetResponseSchema,
-  WorkspacePinOrderSetResponseSchema,
+  WorkspacePinSortKeysSetResponseSchema,
   WorkspaceTabLayoutApplyResponseSchema,
   WorkspaceBaseBranchSetResponseSchema,
   WorkspaceRecoveryInspectResponseSchema,

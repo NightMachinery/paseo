@@ -217,13 +217,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   merges cleanly. Unit test `workspace-header-menu.test.tsx`, browser test
   `packages/app/e2e/browser/workspace-header-pin.spec.ts`. Upstream PR #9697 (branch
   `workspace-header-pin`; related Discussion #8644); drop when upstream merges it.
-- **Pinned workspace order follows the host across clients.** Workspace ranks
-  in the daemon registry flow through existing workspace updates to the sidebar.
-  Older daemons use the device order. With several hosts in one sidebar, the
-  device's saved order decides which host owns each slot (pin time only places
-  pins it has not seen), so dragging a pin above another host's pins sticks; no
-  host can store where another host's pins sit. Upstream draft on branch
-  `sync-pinned-order`; drop when upstream ships it.
+- **Shared pinned workspace order.** Sort keys follow each workspace across clients and put pins
+  from different hosts in the same order. The daemon converts existing host ranks on load.
+  Upstream [#10204](https://github.com/getpaseo/paseo/pull/10204). Drop the shared implementation
+  when it merges and keep the fork migration while earlier YPaseo data can still be opened.
 - **Workspace tabs follow the host across clients.** The daemon shares open
   tabs, their order, and agent visibility through workspace updates. In host
   settings under Workspaces, Sync workspace splits offers Off (the default), Desktops only, or

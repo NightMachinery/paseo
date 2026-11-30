@@ -3898,16 +3898,13 @@ export class DaemonClientCore {
     return payload.state;
   }
 
-  async setWorkspacePinnedOrder(
-    workspaceIds: string[],
-    legacyWorkspaceIds?: string[],
-  ): Promise<void> {
+  async setWorkspacePinnedSortKeys(keysByWorkspaceId: Record<string, string>): Promise<void> {
     const payload =
-      await this.sendNamespacedCorrelatedSessionRequest<"workspace.pin.order.set.response">({
-        message: { type: "workspace.pin.order.set.request", workspaceIds, legacyWorkspaceIds },
+      await this.sendNamespacedCorrelatedSessionRequest<"workspace.pin.sort_keys.set.response">({
+        message: { type: "workspace.pin.sort_keys.set.request", keysByWorkspaceId },
       });
     if (!payload.accepted) {
-      throw new Error(payload.error ?? "setWorkspacePinnedOrder rejected");
+      throw new Error(payload.error ?? "setWorkspacePinnedSortKeys rejected");
     }
   }
 

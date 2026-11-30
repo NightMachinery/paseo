@@ -1,3 +1,4 @@
+import { WorkspacePinSortKeySchema } from "@getpaseo/protocol/workspace-pin-sort-key";
 import {
   WorkspaceTabLayoutStateSchema,
   applyWorkspaceTabLayoutOperations,
@@ -115,6 +116,8 @@ const PersistedWorkspaceRecordSchema = z.object({
     .optional()
     .transform((value) => value ?? null),
   // Pins without a rank precede the last manual order, newest first.
+  pinnedSortKey: WorkspacePinSortKeySchema.optional(),
+  // COMPAT(ypaseoPinnedOrder): read the former fork rank during registry load.
   pinnedOrder: z.number().int().nonnegative().optional(),
   tabLayout: WorkspaceTabLayoutStateSchema.optional(),
   labels: z.array(z.string()).optional(),
@@ -213,10 +216,7 @@ export interface WorkspaceRegistry {
    */
   waitForDeferredPublication?(workspaceId: string): Promise<boolean>;
   applyTabLayout(input: ApplyWorkspaceTabLayoutInput): Promise<WorkspaceTabLayoutState>;
-  setPinnedOrder(
-    workspaceIds: readonly string[],
-    legacyWorkspaceIds?: readonly string[],
-  ): Promise<void>;
+  setPinnedSortKeys(keysByWorkspaceId: Readonly<Record<string, string>>): Promise<void>;
   archive(
     workspaceId: string,
     archivedAt: string,
@@ -240,6 +240,8 @@ class FileBackedRegistry<TRecord extends RegistryRecord> {
   private readonly getId: (record: TRecord) => string;
   private readonly activeIds = new Set<string>();
   private loaded = false;
+  private loading: Promise<void> | undefined;
+  private readonly migrateRecords?: (records: TRecord[]) => TRecord[] | null;
   private readonly cache = new Map<string, TRecord>();
   private mutationQueue: Promise<void> = Promise.resolve();
   private mutationsBlockedUntilRestart = false;
@@ -251,11 +253,13 @@ class FileBackedRegistry<TRecord extends RegistryRecord> {
     schema: z.ZodType<TRecord, unknown>;
     getId: (record: TRecord) => string;
     component: string;
+    migrateRecords?: (records: TRecord[]) => TRecord[] | null;
     writeRecords?: (filePath: string, records: readonly TRecord[]) => Promise<void>;
   }) {
     this.filePath = options.filePath;
     this.schema = options.schema;
     this.getId = options.getId;
+    this.migrateRecords = options.migrateRecords;
     this.logger = options.logger.child({
       module: "workspace-registry",
       component: options.component,
@@ -337,19 +341,31 @@ class FileBackedRegistry<TRecord extends RegistryRecord> {
       return;
     }
 
-    this.cache.clear();
+    this.loading ??= this.loadFromDisk().finally(() => {
+      this.loading = undefined;
+    });
+    await this.loading;
+  }
+
+  private async loadFromDisk(): Promise<void> {
+    let records: TRecord[] = [];
     try {
       const raw = await fs.readFile(this.filePath, "utf8");
-      const parsed = z.array(this.schema).parse(JSON.parse(raw));
-      for (const record of parsed) {
-        this.cache.set(this.getId(record), record);
-      }
+      records = z.array(this.schema).parse(JSON.parse(raw));
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== "ENOENT") {
         this.logger.error({ err: error, filePath: this.filePath }, "Failed to load registry file");
       }
     }
+    const migrated = this.migrateRecords?.(records);
+    if (migrated) {
+      records = z.array(this.schema).parse(migrated);
+      // Publish the loaded cache only after the migration is durable. A failed
+      // write rejects every waiting reader and can be retried on the next load.
+      await this.writeRecords(this.filePath, records);
+    }
+    for (const record of records) this.cache.set(this.getId(record), record);
     this.rebuildActiveIndex();
     this.loaded = true;
   }
@@ -565,24 +581,6 @@ export class FileBackedProjectRegistry
   }
 }
 
-// Replace the slots occupied by these pins. Filtered-out pins and pins added by
-// another client keep their positions. Ignore IDs that are no longer pinned.
-function reorderPinnedSlots(
-  order: readonly PersistedWorkspaceRecord[],
-  workspaceIds: readonly string[],
-): PersistedWorkspaceRecord[] {
-  const byId = new Map(order.map((workspace) => [workspace.workspaceId, workspace]));
-  const requested = [...new Set(workspaceIds)].flatMap((id) => {
-    const workspace = byId.get(id);
-    return workspace ? [workspace] : [];
-  });
-  const requestedIds = new Set(requested.map((workspace) => workspace.workspaceId));
-  let index = 0;
-  return order.map((workspace) =>
-    requestedIds.has(workspace.workspaceId) ? requested[index++]! : workspace,
-  );
-}
-
 function seedWorkspaceTabLayout(
   seed: WorkspaceTabLayout | undefined,
   syncSplits: boolean,
@@ -595,6 +593,39 @@ function seedWorkspaceTabLayout(
     tabs: [...new Map(seed.tabs.map((tab) => [tab.tabId, tab])).values()],
     split,
   };
+}
+
+function migratePinnedRanks(
+  records: PersistedWorkspaceRecord[],
+): PersistedWorkspaceRecord[] | null {
+  if (!records.some(({ pinnedOrder }) => pinnedOrder !== undefined)) return null;
+
+  const pins = records.filter((record) => !record.archivedAt && record.pinnedAt != null);
+  pins.sort(
+    (a, b) =>
+      (a.pinnedOrder ?? -1) - (b.pinnedOrder ?? -1) ||
+      b.pinnedAt!.localeCompare(a.pinnedAt!) ||
+      a.workspaceId.localeCompare(b.workspaceId),
+  );
+  const timestamps = pins
+    .map(({ pinnedAt }) => pinnedAt!)
+    .sort()
+    .toReversed();
+  const width = String(pins.length).length;
+  const byId = new Map(
+    pins.map(({ workspaceId }, index) => {
+      const timestamp = timestamps[index]!;
+      const duplicate = timestamp === timestamps[index - 1] || timestamp === timestamps[index + 1];
+      // Ties need distinct keys so the previous order survives the new ID tie-breaker.
+      const suffix = duplicate ? String(pins.length - index).padStart(width, "0") : "";
+      return [workspaceId, timestamp + suffix];
+    }),
+  );
+  return records.map((record) => ({
+    ...record,
+    pinnedOrder: undefined,
+    pinnedSortKey: byId.get(record.workspaceId),
+  }));
 }
 
 export class FileBackedWorkspaceRegistry
@@ -628,6 +659,7 @@ export class FileBackedWorkspaceRegistry
       schema: PersistedWorkspaceRecordSchema,
       getId: (record) => record.workspaceId,
       component: "workspaces",
+      migrateRecords: migratePinnedRanks,
       writeRecords: options?.writeRecords,
     });
   }
@@ -876,7 +908,7 @@ export class FileBackedWorkspaceRegistry
           ...existing,
           updatedAt: archivedAt,
           archivedAt,
-          pinnedOrder: undefined,
+          pinnedSortKey: undefined,
           head: context?.head,
           ...(context?.autoArchivedChangeRequestUrl
             ? { autoArchivedChangeRequestUrl: context.autoArchivedChangeRequestUrl }
@@ -936,31 +968,20 @@ export class FileBackedWorkspaceRegistry
     return state;
   }
 
-  async setPinnedOrder(
-    workspaceIds: readonly string[],
-    legacyWorkspaceIds: readonly string[] = [],
-  ): Promise<void> {
-    const changed = await this.mutateMany((records) => {
-      const pinned = [...records.values()].filter(
-        (workspace) => !workspace.archivedAt && workspace.pinnedAt != null,
-      );
-      const pinnedIds = new Set(pinned.map((workspace) => workspace.workspaceId));
-      if ([...new Set(workspaceIds)].filter((id) => pinnedIds.has(id)).length < 2) {
-        return [];
-      }
-      pinned.sort(
-        (a, b) =>
-          (a.pinnedOrder ?? -1) - (b.pinnedOrder ?? -1) ||
-          b.pinnedAt!.localeCompare(a.pinnedAt!) ||
-          a.workspaceId.localeCompare(b.workspaceId),
-      );
-      const initialOrder = pinned.some((workspace) => workspace.pinnedOrder !== undefined)
-        ? pinned
-        : reorderPinnedSlots(pinned, legacyWorkspaceIds);
-      return reorderPinnedSlots(initialOrder, workspaceIds).flatMap((workspace, pinnedOrder) =>
-        workspace.pinnedOrder === pinnedOrder ? [] : [{ ...workspace, pinnedOrder }],
-      );
-    });
+  async setPinnedSortKeys(keysByWorkspaceId: Readonly<Record<string, string>>): Promise<void> {
+    const changed = await this.mutateMany((records) =>
+      Object.entries(keysByWorkspaceId).flatMap(([workspaceId, pinnedSortKey]) => {
+        const workspace = records.get(workspaceId);
+        if (
+          !workspace?.pinnedAt ||
+          workspace.archivedAt ||
+          workspace.pinnedSortKey === pinnedSortKey
+        ) {
+          return [];
+        }
+        return [{ ...workspace, pinnedSortKey }];
+      }),
+    );
     await Promise.all(
       changed
         .filter((workspace) => !this.isBroadcastDeferred(workspace.workspaceId))

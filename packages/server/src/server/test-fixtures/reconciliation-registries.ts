@@ -80,7 +80,7 @@ export function createTestRegistries() {
     applyTabLayout: async () => {
       throw new Error("Tab layout is outside the reconciliation fixture");
     },
-    setPinnedOrder: async () => {
+    setPinnedSortKeys: async () => {
       throw new Error("Pin ordering is outside the reconciliation fixture");
     },
     archive: async (id: string, archivedAt: string) => {

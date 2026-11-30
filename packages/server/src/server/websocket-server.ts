@@ -403,7 +403,7 @@ function createNoopWorkspaceRegistry(): WorkspaceRegistry {
     get: async () => null,
     update: async () => null,
     upsert: async () => {},
-    setPinnedOrder: async () => {},
+    setPinnedSortKeys: async () => {},
     applyTabLayout: async () => {
       throw new Error("Workspace registry unavailable");
     },
@@ -2385,7 +2385,7 @@ export class VoiceAssistantWebSocketServer {
         providerSubagentNesting: true,
         // COMPAT(workspacePinning): added in v0.1.107, remove gate after 2027-01-12.
         workspacePinning: true,
-        workspacePinOrder: true,
+        workspacePinSortKeys: true,
         workspaceTabSync: true,
         // COMPAT(workspaceMarkUnread): added in v0.5.0, remove after 2027-08-20.
         workspaceMarkUnread: true,
