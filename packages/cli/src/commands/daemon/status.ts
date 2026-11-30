@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import type { ServerInfoStatusPayload } from "@getpaseo/protocol/messages";
-import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
+import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client-core";
 import {
   readDaemonInstance,
   daemonLogPath,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ActiveTurnBehaviorSchema } from "@getpaseo/protocol/messages";
+import { ActiveTurnBehaviorSchema, UploadedImageSchema } from "@getpaseo/protocol/messages";
 import type { Logger } from "pino";
 import { z } from "zod";
 import { ensureAgentLoaded } from "./agent-loading.js";
@@ -22,6 +22,7 @@ export const UserMessageSchema = z.object({
   text: z.string(),
   prompt: z.custom<AgentPromptInput>((value) => typeof value === "string" || Array.isArray(value)),
   messageId: z.string().optional(),
+  uploadedImages: z.array(UploadedImageSchema).optional(),
   activeTurnBehavior: ActiveTurnBehaviorSchema,
   sessionMode: z.string().optional(),
 });
@@ -72,6 +73,7 @@ export async function deliverUserMessage(
       agentId: message.agentId,
       messageId: prepared.messageId ?? randomUUID(),
       prompt: prepared.prompt,
+      uploadedImages: message.uploadedImages,
       text: message.text,
       sessionMode: message.sessionMode,
       beforeAdmission: options.beforeDispatch,
@@ -83,6 +85,7 @@ export async function deliverUserMessage(
     agentStorage,
     agentId: message.agentId,
     prompt: message.prompt,
+    uploadedImages: message.uploadedImages,
     messageId: message.messageId,
     activeTurnBehavior: message.activeTurnBehavior,
     sessionMode: message.sessionMode,

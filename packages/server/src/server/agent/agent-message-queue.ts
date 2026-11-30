@@ -1,5 +1,6 @@
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
+import { UploadedImageSchema, type UploadedImage } from "@getpaseo/protocol/messages";
 import type { Logger } from "pino";
 import { z } from "zod";
 import { writeJsonFileAtomic } from "../atomic-file.js";
@@ -19,6 +20,7 @@ const QueuedMessageSchema = z.object({
   id: z.string().min(1),
   prompt: z.union([z.string(), z.array(z.object({ type: z.string() }).passthrough())]),
   preview: z.string(),
+  uploadedImages: z.array(UploadedImageSchema).optional(),
   sessionMode: z.string().optional(),
   queuedAt: z.string(),
 });
@@ -31,6 +33,7 @@ export interface QueuedMessage {
   id: string;
   /** Prepared prompt, provenance envelope included, exactly as it will reach the provider. */
   prompt: AgentPromptInput;
+  uploadedImages?: readonly UploadedImage[];
   preview: string;
   sessionMode?: string;
   queuedAt: string;
@@ -89,6 +92,7 @@ export interface QueueSubmitInput {
   agentId: string;
   messageId: string;
   prompt: AgentPromptInput;
+  uploadedImages?: readonly UploadedImage[];
   /** Text shown while the message waits. */
   text: string;
   sessionMode?: string;
@@ -104,6 +108,7 @@ interface DispatchInput {
   agentId: string;
   messageId: string;
   prompt: AgentPromptInput;
+  uploadedImages?: readonly UploadedImage[];
   sessionMode?: string;
   /** A fresh send may revive an archived agent; a queued one never does. */
   unarchive: boolean;
@@ -222,6 +227,7 @@ export function createAgentMessageQueue(deps: Dependencies): AgentMessageQueue {
           agentId,
           messageId: head!.id,
           prompt: head!.prompt,
+          uploadedImages: head!.uploadedImages,
           sessionMode: head!.sessionMode,
           unarchive: false,
         });
@@ -280,6 +286,7 @@ export function createAgentMessageQueue(deps: Dependencies): AgentMessageQueue {
               agentId: input.agentId,
               messageId: input.messageId,
               prompt: input.prompt,
+              uploadedImages: input.uploadedImages,
               sessionMode: input.sessionMode,
               unarchive: true,
               beforeDispatch: beforeAdmission,
@@ -295,6 +302,7 @@ export function createAgentMessageQueue(deps: Dependencies): AgentMessageQueue {
           id: input.messageId,
           prompt: input.prompt,
           preview: input.text.slice(0, PREVIEW_LENGTH),
+          ...(input.uploadedImages?.length ? { uploadedImages: input.uploadedImages } : {}),
           ...(input.sessionMode ? { sessionMode: input.sessionMode } : {}),
           queuedAt: new Date().toISOString(),
           onDispatch: input.onDispatch,
@@ -371,6 +379,7 @@ export function createDaemonAgentMessageQueue(input: {
         agentStorage,
         agentId: message.agentId,
         prompt: message.prompt,
+        uploadedImages: message.uploadedImages,
         sessionMode: message.sessionMode,
         idleOnly: true,
         unarchive: message.unarchive,

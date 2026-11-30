@@ -139,6 +139,7 @@ export interface WorkspaceDescriptor {
   pinnedOrder?: number;
   tabLayout?: WorkspaceDescriptorPayload["tabLayout"];
   labels?: string[];
+  metadata?: Record<string, JsonValue>;
   status: WorkspaceDescriptorPayload["status"];
   statusEnteredAt: Date | null;
   archivingAt: string | null;
@@ -187,6 +188,7 @@ export function normalizeWorkspaceDescriptor(
     tabLayout: payload.tabLayout,
     // COMPAT(workspaceLabels): old daemons omit assignments.
     labels: payload.labels ?? [],
+    metadata: payload.metadata ?? {},
     status: payload.status,
     statusEnteredAt,
     archivingAt: payload.archivingAt ?? null,
@@ -340,6 +342,37 @@ export type AgentTimelineState =
       newer: "available" | "none";
     };
 
+/** The agent's cached history has been read, so a cold timeline now waits on the host. */
+export function hasRestoredCachedTimeline(
+  session: SessionState | undefined,
+  agentId: string,
+): boolean {
+  return session?.agentCachedTimelineRestored.get(agentId) === true;
+}
+
+/** What a loading agent pane waits for, and whether the cache can still answer or only the host. */
+export interface AgentLoadingWait {
+  waitingFor: "agent" | "history";
+  source: "cache" | "host";
+}
+
+export function selectAgentLoadingWait(
+  session: SessionState | undefined,
+  agentId: string,
+): AgentLoadingWait {
+  const hasAgent = Boolean(session?.agents.has(agentId) || session?.agentDetails.has(agentId));
+  if (!hasAgent) {
+    return {
+      waitingFor: "agent",
+      source: session?.hasRestoredCachedDirectory ? "host" : "cache",
+    };
+  }
+  return {
+    waitingFor: "history",
+    source: hasRestoredCachedTimeline(session, agentId) ? "host" : "cache",
+  };
+}
+
 export function selectAgentTimelineState(
   session: SessionState | undefined,
   agentId: string,
@@ -486,6 +519,8 @@ export interface SessionState {
   hasHydratedAgents: boolean;
   hasHydratedWorkspaces: boolean;
   hasWorkspaceDirectorySnapshot: boolean;
+  /** The cached directory has been read, so whatever it holds is in this session. */
+  hasRestoredCachedDirectory: boolean;
 
   // Audio state
   isPlayingAudio: boolean;
@@ -507,6 +542,7 @@ export interface SessionState {
   historySyncGeneration: number;
   agentHistorySyncGeneration: Map<string, number>;
   agentAuthoritativeHistoryApplied: Map<string, boolean>;
+  agentCachedTimelineRestored: Map<string, boolean>;
 
   // Initializing agents (used for UI loading state)
   initializingAgents: Map<string, boolean>;
@@ -725,6 +761,8 @@ interface SessionStoreActions {
   setHasHydratedAgents: (serverId: string, hydrated: boolean) => void;
   setHasHydratedWorkspaces: (serverId: string, hydrated: boolean) => void;
   setHasWorkspaceDirectorySnapshot: (serverId: string, available: boolean) => void;
+  markCachedDirectoryRestored: (serverId: string) => void;
+  markCachedTimelineRestored: (serverId: string, agentId: string) => void;
 
   // Agent directory (derived from agents)
   getAgentDirectory: (serverId: string) => AgentDirectoryEntry[] | undefined;
@@ -749,6 +787,7 @@ function createInitialSessionState(
     hasHydratedAgents: false,
     hasHydratedWorkspaces: false,
     hasWorkspaceDirectorySnapshot: false,
+    hasRestoredCachedDirectory: false,
     isPlayingAudio: false,
     focusedAgentId: null,
     focusedTerminalId: null,
@@ -764,6 +803,7 @@ function createInitialSessionState(
     historySyncGeneration: 0,
     agentHistorySyncGeneration: new Map(),
     agentAuthoritativeHistoryApplied: new Map(),
+    agentCachedTimelineRestored: new Map(),
     initializingAgents: new Map(),
     agents: new Map(),
     workspaceAgentActivity: new Map(),
@@ -1365,6 +1405,7 @@ export const useSessionStore = create<SessionStore>()(
             "agentTimelineOlderFetchInFlight",
             "agentHistorySyncGeneration",
             "agentAuthoritativeHistoryApplied",
+            "agentCachedTimelineRestored",
           ] as const satisfies readonly (keyof SessionState)[];
           let next: SessionState | null = null;
           for (const key of timelineKeys) {
@@ -2023,6 +2064,36 @@ export const useSessionStore = create<SessionStore>()(
             sessions: {
               ...prev.sessions,
               [serverId]: { ...session, hasWorkspaceDirectorySnapshot: available },
+            },
+          };
+        });
+      },
+
+      markCachedDirectoryRestored: (serverId) => {
+        set((prev) => {
+          const session = prev.sessions[serverId];
+          if (!session || session.hasRestoredCachedDirectory) return prev;
+          return {
+            ...prev,
+            sessions: {
+              ...prev.sessions,
+              [serverId]: { ...session, hasRestoredCachedDirectory: true },
+            },
+          };
+        });
+      },
+
+      markCachedTimelineRestored: (serverId, agentId) => {
+        set((prev) => {
+          const session = prev.sessions[serverId];
+          if (!session || session.agentCachedTimelineRestored.get(agentId) === true) return prev;
+          const restored = new Map(session.agentCachedTimelineRestored);
+          restored.set(agentId, true);
+          return {
+            ...prev,
+            sessions: {
+              ...prev.sessions,
+              [serverId]: { ...session, agentCachedTimelineRestored: restored },
             },
           };
         });
