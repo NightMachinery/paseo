@@ -204,7 +204,11 @@ const SourceSchema = z.object({
       message: { ...envelope.message, payload },
     });
     expect(WSOutboundEnvelopeSchema.parse(envelope)).toEqual(envelope);
-    expect(validateWSOutboundMessage(envelope)).toEqual({ success: true, data: parsed });
+    expect(validateWSOutboundMessage(envelope)).toEqual({
+      success: true,
+      data: parsed,
+      skipped: [],
+    });
   });
 
   it("accepts project config responses with and without setup commit status", () => {

@@ -9717,6 +9717,7 @@ export class Session {
         images: msg.images,
         attachments: msg.attachments,
       });
+      const promptDelivery = { prompt, ...(uploadedImages.length > 0 ? { uploadedImages } : {}) };
       this.sessionLogger.trace(
         {
           agentId,
@@ -9731,8 +9732,7 @@ export class Session {
         queued = acceptAdmission;
       });
       const requested = msg.activeTurnBehavior;
-      const usesForkQueue =
-        !msg.sourceAgentId || !this.supports(CLIENT_CAPS.agentActiveTurnBehaviors);
+      const usesForkQueue = !this.supports(CLIENT_CAPS.agentActiveTurnBehaviors);
       let deliveryStatus: "queued" | undefined;
       let queuedReceipt: { activeTurnBehavior: AgentMessageBehavior; guidance: string } | undefined;
       let outcome: { disposition: SendDisposition; queuePosition?: number } | undefined;
@@ -9747,10 +9747,9 @@ export class Session {
       const userMessage: UserMessage = {
         agentId,
         text: msg.text,
-        prompt,
+        ...promptDelivery,
         messageId: msg.messageId,
         activeTurnBehavior: msg.activeTurnBehavior ?? "interrupt",
-        ...(uploadedImages.length > 0 ? { uploadedImages } : {}),
         sessionMode: msg.sessionMode,
       };
       const send = async (beforeDispatch: () => Promise<void>) => {
@@ -9785,8 +9784,7 @@ export class Session {
           const receipt = this.agentMessages.enqueue({
             recipientId: agentId,
             messageId: msg.messageId,
-            prompt,
-            ...(uploadedImages.length > 0 ? { uploadedImages } : {}),
+            ...promptDelivery,
             source: {
               kind: "agent-message",
               agentId: msg.sourceAgentId,
@@ -9829,8 +9827,7 @@ export class Session {
             agentId,
             messageId: msg.messageId,
             request: {
-              prompt,
-              ...(uploadedImages.length > 0 ? { uploadedImages } : {}),
+              ...promptDelivery,
               sourceAgentId: msg.sourceAgentId,
               sourceAgentServerId: msg.sourceAgentServerId,
               sessionMode: msg.sessionMode,

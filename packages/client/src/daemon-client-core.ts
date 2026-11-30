@@ -7832,7 +7832,22 @@ export class DaemonClientCore {
     }
   }
 
-  private logSkippedElements(message: WSOutboundMessage, skipped: readonly WirePath[]): void {
+  private logSkippedElements(
+    message: WSOutboundMessage,
+    skipped: readonly WirePath[],
+    skippedWorkspaceTabs?: boolean,
+  ): void {
+    if (
+      skippedWorkspaceTabs &&
+      message.type === "session" &&
+      !this.warnedUnsupportedWorkspaceTabs
+    ) {
+      this.warnedUnsupportedWorkspaceTabs = true;
+      this.logger.warn(
+        { msgType: message.message.type },
+        "Skipped unsupported shared workspace tabs",
+      );
+    }
     if (skipped.length === 0) return;
     this.logger.warn(
       {
@@ -7889,18 +7904,7 @@ export class DaemonClientCore {
     }
 
     this.consecutiveLivenessFailures = 0;
-    this.logSkippedElements(parsed.data, parsed.skipped);
-    if (
-      parsed.skippedWorkspaceTabs &&
-      parsed.data.type === "session" &&
-      !this.warnedUnsupportedWorkspaceTabs
-    ) {
-      this.warnedUnsupportedWorkspaceTabs = true;
-      this.logger.warn(
-        { msgType: parsed.data.message.type },
-        "Skipped unsupported shared workspace tabs",
-      );
-    }
+    this.logSkippedElements(parsed.data, parsed.skipped, parsed.skippedWorkspaceTabs);
 
     if (parsed.data.type === "pong") {
       this.traceInstant("paseo.ws.message.inbound", {

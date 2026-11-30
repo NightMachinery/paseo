@@ -146,8 +146,7 @@ test("a non-agent queued prompt waits behind a running turn without interrupting
     const receipt = await client.sendAgentMessage(recipient.id, "Decision approved", {
       activeTurnBehavior: "queue",
     });
-    expect(receipt).toMatchObject({ deliveryStatus: "queued", activeTurnBehavior: "queue" });
-    expect(receipt.guidance).toContain("Queued, not delivered yet.");
+    expect(receipt).toMatchObject({ disposition: "queued", queuePosition: 1 });
     expect(runtime.active).toBe(true);
     expect(aborts).toBe(0);
     expect(runtime.prompts).toEqual(["Long work"]);
@@ -189,11 +188,7 @@ test("paseo.agents.ref().send with activeTurnBehavior queue works while running 
     const idleReceipt = await client.sendAgentMessage(recipient.id, "Immediate while idle", {
       activeTurnBehavior: "queue",
     });
-    expect(idleReceipt).toMatchObject({
-      deliveryStatus: "queued",
-      activeTurnBehavior: "queue",
-      guidance: "The agent is idle, so your message starts a turn now.",
-    });
+    expect(idleReceipt).toMatchObject({ disposition: "turn_started" });
     await expect.poll(() => runtime.prompts.length, { timeout: 1_500 }).toBe(3);
     // Starts immediately rather than waiting for the 2-second agent batching quiet window.
     expect(Date.now() - startedAt).toBeLessThan(1_500);
