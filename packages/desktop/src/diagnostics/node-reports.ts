@@ -1,29 +1,7 @@
-import { mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const REPORT_NAME = /^report\.\d{8}\.\d{6}\.\d+\.\d+\.\d+\.json$/;
-const REPORT_LIMIT = 10;
-const PRUNE_INTERVAL_MS = 5 * 60 * 1000;
-
 type ReportLogger = Pick<Console, "info" | "warn">;
-
-export function pruneNodeReports(directory: string, limit = REPORT_LIMIT): void {
-  const reports = readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && REPORT_NAME.test(entry.name))
-    .map((entry) => {
-      const reportPath = join(directory, entry.name);
-      return { reportPath, mtime: statSync(reportPath, { throwIfNoEntry: false })?.mtimeMs ?? 0 };
-    })
-    .sort((a, b) => b.mtime - a.mtime || b.reportPath.localeCompare(a.reportPath));
-
-  for (const { reportPath } of reports.slice(limit)) {
-    try {
-      unlinkSync(reportPath);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-  }
-}
 
 export function enableNodeReports(
   logDirectory: string,
@@ -49,20 +27,10 @@ export function enableNodeReports(
     return;
   }
 
-  function prune(): void {
-    try {
-      pruneNodeReports(directory);
-    } catch (error) {
-      log.warn("[diagnostics] could not prune Node diagnostic reports", error);
-    }
-  }
-  prune();
-  setInterval(prune, PRUNE_INTERVAL_MS).unref();
   log.info("[diagnostics] Node diagnostic reports", { directory });
   const writeReport = (exception?: Error): void => {
     try {
       report.writeReport(undefined, exception);
-      prune();
     } catch (error) {
       log.warn("[diagnostics] could not write Node diagnostic report", error);
     }

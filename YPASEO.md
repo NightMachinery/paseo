@@ -66,6 +66,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Desktop crash diagnostics.** Electron writes lifecycle and memory samples
   to `main.log`, native V8 failure text to `chromium.log`, Node reports to
   `reports/`, and local native minidumps to the profile's `Crashpad/` directory.
+  Daily cleanup applies a shared 30-day and 200 MB budget.
   See [Debugging crashes](packages/desktop/README.md#debugging-crashes) for
   paths and retention. Drop when upstream ships equivalent diagnostics.
 - **Desktop event subscriptions.** The preload shares one IPC listener per

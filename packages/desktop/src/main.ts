@@ -19,6 +19,7 @@ import { enableNodeReports } from "./diagnostics/node-reports.js";
 import { startLocalCrashReporter } from "./diagnostics/native-crashes.js";
 import { startMemorySampling } from "./diagnostics/memory-sampling.js";
 import { enableChromiumLog } from "./diagnostics/chromium-log.js";
+import { startLogCleanup } from "./diagnostics/log-cleanup.js";
 import { inheritLoginShellEnv } from "./login-shell-env.js";
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -980,6 +981,17 @@ async function bootstrap(): Promise<void> {
   logMainProcessEvents(log);
   logElectronProcessEvents(log);
   enableChromiumLog(logDirectory, log);
+  startLogCleanup(
+    () => ({
+      logs: logDirectory,
+      crashDumps: app.getPath("crashDumps"),
+      activeLogs: [
+        log.transports.file.getFile().path,
+        app.commandLine.getSwitchValue("log-file") || process.env.ELECTRON_LOG_FILE || "",
+      ],
+    }),
+    log,
+  );
 
   await app.whenReady();
   startMemorySampling(log, writeHeapPressureReport);

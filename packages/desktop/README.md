@@ -19,12 +19,18 @@ for the additional files.
 - `reports/report.*.json` contains Node diagnostic reports with JavaScript
   stack and heap statistics for Node fatal errors and uncaught exceptions.
   On macOS and Linux, `SIGUSR2` requests a report from the main process. The
-  first sampled high-heap reading in each episode also writes a report. Electron handles native V8 heap OOM before Node can write one,
-  so check `chromium.log` and Crashpad after that kind of crash. Paseo prunes
-  the directory to the newest 10 reports at startup and every five minutes.
+  first sampled high-heap reading in each episode also writes a report.
+  Electron handles native V8 heap OOM before Node can write one, so check
+  `chromium.log` and Crashpad after that kind of crash.
 - `Crashpad/` under the profile stores local native minidumps. The startup
-  message prints its exact path. Crashpad manages their retention. macOS
-  can also write `.ips` reports in `~/Library/Logs/DiagnosticReports/`.
+  message prints its exact path. macOS can also write `.ips` reports in
+  `~/Library/Logs/DiagnosticReports/`.
+
+At startup and once a day, Paseo removes desktop logs and Crashpad dumps older
+than 30 days, then removes the oldest remaining files until their combined size
+is below 200 MB. It preserves active logs and dumps in progress. The cleanup
+summary in `main.log` records how many files it removed and how many bytes it
+freed.
 
 Review diagnostic artifacts before sharing them. They can contain local paths,
 process arguments, or process memory. Node reports omit environment variables
