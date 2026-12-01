@@ -1,11 +1,10 @@
 import { protectConsoleStreams } from "./diagnostics/console-streams.js";
 protectConsoleStreams();
 
-process.emitWarning = (() => {}) as typeof process.emitWarning;
-
 import log from "electron-log/main";
 import path from "node:path";
 import { app } from "electron";
+import { logElectronProcessEvents, logMainProcessEvents } from "./diagnostics/process-lifecycle.js";
 
 const forcedUserDataDir = process.env.PASEO_ELECTRON_USER_DATA_DIR?.trim();
 if (forcedUserDataDir) {
@@ -954,6 +953,8 @@ async function runCliPassthroughIfRequested(): Promise<boolean> {
     return false;
   }
 
+  // Keep the command's stderr reserved for the CLI's own output.
+  process.emitWarning = (() => {}) as typeof process.emitWarning;
   try {
     const exitCode = await runPassthroughCli(cliArgs);
     app.exit(exitCode);
@@ -974,6 +975,8 @@ async function bootstrap(): Promise<void> {
   const logDirectory = app.getPath("logs");
   enableNodeReports(logDirectory, log);
   startLocalCrashReporter(log);
+  logMainProcessEvents(log);
+  logElectronProcessEvents(log);
 
   await app.whenReady();
   void startAppUpdatePacing();
