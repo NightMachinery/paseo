@@ -348,3 +348,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   carries the upstream proposal's translations in every locale to preserve
   translation parity. Upstream Discussion draft prepared. Drop when equivalent
   export, upload, and clear controls ship upstream.
+
+- **Direct host connections before discovered routes.** A host reached "Via" another host's
+  daemon (connected-hosts discovery) is used only while none of its saved direct, SSH or relay
+  connections answers. The app returns to a direct connection on the first successful probe
+  (checked every 10 s while routed), and a lost or silent active connection makes it probe the
+  others at once. Before this, a faster route took over, and a hung origin left the target
+  unreachable. Upstream PR pending (branch `routed-fallback`). Drop when upstream carries it.
