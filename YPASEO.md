@@ -227,7 +227,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   All devices. Older hosts keep the local layout. Plugin tabs keep their workspace or agent
   context on the wire. The client skips unfamiliar tab kinds and plugin contexts in received
   layouts, warns once per client, and uses the existing unavailable panel when a plugin
-  cannot supply its view. Filtering affects only the received copy. Proposed upstream in PR
+  cannot supply its view. Filtering affects only the received copy. A pane that contains only the
+  launcher opens the first tab it receives from another client. Proposed upstream in PR
   #10420 (Discussion #10419); related: issue #5886, PR #5887.
 - **Use zod-aot 0.21.8 for protocol validation.** Carries the generator cleanup
   and loose session tags from upstream PR #10296. This release includes the
