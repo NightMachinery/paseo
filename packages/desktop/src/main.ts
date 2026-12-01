@@ -17,6 +17,7 @@ log.transports.console.level = "info";
 log.initialize({ spyRendererConsole: true });
 
 import { enableNodeReports } from "./diagnostics/node-reports.js";
+import { startLocalCrashReporter } from "./diagnostics/native-crashes.js";
 import { inheritLoginShellEnv } from "./login-shell-env.js";
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -972,6 +973,7 @@ async function bootstrap(): Promise<void> {
 
   const logDirectory = app.getPath("logs");
   enableNodeReports(logDirectory, log);
+  startLocalCrashReporter(log);
 
   await app.whenReady();
   void startAppUpdatePacing();
