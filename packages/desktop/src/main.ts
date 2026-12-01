@@ -18,6 +18,7 @@ log.initialize({ spyRendererConsole: true });
 import { enableNodeReports } from "./diagnostics/node-reports.js";
 import { startLocalCrashReporter } from "./diagnostics/native-crashes.js";
 import { startMemorySampling } from "./diagnostics/memory-sampling.js";
+import { enableChromiumLog } from "./diagnostics/chromium-log.js";
 import { inheritLoginShellEnv } from "./login-shell-env.js";
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -978,6 +979,7 @@ async function bootstrap(): Promise<void> {
   startLocalCrashReporter(log);
   logMainProcessEvents(log);
   logElectronProcessEvents(log);
+  enableChromiumLog(logDirectory, log);
 
   await app.whenReady();
   startMemorySampling(log, writeHeapPressureReport);
