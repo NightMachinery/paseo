@@ -4,19 +4,27 @@ protectConsoleStreams();
 process.emitWarning = (() => {}) as typeof process.emitWarning;
 
 import log from "electron-log/main";
+import path from "node:path";
+import { app } from "electron";
+
+const forcedUserDataDir = process.env.PASEO_ELECTRON_USER_DATA_DIR?.trim();
+if (forcedUserDataDir) {
+  const logs = path.resolve(forcedUserDataDir, "logs");
+  app.setAppLogsPath(logs);
+  log.transports.file.resolvePathFn = ({ fileName }) => path.join(logs, fileName ?? "main.log");
+}
 log.transports.console.level = "info";
 log.initialize({ spyRendererConsole: true });
 
+import { enableNodeReports } from "./diagnostics/node-reports.js";
 import { inheritLoginShellEnv } from "./login-shell-env.js";
 
-import path from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { pathToFileURL } from "node:url";
 import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import {
-  app,
   autoUpdater as electronAutoUpdater,
   BrowserWindow,
   ClipboardItem,
@@ -305,7 +313,6 @@ shareOfficialUserDataForYPaseo();
 // In dev mode, detect git worktrees and isolate each instance so multiple
 // Electron windows can run side-by-side (separate userData = separate lock).
 let devWorktreeName: string | null = null;
-const forcedUserDataDir = process.env.PASEO_ELECTRON_USER_DATA_DIR?.trim();
 if (forcedUserDataDir) {
   app.setPath("userData", forcedUserDataDir);
   log.info("[dev-user-data] forced userData dir:", forcedUserDataDir);
@@ -962,6 +969,9 @@ async function bootstrap(): Promise<void> {
   if (!setupSingleInstanceLock()) {
     return;
   }
+
+  const logDirectory = app.getPath("logs");
+  enableNodeReports(logDirectory, log);
 
   await app.whenReady();
   void startAppUpdatePacing();
