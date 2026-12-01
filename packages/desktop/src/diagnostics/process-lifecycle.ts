@@ -4,10 +4,13 @@ type LifecycleLogger = Pick<Console, "info" | "warn" | "error">;
 
 export function logMainProcessEvents(log: LifecycleLogger): void {
   process.on("warning", (warning) => {
-    log.warn("[main-process] warning", warning.stack ?? warning.message);
+    // Electron defaults to warn-with-error-code for unhandled rejections.
+    const kind =
+      warning.name === "UnhandledPromiseRejectionWarning" ? "unhandledRejection" : "warning";
+    log.warn(`[main-process] ${kind}`, warning.stack ?? warning.message);
   });
-  // Electron handles uncaught exceptions itself. The monitor observes that path,
-  // including unhandled rejections under Node's default throw mode, without intercepting it.
+  // Observe Electron's uncaught exception path, including any rejection escalated
+  // by a different Node mode, without intercepting it.
   process.on("uncaughtExceptionMonitor", (error, origin) => {
     log.error(`[main-process] ${origin}`, error.stack ?? error.message);
   });

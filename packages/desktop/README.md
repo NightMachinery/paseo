@@ -17,10 +17,9 @@ for the additional files.
   every 30 seconds. When it exceeds 5 MiB, its last 5 MiB move to
   `chromium.log.old` and the active file is truncated.
 - `reports/report.*.json` contains Node diagnostic reports with JavaScript
-  stack and heap statistics when Node handles a fatal error or uncaught
-  exception. On macOS and Linux, `SIGUSR2` requests a report from the main
-  process. The first sampled high-heap reading in each episode also writes
-  a report. Electron handles native V8 heap OOM before Node can write one,
+  stack and heap statistics for Node fatal errors and uncaught exceptions.
+  On macOS and Linux, `SIGUSR2` requests a report from the main process. The
+  first sampled high-heap reading in each episode also writes a report. Electron handles native V8 heap OOM before Node can write one,
   so check `chromium.log` and Crashpad after that kind of crash. Paseo prunes
   the directory to the newest 10 reports at startup and every five minutes.
 - `Crashpad/` under the profile stores local native minidumps. The startup

@@ -59,12 +59,18 @@ export function enableNodeReports(
   prune();
   setInterval(prune, PRUNE_INTERVAL_MS).unref();
   log.info("[diagnostics] Node diagnostic reports", { directory });
-  return () => {
+  const writeReport = (exception?: Error): void => {
     try {
-      report.writeReport();
+      report.writeReport(undefined, exception);
       prune();
     } catch (error) {
-      log.warn("[diagnostics] could not write heap pressure report", error);
+      log.warn("[diagnostics] could not write Node diagnostic report", error);
     }
   };
+  process.on("uncaughtExceptionMonitor", (error) => {
+    // Node's automatic report is on its fatal path. Electron's handler keeps
+    // these exceptions on the handled path without preventing monitor events.
+    if (process.listenerCount("uncaughtException") > 0) writeReport(error);
+  });
+  return writeReport;
 }
