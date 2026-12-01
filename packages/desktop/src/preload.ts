@@ -16,6 +16,40 @@ const PASEO_BROWSER_PROFILE_PARTITION = "persist:paseo-browser";
 
 type EventHandler = (payload: unknown) => void;
 
+const eventSubscriptions = new Map<
+  string,
+  {
+    handlers: Set<EventHandler>;
+    listener: (_event: Electron.IpcRendererEvent, payload: unknown) => void;
+  }
+>();
+
+function subscribeToDesktopEvent(event: string, handler: EventHandler): () => void {
+  const channel = `paseo:event:${event}`;
+  let subscription = eventSubscriptions.get(channel);
+  if (!subscription) {
+    const handlers = new Set<EventHandler>();
+    const listener = (_event: Electron.IpcRendererEvent, payload: unknown) => {
+      // Snapshot the handlers, like EventEmitter, in case a callback unsubscribes.
+      const callbacks = Array.from(handlers);
+      for (const callback of callbacks) callback(payload);
+    };
+    subscription = { handlers, listener };
+    eventSubscriptions.set(channel, subscription);
+    ipcRenderer.on(channel, listener);
+  }
+  // The same handler can be registered independently by two callers.
+  const callback: EventHandler = (payload) => handler(payload);
+  const { handlers, listener } = subscription;
+  handlers.add(callback);
+  return () => {
+    if (handlers.delete(callback) && handlers.size === 0) {
+      ipcRenderer.removeListener(channel, listener);
+      eventSubscriptions.delete(channel);
+    }
+  };
+}
+
 function readArgValue(prefix: string): string | undefined {
   return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
@@ -54,15 +88,8 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
       } | null>,
   },
   events: {
-    on: (event: string, handler: EventHandler): Promise<() => void> => {
-      const listener = (_ipcEvent: Electron.IpcRendererEvent, payload: unknown) => {
-        handler(payload);
-      };
-      ipcRenderer.on(`paseo:event:${event}`, listener);
-      return Promise.resolve(() => {
-        ipcRenderer.removeListener(`paseo:event:${event}`, listener);
-      });
-    },
+    on: (event: string, handler: EventHandler): Promise<() => void> =>
+      Promise.resolve(subscribeToDesktopEvent(event, handler)),
   },
   window: {
     openNew: (options?: { pendingOpenProjectPath?: string | null }) =>
