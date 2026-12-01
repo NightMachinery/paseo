@@ -364,4 +364,4 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   connections answers. The app returns to a direct connection on the first successful probe
   (checked every 10 s while routed), and a lost or silent active connection makes it probe the
   others at once. Before this, a faster route took over, and a hung origin left the target
-  unreachable. Upstream PR pending (branch `routed-fallback`). Drop when upstream carries it.
+  unreachable. Upstream [#11639](https://github.com/getpaseo/paseo/pull/11639). Drop when it merges.
