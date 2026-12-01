@@ -17,6 +17,7 @@ log.initialize({ spyRendererConsole: true });
 
 import { enableNodeReports } from "./diagnostics/node-reports.js";
 import { startLocalCrashReporter } from "./diagnostics/native-crashes.js";
+import { startMemorySampling } from "./diagnostics/memory-sampling.js";
 import { inheritLoginShellEnv } from "./login-shell-env.js";
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -973,12 +974,13 @@ async function bootstrap(): Promise<void> {
   }
 
   const logDirectory = app.getPath("logs");
-  enableNodeReports(logDirectory, log);
+  const writeHeapPressureReport = enableNodeReports(logDirectory, log);
   startLocalCrashReporter(log);
   logMainProcessEvents(log);
   logElectronProcessEvents(log);
 
   await app.whenReady();
+  startMemorySampling(log, writeHeapPressureReport);
   void startAppUpdatePacing();
 
   const appDistDir = getAppDistDir();
