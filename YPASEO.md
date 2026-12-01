@@ -63,6 +63,15 @@ and run the upstream merge automatically are kept outside this repository.
 
 Each entry: what it is, where it lives, upstream link, when to drop it.
 
+- **Desktop crash diagnostics.** Electron writes lifecycle and memory samples
+  to `main.log`, native V8 failure text to `chromium.log`, Node reports to
+  `reports/`, and local native minidumps to the profile's `Crashpad/` directory.
+  See [Debugging crashes](packages/desktop/README.md#debugging-crashes) for
+  paths and retention. Drop when upstream ships equivalent diagnostics.
+- **Desktop event subscriptions.** The preload shares one IPC listener per
+  channel across mounted workspace subscribers and removes it when the last
+  subscriber leaves. Drop when upstream bounds the same listener fan-out.
+
 - **Background visibility for CLI runs.** `packages/cli/src/commands/agent/run.ts`
   adds `--background` and `--no-background` for agent visibility. Use
   `--no-wait` to return immediately. Upstream:
