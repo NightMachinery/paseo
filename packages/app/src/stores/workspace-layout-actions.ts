@@ -403,6 +403,7 @@ function normalizeWorkspaceTab(value: unknown): WorkspaceTab | null {
     target,
     createdAt: typeof tab.createdAt === "number" ? tab.createdAt : Date.now(),
     ...(tab.state !== undefined ? { state: tab.state } : {}),
+    ...(tab.retainedAfterRemoteClose === true ? { retainedAfterRemoteClose: true } : {}),
   };
 }
 
@@ -1188,7 +1189,11 @@ export function collectAllPanesIncludingHidden(root: SplitNode): SplitPane[] {
 }
 
 function isEphemeralTab(tab: WorkspaceTab): boolean {
-  return tab.target.kind === "commit_diff" || tab.target.kind === "new_tab";
+  return (
+    tab.target.kind === "commit_diff" ||
+    tab.target.kind === "new_tab" ||
+    tab.retainedAfterRemoteClose === true
+  );
 }
 
 function stripEphemeralTabsFromNode(node: SplitNodeInternal): SplitNodeInternal {

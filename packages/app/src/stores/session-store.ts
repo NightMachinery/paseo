@@ -302,6 +302,7 @@ export interface DaemonServerInfo {
   version: string | null;
   machineKind?: string | null;
   desktopManaged?: boolean;
+  permissions?: ServerInfoStatusPayload["permissions"];
   capabilities?: ServerCapabilities;
   features?: ServerInfoStatusPayload["features"];
 }
@@ -315,6 +316,7 @@ export function toDaemonServerInfo(serverInfo: ServerInfoStatusPayload): DaemonS
     ...(serverInfo.desktopManaged !== undefined
       ? { desktopManaged: serverInfo.desktopManaged }
       : {}),
+    ...(serverInfo.permissions ? { permissions: serverInfo.permissions } : {}),
     ...(serverInfo.capabilities ? { capabilities: serverInfo.capabilities } : {}),
     ...(serverInfo.features ? { features: serverInfo.features } : {}),
   };
@@ -837,6 +839,7 @@ function isSessionServerInfoUnchanged(input: {
   nextVersion: string | null;
   nextMachineKind: string | null;
   nextDesktopManaged: boolean | undefined;
+  nextPermissions: DaemonServerInfo["permissions"];
   nextCapabilities: ServerCapabilities | undefined;
   nextFeatures: ServerInfoStatusPayload["features"] | undefined;
   nextServerId: string;
@@ -847,20 +850,23 @@ function isSessionServerInfoUnchanged(input: {
     nextVersion,
     nextMachineKind,
     nextDesktopManaged,
+    nextPermissions,
     nextCapabilities,
     nextFeatures,
   } = input;
-  const prevHostname = currentServerInfo?.hostname?.trim() || null;
-  const prevVersion = currentServerInfo?.version?.trim() || null;
-  const prevMachineKind = currentServerInfo?.machineKind?.trim() || null;
+  if (!currentServerInfo) return false;
+  const prevHostname = currentServerInfo.hostname?.trim() || null;
+  const prevVersion = currentServerInfo.version?.trim() || null;
+  const prevMachineKind = currentServerInfo.machineKind?.trim() || null;
   return (
-    currentServerInfo?.serverId === input.nextServerId &&
+    currentServerInfo.serverId === input.nextServerId &&
     prevHostname === nextHostname &&
     prevVersion === nextVersion &&
     prevMachineKind === nextMachineKind &&
-    currentServerInfo?.desktopManaged === nextDesktopManaged &&
-    areServerCapabilitiesEqual(currentServerInfo?.capabilities, nextCapabilities) &&
-    areServerInfoFeaturesEqual(currentServerInfo?.features, nextFeatures)
+    currentServerInfo.desktopManaged === nextDesktopManaged &&
+    equal(currentServerInfo.permissions, nextPermissions) &&
+    areServerCapabilitiesEqual(currentServerInfo.capabilities, nextCapabilities) &&
+    areServerInfoFeaturesEqual(currentServerInfo.features, nextFeatures)
   );
 }
 
@@ -998,6 +1004,7 @@ export const useSessionStore = create<SessionStore>()(
           const nextVersion = info.version?.trim() || null;
           const nextMachineKind = info.machineKind?.trim() || null;
           const nextDesktopManaged = info.desktopManaged;
+          const nextPermissions = info.permissions;
           const nextCapabilities = info.capabilities;
           const nextFeatures = info.features;
 
@@ -1008,6 +1015,7 @@ export const useSessionStore = create<SessionStore>()(
               nextVersion,
               nextMachineKind,
               nextDesktopManaged,
+              nextPermissions,
               nextCapabilities,
               nextFeatures,
               nextServerId: info.serverId,
@@ -1030,6 +1038,7 @@ export const useSessionStore = create<SessionStore>()(
                   ...(nextDesktopManaged !== undefined
                     ? { desktopManaged: nextDesktopManaged }
                     : {}),
+                  ...(nextPermissions ? { permissions: nextPermissions } : {}),
                   ...(nextCapabilities ? { capabilities: nextCapabilities } : {}),
                   ...(nextFeatures ? { features: nextFeatures } : {}),
                 },

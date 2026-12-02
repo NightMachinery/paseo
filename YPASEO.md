@@ -244,8 +244,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   context on the wire. The client skips unfamiliar tab kinds and plugin contexts in received
   layouts, warns once per client, and uses the existing unavailable panel when a plugin
   cannot supply its view. Filtering affects only the received copy. A pane that contains only the
-  launcher opens the first tab it receives from another client. Proposed upstream in PR
-  #10420 (Discussion #10419); related: issue #5886, PR #5887.
+  launcher opens the first tab it receives from another client. Viewers receive the shared
+  layout, offline edits replay when the workspace reconnects, and a remotely closed file
+  stays open locally while its editor has unsaved changes. Proposed upstream in PR
+  #10420 (Discussion #10419). Related work is in issue #5886 and PR #5887.
 - **Use zod-aot 0.21.8 for protocol validation.** Carries the generator cleanup
   and loose session tags from upstream PR #10296. This release includes the
   fixes for nested discriminated unions and both former local compiler patches.
