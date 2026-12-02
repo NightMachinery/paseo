@@ -75,6 +75,19 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   #11689 (the Copilot usage source reads only github.com's token from gh's
   `hosts.yml`). Drop when a release tag containing both is merged; the merge
   should resolve to upstream's identical text.
+- **Provider login from Paseo.** When a provider's login on a host expires,
+  the daemon runs the provider's own login (`claude auth login`,
+  `codex login --device-auth`) with the same command and environment its
+  agents use, and the app (a Log in callout and a Settings button) or
+  `paseo provider login <provider>` relays the sign-in link and the code.
+  On macOS this is the way to log in remotely: a login over SSH cannot reach
+  the locked keychain and lands in a file the daemon's agents never read.
+  Server: `packages/server/src/server/agent/provider-login/`; app:
+  `packages/app/src/provider-login/`; requests `provider.login.*` behind the
+  `providerLogin` feature, owner access only. Upstream PR #11807 (Discussion
+  #11804). Drop when upstream ships it or an equivalent login flow. Merge
+  conflicts are likely in `protocol/src/messages.ts`, the i18n resource
+  files, the `session.ts` dispatch and `provider-detail.tsx`.
 - **Desktop event subscriptions.** The preload shares one IPC listener per
   channel across mounted workspace subscribers and removes it when the last
   subscriber leaves. Drop when upstream bounds the same listener fan-out.
