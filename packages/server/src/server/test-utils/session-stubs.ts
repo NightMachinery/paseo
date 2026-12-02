@@ -193,6 +193,12 @@ export interface ProviderSnapshotManagerSpies {
     typeof vi.fn<ProviderSnapshotManager["applyMutableProviderConfig"]>
   >;
   destroy: ReturnType<typeof vi.fn<ProviderSnapshotManager["destroy"]>>;
+  logins: {
+    start: ReturnType<typeof vi.fn<ProviderSnapshotManager["logins"]["start"]>>;
+    complete: ReturnType<typeof vi.fn<ProviderSnapshotManager["logins"]["complete"]>>;
+    cancel: ReturnType<typeof vi.fn<ProviderSnapshotManager["logins"]["cancel"]>>;
+    cancelOwnedBy: ReturnType<typeof vi.fn<ProviderSnapshotManager["logins"]["cancelOwnedBy"]>>;
+  };
 }
 
 export function createProviderSnapshotManagerStub(): {
@@ -255,7 +261,19 @@ export function createProviderSnapshotManagerStub(): {
   const on = vi.fn();
   const off = vi.fn();
   const destroy = vi.fn<ProviderSnapshotManager["destroy"]>();
+  const logins = {
+    start: vi.fn<ProviderSnapshotManager["logins"]["start"]>(async () => {
+      throw new Error("createProviderSnapshotManagerStub: logins.start not stubbed");
+    }),
+    complete: vi.fn<ProviderSnapshotManager["logins"]["complete"]>(async () => ({
+      loggedIn: false,
+      error: "not stubbed",
+    })),
+    cancel: vi.fn<ProviderSnapshotManager["logins"]["cancel"]>(() => false),
+    cancelOwnedBy: vi.fn<ProviderSnapshotManager["logins"]["cancelOwnedBy"]>(),
+  };
   const stub = {
+    logins,
     supportsConfigRequiredProvider: () => false,
     getSnapshot,
     refreshSnapshotForCwd,
@@ -301,6 +319,7 @@ export function createProviderSnapshotManagerStub(): {
     getProviderDiagnostic,
     applyMutableProviderConfig,
     destroy,
+    logins,
   };
 }
 

@@ -2221,6 +2221,8 @@ export class VoiceAssistantWebSocketServer {
         usageSetting: true,
         usageSources: true,
         providerInstallation: true,
+        // COMPAT(providerLogin): added after v0.19.0-beta.1, remove gate after 2027-06-01.
+        providerLogin: true,
         ownedSubscriptions: true,
         providerOptionControls: true,
         entityMetadata: true,
