@@ -16,6 +16,7 @@ import { updateEvilAppState } from "./engine/app-state";
 import { attachEvilController, cancelPending, syncEvilState } from "./engine/controller.web";
 import { isTextBox, selectedTextBox } from "./engine/focus.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled, useYpaseoEvilEnabled } from "./settings";
+import { EvilKeymapBanner } from "./ui/keymap-banner.web";
 import { EvilPalette } from "./ui/palette.web";
 import { EvilRegionLine } from "./ui/region-line.web";
 import { EvilStatusLine } from "./ui/status-line.web";
@@ -81,6 +82,7 @@ function EvilSurfaces({ showStatusLine }: { showStatusLine: boolean }) {
   return (
     <>
       <ThemedEvilStyle />
+      <EvilKeymapBanner />
       {showStatusLine ? <EvilStatusLine /> : null}
       <EvilWhichKey />
       <EvilPalette />

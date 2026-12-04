@@ -1,5 +1,7 @@
-// YPaseo fork: see YPASEO.md. Evil's command registry and keymap, built once from the built-in
-// keymap file (M2 adds the user's file over it). Dispatch, which-key, M-x and help all read these.
+// YPaseo fork: see YPASEO.md. Evil's command registry and the keymap in force: the built-in keymap
+// file, with the user's keys.edn over it once it loads (keymap/user-keys.ts). Dispatch, which-key,
+// M-x and help all read these.
+import { KEYMAP_FILE_COMMANDS } from "../commands/keymap-file";
 import { MODE_COMMANDS } from "../commands/modes.web";
 import { createCommandRegistry, type CommandRegistry } from "../commands/registry";
 import { REGION_COMMANDS } from "../commands/regions.web";
@@ -7,13 +9,14 @@ import { SCROLL_COMMANDS } from "../commands/scroll.web";
 import { STOCK_COMMANDS } from "../commands/stock-commands";
 import { DEFAULT_KEYS } from "../keymap/default-keys";
 import { allBindings, buildKeymap, type Binding, type Keymap } from "../keymap/effective";
-import { readKeyFile } from "../keymap/keyfile";
+import { readKeyFile, type KeyFile } from "../keymap/keyfile";
 
 export const EVIL_COMMAND_DEFINITIONS = [
   ...MODE_COMMANDS,
   ...REGION_COMMANDS,
   ...SCROLL_COMMANDS,
   ...STOCK_COMMANDS,
+  ...KEYMAP_FILE_COMMANDS,
 ];
 
 interface EvilRuntime {
@@ -23,17 +26,36 @@ interface EvilRuntime {
 }
 
 let runtime: EvilRuntime | null = null;
+let registryCache: CommandRegistry | null = null;
+let baseKeys: KeyFile | null = null;
 
-/** The registry and keymap; a broken built-in keymap is a bug, so it throws. */
+function evilRegistry(): CommandRegistry {
+  registryCache ??= createCommandRegistry(EVIL_COMMAND_DEFINITIONS);
+  return registryCache;
+}
+
+/**
+ * The keymap with the user's file over the built-in one (null: built-in alone). Throws a
+ * KeymapError when the user's file is wrong; a broken built-in keymap is a bug and throws too.
+ * Nothing changes until setEvilKeymap puts the result in force.
+ */
+export function buildEvilKeymap(user: KeyFile | null): Keymap {
+  baseKeys ??= readKeyFile(DEFAULT_KEYS);
+  return buildKeymap({ base: baseKeys, user, commands: evilRegistry().ids() });
+}
+
+/** Puts a keymap in force; dispatch, which-key and help read it from the next key on. */
+export function setEvilKeymap(keymap: Keymap): void {
+  runtime = { registry: evilRegistry(), keymap, bindings: allBindings(keymap) };
+}
+
+/** The registry and the keymap in force. Read it at use time: the user's file can replace it. */
 export function getEvilRuntime(): EvilRuntime {
   if (!runtime) {
-    const registry = createCommandRegistry(EVIL_COMMAND_DEFINITIONS);
-    const keymap = buildKeymap({
-      base: readKeyFile(DEFAULT_KEYS),
-      user: null,
-      commands: registry.ids(),
-    });
-    runtime = { registry, keymap, bindings: allBindings(keymap) };
+    setEvilKeymap(buildEvilKeymap(null));
+  }
+  if (!runtime) {
+    throw new Error("evil runtime did not build");
   }
   return runtime;
 }

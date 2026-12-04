@@ -2,9 +2,12 @@
 // with withUnistyles, so only this leaf re-renders when Paseo's theme changes.
 import { withUnistyles } from "react-native-unistyles";
 import { EVIL_CSS, evilThemeTokens, evilVariables, type EvilThemeTokens } from "./evil-css";
+import { KEYMAP_BANNER_CSS } from "./keymap-banner-css";
 
 function EvilStyle({ tokens }: { tokens: EvilThemeTokens }) {
-  return <style data-ypaseo-evil-style="true">{`${evilVariables(tokens)}${EVIL_CSS}`}</style>;
+  return (
+    <style data-ypaseo-evil-style="true">{`${evilVariables(tokens)}${EVIL_CSS}${KEYMAP_BANNER_CSS}`}</style>
+  );
 }
 
 export const ThemedEvilStyle = withUnistyles(EvilStyle, evilThemeTokens);

@@ -15,6 +15,8 @@ export const DEFAULT_KEYS = `
 
   ; Help and pickers.
   "SPC h s" :stock-shortcuts
+  "SPC h r" :keymap-reload  "SPC h x" :keymap-problems-hide
+  "SPC f e" "keys file"  "SPC f e d" :keymap-open
   ":" :m-x  "M-x" :m-x  "SPC :" :m-x
   "SPC SPC" :find  "SPC RET" :workspace-switch
   "SPC s f" :files-search  "SPC s w" :workspace-switch
