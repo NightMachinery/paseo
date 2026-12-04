@@ -49,6 +49,8 @@ body:has(.ev-modeline) .ev-scrim{bottom:var(--ev-modeline-h)}
 
 .ev-or{color:var(--ev-muted);padding:0 3px;font-size:11px}
 .ev-keylist{display:inline-flex;flex-wrap:wrap;align-items:center;row-gap:3px}
+.ev-keygroup{display:contents}
+.ev-keyalt{display:inline-flex;align-items:center;white-space:nowrap}
 
 .ev-help{background:var(--ev-solid);border:1px solid var(--ev-border-strong);
   border-radius:14px;box-shadow:var(--ev-shadow);display:flex;flex-direction:column;
@@ -80,13 +82,16 @@ body:has(.ev-modeline) .ev-scrim{bottom:var(--ev-modeline-h)}
 
 .ev-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;
   padding:16px 20px}
+/* A card is one grid, so its keys share a column: as wide as its widest keys (104 px at least),
+   and every description starts on the same rail. */
 .ev-card{border:1px solid var(--ev-border);border-radius:10px;padding:12px 14px;
-  background:var(--ev-sunken)}
-.ev-card-title{margin:0 0 7px;padding-bottom:6px;border-bottom:1px solid var(--ev-border);
-  font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;
-  color:var(--ev-accent)}
-.ev-card-row{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:3.5px 0;
-  align-items:center}
+  background:var(--ev-sunken);display:grid;grid-template-columns:minmax(104px,max-content) 1fr;
+  column-gap:12px;align-content:start}
+.ev-card-title{grid-column:1/-1;margin:0 0 7px;padding-bottom:6px;
+  border-bottom:1px solid var(--ev-border);font-size:11px;font-weight:700;letter-spacing:0.05em;
+  text-transform:uppercase;color:var(--ev-accent)}
+.ev-card-row{display:contents}
+.ev-card-row>*{padding:3.5px 0;align-self:center}
 .ev-card-row .ev-kbd{background:var(--ev-surface)}
 
 .ev-bind-section{padding:6px 20px 12px}

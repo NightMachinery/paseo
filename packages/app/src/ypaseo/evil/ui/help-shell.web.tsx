@@ -12,6 +12,7 @@ import {
 } from "../engine/help.web";
 import { HELP_TEXT } from "../commands/help";
 import { Chord } from "./keycaps.web";
+import { groupKeys } from "./key-groups";
 
 const HELP_SURFACE_PROPS = { [HELP_SURFACE_ATTRIBUTE]: "help" };
 const HELP_SCROLLER_PROPS = { [HELP_SCROLLER_ATTRIBUTE]: "true" };
@@ -50,14 +51,23 @@ function closeOnScrim(event: PointerEvent<HTMLDivElement>) {
   }
 }
 
-/** Equivalent keys, each as keycaps, separated by a quiet slash. */
+/**
+ * Equivalent keys as keycaps, separated by a quiet slash. Chords that differ only in their last
+ * key share their first keys (`C-w` `h` / `j` / `k` / `l`). A line breaks only between
+ * alternatives, and a slash stays with the key after it.
+ */
 export function KeyList({ keys }: { keys: readonly string[] }) {
+  const groups = groupKeys(keys);
   return (
     <span className="ev-keylist">
-      {keys.map((chord, at) => (
-        <span key={chord}>
-          {at > 0 ? <span className="ev-or">/</span> : null}
-          <Chord keys={chord} />
+      {groups.map((group, at) => (
+        <span className="ev-keygroup" key={`${group.prefix.join(" ")}|${group.finals.join(" ")}`}>
+          {group.finals.map((final, index) => (
+            <span className="ev-keyalt" key={final}>
+              {at > 0 || index > 0 ? <span className="ev-or">/</span> : null}
+              <Chord keys={index === 0 ? [...group.prefix, final].join(" ") : final} />
+            </span>
+          ))}
         </span>
       ))}
     </span>

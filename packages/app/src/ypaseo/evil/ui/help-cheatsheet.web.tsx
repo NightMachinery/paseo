@@ -1,16 +1,12 @@
 // YPaseo fork: see YPASEO.md. The `?` cheatsheet: curated cards of the keys worth learning first
 // (commands/help.ts names them by command id), with the keys looked up in the effective map, so
 // a remapped key shows its new binding and an unbound command drops out of its card.
-import {
-  cheatsheetNow,
-  EVIL_KEYMAP_FILE_PATH,
-  HELP_TEXT,
-  type CheatsheetCardNow,
-} from "../commands/help";
+import { EVIL_KEYMAP_FILE_PATH, HELP_TEXT, type CheatsheetCardNow } from "../commands/help";
 import type { Keymap } from "../keymap/effective";
 import { primaryKey } from "../keymap/effective";
 import { useKeymapInForce } from "./keymap-in-force.web";
 import { HelpShell, KeyHint, KeyList, type KeyHintData } from "./help-shell.web";
+import { cheatsheetCards } from "./key-groups";
 
 const CHEATSHEET_TEXT = {
   everyKey: "every key",
@@ -77,7 +73,7 @@ function Card({ card }: { card: CheatsheetCardNow }) {
 }
 
 function CheatsheetBody({ keymap }: { keymap: Keymap }) {
-  const cards = cheatsheetNow(keymap);
+  const cards = cheatsheetCards(keymap);
   const hints = boundHints(keymap, HELP_HINTS);
   const fileHints = boundHints(keymap, FILE_HINTS);
   const footer = (
