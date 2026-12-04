@@ -398,7 +398,10 @@ test("evil nav: keys in a stock menu", async ({ page }) => {
           : [];
         return items.findIndex((item) => item === document.activeElement);
       });
-    // The menu focuses its first item a frame after it opens.
+    // The menu focuses its first item a frame after it opens, and again as it settles; a key
+    // between the two would be undone by the second.
+    await expect.poll(focusedIndex).toBe(0);
+    await expectMenuSettled(page);
     await expect.poll(focusedIndex).toBe(0);
     const first = 0;
     await page.keyboard.press("j");
