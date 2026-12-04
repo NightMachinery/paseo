@@ -53,7 +53,7 @@ import {
   noteCaptureOpened,
   syncCaptureOverlay,
 } from "./capture-overlay.web";
-import { noteEvilCommand } from "./keep-normal.web";
+import { noteEvilCommand, takeBackLateFocus } from "./keep-normal.web";
 import { getEvilRuntime } from "./runtime.web";
 import { showEvilFeedback, useEvilUiStore } from "./store";
 import { webviewStrokes } from "./webview-prefixes";
@@ -306,6 +306,9 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   }
   if (stockChordPending && machine.pending.length === 0) {
     return false;
+  }
+  if (!fromPage && !event.isComposing) {
+    takeBackLateFocus();
   }
   const env = environment();
   const escapes = stroke === "ESC" || stroke === "C-g" || stroke === "C-[";

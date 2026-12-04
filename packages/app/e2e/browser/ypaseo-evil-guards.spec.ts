@@ -3,7 +3,8 @@
 // position and leaves typing alone; an IME composition is never read; a held key repeats only a
 // repeatable command; a native confirmation leaves the region and the selected box as they were;
 // and evil's own surfaces sit above stock overlays (Escape closes M-x before a hover card, and M-x
-// above a sheet keeps what the user typed while a menu or an untouched sheet is closed first).
+// above a sheet keeps what the user typed while a menu or an untouched sheet is closed first); and
+// a key typed the moment stock focuses the composer on its own is read in Normal mode, not typed.
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { clickNewChat, getActiveTabTestId, gotoWorkspace } from "../support/helpers/launcher";
@@ -334,6 +335,49 @@ test("evil guards: a native confirmation leaves the region and the selected box"
     await expect(shown).toHaveAttribute("data-testid", "message-input-root");
     await page.keyboard.press("i");
     await expect(modeBadge(page)).toHaveText("INSERT");
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+/** Focuses the composer the way stock's late autofocus does: from code, with no key or click. */
+async function focusComposerFromCode(page: Page): Promise<void> {
+  await composerInput(page).evaluate((element) => element.focus());
+}
+
+test("evil guards: a key in the moment stock focuses the composer on its own is not typed", async ({
+  page,
+}) => {
+  const workspace = await openWorkspace(page, "evil-guard-late-focus-");
+  try {
+    const input = composerInput(page);
+
+    // Nothing pressed for a second, then the composer takes focus on its own, and `i` follows at
+    // once: the user saw Normal mode, so `i` enters the box instead of typing an "i".
+    await page.waitForTimeout(1100);
+    await focusComposerFromCode(page);
+    await page.keyboard.press("i");
+    await expect(modeBadge(page)).toHaveText("INSERT");
+    await expect(input).toHaveValue("");
+
+    // A key typed after the user could see Insert mode is text, as before.
+    await page.keyboard.press("Escape");
+    await toNormal(page);
+    await page.waitForTimeout(1100);
+    await focusComposerFromCode(page);
+    await expect(modeBadge(page)).toHaveText("INSERT");
+    await page.waitForTimeout(500);
+    await page.keyboard.press("i");
+    await expect(input).toHaveValue("i");
+
+    // A focus the user asked for (`i`) keeps every key typed right after it.
+    await input.fill("");
+    await page.keyboard.press("Escape");
+    await toNormal(page);
+    await page.waitForTimeout(1100);
+    await page.keyboard.press("i");
+    await page.keyboard.type("hello");
+    await expect(input).toHaveValue("hello");
   } finally {
     await workspace.cleanup();
   }
