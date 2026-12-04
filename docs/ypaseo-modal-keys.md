@@ -40,10 +40,13 @@ With modal keys on, a 26 px row along the bottom of the window shows, from left 
 
 - **Normal**: the focus is not in a text box. Plain keys are commands.
 - **Insert**: the focus is in a text box (the composer, a search field, a form). Typing is never
-  read; only chords with Control or Alt reach the keymap (`M-x`, `C-c`, `M-'`).
+  read; only chords with Control or Alt reach the keymap (`M-x`, `C-c`, `M-'`). While a picker
+  is open (the composer's `/` and `@` menus, a dialog's search), `C-n` and `C-p` move in it.
 - **Raw**: a terminal, a code editor with its own vim mode on, or the browser tab's page. These
   keep every plain key, Escape included. `C-\ C-n` (Neovim's terminal escape) leaves them for
-  Normal mode, and `i` goes back.
+  Normal mode with the surface selected, and `i` goes back. A browser page hands the app only
+  the keys the app asks for: with modal keys on, that is `C-\`, and once `C-\` is typed, `C-n`
+  and `C-g` until the chord ends. Everything else stays with the page.
 - **Dialog**: a stock dialog, sheet, menu or picker is open. `j`/`k` move through it, `RET`
   presses the focused item, `q` closes it, and `f` hints its items.
 
@@ -70,32 +73,42 @@ with text selected in the box, `C-c` copies instead) or with `, s` in Normal mod
 `+name`) open further panels. `DEL` takes back one key, `ESC` cancels. Each group with its most
 useful keys:
 
-- `SPC b`, the focused tab: `d` close, `r` rename, `R` reload, `n`/`N` next and previous,
-  `O` close the others, `f` reveal its file in the tree.
+- `SPC b`, the focused tab: `b` switch to a tab by name, `d` close, `r` rename, `R` reload,
+  `n`/`N` next and previous, `m` the tab's menu, `O` close the others, `f` reveal its file in
+  the tree.
 - `SPC d`, the workspace shown: `f` switch, `r` rename, `p` pin, `a` archive, `u` undo the
-  archive, `s` set up.
+  archive, `s` set up, `d` mark it read, `m` its menu, `e` open it in your editor, `x` its
+  scripts.
 - `SPC f`, files: `f` find a file, `t` the file tree, `e d` open your keymap file.
-- `SPC g`, git: `g` the changes, `r` the pull request.
+- `SPC g`, git: `g` the changes, `r` the pull request, `m` the git menu (every action that
+  applies, such as merge or pull and push), `c` commit, `p` push, `l` pull.
 - `SPC h`, help: `b` every key, `k` describe a key, `f` describe a command, `c` the cheatsheet,
   `s` Paseo's own shortcuts, `r` reload the keymap file.
 - `SPC i`, the composer: `i` into it, `s` send, `m` next agent mode, `M` pick a model, `e` next
-  effort, `v` dictation.
+  effort, `v` dictation, `f` attach a file.
 - `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree.
-- `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer.
+- `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer,
+  `u` usage.
 - `SPC p`, projects: `p` open a project, `w` new worktree.
+- `SPC s`, search: `s` find in the focused chat, terminal or file, `f` find a file, `w` switch
+  workspace.
 - `SPC t`, toggles: `b` sidebar, `e` explorer, `f` focus mode, `t` theme, `k` modal keys.
 - `SPC w` (and `C-w`), panes: `h`/`j`/`k`/`l` move between panes, `v`/`s` split, `c` close,
   `H`/`J`/`K`/`L` move the tab, `1`/`2`/`3` sidebar, main area, explorer.
 - `SPC 1` to `SPC 9`: the workspace in that place in the sidebar.
 - `SPC SPC`: Paseo's command center. `SPC :`, `:` and `M-x`: evil's command palette.
+- `SPC ,` (and `SPC b b`): the tab switcher, the command palette listing the workspace's tabs.
+  Type to filter, `RET` switches.
 
 Short keys for frequent commands, each also in a group: `c` new agent, `p` pin the workspace,
 `u` undo an archive, `J`/`K` (or `C-j`/`C-k`) next and previous workspace, `g t`/`g T` next and
-previous tab, `n`/`N` the next workspace that needs attention.
+previous tab, `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
+terminal or file.
 
 `g` goes places: `g h` home, `g s` Settings, `g l` sessions, `g a` schedules, `g c` changes,
 `g e` files, `g p` pull request, `g r` reload the tab. `y` copies: `y p` path, `y b` branch,
-`y i` the tab's id, `y r` resume command, `y f` the text of something picked by hint.
+`y i` the tab's id, `y r` resume command, `y y` the agent's last reply, `y f` the text of
+something picked by hint.
 
 ## Moving around
 
@@ -118,10 +131,17 @@ letters mean the same thing everywhere: `m` menu, `r` rename or reload, `o` open
 stop, and a capital `D` for the destructive action, behind its usual confirmation.
 
 - An agent tab: `, s` stop the agent, `, r` reload, `, R` rename, `, t` the transcript, `, b` to
-  the bottom.
+  the bottom, `, m` the tab's menu.
 - A permission request: `, y` allow once, `, a` always allow, `, n` deny.
 - A question from the agent: `, 1` to `, 9` pick an option, `, o` write an answer.
-- A terminal tab: `, R` rename, `, D` close.
+- A terminal tab: `, R` rename, `, /` find, `, y` copy its id, `, m` the tab's menu, `, D` close.
+- A browser tab: `, r` reload, `, H`/`, L` back and forward, `, l` the address bar, `, y` copy
+  the address, `, o` open it in the system browser, `, m` the tab's menu, `, D` close.
+- A file tab: `, y`/`, Y` copy the path or the relative path, `, f` reveal it in the file tree,
+  `, o` (or `, e`) open it in its default app, `, O` show it in the file manager, `, /` find,
+  `, m` the tab's menu, `, D` close.
+- Settings: `, j`/`, k` (or `, n`/`, N`) the next and previous section, `, /` (or `, i`) the
+  page's search or first control.
 - A workspace row with the cursor on it: `, r` rename, `, p` pin, `, d` mark read or unread,
   `, y` copy its path, `, b` copy its branch, `, x` select, `, D` archive.
 - A file tree row: `, r` rename, `, y`/`, Y` copy the path or the relative path, `, v` open to
@@ -177,7 +197,8 @@ chord to a command (`:command-id`), removes a built-in key (`nil`), or names a w
 
 The named maps, most specific first: `:dialog`; the region maps `:sidebar`, `:chat`, `:tree`,
 `:changes`, `:page`; `:normal`; `:insert` and `:raw`; and the localleader maps `:agent`,
-`:permission`, `:question`, `:terminal-tab`, `:workspace-row`, `:tree-row`, `:changes-row`.
+`:permission`, `:question`, `:terminal-tab`, `:browser-tab`, `:file-tab`, `:settings`,
+`:workspace-row`, `:tree-row`, `:changes-row`.
 
 If any entry is wrong, the app ignores the whole file and keeps the last good keys (the built-in
 ones at first). A banner above the status line names the line and the problem; `SPC h x` hides
@@ -191,11 +212,8 @@ is no file, and the built-in keys apply.
 - A cursor on the rows of a chat transcript. The transcript is virtualized; hints reach what is
   on screen.
 - Plain keys inside a browser tab's page: the page keeps them. Only the exit chord leaves it.
+  After `C-\` from a page, a plain key goes to the page, and the which-key panel stays until
+  `C-n` or `C-g` ends the chord (or a click in the app).
 - Phones and tablets: the native apps behave as stock Paseo.
 - Hiding the status line on a touch screen with no hardware keyboard. On a tablet-sized web
   layout with modal keys on, the status line shows.
-- Some keys of the design are still being added: the tab switcher (`SPC ,` and `SPC b b`), the
-  tab and workspace menus (`SPC b m`, `SPC d m`), search in the focused surface (`/`,
-  `SPC s s`), the remaining git and workspace keys (`SPC g m/c/p/l`, `SPC d d/e/x`), attach a
-  file (`SPC i f`), usage (`SPC o u`), copy the last turn (`y y`), and localleader keys for
-  browser tabs, file tabs and Settings.

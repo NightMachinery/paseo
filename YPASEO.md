@@ -413,6 +413,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     `<YpaseoEvilSettingsSection />` on the "Chat and panes" page (native renders null).
   - `packages/desktop/src/daemon/daemon-manager.ts`: the import and
     `...createEvilKeymapFileCommandHandlers()` beside `createOpenTranscriptCommandHandlers()`.
+  - `packages/app/src/keyboard/internal/sources/index.web.ts`: the import and
+    `withYpaseoEvilWebviewKeys(policy)` around the policy `publishKeyboardPolicy` sends to the
+    desktop browser. A browser tab's page keeps every key unless it matches a published prefix,
+    so without this `C-\` never leaves a page. Evil adds the strokes that start a `:raw`
+    sequence, and while one is half typed from the page, the strokes that can follow and `C-g`.
+    With modal keys off it adds nothing.
 
   When upstream changes these:
   - `use-shortcuts.ts` (the keyboard pipeline): keep the evil hook last in `beforeResolve`,
@@ -422,7 +428,13 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     `keyboard-shortcut-sequence.spec.ts` (modal keys off and on) show whether it still works.
   - A new stock binding action, dispatcher action or static command-center entry: the
     exhaustive maps in `ypaseo/evil/commands/stock.ts` fail the typecheck until it gets an
-    evil command or a reason (see the rule in `CLAUDE.md`).
+    evil command or a reason (see the rule in `CLAUDE.md`). Command-center entries built at run
+    time (the workspace's entries, git actions, agent controls, a new file that registers
+    entries) are checked by `ypaseo/evil/engine/coverage.test.ts` instead.
+  - `index.web.ts` (the browser key policy): if upstream renames `publishKeyboardPolicy` or
+    changes `BrowserKeyboardPolicy` or `BrowserShortcutPrefix`, keep the wrapper on whatever is
+    sent, and update `ypaseo/evil/engine/webview-prefixes.ts`. The page test in
+    `e2e/browser/ypaseo-evil-raw.spec.ts` shows whether the exit chord still gets through.
   - `_layout.tsx`: the host must stay inside `CommandCenterProvider` and
     `KeyboardActionDispatcherProvider`, in the column under the workspace chrome.
   - The settings page: move the row beside the editor's vim switch wherever that goes.
