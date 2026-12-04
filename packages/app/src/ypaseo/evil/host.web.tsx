@@ -18,6 +18,8 @@ import { isTextBox, selectedTextBox } from "./engine/focus.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled, useYpaseoEvilEnabled } from "./settings";
 import { EvilHelpViews } from "./ui/help-views.web";
 import { EvilKeymapBanner } from "./ui/keymap-banner.web";
+import { EvilCursorRing } from "./ui/cursor-ring.web";
+import { EvilHints } from "./ui/hints.web";
 import { EvilPalette } from "./ui/palette.web";
 import { EvilRegionLine } from "./ui/region-line.web";
 import { EvilStatusLine } from "./ui/status-line.web";
@@ -89,6 +91,8 @@ function EvilSurfaces({ showStatusLine }: { showStatusLine: boolean }) {
       <EvilPalette />
       <EvilHelpViews />
       <EvilRegionLine />
+      <EvilCursorRing />
+      <EvilHints />
     </>
   );
 }

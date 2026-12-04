@@ -71,6 +71,8 @@ export interface EvilUiState {
   captureBadge: string | null;
   /** Whether a text box Escape left is still outlined for `i`. */
   hasSelectedBox: boolean;
+  /** The list cursor's row and the rendered row count, for the right cluster ("3/17"). */
+  listPosition: { index: number; total: number } | null;
 }
 
 export const INITIAL_EVIL_UI: EvilUiState = {
@@ -88,6 +90,7 @@ export const INITIAL_EVIL_UI: EvilUiState = {
   help: null,
   captureBadge: null,
   hasSelectedBox: false,
+  listPosition: null,
 };
 
 export const useEvilUiStore = create<EvilUiState>()(() => INITIAL_EVIL_UI);

@@ -3,6 +3,7 @@
 // pending count and sequence, and the last feedback.
 import { useEvilUiStore, type EvilUiState } from "../engine/store";
 import { pendingLabel } from "../engine/controller.web";
+import { positionText } from "../commands/list-motion";
 import { Chord } from "./keycaps.web";
 
 type BadgeTone = "normal" | "insert" | "leader" | "local" | "capture" | "raw";
@@ -70,6 +71,11 @@ export function EvilStatusLine() {
         </span>
       ) : null}
       <span className="ev-spacer" />
+      {state.listPosition ? (
+        <span className="ev-position" data-testid="ypaseo-evil-position">
+          {positionText(state.listPosition.index, state.listPosition.total)}
+        </span>
+      ) : null}
       <span className="ev-cues">
         <Chord keys="SPC" /> leader · <Chord keys="," /> local · <Chord keys="M-x" /> commands
       </span>

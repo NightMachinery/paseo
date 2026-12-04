@@ -5,6 +5,7 @@ import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
 import { detectMode, leaveTextBox, selectBox, selectedTextBox } from "../engine/focus.web";
 import { openPalette } from "../engine/palette.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled } from "../settings";
+import { clearListCursor } from "./list-adapters.web";
 import type { EvilCommandDefinition } from "./registry";
 import { dispatchAction, runBindingAction } from "./stock";
 
@@ -25,6 +26,9 @@ function escapeOneStep(): boolean {
   }
   if (selectedTextBox()) {
     selectBox(null);
+    return true;
+  }
+  if (clearListCursor()) {
     return true;
   }
   if (getEvilAppState().pathname.startsWith("/settings")) {

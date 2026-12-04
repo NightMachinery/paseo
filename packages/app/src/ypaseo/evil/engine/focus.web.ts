@@ -9,11 +9,14 @@ import {
   findPaneById,
   type WorkspaceLayout,
 } from "@/stores/workspace-layout-actions";
+import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
+import { agentContexts, promptKindFor, type PromptKind } from "../commands/permission-prompt";
 import type { ContextMapName, MapName } from "../keymap/keyfile";
 import { getEvilAppState } from "./app-state";
 import type { EvilMode } from "./machine";
+import { useEvilNavStore, type EvilListId } from "./nav-store";
 import { useEvilUiStore, type EvilRegion, type RawSurface } from "./store";
 
 const SELECTED_ATTRIBUTE = "data-ypaseo-evil-selected";
@@ -63,10 +66,11 @@ export interface DetectedMode {
 
 /** The mode the page is in now. Evil's own palette is handled before this is asked. */
 export function detectMode(): DetectedMode {
-  if (hasActiveOverlay()) {
-    return { mode: "dialog", rawSurface: null };
-  }
   const active = document.activeElement;
+  // A text box inside a stock dialog is Insert as everywhere; the dialog keeps its own Escape.
+  if (hasActiveOverlay()) {
+    return { mode: isTextBox(active) ? "insert" : "dialog", rawSurface: null };
+  }
   const raw = rawSurfaceOf(active);
   if (raw) {
     return { mode: "raw", rawSurface: raw };
@@ -246,10 +250,55 @@ const CONTEXT_BY_TAB_KIND: Readonly<Record<string, ContextMapName>> = {
   terminal: "terminal-tab",
 };
 
-/** The context maps for what is open in the region, most specific first. */
+/** The list with evil's cursor in a region: sidebar rows, the file tree, the changed files. */
+export function listIdFor(region: EvilRegion, tabKind: string | null): EvilListId | null {
+  if (region === "sidebar") return sidebarElement() ? "sidebar" : null;
+  if (tabKind === "files") return "tree";
+  if (tabKind === "changes_tree") return "changes";
+  return null;
+}
+
+const ROW_CONTEXT: Readonly<Record<EvilListId, ContextMapName>> = {
+  sidebar: "workspace-row",
+  tree: "tree-row",
+  changes: "changes-row",
+};
+
+/** The agent shown in the region's focused tab, or null. */
+function focusedAgentId(region: EvilRegion): string | null {
+  const view = workspaceLayout();
+  if (!view || region === "sidebar") {
+    return null;
+  }
+  const paneId = region === "explorer" ? view.explorerPaneId : focusedMainPaneId(view);
+  const pane = paneId ? findPaneById(view.layout.root, paneId) : null;
+  const tab = collectAllTabs(view.layout.root).find((entry) => entry.tabId === pane?.focusedTabId);
+  return tab?.target.kind === "agent" ? tab.target.agentId : null;
+}
+
+/** The pending permission or question of the agent in the region's focused tab, if any. */
+export function focusedPrompt(region: EvilRegion): PromptKind | null {
+  const serverId = getEvilAppState().workspace?.serverId ?? null;
+  if (!serverId) {
+    return null;
+  }
+  const pending = useSessionStore.getState().sessions[serverId]?.pendingPermissions ?? null;
+  return promptKindFor(pending?.values() ?? null, focusedAgentId(region));
+}
+
+/** The context maps for what is open in the region, most specific first: the row under the list
+ * cursor, else the focused tab (a pending permission or question above its agent map). */
 export function contextsFor(region: EvilRegion, tabKind: string | null): ContextMapName[] {
+  const list = listIdFor(region, tabKind);
+  const cursor = useEvilNavStore.getState().cursor;
+  if (list && cursor?.list === list) {
+    return [ROW_CONTEXT[list]];
+  }
   if (region === "sidebar" || tabKind === null) {
     return [];
+  }
+  if (tabKind === "agent") {
+    return agentContexts(focusedPrompt(region));
   }
   const context = CONTEXT_BY_TAB_KIND[tabKind];
   return context ? [context] : [];
@@ -264,6 +313,8 @@ export function stackFor(mode: EvilMode, region: EvilRegion, tabKind: string | n
   if (region === "main" && (tabKind === "agent" || tabKind === "provider_subagent")) {
     return ["chat", "normal"];
   }
+  if (tabKind === "files") return ["tree", "page", "normal"];
+  if (tabKind === "changes_tree") return ["changes", "page", "normal"];
   return ["page", "normal"];
 }
 

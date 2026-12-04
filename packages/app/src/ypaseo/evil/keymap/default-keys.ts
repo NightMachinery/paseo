@@ -22,6 +22,7 @@ export const DEFAULT_KEYS = `
   ":" :m-x  "M-x" :m-x  "SPC :" :m-x
   "SPC SPC" :find  "SPC RET" :workspace-switch
   "SPC s f" :files-search  "SPC s w" :workspace-switch
+  "f" :hints  "F" :hints-menu  "SPC j" :hints
   "ESC" :escape  "C-g" :escape
 
   ; Modes.
@@ -30,6 +31,7 @@ export const DEFAULT_KEYS = `
   ; Moving between workspaces and tabs.
   "J" :workspace-next  "K" :workspace-prev  "C-j" :workspace-next  "C-k" :workspace-prev
   "] w" :workspace-next  "[ w" :workspace-prev
+  "n" :attention-next  "N" :attention-prev
   "g t" :tab-next  "g T" :tab-prev  "] b" :tab-next  "[ b" :tab-prev
   "SPC 1" :workspace-1  "SPC 2" :workspace-2  "SPC 3" :workspace-3  "SPC 4" :workspace-4
   "SPC 5" :workspace-5  "SPC 6" :workspace-6  "SPC 7" :workspace-7  "SPC 8" :workspace-8
@@ -98,7 +100,28 @@ export const DEFAULT_KEYS = `
 
   ; y: everything copyable.
   "y i" :yank-id  "y r" :yank-resume  "y p" :yank-path
-  "y b" :yank-branch  "y h" :yank-browser-host}
+  "y b" :yank-branch  "y h" :yank-browser-host
+  "y f" :yank-hint}
+
+ ; Lists with evil's cursor (moving it never opens a row; RET, l and o do).
+ :sidebar {"j" :cursor-down  "k" :cursor-up  "<down>" :cursor-down  "<up>" :cursor-up
+           "g g" :cursor-first  "G" :cursor-last  "}" :section-next  "{" :section-prev
+           "C-d" :cursor-half-down  "C-u" :cursor-half-up
+           "RET" :cursor-open  "l" :cursor-open  "o" :cursor-open  "m" :cursor-menu}
+ :tree    {"j" :cursor-down  "k" :cursor-up  "<down>" :cursor-down  "<up>" :cursor-up
+           "g g" :cursor-first  "G" :cursor-last  "}" :section-next  "{" :section-prev
+           "C-d" :cursor-half-down  "C-u" :cursor-half-up
+           "RET" :cursor-open  "o" :cursor-open  "l" :cursor-expand  "h" :cursor-collapse
+           "m" :cursor-menu}
+ :changes {"j" :cursor-down  "k" :cursor-up  "<down>" :cursor-down  "<up>" :cursor-up
+           "g g" :cursor-first  "G" :cursor-last  "}" :section-next  "{" :section-prev
+           "C-d" :cursor-half-down  "C-u" :cursor-half-up
+           "RET" :cursor-open  "l" :cursor-open  "o" :cursor-open  "m" :cursor-menu}
+
+ ; A stock dialog, sheet, menu or picker that passed the key on.
+ :dialog  {"j" :focus-next  "k" :focus-prev  "C-n" :focus-next  "C-p" :focus-prev
+           "g g" :focus-first  "G" :focus-last  "RET" :focus-activate  "q" :dialog-close
+           "f" :hints  "F" :hints-menu  "?" :cheatsheet  ":" :m-x  "M-x" :m-x}
 
  :chat    {"j" :scroll-down  "k" :scroll-up  "<down>" :scroll-down  "<up>" :scroll-up
            "C-d" :half-down  "C-u" :half-up  "C-f" :page-down  "C-b" :page-up
@@ -115,6 +138,21 @@ export const DEFAULT_KEYS = `
  :agent        {"s" :agent-stop  "r" :tab-reload  "R" :tab-rename  "t" :transcript-open
                 "b" :scroll-bottom}
  :terminal-tab {"R" :tab-rename  "D" :tab-close}
+ :permission   {"y" :permission-allow  "n" :permission-deny  "a" :permission-always}
+ :question     {"1" :question-option-1  "2" :question-option-2  "3" :question-option-3
+                "4" :question-option-4  "5" :question-option-5  "6" :question-option-6
+                "7" :question-option-7  "8" :question-option-8  "9" :question-option-9
+                "o" :question-answer}
+ :workspace-row {"m" :cursor-menu  "o" :cursor-open  "r" :row-rename  "y" :row-copy-path
+                 "b" :row-copy-branch  "d" :row-mark-read  "p" :row-pin  "x" :row-select
+                 "D" :row-archive}
+ :tree-row     {"m" :cursor-menu  "o" :cursor-open  "r" :row-rename  "y" :row-copy-path
+                "Y" :row-copy-relative-path  "v" :row-open-to-side  "a" :row-add-to-chat
+                "e" :row-open-in-editor  "n" :row-new-file  "N" :row-new-folder
+                "c" :row-duplicate  "D" :row-delete}
+ :changes-row  {"m" :cursor-menu  "o" :row-open-file  "y" :row-copy-path
+                "Y" :row-copy-relative-path  "v" :row-open-to-side  "a" :row-add-to-chat
+                "c" :row-duplicate  "D" :row-revert}
 
  ; Reached by name (M-x) on purpose.
  :keyless [:voice-mute-toggle]}

@@ -35,6 +35,7 @@ import {
   type MachineState,
 } from "./machine";
 import { cancelEvilCapture, currentEvilCapture, onEvilCaptureBegin } from "./capture";
+import { noteEvilCommand } from "./keep-normal.web";
 import { getEvilRuntime } from "./runtime.web";
 import { showEvilFeedback, useEvilUiStore } from "./store";
 
@@ -153,6 +154,7 @@ export function runEvilCommand(id: string, count = 1): void {
     showEvilFeedback(need);
     return;
   }
+  noteEvilCommand(id);
   const ran = command.run(command.repeatable ? count : 1);
   if (!ran) {
     showEvilFeedback(unavailableMessage(command));

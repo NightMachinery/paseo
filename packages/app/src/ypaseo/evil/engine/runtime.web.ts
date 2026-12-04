@@ -3,7 +3,12 @@
 // M-x and help all read these.
 import { HELP_COMMANDS } from "../commands/help-commands.web";
 import { KEYMAP_FILE_COMMANDS } from "../commands/keymap-file";
+import { ATTENTION_COMMANDS } from "../commands/attention.web";
+import { DIALOG_COMMANDS } from "../commands/dialog.web";
+import { HINT_COMMANDS } from "../commands/hints.web";
+import { LIST_COMMANDS } from "../commands/list-adapters.web";
 import { MODE_COMMANDS } from "../commands/modes.web";
+import { PERMISSION_COMMANDS } from "../commands/permission.web";
 import { createCommandRegistry, type CommandRegistry } from "../commands/registry";
 import { REGION_COMMANDS } from "../commands/regions.web";
 import { SCROLL_COMMANDS } from "../commands/scroll.web";
@@ -19,6 +24,11 @@ export const EVIL_COMMAND_DEFINITIONS = [
   ...SCROLL_COMMANDS,
   ...STOCK_COMMANDS,
   ...KEYMAP_FILE_COMMANDS,
+  ...HINT_COMMANDS,
+  ...LIST_COMMANDS,
+  ...DIALOG_COMMANDS,
+  ...ATTENTION_COMMANDS,
+  ...PERMISSION_COMMANDS,
 ];
 
 interface EvilRuntime {
