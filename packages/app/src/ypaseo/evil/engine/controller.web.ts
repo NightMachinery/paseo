@@ -212,7 +212,7 @@ export function runEvilCommand(id: string, count = 1): void {
     showEvilFeedback(need);
     return;
   }
-  noteEvilCommand(id);
+  noteEvilCommand(command);
   const ran = command.run(command.repeatable ? count : 1);
   if (!ran) {
     showEvilFeedback(unavailableMessage(command));

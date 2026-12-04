@@ -27,6 +27,8 @@ interface WorkspaceDispatchInput {
   action: KeyboardActionDefinition;
   aliases?: readonly string[];
   need?: string;
+  /** A new place made for typing: its text box enters Insert (engine/keep-normal.web.ts). */
+  typing?: boolean;
 }
 
 function workspaceDispatch(input: WorkspaceDispatchInput): EvilCommandDefinition {
@@ -36,6 +38,7 @@ function workspaceDispatch(input: WorkspaceDispatchInput): EvilCommandDefinition
     aliases: input.aliases,
     ...WORKSPACE,
     need: input.need ?? WORKSPACE.need,
+    typing: input.typing,
     run: () => dispatchAction(input.action),
   };
 }
@@ -264,22 +267,26 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     id: "tab-new",
     label: "New tab",
     action: { id: "workspace.tab.menu.open", scope: "workspace" },
+    typing: true,
   }),
   workspaceDispatch({
     id: "agent-new",
     label: "New agent",
     action: { id: "workspace.agent.new", scope: "workspace" },
+    typing: true,
   }),
   workspaceDispatch({
     id: "terminal-new",
     label: "New terminal",
     action: { id: "workspace.terminal.new", scope: "workspace" },
+    typing: true,
   }),
   workspaceDispatch({
     id: "browser-new",
     label: "New browser",
     action: { id: "workspace.browser.new", scope: "workspace" },
     need: "the desktop app",
+    typing: true,
   }),
   openPanel("changes-open", "Open changes", "changes"),
   openPanel("explorer-files", "Open files", "files"),

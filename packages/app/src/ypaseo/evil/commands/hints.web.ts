@@ -16,6 +16,7 @@ import {
   sidebarElement,
   stockDialogElement,
 } from "../engine/focus.web";
+import { noteInsertAsked } from "../engine/keep-normal.web";
 import { useEvilNavStore } from "../engine/nav-store";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import { hintLabels, hintOrder, hintStep, type HintCandidate, type HintPoint } from "./hint-labels";
@@ -377,6 +378,7 @@ export function activateHint(element: HTMLElement, kind: HintAction): void {
     return;
   }
   if (takesText(element)) {
+    noteInsertAsked();
     element.focus();
     return;
   }

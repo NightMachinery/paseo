@@ -340,7 +340,8 @@ test("evil guards: a native confirmation leaves the region and the selected box"
   }
 });
 
-/** Focuses the composer the way stock's late autofocus does: from code, with no key or click. */
+/** Focuses the composer the way stock's late autofocus does: from code, with no key or click.
+ * In Normal mode evil leaves it again at once (engine/keep-normal.web.ts). */
 async function focusComposerFromCode(page: Page): Promise<void> {
   await composerInput(page).evaluate((element) => element.focus());
 }
@@ -360,13 +361,20 @@ test("evil guards: a key in the moment stock focuses the composer on its own is 
     await expect(modeBadge(page)).toHaveText("INSERT");
     await expect(input).toHaveValue("");
 
-    // A key typed after the user could see Insert mode is text, as before.
+    // However late it comes, a focus nobody asked for leaves Normal mode as it is: the composer
+    // is only selected, and a key after it is a Normal-mode key (`i` enters, nothing is typed).
     await page.keyboard.press("Escape");
     await toNormal(page);
     await page.waitForTimeout(1100);
     await focusComposerFromCode(page);
-    await expect(modeBadge(page)).toHaveText("INSERT");
     await page.waitForTimeout(500);
+    await expect(modeBadge(page)).toHaveText("NORMAL");
+    await expect(selectedBoxes(page).filter({ visible: true })).toHaveAttribute(
+      "data-testid",
+      "message-input-root",
+    );
+    await page.keyboard.press("i");
+    await expect(modeBadge(page)).toHaveText("INSERT");
     await page.keyboard.press("i");
     await expect(input).toHaveValue("i");
 

@@ -14,9 +14,8 @@ import { collectAllTabs } from "@/stores/workspace-layout-actions";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { buildWorkspaceTabPersistenceKey, type WorkspaceTab } from "@/workspace-tabs/model";
 import { getEvilAppState, isWorkspaceShown, subscribeEvilAppState } from "../engine/app-state";
-import { focusedTabIn, isTextBox } from "../engine/focus.web";
-import { noteEvilCommand } from "../engine/keep-normal.web";
-import { showEvilFeedback, useEvilUiStore } from "../engine/store";
+import { focusedTabIn } from "../engine/focus.web";
+import { showEvilFeedback } from "../engine/store";
 import {
   endRecentCycle,
   parseRecent,
@@ -29,7 +28,6 @@ import {
   type RecentStep,
 } from "./recent";
 import type { EvilCommandDefinition } from "./registry";
-import { dispatchAction } from "./stock";
 
 export const RECENT_STORAGE_KEY = "ypaseo.evil.recent-places";
 
@@ -41,9 +39,6 @@ const SETTLE_MS = 1000;
 
 /** How long the place stays on the status line while cycling. */
 const FEEDBACK_MS = 2500;
-
-/** Frames to wait for the composer of the place arrived at, to keep Insert mode. */
-const INSERT_FRAMES = 45;
 
 export const RECENT_TEXT = {
   oldest: "Oldest place",
@@ -234,20 +229,6 @@ function goTo(place: RecentPlace): void {
   }
 }
 
-/** Puts the caret back in a text box after arriving, when the step started in Insert mode. */
-function keepInsert(frame = 0): void {
-  requestAnimationFrame(() => {
-    if (isTextBox(document.activeElement) || frame >= INSERT_FRAMES) {
-      return;
-    }
-    // Stock focuses the arriving pane's composer itself most of the time; this is for when not.
-    if (frame === Math.floor(INSERT_FRAMES / 3)) {
-      dispatchAction({ id: "message-input.focus", scope: "message-input" });
-    }
-    keepInsert(frame + 1);
-  });
-}
-
 function report(step: RecentStep): void {
   const place = step.state.cycle?.order[step.state.cycle.at] ?? null;
   if (!step.target) {
@@ -271,12 +252,8 @@ function runRecent(delta: number): boolean {
     endRecentPlacesCycle();
   }
   const current = currentPlace();
-  const insert = useEvilUiStore.getState().mode === "insert";
-  // Navigation keeps the mode: in Insert, the keep-Normal guard is disarmed (a command that does
-  // not match its pattern disarms it) and the caret goes back into the arriving composer.
-  if (insert) {
-    noteEvilCommand("insert");
-  }
+  // Navigation keeps the mode (engine/keep-normal.web.ts): from Insert the caret follows into the
+  // arriving composer, from Normal the composer stays left and selected.
   if (!current && !state.cycle) {
     // Off a workspace (Settings): back to the most recent place, no cycle.
     const front = state.places.find(isAlive);
@@ -297,7 +274,6 @@ function runRecent(delta: number): boolean {
   }
   if (step.target) {
     goTo(step.target);
-    if (insert) keepInsert();
   }
   report(step);
   return true;

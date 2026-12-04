@@ -20,6 +20,11 @@ export interface EvilCommand {
    * instead of reporting the need: C-n in a text box moves the caret unless a picker is open.
    */
   passWhenUnavailable: boolean;
+  /**
+   * Whether its purpose is typing (`i`, a new agent): a text box it focuses, even in a new place,
+   * enters Insert. Any other command keeps the mode (engine/keep-normal.web.ts).
+   */
+  typing: boolean;
   /** Runs it count times (1 unless repeatable). False: it found nothing to act on here. */
   run(count: number): boolean;
 }
@@ -34,6 +39,7 @@ export interface EvilCommandDefinition {
   repeatable?: boolean;
   palette?: boolean;
   passWhenUnavailable?: boolean;
+  typing?: boolean;
   run(count: number): boolean;
 }
 
@@ -52,6 +58,7 @@ export function defineCommand(definition: EvilCommandDefinition): EvilCommand {
     repeatable: definition.repeatable ?? false,
     palette: definition.palette ?? true,
     passWhenUnavailable: definition.passWhenUnavailable ?? false,
+    typing: definition.typing ?? false,
     run: definition.run,
   };
 }

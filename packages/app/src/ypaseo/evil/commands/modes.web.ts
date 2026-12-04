@@ -3,6 +3,7 @@
 
 import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
 import { detectMode, leaveTextBox, selectBox, selectedTextBox } from "../engine/focus.web";
+import { noteModeChosen } from "../engine/keep-normal.web";
 import { openPalette } from "../engine/palette.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled } from "../settings";
 import { openFromStockDialog } from "./dialog.web";
@@ -23,6 +24,7 @@ function escapeOneStep(): boolean {
   const { mode } = detectMode();
   if ((mode === "insert" || mode === "raw") && active instanceof HTMLElement) {
     leaveTextBox(active);
+    noteModeChosen("normal");
     return true;
   }
   if (selectedTextBox()) {
@@ -64,6 +66,7 @@ export const MODE_COMMANDS: readonly EvilCommandDefinition[] = [
     label: "Into the text box",
     aliases: ["type", "composer", "focus input"],
     need: "a selected text box or an agent's composer",
+    typing: true,
     run: enterInsert,
   },
   {

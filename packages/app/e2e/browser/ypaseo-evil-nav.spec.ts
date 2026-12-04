@@ -8,7 +8,12 @@ import path from "node:path";
 import type { Locator, TestInfo } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
-import { clickNewChat, gotoWorkspace, waitForTabBar } from "../support/helpers/launcher";
+import {
+  clickNewChat,
+  getActiveTabTestId,
+  gotoWorkspace,
+  waitForTabBar,
+} from "../support/helpers/launcher";
 import { openFileFromExplorer } from "../support/helpers/file-explorer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { waitForPermissionPrompt } from "../support/helpers/permissions";
@@ -969,6 +974,167 @@ test("evil nav: J and K step through workspaces from every region", async ({ pag
     await expect
       .poll(() => new URL(page.url()).pathname, { timeout: 15_000 })
       .toMatch(/\/workspace\//);
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+// --- going somewhere keeps the mode ----------------------------------------------------------
+
+/** A host focus in the shown composer with no key or click before it, as stock gives one late
+ * on a cold workspace or after a pick. */
+async function hostFocusComposer(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const boxes = [
+      ...document.querySelectorAll<HTMLElement>('[data-testid="message-input-root"] textarea'),
+    ];
+    boxes.find((box) => box.getClientRects().length > 0)?.focus();
+  });
+}
+
+function shownComposer(page: Page): Locator {
+  return page.getByTestId("message-input-root").filter({ visible: true }).first();
+}
+
+/** After a move from Normal: still Normal once the place settled, also when the composer takes
+ * focus late (after `lateMs`), and that composer is kept selected for `i`. */
+async function expectNormalHolds(page: Page, lateMs = 400): Promise<void> {
+  await page.waitForTimeout(lateMs);
+  await expect(modeBadge(page)).toHaveText("NORMAL");
+  await hostFocusComposer(page);
+  await expect(modeBadge(page)).toHaveText("NORMAL");
+  await expect(shownComposer(page)).toHaveAttribute("data-ypaseo-evil-selected", "true");
+}
+
+/** After a move from Insert: Insert in the new place's composer. */
+async function expectInsertHolds(page: Page): Promise<void> {
+  await expect(modeBadge(page)).toHaveText("INSERT", { timeout: 10_000 });
+  await expect(shownComposer(page).locator("textarea").first()).toBeFocused();
+}
+
+/** Opens the stock command center by its own key, and picks a workspace on its Workspaces tab. */
+async function pickInCommandCenter(page: Page, title: string): Promise<void> {
+  await page.keyboard.press("ControlOrMeta+k");
+  const center = page.getByTestId("command-center-panel");
+  await expect(center).toBeVisible();
+  await expect(center.getByTestId("command-center-input")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(center.getByTestId("command-center-input")).toHaveAttribute(
+    "placeholder",
+    "Search workspaces...",
+  );
+  await page.keyboard.type(title);
+  await expect(center.getByText(title).first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(center).toHaveCount(0);
+}
+
+async function activeTab(page: Page): Promise<string | null> {
+  return getActiveTabTestId(page);
+}
+
+/**
+ * A second agent tab in the shown workspace and a chat in the other one; ends in Normal on the
+ * first workspace's new tab.
+ */
+async function addTabs(page: Page, input: { firstRoute: string; otherRoute: string }) {
+  const before = await activeTab(page);
+  // c is a new agent, a command for typing: its composer enters Insert.
+  await page.keyboard.press("c");
+  await expect.poll(() => activeTab(page)).not.toBe(before);
+  await expect(modeBadge(page)).toHaveText("INSERT", { timeout: 10_000 });
+  await page.keyboard.press("Escape");
+  await expect(modeBadge(page)).toHaveText("NORMAL");
+  await page.keyboard.press("J");
+  await expect(page).toHaveURL(new RegExp(`${input.otherRoute}$`));
+  await waitForTabBar(page);
+  await clickNewChat(page);
+  await expect(shownComposer(page)).toBeVisible({ timeout: 15_000 });
+  await toNormal(page);
+  await page.keyboard.press("K");
+  await expect(page).toHaveURL(new RegExp(`${input.firstRoute}$`));
+  await toNormal(page);
+}
+
+test("evil nav: going somewhere from Normal stays in Normal", async ({ page }) => {
+  await seedStorage(page, "light");
+  const { workspace, otherId } = await seedTwoWorkspaces(page, "evil-nav-keep-normal-");
+  const firstRoute = buildHostWorkspaceRoute(getServerId(), workspace.workspaceId);
+  const otherRoute = buildHostWorkspaceRoute(getServerId(), otherId);
+  try {
+    await addTabs(page, { firstRoute, otherRoute });
+
+    // g t to the other tab.
+    let tab = await activeTab(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("t");
+    await expect.poll(() => activeTab(page)).not.toBe(tab);
+    await expectNormalHolds(page);
+
+    // Stock's next-tab key (Alt+Shift+] in a browser).
+    tab = await activeTab(page);
+    await page.keyboard.press("Alt+Shift+BracketRight");
+    await expect.poll(() => activeTab(page)).not.toBe(tab);
+    await expectNormalHolds(page);
+
+    // J and K to the other workspace and back; the second time the composer's focus comes
+    // late, as on a cold workspace.
+    await page.keyboard.press("J");
+    await expect(page).toHaveURL(new RegExp(`${otherRoute}$`));
+    await expectNormalHolds(page);
+    await page.keyboard.press("K");
+    await expect(page).toHaveURL(new RegExp(`${firstRoute}$`));
+    await expectNormalHolds(page, 2500);
+
+    // A click on a sidebar row.
+    await sidebarRow(page, otherId).click();
+    await expect(page).toHaveURL(new RegExp(`${otherRoute}$`));
+    await expectNormalHolds(page);
+
+    // A pick in the stock command center, opened by its own key.
+    await pickInCommandCenter(page, "Nav one");
+    await expect(page).toHaveURL(new RegExp(`${firstRoute}$`));
+    await expectNormalHolds(page);
+
+    // i goes into the composer of the place moved to; a click into it does too.
+    await page.keyboard.press("i");
+    await expect(modeBadge(page)).toHaveText("INSERT");
+    await expect(shownComposer(page).locator("textarea").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(modeBadge(page)).toHaveText("NORMAL");
+    await shownComposer(page).locator("textarea").first().click();
+    await expect(modeBadge(page)).toHaveText("INSERT");
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+test("evil nav: going somewhere from Insert stays in Insert", async ({ page }) => {
+  await seedStorage(page, "light");
+  const { workspace, otherId } = await seedTwoWorkspaces(page, "evil-nav-keep-insert-");
+  const firstRoute = buildHostWorkspaceRoute(getServerId(), workspace.workspaceId);
+  const otherRoute = buildHostWorkspaceRoute(getServerId(), otherId);
+  try {
+    await addTabs(page, { firstRoute, otherRoute });
+    await page.keyboard.press("i");
+    await expect(modeBadge(page)).toHaveText("INSERT");
+
+    // Stock's next-tab key from the composer.
+    const tab = await activeTab(page);
+    await page.keyboard.press("Alt+Shift+BracketRight");
+    await expect.poll(() => activeTab(page)).not.toBe(tab);
+    await expectInsertHolds(page);
+
+    // A pick in the stock command center, opened from the composer by its own key.
+    await pickInCommandCenter(page, "Nav two");
+    await expect(page).toHaveURL(new RegExp(`${otherRoute}$`));
+    await expectInsertHolds(page);
+
+    // A click on a sidebar row from the composer.
+    await sidebarRow(page, workspace.workspaceId).click();
+    await expect(page).toHaveURL(new RegExp(`${firstRoute}$`));
+    await expectInsertHolds(page);
   } finally {
     await workspace.cleanup();
   }

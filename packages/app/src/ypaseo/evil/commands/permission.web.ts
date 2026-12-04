@@ -132,6 +132,7 @@ export const PERMISSION_COMMANDS: readonly EvilCommandDefinition[] = [
     aliases: ["other", "free text"],
     when: hasPrompt("question"),
     need: QUESTION_NEED,
+    typing: true,
     run: focusAnswer,
   },
 ];
