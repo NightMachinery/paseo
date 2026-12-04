@@ -9,6 +9,7 @@ import { app, BrowserWindow } from "electron";
 import type { DesktopCommandHandler } from "./settings/desktop-settings-commands.js";
 import { createEditorTargetRuntime } from "./features/editor-targets/runtime.js";
 import type { EditorTargetRuntime } from "./features/editor-targets/target.js";
+import { createEvilMenuCommandHandlers } from "./ypaseo-evil-menu.js";
 
 export const KEYMAP_FILE_READ_COMMAND_NAME = "ypaseo_evil_keymap_read";
 export const KEYMAP_FILE_OPEN_COMMAND_NAME = "ypaseo_evil_keymap_open";
@@ -254,9 +255,12 @@ function getAppKeymapFileService(): KeymapFileService {
   return appService;
 }
 
+/** Every desktop command of the modal key layer: the keymap file's, and the menu's
+ * (ypaseo-evil-menu.ts), so daemon-manager.ts keeps one spread line for all of evil. */
 export function createEvilKeymapFileCommandHandlers(): Record<string, DesktopCommandHandler> {
   return {
     [KEYMAP_FILE_READ_COMMAND_NAME]: (args) => getAppKeymapFileService().read(args),
     [KEYMAP_FILE_OPEN_COMMAND_NAME]: (args) => getAppKeymapFileService().open(args),
+    ...createEvilMenuCommandHandlers(),
   };
 }

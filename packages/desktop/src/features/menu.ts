@@ -1,5 +1,6 @@
 import { app, Menu, BrowserWindow, ipcMain } from "electron";
 import { getActivePaseoBrowserWebContentsForHostWindow } from "./browser-webviews/index.js";
+import { ypaseoMinimizeMenuItem } from "../ypaseo-evil-menu.js"; // YPaseo fork: see YPASEO.md.
 
 interface ShowContextMenuInput {
   kind?: "terminal";
@@ -171,7 +172,7 @@ function buildApplicationMenuTemplate(
     {
       label: "Window",
       submenu: [
-        { role: "minimize" },
+        ypaseoMinimizeMenuItem(), // YPaseo fork: see YPASEO.md. Off while modal keys take Cmd+M.
         { role: "zoom" },
         ...(isMac
           ? [{ type: "separator" as const }, { role: "front" as const }]

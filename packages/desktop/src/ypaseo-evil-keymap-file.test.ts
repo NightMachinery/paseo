@@ -26,6 +26,7 @@ import {
   type KeymapFileWatcher,
   type WatchDirectory,
 } from "./ypaseo-evil-keymap-file";
+import { EVIL_MENU_KEYS_COMMAND, EVIL_MINIMIZE_COMMAND } from "./ypaseo-evil-menu";
 
 const STARTER = '; starter\n{\n ;; :normal {"SPC b p" :workspace-pin}\n}\n';
 /** Longer than the debounce plus macOS FSEvents latency. */
@@ -304,10 +305,12 @@ describe("the keymap file service", () => {
 });
 
 describe("desktop command registration", () => {
-  it("registers the read and open commands under fork-only names", () => {
+  it("registers the read and open commands, and the menu's, under fork-only names", () => {
     expect(Object.keys(createEvilKeymapFileCommandHandlers())).toEqual([
       KEYMAP_FILE_READ_COMMAND_NAME,
       KEYMAP_FILE_OPEN_COMMAND_NAME,
+      EVIL_MENU_KEYS_COMMAND,
+      EVIL_MINIMIZE_COMMAND,
     ]);
     expect(KEYMAP_FILE_READ_COMMAND_NAME).toBe("ypaseo_evil_keymap_read");
     expect(KEYMAP_FILE_OPEN_COMMAND_NAME).toBe("ypaseo_evil_keymap_open");

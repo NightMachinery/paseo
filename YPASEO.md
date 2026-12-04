@@ -398,7 +398,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   switch is used once. Electron commands: `ypaseo_evil_keymap_read` (reads the file, creating
   the commented starter when missing, never overwriting), `ypaseo_evil_keymap_open` (opens it
   in the system editor) and the event `ypaseo-evil-keymap-changed` (the file was saved);
-  `YPASEO_EVIL_KEYS_FILE` overrides the path for tests. Upstream lines, each marked
+  `YPASEO_EVIL_KEYS_FILE` overrides the path for tests. Two more come from
+  `packages/desktop/src/ypaseo-evil-menu.ts`: `ypaseo_evil_menu_keys {on}` (the renderer says
+  whether modal keys are on) and `ypaseo_evil_minimize` (`SPC w m`). Upstream lines, each marked
   "YPaseo fork: see YPASEO.md":
   - `packages/app/src/keyboard/use-shortcuts.ts`: two imports; `setYpaseoShortcutRunner`
     receives `routeAndPerformShortcut`, so evil runs stock binding actions through the stock
@@ -419,6 +421,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     so without this `C-\` never leaves a page. Evil adds the strokes that start a `:raw`
     sequence, and while one is half typed from the page, the strokes that can follow and `C-g`.
     With modal keys off it adds nothing.
+  - `packages/desktop/src/features/menu.ts`: the import and `ypaseoMinimizeMenuItem()` in
+    place of `{ role: "minimize" }` in the Window menu. It is the same item with an id, disabled
+    while modal keys are on, so that Cmd+M reaches the page (evil's "newer place") instead of
+    minimizing; macOS skips a disabled item's key equivalent, the way this file frees the zoom
+    keys during shortcut capture. With modal keys off it is the stock item.
 
   When upstream changes these:
   - `use-shortcuts.ts` (the keyboard pipeline): keep the evil hook last in `beforeResolve`,
@@ -439,6 +446,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     `KeyboardActionDispatcherProvider`, in the column under the workspace chrome.
   - The settings page: move the row beside the editor's vim switch wherever that goes.
   - `daemon-manager.ts`: keep the spread in whatever builds the desktop command table.
+  - `menu.ts`: keep `ypaseoMinimizeMenuItem()` where the Window menu's Minimize is; if
+    upstream gives Minimize another accelerator or drops it, follow it there or drop the line.
   - Theme tokens (`styles/theme.ts`): `ypaseo/evil/ui/evil-css.ts` maps them to `--ev-*`;
     a renamed token fails the typecheck there.
 
