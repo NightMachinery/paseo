@@ -390,12 +390,23 @@ const PRIMARY_ORDER: readonly MapName[] = [
   ...MODE_MAPS.filter((name) => name !== "normal"),
 ];
 
-/** The key to show for a command: its shortest chord, ties to the earlier map, then file order. */
+function contextRank(map: MapName): number {
+  return isContextMap(map) ? 1 : 0;
+}
+
+/**
+ * The key to show for a command: a key outside the context maps if it has one, then its shortest
+ * chord, ties to the earlier map, then file order.
+ */
 export function primaryKey(keymap: Keymap, command: string): string {
   const candidates = allBindings(keymap).filter((binding) => binding.command === command);
+  // A context map's key works only after the localleader in one kind of tab, so any other key
+  // comes first, however short the context key looks.
   candidates.sort(
     (a, b) =>
-      a.seq.length - b.seq.length || PRIMARY_ORDER.indexOf(a.map) - PRIMARY_ORDER.indexOf(b.map),
+      contextRank(a.map) - contextRank(b.map) ||
+      a.seq.length - b.seq.length ||
+      PRIMARY_ORDER.indexOf(a.map) - PRIMARY_ORDER.indexOf(b.map),
   );
   return candidates[0]?.keys ?? "";
 }

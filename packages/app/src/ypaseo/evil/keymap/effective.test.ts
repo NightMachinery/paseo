@@ -59,6 +59,12 @@ describe("buildKeymap", () => {
     expect(primaryKey(keymap, "tab-next")).toBe("g t");
   });
 
+  it("prefers a key that works everywhere to a shorter one behind the localleader", () => {
+    const keymap = build('{:agent {"D" :buffer-kill}}');
+    expect(primaryKey(keymap, "buffer-kill")).toBe("SPC b k");
+    expect(primaryKey(keymap, "agent-stop")).toBe(", s");
+  });
+
   it("overlays a user file per map: add, replace, and nil removes only that chord", () => {
     const keymap = build('{:normal {"g t" nil "SPC b n" :tab-next "g p" :tab-prev}}');
     const normal = keymap.maps.get("normal");
