@@ -10,6 +10,8 @@ export const EVIL_MODELINE_HEIGHT = 26;
 export interface EvilThemeTokens {
   colorScheme: "light" | "dark";
   surface: string;
+  /** The app's own background, opaque: what floating surfaces are laid over. */
+  base: string;
   sunken: string;
   hover: string;
   border: string;
@@ -26,6 +28,7 @@ export function evilThemeTokens(theme: Theme): { tokens: EvilThemeTokens } {
     tokens: {
       colorScheme: theme.colorScheme === "light" ? "light" : "dark",
       surface: theme.colors.surface1,
+      base: theme.colors.background,
       sunken: theme.colors.surface0,
       hover: theme.colors.surface2,
       border: theme.colors.border,
@@ -75,6 +78,8 @@ export function evilVariables(tokens: EvilThemeTokens): string {
       : "0 0 0 1px rgba(0,0,0,0.35), 0 14px 36px rgba(0,0,0,0.5)";
   return `:root{
 --ev-surface:${tokens.surface};
+--ev-base:${tokens.base};
+--ev-solid:linear-gradient(${tokens.surface},${tokens.surface}),${tokens.base};
 --ev-sunken:${tokens.sunken};
 --ev-hover:${tokens.hover};
 --ev-border:${tokens.border};
@@ -129,7 +134,7 @@ export const EVIL_CSS = `
 @media (max-width:900px){.ev-cues{display:none}}
 
 .ev-whichkey{position:fixed;left:0;right:0;bottom:var(--ev-modeline-h);z-index:30000;
-  max-height:38vh;overflow:auto;background:var(--ev-surface);
+  max-height:38vh;overflow:auto;background:var(--ev-solid);
   border-top:1px solid var(--ev-border-strong);box-shadow:0 -10px 28px rgba(0,0,0,0.18);
   font:12.5px/1.4 var(--ev-ui-font);color:var(--ev-text);animation:ev-rise 80ms ease-out}
 .ev-wk-head{display:flex;align-items:center;gap:8px;padding:8px 16px;
@@ -139,7 +144,7 @@ export const EVIL_CSS = `
   color:var(--ev-mode-local);font-size:11px;font-weight:600}
 .ev-wk-controls{margin-left:auto;color:var(--ev-muted);font-size:11px;display:flex;gap:10px;
   align-items:center}
-.ev-wk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));
+.ev-wk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
   gap:5px 20px;padding:10px 16px 12px}
 .ev-wk-row{display:flex;align-items:center;gap:10px;min-width:0}
 .ev-wk-key{width:38px;flex:0 0 38px;display:flex;justify-content:flex-end}
@@ -151,6 +156,9 @@ export const EVIL_CSS = `
 [data-ypaseo-evil-selected="true"]{outline:1.5px dashed var(--ev-accent)!important;
   outline-offset:2px}
 
-@keyframes ev-rise{from{transform:translateY(6px);opacity:0.6}to{transform:none;opacity:1}}
+/* Entrances move, never fade: a surface caught mid-fade lets the page show through it. */
+@keyframes ev-rise{from{transform:translateY(6px)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.ev-whichkey{animation:none}}
+/* Whenever the status line is not mounted, the drawer sits on the window's edge. */
+body:not(:has(.ev-modeline)) .ev-whichkey{bottom:0}
 `;

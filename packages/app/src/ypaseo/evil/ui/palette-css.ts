@@ -6,7 +6,9 @@ export const EVIL_PALETTE_CSS = `
 .ev-scrim{position:fixed;inset:0;z-index:30010;background:rgba(0,0,0,0.32);display:flex;
   justify-content:center;align-items:flex-start;padding-top:11vh;box-sizing:border-box}
 .ev-scrim[data-ypaseo-evil-placement="center"]{align-items:center;padding:4vh 0}
-.ev-palette{width:min(640px,calc(100vw - 32px));background:var(--ev-surface);
+/* The status line stays clear of the scrim: its badge and messages belong to the open view. */
+body:has(.ev-modeline) .ev-scrim{bottom:var(--ev-modeline-h)}
+.ev-palette{width:min(640px,calc(100vw - 32px));background:var(--ev-solid);
   border:1px solid var(--ev-border-strong);border-radius:13px;box-shadow:var(--ev-shadow);
   overflow:hidden;font-family:var(--ev-ui-font);color:var(--ev-text);
   animation:ev-drop 80ms ease-out}
@@ -48,7 +50,7 @@ export const EVIL_PALETTE_CSS = `
 .ev-or{color:var(--ev-muted);padding:0 3px;font-size:11px}
 .ev-keylist{display:inline-flex;flex-wrap:wrap;align-items:center;row-gap:3px}
 
-.ev-help{background:var(--ev-surface);border:1px solid var(--ev-border-strong);
+.ev-help{background:var(--ev-solid);border:1px solid var(--ev-border-strong);
   border-radius:14px;box-shadow:var(--ev-shadow);display:flex;flex-direction:column;
   max-height:84vh;overflow:hidden;font:12.5px/1.4 var(--ev-ui-font);color:var(--ev-text);
   outline:none;animation:ev-drop 80ms ease-out;box-sizing:border-box}
@@ -129,6 +131,6 @@ export const EVIL_PALETTE_CSS = `
   padding:4px 10px;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
 .ev-desc-action:hover{background:var(--ev-hover)}
 
-@keyframes ev-drop{from{transform:translateY(-6px);opacity:0.6}to{transform:none;opacity:1}}
+@keyframes ev-drop{from{transform:translateY(-6px)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){.ev-palette,.ev-help{animation:none}}
 `;
