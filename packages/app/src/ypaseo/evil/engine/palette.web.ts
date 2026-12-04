@@ -34,9 +34,48 @@ const PAGE_ROWS = 8;
 /** The command-center entry evil's settings toggle publishes; M-x lists modal-keys-toggle. */
 const EVIL_OWN_CONTRIBUTION = "ypaseo-evil:toggle-modal-keys";
 
+/**
+ * The workspace's own command-center entries (command-center/workspace-contributions.ts, source
+ * "workspace") that run what an evil command runs. Its other entries (the other git actions,
+ * labels, open-in-split variants, copy file path) have no evil command and are listed as stock.
+ */
+export const WORKSPACE_CONTRIBUTION_COMMANDS: Readonly<Record<string, string>> = {
+  "workspace:tab:open:changes": "changes-open",
+  "workspace:tab:open:files": "explorer-files",
+  "workspace:tab:open:pull-request": "pull-request-open",
+  "workspace:tab:previous": "tab-prev",
+  "workspace:tab:next": "tab-next",
+  "workspace:tab:close-current": "tab-close",
+  "workspace:tab:rename-current": "tab-rename",
+  "workspace:tab:copy-id": "yank-id",
+  "workspace:tab:reload-current": "tab-reload",
+  "workspace:tab:copy-resume-command": "yank-resume",
+  "workspace:tab:reveal-in-files": "tab-reveal-in-files",
+  "workspace:tab:close-left": "tab-close-left",
+  "workspace:tab:close-right": "tab-close-right",
+  "workspace:tab:close-others": "tab-close-others",
+  "workspace:tab:new-agent": "agent-new",
+  "workspace:tab:new-terminal": "terminal-new",
+  "workspace:tab:new-browser": "browser-new",
+  "workspace:pane:split-right": "pane-split-right",
+  "workspace:pane:split-down": "pane-split-down",
+  "workspace:pane:focus-left": "pane-left",
+  "workspace:pane:focus-right": "pane-right",
+  "workspace:pane:focus-up": "pane-up",
+  "workspace:pane:focus-down": "pane-down",
+  "workspace:pane:move-tab-left": "tab-move-left",
+  "workspace:pane:move-tab-right": "tab-move-right",
+  "workspace:pane:move-tab-up": "tab-move-up",
+  "workspace:pane:move-tab-down": "tab-move-down",
+  "workspace:pane:close": "pane-close",
+  "workspace:pane:focus-mode-toggle": "focus-mode-toggle",
+  "workspace:git:archive-workspace": "workspace-archive",
+};
+
 /** Command-center entries an evil command already runs, listed once as that command. */
 const COVERED_CONTRIBUTIONS: ReadonlySet<string> = new Set([
   EVIL_OWN_CONTRIBUTION,
+  ...Object.keys(WORKSPACE_CONTRIBUTION_COMMANDS),
   ...Object.entries(STATIC_CONTRIBUTION_COMMANDS)
     .filter(([, mapping]) => mapping.command !== null)
     .map(([id]) => id),
