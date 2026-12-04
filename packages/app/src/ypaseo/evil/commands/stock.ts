@@ -5,6 +5,7 @@
 // fails the typecheck here until someone decides what evil does with it.
 
 import type { CommandCenterTab } from "@/command-center/tabs";
+import type { GitActionId } from "@/git/policy";
 import type {
   KeyboardActionId as BindingActionId,
   KeyboardShortcutPayload,
@@ -199,6 +200,56 @@ export const STATIC_CONTRIBUTION_COMMANDS: Record<StaticContributionId, StockMap
   "workspace:workspace:toggle-explorer-sidebar": to("explorer-toggle"),
   "workspace:workspace:toggle-focus-mode": to("focus-mode-toggle"),
   "ypaseo-open-transcript:ypaseo-open-transcript": to("transcript-open"),
+};
+
+const GIT_MENU_ITEM = none(
+  "an item of the git menu (SPC g m), offered only when it applies; M-x also lists it by name",
+);
+
+/** The workspace's git actions (git/policy.ts); each is the entry workspace:git:<id>. */
+export const GIT_ACTION_COMMANDS: Record<GitActionId, StockMapping> = {
+  commit: to("git-commit"),
+  push: to("git-push"),
+  pull: to("git-pull"),
+  "archive-workspace": to("workspace-archive"),
+  "pull-and-push": GIT_MENU_ITEM,
+  pr: GIT_MENU_ITEM,
+  "merge-pr-squash": GIT_MENU_ITEM,
+  "merge-pr-merge": GIT_MENU_ITEM,
+  "merge-pr-rebase": GIT_MENU_ITEM,
+  "enable-pr-auto-merge-squash": GIT_MENU_ITEM,
+  "enable-pr-auto-merge-merge": GIT_MENU_ITEM,
+  "enable-pr-auto-merge-rebase": GIT_MENU_ITEM,
+  "disable-pr-auto-merge": GIT_MENU_ITEM,
+  "merge-branch": GIT_MENU_ITEM,
+  "merge-from-base": GIT_MENU_ITEM,
+};
+
+/** The choice groups of an agent's or draft's controls (command-center/agent-control-contributions.ts). */
+export const AGENT_CONTROL_GROUP_COMMANDS: Record<string, StockMapping> = {
+  models: to("model-picker"),
+  thinking: to("effort-cycle"),
+  modes: to("mode-cycle"),
+  profiles: none(
+    "a host's saved provider profiles, picked in the composer's menu; M-x lists each by name",
+  ),
+  "plan-mode": none("only for providers with a plan mode; M-x lists its on and off choices"),
+  "fast-mode": none("only for providers with a fast mode; M-x lists its on and off choices"),
+};
+
+/**
+ * Command-center sources whose entries are made at run time, by source id prefix
+ * ("rewind:<server>:<agent>"), and the workspace's per-label choices.
+ */
+export const DYNAMIC_CONTRIBUTION_COMMANDS: Record<string, StockMapping> = {
+  agent: none("an agent's controls; AGENT_CONTROL_GROUP_COMMANDS maps each group"),
+  draft: none("a draft's controls; AGENT_CONTROL_GROUP_COMMANDS maps each group"),
+  rewind: none("the chat's rewind choices after a turn; M-x lists them by name"),
+  plugins: none("installed plugins' own commands; M-x lists them by name"),
+  "ypaseo-evil": none("evil's own command-center entries, which run evil commands"),
+  "workspace:label": none(
+    "one choice per label the user named; the command center (SPC SPC) picks them",
+  ),
 };
 
 /** Runs a stock binding action through the stock router, as its own key would. */

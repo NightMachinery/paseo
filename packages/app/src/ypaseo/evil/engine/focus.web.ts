@@ -315,6 +315,15 @@ const ROW_CONTEXT: Readonly<Record<EvilListId, ContextMapName>> = {
   changes: "changes-row",
 };
 
+/** Every context map contextsFor can return; the coverage test checks no map is left out. */
+export const DETECTED_CONTEXTS: ReadonlySet<ContextMapName> = new Set<ContextMapName>([
+  "settings",
+  ...Object.values(ROW_CONTEXT),
+  ...Object.values(CONTEXT_BY_TAB_KIND),
+  ...agentContexts("permission"),
+  ...agentContexts("question"),
+]);
+
 /** The agent shown in the region's focused tab, or null. */
 function focusedAgentId(region: EvilRegion): string | null {
   const target = focusedTabIn(region)?.tab.target;
