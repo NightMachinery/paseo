@@ -15,6 +15,7 @@ import {
 } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
 import { pressTestId, primaryChord, sendKeyTo, visibleButtonNamed } from "./dom-actions.web";
+import { killBackwardStart } from "./kill-backward";
 import type { EvilCommandDefinition } from "./registry";
 import { scrollTarget } from "./scroll.web";
 
@@ -50,6 +51,45 @@ function isPickerOpen(): boolean {
   }
   const dialog = isStockDialogOpen() ? stockDialogElement() : null;
   return dialog !== null && dialog.querySelector("[data-combobox-option-index]") !== null;
+}
+
+// --- M-DEL in a text box ----------------------------------------------------------------------
+
+/** The focused plain text box M-DEL edits: an input or textarea with a caret, null otherwise. */
+function killTarget(): HTMLInputElement | HTMLTextAreaElement | null {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+    return null;
+  }
+  if (el.readOnly || el.disabled || el.selectionStart === null) {
+    return null;
+  }
+  return el;
+}
+
+/**
+ * M-DEL: deletes the blanks, line break, or word or punctuation run before the caret (a selection:
+ * the selection). Through execCommand, so undo works and React sees an input event.
+ */
+function killWordBackward(count: number): boolean {
+  const el = killTarget();
+  if (!el) {
+    return false;
+  }
+  for (let n = 0; n < count; n++) {
+    const end = el.selectionEnd ?? 0;
+    const caret = el.selectionStart ?? end;
+    const start = caret === end ? killBackwardStart(el.value, caret) : caret;
+    if (start === end) {
+      break;
+    }
+    el.setSelectionRange(start, end);
+    if (!document.execCommand("delete")) {
+      el.setRangeText("", start, end, "end");
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteWordBackward" }));
+    }
+  }
+  return true;
 }
 
 /** C-n / C-p in a text box: the open picker's own arrow keys. */
@@ -180,6 +220,19 @@ export const PAGE_ACTION_COMMANDS: readonly EvilCommandDefinition[] = [
     repeatable: true,
     palette: false,
     run: (count) => pickerStep("ArrowUp", count),
+  },
+  {
+    id: "kill-word-backward",
+    label: "Delete the word before the caret",
+    description:
+      "In a text box: delete the blanks before the caret, else the line break, else the word or punctuation run, never past the start of the line (as in Doom)",
+    aliases: ["backward kill word", "delete word"],
+    when: () => killTarget() !== null,
+    need: "a text box",
+    passWhenUnavailable: true,
+    repeatable: true,
+    palette: false,
+    run: killWordBackward,
   },
   {
     id: "mark-all-read",

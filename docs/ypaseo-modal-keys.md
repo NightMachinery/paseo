@@ -43,6 +43,8 @@ With modal keys on, a 26 px row along the bottom of the window shows, from left 
 - **Insert**: the focus is in a text box (the composer, a search field, a form). Typing is never
   read; only chords with Control or Alt reach the keymap (`M-x`, `C-c`, `M-'`). While a picker
   is open (the composer's `/` and `@` menus, a dialog's search), `C-n` and `C-p` move in it.
+  `M-DEL` (Option/Alt+Backspace) deletes backward as in Doom: the blanks before the caret, else
+  the line break, else the word or punctuation run, never past the start of the line.
 - **Raw**: a terminal, a code editor with its own vim mode on, or the browser tab's page. These
   keep every plain key, Escape included. `C-\ C-n` (Neovim's terminal escape) leaves them for
   Normal mode with the surface selected, and `i` goes back. A browser page hands the app only

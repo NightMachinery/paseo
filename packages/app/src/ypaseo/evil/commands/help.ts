@@ -195,6 +195,7 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
       row(["model-picker"], "Pick a model"),
       row(["effort-cycle"], "Next effort"),
       row(["dictation-toggle"], "Dictation"),
+      row(["kill-word-backward"], "Delete the word before the caret"),
     ],
   },
   {

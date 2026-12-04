@@ -255,6 +255,31 @@ test("evil on: a half-typed stock sequence keeps its next key in Normal mode", a
   }
 });
 
+test("evil on: M-DEL in the composer deletes backward as in Doom, and undo restores it", async ({
+  page,
+}) => {
+  await seedStorage(page, { evil: true, theme: "light" });
+  const workspace = await seedWorkspace({ repoPrefix: "evil-core-kill-" });
+  try {
+    await gotoWorkspace(page, workspace.workspaceId);
+    await clickNewChat(page);
+    await expect(modeBadge(page)).toBeVisible({ timeout: 30_000 });
+    const box = composerInput(page);
+    await box.click();
+    // insertText: a typed Enter would send the message.
+    await page.keyboard.insertText("one\nfoo.bar   ");
+    // The blanks, then the word, then the punctuation, then the line break.
+    for (const left of ["one\nfoo.bar", "one\nfoo.", "one\nfoo", "one\n", "one"]) {
+      await page.keyboard.press("Alt+Backspace");
+      await expect(box).toHaveValue(left);
+    }
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+Z" : "Control+Z");
+    await expect(box).toHaveValue("one\n");
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
 test("evil off by default: stock keys, letters do nothing, the toggle turns it on", async ({
   page,
 }) => {

@@ -139,7 +139,7 @@ export const DEFAULT_KEYS = `
            "g g" :scroll-top  "G" :scroll-bottom}
  ; C-n and C-p move in an open picker (the composer's / and @ menus, a dialog's search) and are
  ; left to the text box otherwise.
- :insert  {"M-x" :m-x  "C-c" :agent-stop  "M-'" :dictation-toggle
+ :insert  {"M-x" :m-x  "C-c" :agent-stop  "M-'" :dictation-toggle  "M-DEL" :kill-word-backward
            "C-n" :picker-next  "C-p" :picker-prev
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
  :raw     {"C-\\\\ C-n" :escape
