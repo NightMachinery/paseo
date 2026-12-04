@@ -3,10 +3,11 @@
 import { withUnistyles } from "react-native-unistyles";
 import { EVIL_CSS, evilThemeTokens, evilVariables, type EvilThemeTokens } from "./evil-css";
 import { KEYMAP_BANNER_CSS } from "./keymap-banner-css";
+import { EVIL_PALETTE_CSS } from "./palette-css";
 
 function EvilStyle({ tokens }: { tokens: EvilThemeTokens }) {
   return (
-    <style data-ypaseo-evil-style="true">{`${evilVariables(tokens)}${EVIL_CSS}${KEYMAP_BANNER_CSS}`}</style>
+    <style data-ypaseo-evil-style="true">{`${evilVariables(tokens)}${EVIL_CSS}${KEYMAP_BANNER_CSS}${EVIL_PALETTE_CSS}`}</style>
   );
 }
 

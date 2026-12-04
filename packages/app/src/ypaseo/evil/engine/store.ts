@@ -4,6 +4,9 @@
 // stays in the controller.
 
 import { create } from "zustand";
+import type { CommandCenterContribution } from "@/command-center/contributions";
+import type { HelpPlace } from "../commands/help";
+import type { MxHistory } from "../commands/mx";
 import type { CaptureKind, EvilMode } from "./machine";
 import type { ContextMapName } from "../keymap/keyfile";
 
@@ -18,10 +21,37 @@ export interface EvilFeedback {
   id: number;
 }
 
+/** What a pick in the palette does: run the command (M-x) or describe it (SPC h f). */
+export type EvilPalettePurpose = "run" | "describe";
+
 export interface EvilPaletteState {
+  purpose: EvilPalettePurpose;
   query: string;
   index: number;
+  /** A count typed before M-x, passed to a repeatable command; null when none was typed. */
+  count: number | null;
+  /** Where M-p and M-n are in the input history: -1 is the draft. */
+  historyAt: number;
+  draft: string;
+  /** M-x's history as it was when the palette opened. */
+  history: MxHistory;
+  /** The command center's entries that no evil command covers, as they were when it opened. */
+  stock: readonly CommandCenterContribution[];
 }
+
+/** The open help view (ui/help-*.web.tsx), one at a time. place: the maps consulted where the
+ * keys were when it opened; normal: whether that was Normal mode (which reaches the localleader). */
+export type EvilHelpState =
+  | { kind: "cheatsheet" }
+  | { kind: "bindings"; filter: string; place: HelpPlace }
+  | {
+      kind: "describe-key";
+      strokes: readonly string[];
+      done: boolean;
+      place: HelpPlace;
+      normal: boolean;
+    }
+  | { kind: "describe-command"; command: string; place: HelpPlace };
 
 export interface EvilUiState {
   mode: EvilMode;
@@ -36,6 +66,7 @@ export interface EvilUiState {
   whichKeyOpen: boolean;
   feedback: EvilFeedback | null;
   palette: EvilPaletteState | null;
+  help: EvilHelpState | null;
   /** The active key capture's badge ("M-x"), or null (capture.ts). */
   captureBadge: string | null;
   /** Whether a text box Escape left is still outlined for `i`. */
@@ -54,6 +85,7 @@ export const INITIAL_EVIL_UI: EvilUiState = {
   whichKeyOpen: false,
   feedback: null,
   palette: null,
+  help: null,
   captureBadge: null,
   hasSelectedBox: false,
 };

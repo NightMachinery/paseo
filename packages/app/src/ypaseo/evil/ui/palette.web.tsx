@@ -1,57 +1,77 @@
-// YPaseo fork: see YPASEO.md. Evil's M-x: every command by name, anchored in the upper third so
-// the input never moves while results narrow. Each row shows the command's keys on the right, and
-// a command that cannot run here shows what it needs. M2 brings amx ranking, orderless matching,
-// history and highlighting; this one narrows by substring.
+// YPaseo fork: see YPASEO.md. Evil's M-x palette (and SPC h f's command picker), anchored in the
+// upper third so the input never moves while the list narrows. Each row: the label with the typed
+// words highlighted, the id in muted mono (or a `stock` tag for a command-center entry), and on
+// the right the command's key, or what it needs when it cannot run here. engine/palette.web.ts
+// owns the state and the keys.
 import { useCallback, useEffect, useRef } from "react";
 import type { ChangeEvent, PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { commandNeed, type EvilCommand } from "../commands/registry";
-import { runEvilCommand } from "../engine/controller.web";
-import { closePalette, setPaletteKeyListener, type PaletteKey } from "../engine/palette.web";
-import { getEvilRuntime, keysForCommand } from "../engine/runtime.web";
-import { useEvilUiStore } from "../engine/store";
+import type { MxRange } from "../commands/mx";
+import {
+  closePalette,
+  PALETTE_SURFACE_ATTRIBUTE,
+  paletteEntries,
+  paletteRows,
+  pickPaletteRow,
+  setPaletteQuery,
+  type PaletteRow,
+} from "../engine/palette.web";
+import { useEvilUiStore, type EvilPaletteState } from "../engine/store";
 import { Chord } from "./keycaps.web";
 
-interface PaletteRow {
-  command: EvilCommand;
-  keys: string[];
-  need: string | null;
+/** Rows rendered at most; more matches than this means the words are too few to be useful. */
+const MAX_ROWS = 200;
+
+const PALETTE_TEXT = {
+  run: "M-x",
+  describe: "Describe command",
+  runPlaceholder: "Run a command: words in any order, or initials",
+  describePlaceholder: "Pick a command to describe",
+  empty: "No command matches",
+  move: "move",
+  runs: "run",
+  describes: "describe",
+  history: "history",
+  close: "close",
+  stock: "stock",
+} as const;
+
+interface LabelPart {
+  text: string;
+  hit: boolean;
+  at: number;
 }
 
-function paletteRows(query: string): PaletteRow[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const rows: PaletteRow[] = [];
-  for (const command of getEvilRuntime().registry.list()) {
-    if (!command.palette) {
-      continue;
+function labelParts(label: string, highlights: readonly MxRange[]): LabelPart[] {
+  const parts: LabelPart[] = [];
+  let at = 0;
+  for (const range of highlights) {
+    if (range.start > at) {
+      parts.push({ text: label.slice(at, range.start), hit: false, at });
     }
-    const haystack = [command.label, command.id, ...command.aliases].join(" ").toLowerCase();
-    if (words.every((word) => haystack.includes(word))) {
-      rows.push({
-        command,
-        keys: keysForCommand(command.id).slice(0, 2),
-        need: commandNeed(command),
-      });
-    }
+    parts.push({ text: label.slice(range.start, range.end), hit: true, at: range.start });
+    at = range.end;
   }
-  const applicable = rows.filter((row) => row.need === null);
-  const unavailable = rows.filter((row) => row.need !== null);
-  return [...applicable, ...unavailable];
+  if (at < label.length) {
+    parts.push({ text: label.slice(at), hit: false, at });
+  }
+  return parts;
 }
 
-function runRow(row: PaletteRow | undefined) {
-  if (!row) {
-    return;
-  }
-  closePalette({ picked: true });
-  runEvilCommand(row.command.id);
-}
-
-function step(index: number, by: number, total: number): number {
-  if (total === 0) {
-    return 0;
-  }
-  return (index + by + total) % total;
+function Highlighted(props: { label: string; highlights: readonly MxRange[] }) {
+  return (
+    <>
+      {labelParts(props.label, props.highlights).map((part) =>
+        part.hit ? (
+          <mark className="ev-pal-hit" key={part.at}>
+            {part.text}
+          </mark>
+        ) : (
+          <span key={part.at}>{part.text}</span>
+        ),
+      )}
+    </>
+  );
 }
 
 /** Keeps focus in the input when a row is clicked. */
@@ -61,49 +81,100 @@ function keepInputFocus(event: PointerEvent<HTMLDivElement>) {
 
 function closeOnScrim(event: PointerEvent<HTMLDivElement>) {
   if (event.target === event.currentTarget) {
-    closePalette({ picked: false });
+    closePalette("dismissed");
   }
 }
 
 function setQuery(event: ChangeEvent<HTMLInputElement>) {
-  useEvilUiStore.setState({ palette: { query: event.target.value, index: 0 } });
+  setPaletteQuery(event.target.value);
+}
+
+function RowMeta({ row }: { row: PaletteRow }) {
+  const { entry } = row;
+  if (entry.kind === "stock") {
+    return (
+      <span className="ev-pal-meta">
+        <span className="ev-pal-tag">{PALETTE_TEXT.stock}</span>
+        {entry.detail ? <span className="ev-pal-detail">{entry.detail}</span> : null}
+      </span>
+    );
+  }
+  return (
+    <span className="ev-pal-meta">
+      <span className="ev-pal-id">:{entry.id}</span>
+    </span>
+  );
+}
+
+function RowKeys({ row }: { row: PaletteRow }) {
+  if (row.need !== null) {
+    return <span className="ev-pal-need">{row.need}</span>;
+  }
+  return row.keys ? <Chord keys={row.keys} /> : null;
 }
 
 function PaletteRowView(props: { row: PaletteRow; active: boolean }) {
   const { row, active } = props;
-  const onPick = useCallback(() => runRow(row), [row]);
+  const onPick = useCallback(() => pickPaletteRow(row), [row]);
   return (
     <div
       className="ev-pal-row"
       data-active={active ? "true" : "false"}
       data-applies={row.need === null ? "true" : "false"}
-      data-testid={`ypaseo-evil-mx-row-${row.command.id}`}
+      data-testid={`ypaseo-evil-mx-row-${row.entry.key}`}
       onPointerDown={keepInputFocus}
       onClick={onPick}
     >
       <span className="ev-pal-main">
-        <span className="ev-pal-label">{row.command.label}</span>
-        <span className="ev-pal-id">:{row.command.id}</span>
+        <span className="ev-pal-label">
+          <Highlighted label={row.entry.label} highlights={row.highlights} />
+        </span>
+        <RowMeta row={row} />
       </span>
       <span className="ev-pal-keys">
-        {row.need !== null ? <span className="ev-pal-need">{row.need}</span> : null}
-        {row.keys.map((keys) => (
-          <Chord keys={keys} key={keys} />
-        ))}
+        <RowKeys row={row} />
       </span>
     </div>
   );
 }
 
-function PaletteDialog(props: { query: string; index: number }) {
-  const { query, index } = props;
+function promptText(palette: EvilPaletteState): string {
+  if (palette.purpose === "describe") {
+    return PALETTE_TEXT.describe;
+  }
+  return palette.count === null ? PALETTE_TEXT.run : `${palette.count} ${PALETTE_TEXT.run}`;
+}
+
+function PaletteFoot({ purpose }: { purpose: EvilPaletteState["purpose"] }) {
+  return (
+    <div className="ev-pal-foot">
+      <span>
+        <Chord keys="C-n" /> <Chord keys="C-p" /> {PALETTE_TEXT.move}
+      </span>
+      <span>
+        <Chord keys="RET" /> {purpose === "run" ? PALETTE_TEXT.runs : PALETTE_TEXT.describes}
+      </span>
+      <span>
+        <Chord keys="M-p" /> <Chord keys="M-n" /> {PALETTE_TEXT.history}
+      </span>
+      <span>
+        <Chord keys="ESC" /> {PALETTE_TEXT.close}
+      </span>
+    </div>
+  );
+}
+
+const PALETTE_SURFACE_PROPS = { [PALETTE_SURFACE_ATTRIBUTE]: "palette" };
+
+function PaletteDialog({ palette }: { palette: EvilPaletteState }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const rows = paletteRows(query);
-  const total = getEvilRuntime()
-    .registry.list()
-    .filter((command) => command.palette).length;
-  const active = Math.min(index, Math.max(0, rows.length - 1));
+  const rows = paletteRows(palette);
+  const shown = rows.slice(0, MAX_ROWS);
+  const total = paletteEntries(palette).length;
+  const active = Math.min(palette.index, Math.max(0, shown.length - 1));
+  const placeholder =
+    palette.purpose === "run" ? PALETTE_TEXT.runPlaceholder : PALETTE_TEXT.describePlaceholder;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -111,70 +182,52 @@ function PaletteDialog(props: { query: string; index: number }) {
 
   useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [active, query]);
-
-  useEffect(() => {
-    function onKey(key: PaletteKey) {
-      const state = useEvilUiStore.getState().palette;
-      if (!state) {
-        return;
-      }
-      const current = paletteRows(state.query);
-      if (key === "run") {
-        runRow(current[Math.min(state.index, current.length - 1)]);
-        return;
-      }
-      const by = key === "next" ? 1 : -1;
-      useEvilUiStore.setState({
-        palette: {
-          ...state,
-          index: step(Math.min(state.index, current.length - 1), by, current.length),
-        },
-      });
-    }
-    setPaletteKeyListener(onKey);
-    return () => setPaletteKeyListener(null);
-  }, []);
+  }, [active, palette.query]);
 
   return (
-    <div className="ev-scrim" role="presentation" onPointerDown={closeOnScrim}>
-      <div className="ev-palette" role="dialog" aria-label="M-x" data-testid="ypaseo-evil-mx">
+    <div
+      className="ev-scrim"
+      role="presentation"
+      onPointerDown={closeOnScrim}
+      {...PALETTE_SURFACE_PROPS}
+    >
+      <div
+        className="ev-palette"
+        role="dialog"
+        aria-label={promptText(palette)}
+        data-testid="ypaseo-evil-mx"
+        data-purpose={palette.purpose}
+      >
         <div className="ev-pal-head">
-          <span className="ev-pal-prompt">M-x</span>
+          <span className="ev-pal-prompt" data-testid="ypaseo-evil-mx-prompt">
+            {promptText(palette)}
+          </span>
           <input
             ref={inputRef}
             className="ev-pal-input"
-            value={query}
-            placeholder="Run a command: type words of its name"
+            value={palette.query}
+            placeholder={placeholder}
             autoComplete="off"
             spellCheck={false}
             data-testid="ypaseo-evil-mx-input"
             onChange={setQuery}
           />
-          <span className="ev-pal-count">
+          <span className="ev-pal-count" data-testid="ypaseo-evil-mx-count">
             {rows.length}/{total}
           </span>
         </div>
-        <div className="ev-pal-list" ref={listRef}>
-          {rows.length === 0 ? (
-            <div className="ev-pal-empty">No command matches “{query}”</div>
+        <div className="ev-pal-list" ref={listRef} data-testid="ypaseo-evil-mx-list">
+          {shown.length === 0 ? (
+            <div className="ev-pal-empty">
+              {PALETTE_TEXT.empty} “{palette.query}”
+            </div>
           ) : (
-            rows.map((row, i) => (
-              <PaletteRowView key={row.command.id} row={row} active={i === active} />
+            shown.map((row, i) => (
+              <PaletteRowView key={row.entry.key} row={row} active={i === active} />
             ))
           )}
         </div>
-        <div className="ev-pal-foot">
-          <span>
-            <Chord keys="C-n" /> <Chord keys="C-p" /> move
-          </span>
-          <span>
-            <Chord keys="RET" /> run
-          </span>
-          <span>
-            <Chord keys="ESC" /> close
-          </span>
-        </div>
+        <PaletteFoot purpose={palette.purpose} />
       </div>
     </div>
   );
@@ -185,5 +238,5 @@ export function EvilPalette() {
   if (!palette) {
     return null;
   }
-  return createPortal(<PaletteDialog query={palette.query} index={palette.index} />, document.body);
+  return createPortal(<PaletteDialog palette={palette} />, document.body);
 }
