@@ -160,6 +160,16 @@ export const EVIL_CSS = `
   pointer-events:none;border-radius:2px}
 [data-ypaseo-evil-selected="true"]{outline:1.5px dashed var(--ev-accent)!important;
   outline-offset:2px}
+/* A terminal, editor or page fills a pane that clips, so the mark goes inside its edge; xterm's
+   layers cover an outline there, so a terminal's mark is a layer above them. */
+.cm-editor[data-ypaseo-evil-selected="true"],
+webview[data-ypaseo-evil-selected="true"]{outline-offset:-3px}
+.xterm[data-ypaseo-evil-selected="true"],
+[data-testid="terminal-surface"][data-ypaseo-evil-selected="true"]{outline:none!important}
+.xterm[data-ypaseo-evil-selected="true"]::after,
+[data-testid="terminal-surface"][data-ypaseo-evil-selected="true"]::after{content:"";
+  position:absolute;inset:2px;border:1.5px dashed var(--ev-accent);pointer-events:none;
+  z-index:10}
 
 /* Entrances move, never fade: a surface caught mid-fade lets the page show through it. */
 @keyframes ev-rise{from{transform:translateY(6px)}to{transform:none}}
