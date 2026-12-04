@@ -36,6 +36,8 @@ export interface EvilUiState {
   whichKeyOpen: boolean;
   feedback: EvilFeedback | null;
   palette: EvilPaletteState | null;
+  /** The active key capture's badge ("M-x"), or null (capture.ts). */
+  captureBadge: string | null;
   /** Whether a text box Escape left is still outlined for `i`. */
   hasSelectedBox: boolean;
 }
@@ -52,6 +54,7 @@ export const INITIAL_EVIL_UI: EvilUiState = {
   whichKeyOpen: false,
   feedback: null,
   palette: null,
+  captureBadge: null,
   hasSelectedBox: false,
 };
 

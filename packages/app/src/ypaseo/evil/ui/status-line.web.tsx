@@ -15,7 +15,7 @@ interface Badge {
 const RAW_BADGES = { terminal: "TERM", editor: "EDITOR", web: "WEB" } as const;
 
 function badgeFor(state: EvilUiState): Badge {
-  if (state.palette) return { text: "M-x", tone: "capture" };
+  if (state.captureBadge) return { text: state.captureBadge, tone: "capture" };
   if (state.capture === "leader") return { text: "LEADER", tone: "leader" };
   if (state.capture === "local") {
     const context = state.contexts[0];

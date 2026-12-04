@@ -34,7 +34,7 @@ import {
   type MachineEnv,
   type MachineState,
 } from "./machine";
-import { closePalette, isPaletteOpen } from "./palette.web";
+import { cancelEvilCapture, currentEvilCapture, onEvilCaptureBegin } from "./capture";
 import { getEvilRuntime } from "./runtime.web";
 import { showEvilFeedback, useEvilUiStore } from "./store";
 
@@ -56,8 +56,7 @@ function clearWhichKeyTimer() {
   }
 }
 
-/** Cancels a pending sequence or count, as a focus, route, window or overlay change does. */
-export function cancelPending(): void {
+function resetSequence(): void {
   if (machine === IDLE && useEvilUiStore.getState().pending.length === 0) {
     return;
   }
@@ -66,10 +65,22 @@ export function cancelPending(): void {
   useEvilUiStore.setState({ pending: [], count: "", capture: null, whichKeyOpen: false });
 }
 
+// A capture takes over the keys, so a half-typed sequence ends when one begins.
+onEvilCaptureBegin(resetSequence);
+
+/**
+ * Cancels a pending sequence or count and the active key capture, as a focus, route, tab, window
+ * or overlay change does. target: where focus or a click went, which a capture may own.
+ */
+export function cancelPending(target?: EventTarget | null): void {
+  resetSequence();
+  cancelEvilCapture(target);
+}
+
 /** Brings the mode, region, tab kind and contexts in the store up to date with the page. */
 export function syncEvilState(): void {
   const ui = useEvilUiStore.getState();
-  const { mode, rawSurface } = isPaletteOpen()
+  const { mode, rawSurface } = currentEvilCapture()
     ? { mode: ui.mode, rawSurface: ui.rawSurface }
     : detectMode();
   const region = regionFromLayout(ui.region);
@@ -177,47 +188,6 @@ function consume(input: KeyboardSourceInput): true {
   return true;
 }
 
-// The palette's input keeps typing; these keys move, run and close it. Its UI reads them.
-export type PaletteKey = "next" | "previous" | "run" | "close";
-
-let paletteKeyListener: ((key: PaletteKey) => void) | null = null;
-
-export function setPaletteKeyListener(listener: ((key: PaletteKey) => void) | null): void {
-  paletteKeyListener = listener;
-}
-
-const PALETTE_KEYS: Readonly<Record<string, PaletteKey>> = {
-  "C-n": "next",
-  "C-j": "next",
-  "<down>": "next",
-  TAB: "next",
-  "C-p": "previous",
-  "C-k": "previous",
-  "<up>": "previous",
-  "S-TAB": "previous",
-  RET: "run",
-  ESC: "close",
-  "C-g": "close",
-  "C-[": "close",
-};
-
-function paletteKey(input: KeyboardSourceInput, stroke: string): boolean {
-  const key = PALETTE_KEYS[stroke];
-  if (key) {
-    if (key === "close") {
-      closePalette({ picked: false });
-    } else {
-      paletteKeyListener?.(key);
-    }
-    return consume(input);
-  }
-  // Option changes the character on a Mac (Option-p types π); keep it out of the input.
-  if (input.event.altKey) {
-    return consume(input);
-  }
-  return false;
-}
-
 /** Whether Insert mode should leave this C-c to the text box: it has text selected to copy. */
 function hasSelectedText(): boolean {
   const active = document.activeElement;
@@ -240,8 +210,9 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   if (!stroke) {
     return false;
   }
-  if (isPaletteOpen()) {
-    return paletteKey(input, stroke);
+  const capture = currentEvilCapture();
+  if (capture) {
+    return capture.onKey(stroke, event) ? consume(input) : true;
   }
   const env = environment();
   const escapes = stroke === "ESC" || stroke === "C-g" || stroke === "C-[";
@@ -271,7 +242,7 @@ function onFocusIn(event: FocusEvent) {
   if (isTextBox(document.activeElement)) {
     selectBox(null);
   }
-  cancelPending();
+  cancelPending(event.target);
   syncEvilState();
 }
 
@@ -284,7 +255,7 @@ function onPointerDown(event: PointerEvent) {
   if (region) {
     useEvilUiStore.setState({ region });
   }
-  cancelPending();
+  cancelPending(event.target);
 }
 
 function onWindowBlur() {
@@ -308,9 +279,9 @@ export function attachEvilController(): () => void {
     }
   });
   const unsubscribeOverlays = subscribeOverlays(() => {
-    cancelPending();
+    resetSequence();
     if (hasActiveOverlay()) {
-      closePalette({ picked: false });
+      cancelEvilCapture();
     }
     syncEvilState();
   });
@@ -318,7 +289,6 @@ export function attachEvilController(): () => void {
   return () => {
     attached = false;
     cancelPending();
-    closePalette({ picked: false });
     selectBox(null);
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("focusout", onFocusOut);
