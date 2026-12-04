@@ -436,18 +436,57 @@ export function startHints(kind: HintAction): boolean {
 }
 
 /**
+ * How long hints in a menu or dialog wait for it to fade in. A stock menu is fully transparent
+ * for its first frames, so `f` pressed right after it opens (F, a label, f) found nothing in it.
+ */
+const OVERLAY_FADE_MS = 400;
+
+/** The frame of a pending look at a menu or dialog still fading in, 0 when there is none. */
+let overlayWait = 0;
+
+/** Looks at the overlay again each frame until it has targets, it closes, or the time is up. */
+function awaitOverlay(scope: HintScope, kind: HintAction, pickLone: boolean, until: number): void {
+  overlayWait = requestAnimationFrame(() => {
+    overlayWait = 0;
+    if (!scope.overlay?.isConnected) return;
+    const targets = collectHintTargets(scope);
+    if (targets.length > 0) {
+      labelTargets(scope, targets, kind, pickLone);
+    } else if (performance.now() < until) {
+      awaitOverlay(scope, kind, pickLone, until);
+    } else {
+      showEvilFeedback(HINT_TEXT.none);
+    }
+  });
+}
+
+/**
  * Labels every target in a scope; with `pickLone`, a lone target is acted on at once. Says so
- * when there is none.
+ * when there is none, after waiting briefly for a menu or dialog that is still fading in.
  */
 export function startHintsIn(scope: HintScope, kind: HintAction, pickLone = false): boolean {
+  cancelAnimationFrame(overlayWait);
+  overlayWait = 0;
   const targets = collectHintTargets(scope);
-  if (targets.length === 0) {
+  if (targets.length > 0) {
+    labelTargets(scope, targets, kind, pickLone);
+  } else if (scope.overlay) {
+    awaitOverlay(scope, kind, pickLone, performance.now() + OVERLAY_FADE_MS);
+  } else {
     showEvilFeedback(HINT_TEXT.none);
-    return true;
   }
+  return true;
+}
+
+function labelTargets(
+  scope: HintScope,
+  targets: readonly HintTarget[],
+  kind: HintAction,
+  pickLone: boolean,
+): void {
   if (pickLone && targets.length === 1) {
     activateHint(targets[0].element, kind);
-    return true;
+    return;
   }
   const candidates: HintCandidate[] = targets.map((target) => ({
     centre: target.centre,
@@ -471,7 +510,6 @@ export function startHintsIn(scope: HintScope, kind: HintAction, pickLone = fals
   });
   beginEvilCapture(HINTS_CAPTURE);
   useEvilNavStore.setState({ hints: { typed: "", marks } });
-  return true;
 }
 
 export const HINT_COMMANDS: readonly EvilCommandDefinition[] = [

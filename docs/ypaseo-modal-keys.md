@@ -212,7 +212,8 @@ stop, and a capital `D` for the destructive action, behind its usual confirmatio
 `f` (or `SPC j`) puts a short yellow tag beside everything that can be clicked. Type a tag's
 letters to click it; nearer targets get one letter. `F` opens the target's context menu instead,
 and `y f` copies its text. Tags follow the page if it scrolls or the window resizes, and inside
-an open menu only the menu's items get tags. `DEL` takes back a letter, `ESC` cancels.
+an open menu only the menu's items get tags. A menu that is still fading in (`F`, a tag, then
+`f` at once) is waited for, briefly. `DEL` takes back a letter, `ESC` cancels.
 
 Where tags go:
 
