@@ -48,6 +48,8 @@ export interface MachineEnv {
   contexts: readonly MapName[];
   need(command: string): Applicability;
   isRepeatable(command: string): boolean;
+  /** Whether a command that does not apply leaves its single key to the focused element. */
+  passesWhenUnavailable?(command: string): boolean;
 }
 
 export interface StrokeInput {
@@ -141,6 +143,9 @@ function runHit(input: {
     return swallow(IDLE, null);
   }
   const need = env.need(command);
+  if (need !== null && isIdle(state) && env.passesWhenUnavailable?.(command)) {
+    return pass(IDLE);
+  }
   if (need !== null) {
     return swallow(IDLE, { kind: "report", text: need });
   }

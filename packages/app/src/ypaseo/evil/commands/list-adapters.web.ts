@@ -424,7 +424,7 @@ export function openContextMenuAt(element: HTMLElement): void {
 }
 
 /** Calls find each frame until it returns an element (then clicks it) or gives up. */
-function clickWhenShown(find: () => HTMLElement | null, onMissing: () => void, frames = 30) {
+export function clickWhenShown(find: () => HTMLElement | null, onMissing: () => void, frames = 30) {
   const found = find();
   if (found) {
     found.click();
@@ -437,7 +437,7 @@ function clickWhenShown(find: () => HTMLElement | null, onMissing: () => void, f
   requestAnimationFrame(() => clickWhenShown(find, onMissing, frames - 1));
 }
 
-function closeOpenMenu(): void {
+export function closeOpenMenu(): void {
   document.activeElement?.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: "Escape",

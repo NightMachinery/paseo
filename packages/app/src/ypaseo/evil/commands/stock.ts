@@ -124,7 +124,7 @@ export const DISPATCHER_ACTION_COMMANDS: Record<DispatcherActionId, StockMapping
   "workspace.tab.reload-current": to("tab-reload"),
   "workspace.tab.copy-resume-command": to("yank-resume"),
   "workspace.tab.copy-id": to("yank-id"),
-  "workspace.tab.copy-file-path": none("M2: yank-path copies the workspace path in M1"),
+  "workspace.tab.copy-file-path": to("file-copy-path"),
   "workspace.tab.reveal-in-files": to("tab-reveal-in-files"),
   "workspace.tab.close-left": to("tab-close-left"),
   "workspace.tab.close-right": to("tab-close-right"),

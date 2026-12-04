@@ -9,6 +9,7 @@ import {
   findPaneById,
   type WorkspaceLayout,
 } from "@/stores/workspace-layout-actions";
+import type { WorkspaceTab } from "@/workspace-tabs/model";
 import { useSessionStore } from "@/stores/session-store";
 import {
   selectExplorerSidebarPaneId,
@@ -207,8 +208,10 @@ export function regionFromLayout(current: EvilRegion): EvilRegion {
   return current;
 }
 
-/** The kind of the tab shown in a region's pane ("agent", "terminal", ...), or null. */
-export function tabKindIn(region: EvilRegion): string | null {
+/** The focused tab of a region's pane, with its workspace key and pane, or null. */
+export function focusedTabIn(
+  region: EvilRegion,
+): { key: string; paneId: string; tab: WorkspaceTab } | null {
   const view = workspaceLayout();
   if (!view || region === "sidebar") {
     return null;
@@ -216,10 +219,19 @@ export function tabKindIn(region: EvilRegion): string | null {
   const paneId = region === "explorer" ? view.explorerPaneId : focusedMainPaneId(view);
   const pane = paneId ? findPaneById(view.layout.root, paneId) : null;
   const tabId = pane?.focusedTabId ?? null;
-  if (!tabId) {
-    return null;
-  }
-  return collectAllTabs(view.layout.root).find((tab) => tab.tabId === tabId)?.target.kind ?? null;
+  const tab = tabId ? collectAllTabs(view.layout.root).find((t) => t.tabId === tabId) : null;
+  return paneId && tab ? { key: view.key, paneId, tab } : null;
+}
+
+/** Every tab of the shown workspace, pane by pane, with the workspace key. */
+export function shownWorkspaceTabs(): { key: string; tabs: WorkspaceTab[] } | null {
+  const view = workspaceLayout();
+  return view ? { key: view.key, tabs: collectAllTabs(view.layout.root) } : null;
+}
+
+/** The kind of the tab shown in a region's pane ("agent", "terminal", ...), or null. */
+export function tabKindIn(region: EvilRegion): string | null {
+  return focusedTabIn(region)?.tab.target.kind ?? null;
 }
 
 /** Which pane and tab have focus in the shown workspace; changes when either moves. */
@@ -275,6 +287,8 @@ const CONTEXT_BY_TAB_KIND: Readonly<Record<string, ContextMapName>> = {
   agent: "agent",
   provider_subagent: "agent",
   terminal: "terminal-tab",
+  browser: "browser-tab",
+  file: "file-tab",
 };
 
 /** The list with evil's cursor in a region: sidebar rows, the file tree, the changed files. */
@@ -293,14 +307,8 @@ const ROW_CONTEXT: Readonly<Record<EvilListId, ContextMapName>> = {
 
 /** The agent shown in the region's focused tab, or null. */
 function focusedAgentId(region: EvilRegion): string | null {
-  const view = workspaceLayout();
-  if (!view || region === "sidebar") {
-    return null;
-  }
-  const paneId = region === "explorer" ? view.explorerPaneId : focusedMainPaneId(view);
-  const pane = paneId ? findPaneById(view.layout.root, paneId) : null;
-  const tab = collectAllTabs(view.layout.root).find((entry) => entry.tabId === pane?.focusedTabId);
-  return tab?.target.kind === "agent" ? tab.target.agentId : null;
+  const target = focusedTabIn(region)?.tab.target;
+  return target?.kind === "agent" ? target.agentId : null;
 }
 
 /** The pending permission or question of the agent in the region's focused tab, if any. */
@@ -316,6 +324,9 @@ export function focusedPrompt(region: EvilRegion): PromptKind | null {
 /** The context maps for what is open in the region, most specific first: the row under the list
  * cursor, else the focused tab (a pending permission or question above its agent map). */
 export function contextsFor(region: EvilRegion, tabKind: string | null): ContextMapName[] {
+  if (getEvilAppState().pathname.startsWith("/settings")) {
+    return ["settings"];
+  }
   const list = listIdFor(region, tabKind);
   const cursor = useEvilNavStore.getState().cursor;
   if (list && cursor?.list === list) {

@@ -120,6 +120,7 @@ function environment(): MachineEnv {
       return command ? commandNeed(command) : `No command ${id}`;
     },
     isRepeatable: (id) => registry.get(id)?.repeatable ?? false,
+    passesWhenUnavailable: (id) => registry.get(id)?.passWhenUnavailable ?? false,
   };
 }
 

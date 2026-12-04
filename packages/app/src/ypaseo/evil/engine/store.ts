@@ -21,8 +21,9 @@ export interface EvilFeedback {
   id: number;
 }
 
-/** What a pick in the palette does: run the command (M-x) or describe it (SPC h f). */
-export type EvilPalettePurpose = "run" | "describe";
+/** What a pick in the palette does: run the command (M-x), describe it (SPC h f), or switch to
+ * the tab it names (SPC , and SPC b b, whose entries are the workspace's tabs). */
+export type EvilPalettePurpose = "run" | "describe" | "tab";
 
 export interface EvilPaletteState {
   purpose: EvilPalettePurpose;

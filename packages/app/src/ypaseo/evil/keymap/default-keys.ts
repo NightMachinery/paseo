@@ -20,8 +20,8 @@ export const DEFAULT_KEYS = `
   "SPC h r" :keymap-reload  "SPC h x" :keymap-problems-hide
   "SPC f e" "keys file"  "SPC f e d" :keymap-open
   ":" :m-x  "M-x" :m-x  "SPC :" :m-x
-  "SPC SPC" :find  "SPC RET" :workspace-switch
-  "SPC s f" :files-search  "SPC s w" :workspace-switch
+  "SPC SPC" :find  "SPC ," :tab-switch  "SPC RET" :workspace-switch
+  "/" :search  "SPC s s" :search  "SPC s f" :files-search  "SPC s w" :workspace-switch
   "f" :hints  "F" :hints-menu  "SPC j" :hints
   "ESC" :escape  "C-g" :escape
 
@@ -46,25 +46,27 @@ export const DEFAULT_KEYS = `
   "c" :agent-new  "p" :workspace-pin  "u" :workspace-archive-undo
 
   ; SPC b: the focused tab.
-  "SPC b n" :tab-next  "SPC b N" :tab-prev
+  "SPC b b" :tab-switch  "SPC b n" :tab-next  "SPC b N" :tab-prev
   "SPC b d" :tab-close  "SPC b r" :tab-rename  "SPC b R" :tab-reload
-  "SPC b H" :tab-close-left  "SPC b L" :tab-close-right
+  "SPC b m" :tab-menu  "SPC b H" :tab-close-left  "SPC b L" :tab-close-right
   "SPC b O" :tab-close-others  "SPC b f" :tab-reveal-in-files
 
   ; SPC d: the workspace shown.
   "SPC d f" :workspace-switch  "SPC d r" :workspace-rename  "SPC d p" :workspace-pin
   "SPC d a" :workspace-archive  "SPC d u" :workspace-archive-undo
-  "SPC d s" :workspace-setup
+  "SPC d d" :mark-all-read  "SPC d s" :workspace-setup  "SPC d m" :workspace-menu
+  "SPC d e" :workspace-open-in-editor  "SPC d x" :workspace-scripts
 
   ; SPC p: projects.
   "SPC p p" :project-open  "SPC p w" :worktree-new
 
   ; SPC f, SPC g.
   "SPC f f" :files-search  "SPC f t" :explorer-files
-  "SPC g g" :changes-open  "SPC g r" :pull-request-open
+  "SPC g g" :changes-open  "SPC g r" :pull-request-open  "SPC g m" :git-menu
+  "SPC g c" :git-commit  "SPC g p" :git-push  "SPC g l" :git-pull
 
   ; SPC i: the composer.
-  "SPC i i" :insert  "SPC i v" :dictation-toggle  "SPC i V" :voice-toggle
+  "SPC i i" :insert  "SPC i f" :attach  "SPC i v" :dictation-toggle  "SPC i V" :voice-toggle
   "SPC i m" :mode-cycle  "SPC i M" :model-picker  "SPC i e" :effort-cycle  "SPC i s" :send
   "M-'" :dictation-toggle
 
@@ -76,6 +78,7 @@ export const DEFAULT_KEYS = `
   ; SPC o: open a page or panel.
   "SPC o s" :settings  "SPC o h" :home  "SPC o l" :sessions  "SPC o a" :schedules
   "SPC o p" :explorer-files  "SPC o t" :terminal-new  "SPC o b" :browser-new
+  "SPC o u" :usage
 
   ; SPC q, SPC t.
   "SPC q r" :app-reload
@@ -99,7 +102,7 @@ export const DEFAULT_KEYS = `
   "M-1" :region-sidebar  "M-2" :region-main  "M-3" :region-explorer
 
   ; y: everything copyable.
-  "y i" :yank-id  "y r" :yank-resume  "y p" :yank-path
+  "y y" :yank-last-turn  "y i" :yank-id  "y r" :yank-resume  "y p" :yank-path
   "y b" :yank-branch  "y h" :yank-browser-host
   "y f" :yank-hint}
 
@@ -131,14 +134,26 @@ export const DEFAULT_KEYS = `
  :page    {"j" :scroll-down  "k" :scroll-up  "<down>" :scroll-down  "<up>" :scroll-up
            "C-d" :half-down  "C-u" :half-up  "C-f" :page-down  "C-b" :page-up
            "g g" :scroll-top  "G" :scroll-bottom}
- :insert  {"M-x" :m-x  "C-c" :agent-stop  "M-'" :dictation-toggle}
+ ; C-n and C-p move in an open picker (the composer's / and @ menus, a dialog's search) and are
+ ; left to the text box otherwise.
+ :insert  {"M-x" :m-x  "C-c" :agent-stop  "M-'" :dictation-toggle
+           "C-n" :picker-next  "C-p" :picker-prev}
  :raw     {"C-\\\\ C-n" :escape}
 
  ; Context maps, after the localleader. Same letter, same idea: m menu, r rename or reload,
  ; y / n yes and no, s stop, D the destructive variant behind its usual confirmation.
  :agent        {"s" :agent-stop  "r" :tab-reload  "R" :tab-rename  "t" :transcript-open
-                "b" :scroll-bottom}
- :terminal-tab {"R" :tab-rename  "D" :tab-close}
+                "b" :scroll-bottom  "m" :tab-menu}
+ :terminal-tab {"R" :tab-rename  "/" :search  "D" :tab-close  "m" :tab-menu  "y" :yank-id}
+ :browser-tab  {"r" :browser-reload  "H" :browser-back  "L" :browser-forward
+                "l" :browser-address  "y" :browser-copy-url  "o" :browser-open-outside
+                "m" :tab-menu  "D" :tab-close}
+ :file-tab     {"y" :file-copy-path  "Y" :file-copy-relative-path  "f" :tab-reveal-in-files
+                "o" :file-open-outside  "e" :file-open-outside  "O" :file-reveal-outside
+                "/" :search  "m" :tab-menu  "D" :tab-close}
+ :settings     {"j" :settings-section-next  "k" :settings-section-prev
+                "n" :settings-section-next  "N" :settings-section-prev
+                "/" :settings-focus  "i" :settings-focus}
  :permission   {"y" :permission-allow  "n" :permission-deny  "a" :permission-always}
  :question     {"1" :question-option-1  "2" :question-option-2  "3" :question-option-3
                 "4" :question-option-4  "5" :question-option-5  "6" :question-option-6

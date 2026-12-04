@@ -185,6 +185,9 @@ function stockEntry(contribution: CommandCenterContribution): StockEntry {
 /** Everything the palette lists before narrowing. M-x: commands it offers plus stock entries;
  * describe: every registered command. */
 export function paletteEntries(state: EvilPaletteState): PaletteEntry[] {
+  if (state.purpose === "tab") {
+    return state.stock.map(stockEntry);
+  }
   const commands = getEvilRuntime()
     .registry.list()
     .filter((command) => state.purpose === "describe" || command.palette);
@@ -316,10 +319,23 @@ function paletteCapture(badge: string): EvilCapture {
   };
 }
 
-/** Opens M-x (run) or the command picker of SPC h f (describe). count: typed before M-x. */
-export function openPalette(input: { purpose: EvilPalettePurpose; count: number | null }): void {
+const PALETTE_BADGES: Readonly<Record<EvilPalettePurpose, string>> = {
+  run: "M-x",
+  describe: "PICK",
+  tab: "PICK",
+};
+
+/**
+ * Opens M-x (run), the command picker of SPC h f (describe) or the tab switcher (tab, listing
+ * `entries`). count: typed before M-x.
+ */
+export function openPalette(input: {
+  purpose: EvilPalettePurpose;
+  count: number | null;
+  entries?: readonly CommandCenterContribution[];
+}): void {
   returnPoint = takeSurfaceReturn();
-  const stock = input.purpose === "run" ? liveStockContributions() : [];
+  const stock = input.purpose === "run" ? liveStockContributions() : (input.entries ?? []);
   useEvilUiStore.setState({
     palette: {
       purpose: input.purpose,
@@ -332,7 +348,7 @@ export function openPalette(input: { purpose: EvilPalettePurpose; count: number 
       stock,
     },
   });
-  activeCapture = paletteCapture(input.purpose === "run" ? "M-x" : "PICK");
+  activeCapture = paletteCapture(PALETTE_BADGES[input.purpose]);
   beginEvilCapture(activeCapture);
 }
 
@@ -378,7 +394,9 @@ export function pickPaletteRow(row: PaletteRow): void {
     }
     return;
   }
-  saveMxHistory(recordMx(state.history, row.entry.key, state.query), storage());
+  if (state.purpose === "run") {
+    saveMxHistory(recordMx(state.history, row.entry.key, state.query), storage());
+  }
   closePalette("picked");
   if (row.entry.kind === "command") {
     runEvilCommand(row.entry.command.id, state.count ?? 1);

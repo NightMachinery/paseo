@@ -15,6 +15,11 @@ export interface EvilCommand {
   repeatable: boolean;
   /** Whether M-x offers it. */
   palette: boolean;
+  /**
+   * When `when` is false, its key (typed alone) goes on to the focused element as if unbound,
+   * instead of reporting the need: C-n in a text box moves the caret unless a picker is open.
+   */
+  passWhenUnavailable: boolean;
   /** Runs it count times (1 unless repeatable). False: it found nothing to act on here. */
   run(count: number): boolean;
 }
@@ -28,6 +33,7 @@ export interface EvilCommandDefinition {
   need?: string;
   repeatable?: boolean;
   palette?: boolean;
+  passWhenUnavailable?: boolean;
   run(count: number): boolean;
 }
 
@@ -45,6 +51,7 @@ export function defineCommand(definition: EvilCommandDefinition): EvilCommand {
     need: definition.need ?? "",
     repeatable: definition.repeatable ?? false,
     palette: definition.palette ?? true,
+    passWhenUnavailable: definition.passWhenUnavailable ?? false,
     run: definition.run,
   };
 }

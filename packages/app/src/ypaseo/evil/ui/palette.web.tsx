@@ -28,7 +28,11 @@ const PALETTE_TEXT = {
   describe: "Describe command",
   runPlaceholder: "Run a command: words in any order, or initials",
   describePlaceholder: "Pick a command to describe",
+  tab: "Tab",
+  tabPlaceholder: "Switch to a tab: its name or kind",
   empty: "No command matches",
+  emptyTab: "No tab matches",
+  switches: "switch",
   move: "move",
   runs: "run",
   describes: "describe",
@@ -90,12 +94,12 @@ function setQuery(event: ChangeEvent<HTMLInputElement>) {
   setPaletteQuery(event.target.value);
 }
 
-function RowMeta({ row }: { row: PaletteRow }) {
+function RowMeta({ row, purpose }: { row: PaletteRow; purpose: EvilPaletteState["purpose"] }) {
   const { entry } = row;
   if (entry.kind === "stock") {
     return (
       <span className="ev-pal-meta">
-        <span className="ev-pal-tag">{PALETTE_TEXT.stock}</span>
+        {purpose === "tab" ? null : <span className="ev-pal-tag">{PALETTE_TEXT.stock}</span>}
         {entry.detail ? <span className="ev-pal-detail">{entry.detail}</span> : null}
       </span>
     );
@@ -114,8 +118,12 @@ function RowKeys({ row }: { row: PaletteRow }) {
   return row.keys ? <Chord keys={row.keys} /> : null;
 }
 
-function PaletteRowView(props: { row: PaletteRow; active: boolean }) {
-  const { row, active } = props;
+function PaletteRowView(props: {
+  row: PaletteRow;
+  active: boolean;
+  purpose: EvilPaletteState["purpose"];
+}) {
+  const { row, active, purpose } = props;
   const onPick = useCallback(() => pickPaletteRow(row), [row]);
   return (
     <div
@@ -130,7 +138,7 @@ function PaletteRowView(props: { row: PaletteRow; active: boolean }) {
         <span className="ev-pal-label">
           <Highlighted label={row.entry.label} highlights={row.highlights} />
         </span>
-        <RowMeta row={row} />
+        <RowMeta row={row} purpose={purpose} />
       </span>
       <span className="ev-pal-keys">
         <RowKeys row={row} />
@@ -143,8 +151,23 @@ function promptText(palette: EvilPaletteState): string {
   if (palette.purpose === "describe") {
     return PALETTE_TEXT.describe;
   }
+  if (palette.purpose === "tab") {
+    return PALETTE_TEXT.tab;
+  }
   return palette.count === null ? PALETTE_TEXT.run : `${palette.count} ${PALETTE_TEXT.run}`;
 }
+
+const PICK_VERBS: Readonly<Record<EvilPaletteState["purpose"], string>> = {
+  run: PALETTE_TEXT.runs,
+  describe: PALETTE_TEXT.describes,
+  tab: PALETTE_TEXT.switches,
+};
+
+const PLACEHOLDERS: Readonly<Record<EvilPaletteState["purpose"], string>> = {
+  run: PALETTE_TEXT.runPlaceholder,
+  describe: PALETTE_TEXT.describePlaceholder,
+  tab: PALETTE_TEXT.tabPlaceholder,
+};
 
 function PaletteFoot({ purpose }: { purpose: EvilPaletteState["purpose"] }) {
   return (
@@ -153,7 +176,7 @@ function PaletteFoot({ purpose }: { purpose: EvilPaletteState["purpose"] }) {
         <Chord keys="C-n" /> <Chord keys="C-p" /> {PALETTE_TEXT.move}
       </span>
       <span>
-        <Chord keys="RET" /> {purpose === "run" ? PALETTE_TEXT.runs : PALETTE_TEXT.describes}
+        <Chord keys="RET" /> {PICK_VERBS[purpose]}
       </span>
       <span>
         <Chord keys="M-p" /> <Chord keys="M-n" /> {PALETTE_TEXT.history}
@@ -175,8 +198,7 @@ function PaletteDialog({ palette }: { palette: EvilPaletteState }) {
   const shown = rows.slice(0, MAX_ROWS);
   const total = paletteEntries(palette).length;
   const active = Math.min(palette.index, Math.max(0, shown.length - 1));
-  const placeholder =
-    palette.purpose === "run" ? PALETTE_TEXT.runPlaceholder : PALETTE_TEXT.describePlaceholder;
+  const placeholder = PLACEHOLDERS[palette.purpose];
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -221,11 +243,17 @@ function PaletteDialog({ palette }: { palette: EvilPaletteState }) {
         <div className="ev-pal-list" ref={listRef} data-testid="ypaseo-evil-mx-list">
           {shown.length === 0 ? (
             <div className="ev-pal-empty">
-              {PALETTE_TEXT.empty} “{palette.query}”
+              {palette.purpose === "tab" ? PALETTE_TEXT.emptyTab : PALETTE_TEXT.empty} “
+              {palette.query}”
             </div>
           ) : (
             shown.map((row, i) => (
-              <PaletteRowView key={row.entry.key} row={row} active={i === active} />
+              <PaletteRowView
+                key={row.entry.key}
+                row={row}
+                active={i === active}
+                purpose={palette.purpose}
+              />
             ))
           )}
         </div>

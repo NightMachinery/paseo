@@ -4,6 +4,8 @@
 import { HELP_COMMANDS } from "../commands/help-commands.web";
 import { KEYMAP_FILE_COMMANDS } from "../commands/keymap-file";
 import { ATTENTION_COMMANDS } from "../commands/attention.web";
+import { CONTEXT_ACTION_COMMANDS } from "../commands/context-actions.web";
+import { PAGE_ACTION_COMMANDS } from "../commands/page-actions.web";
 import { DIALOG_COMMANDS } from "../commands/dialog.web";
 import { HINT_COMMANDS } from "../commands/hints.web";
 import { LIST_COMMANDS } from "../commands/list-adapters.web";
@@ -29,6 +31,8 @@ export const EVIL_COMMAND_DEFINITIONS = [
   ...DIALOG_COMMANDS,
   ...ATTENTION_COMMANDS,
   ...PERMISSION_COMMANDS,
+  ...PAGE_ACTION_COMMANDS,
+  ...CONTEXT_ACTION_COMMANDS,
 ];
 
 interface EvilRuntime {
