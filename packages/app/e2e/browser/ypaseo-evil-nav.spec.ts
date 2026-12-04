@@ -516,11 +516,14 @@ for (const theme of ["light", "dark"] as const) {
       });
       await expect(page.locator(".ev-pill")).toHaveText("agent", { timeout: 15_000 });
 
-      // With nothing waiting any more, n says so.
+      // With nothing else waiting any more, n says so (this workspace may still count, as
+      // finished and unread or failed).
       await toNormal(page);
       await expect(
         sidebarRow(page, waiting.workspaceId).getByTestId("workspace-status-indicator-needs_input"),
       ).toHaveCount(0, { timeout: 30_000 });
+      await page.keyboard.press("n");
+      await expect(feedback(page)).toHaveText(/^No (other )?workspace needs attention$/);
     } finally {
       await waiting.cleanup();
       await quiet.cleanup();

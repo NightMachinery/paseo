@@ -14,7 +14,10 @@ import { showEvilFeedback } from "../engine/store";
 import { attentionTarget, type AttentionBucket } from "./attention-order";
 import type { EvilCommandDefinition } from "./registry";
 
-export const ATTENTION_TEXT = { none: "No workspace needs attention" } as const;
+export const ATTENTION_TEXT = {
+  none: "No workspace needs attention",
+  onlyHere: "No other workspace needs attention",
+} as const;
 
 const ROW_PREFIX = "sidebar-workspace-row-";
 
@@ -75,6 +78,10 @@ function goToAttention(direction: 1 | -1, count: number): boolean {
   });
   if (!target) {
     showEvilFeedback(ATTENTION_TEXT.none);
+    return true;
+  }
+  if (target === current) {
+    showEvilFeedback(ATTENTION_TEXT.onlyHere);
     return true;
   }
   const split = target.indexOf(":");

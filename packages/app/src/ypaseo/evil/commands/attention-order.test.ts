@@ -55,6 +55,11 @@ describe("attention", () => {
     expect(target("elsewhere", 1)).toBe("w2");
   });
 
+  it("comes back to the current one when it is the only one", () => {
+    expect(target("w2", 1, 1, ["w1", "w2", "w3"])).toBe("w2");
+    expect(target("w2", -1, 1, ["w1", "w2", "w3"])).toBe("w2");
+  });
+
   it("finds nothing when no workspace needs attention", () => {
     expect(target("w1", 1, 1, ["w1", "w3", "w5", "unknown"])).toBeNull();
   });
