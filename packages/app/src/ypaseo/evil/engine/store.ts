@@ -19,9 +19,15 @@ export type RawSurface = "terminal" | "editor" | "web";
 export interface EvilFeedback {
   text: string;
   id: number;
-  /** A key sequence being read (describe key), for the view to show as keycaps; text holds it as
-   * plain words too. */
-  strokes?: readonly string[];
+  /** A key sequence being read (describe key), for the view to show as keycaps between two
+   * pieces of words; text holds the same line as plain words. */
+  keys?: EvilFeedbackKeys;
+}
+
+export interface EvilFeedbackKeys {
+  before: string;
+  strokes: readonly string[];
+  after: string;
 }
 
 /** What a pick in the palette does: run the command (M-x), describe it (SPC h f), or switch to
@@ -104,14 +110,10 @@ let feedbackId = 0;
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Shows a line in the status line's feedback slot for a few seconds. */
-export function showEvilFeedback(
-  text: string,
-  durationMs = 3000,
-  strokes?: readonly string[],
-): void {
+export function showEvilFeedback(text: string, durationMs = 3000, keys?: EvilFeedbackKeys): void {
   feedbackId += 1;
   const id = feedbackId;
-  useEvilUiStore.setState({ feedback: strokes ? { text, id, strokes } : { text, id } });
+  useEvilUiStore.setState({ feedback: keys ? { text, id, keys } : { text, id } });
   if (feedbackTimer) {
     clearTimeout(feedbackTimer);
   }

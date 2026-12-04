@@ -186,8 +186,9 @@ function onEscape(): void {
 /** The status line's echo while describe key reads: the strokes so far as data (feedback.strokes,
  * for keycaps), and as words in the text. */
 function echoReading(strokes: readonly string[]): void {
-  const text = [HELP_TEXT.readingPrefix, ...strokes, `(${HELP_TEXT.readingHint})`].join(" ");
-  showEvilFeedback(text, FEEDBACK_WHILE_READING_MS, strokes);
+  const keys = { before: HELP_TEXT.readingPrefix, strokes, after: `(${HELP_TEXT.readingHint})` };
+  const text = [keys.before, ...strokes, keys.after].join(" ");
+  showEvilFeedback(text, FEEDBACK_WHILE_READING_MS, keys);
 }
 
 function clearReadingEcho(): void {

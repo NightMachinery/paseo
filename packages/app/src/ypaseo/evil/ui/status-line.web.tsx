@@ -1,7 +1,12 @@
 // YPaseo fork: see YPASEO.md. Evil's status line: a reserved row under the sidebar and content
 // (app/_layout.tsx renders it after the workspace chrome), showing the mode, where keys act, the
 // pending count and sequence, and the last feedback.
-import { useEvilUiStore, type EvilUiState } from "../engine/store";
+import {
+  useEvilUiStore,
+  type EvilFeedback,
+  type EvilFeedbackKeys,
+  type EvilUiState,
+} from "../engine/store";
 import { pendingLabel } from "../engine/controller.web";
 import { positionText } from "../commands/list-motion";
 import type { Keymap } from "../keymap/effective";
@@ -62,6 +67,35 @@ function PendingEcho({ count, pending }: { count: string; pending: readonly stri
         {pending.length > 0 ? <Chord keys={pending.join(" ")} spaced /> : null}
       </span>
       {label ? <span className="ev-pending-label">+{label}</span> : null}
+    </>
+  );
+}
+
+/**
+ * The feedback line. A key sequence being read (describe key) shows as keycaps, as PendingEcho
+ * draws them; the text content still reads as the plain line ("Describe key: SPC b (ESC cancels)").
+ */
+function FeedbackEcho({ feedback }: { feedback: EvilFeedback }) {
+  return (
+    <span className="ev-feedback" data-testid="ypaseo-evil-feedback">
+      {feedback.keys ? <FeedbackKeys keys={feedback.keys} /> : feedback.text}
+    </span>
+  );
+}
+
+function FeedbackKeys({ keys }: { keys: EvilFeedbackKeys }) {
+  const chord = keys.strokes.join(" ");
+  return (
+    <>
+      {keys.before}{" "}
+      {chord ? (
+        <>
+          <span className="ev-pending">
+            <Chord keys={chord} spaced />
+          </span>{" "}
+        </>
+      ) : null}
+      {keys.after}
     </>
   );
 }
@@ -143,11 +177,7 @@ export function EvilStatusLine() {
         </span>
       ) : null}
       <PendingEcho count={state.count} pending={state.pending} />
-      {state.feedback ? (
-        <span className="ev-feedback" data-testid="ypaseo-evil-feedback">
-          {state.feedback.text}
-        </span>
-      ) : null}
+      {state.feedback ? <FeedbackEcho feedback={state.feedback} /> : null}
       <span className="ev-spacer" />
       {state.listPosition ? (
         <span className="ev-position" data-testid="ypaseo-evil-position">

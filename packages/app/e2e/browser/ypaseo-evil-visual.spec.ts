@@ -333,6 +333,10 @@ async function tour(page: Page, testInfo: TestInfo, name: string, repoPath: stri
   await press(page, "SPC h k");
   await expect(modeBadge(page)).toHaveText("KEY?");
   await press(page, "SPC b");
+  // The strokes read so far as keycaps, with no trailing dash; the line reads as plain words too.
+  const reading = page.getByTestId("ypaseo-evil-feedback");
+  await expect(reading.locator(".ev-kbd")).toHaveText(["SPC", "b"]);
+  await expect(reading).toHaveText("Describe key: SPC b (ESC cancels)");
   await shoot(page, testInfo, `${name}-describe-key-reading`, { bottom: 60 });
   await press(page, "d");
   const describeKey = page.getByTestId("ypaseo-evil-describe-key");
