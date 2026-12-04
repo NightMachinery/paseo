@@ -121,11 +121,16 @@ export const EVIL_CSS = `
 .ev-mode[data-mode="capture"]{background:var(--ev-mode-capture)}
 .ev-mode[data-mode="raw"]{background:var(--ev-mode-raw)}
 .ev-region{font-weight:600;color:var(--ev-text)}
-.ev-pill{padding:2px 7px;border-radius:999px;background:var(--ev-hover);color:var(--ev-text);
-  font-size:11px}
-.ev-pending{font-family:var(--ev-mono-font);font-variant-numeric:tabular-nums;
-  color:var(--ev-text);background:var(--ev-accent-soft);border:1px solid var(--ev-accent);
-  padding:1px 7px;border-radius:5px}
+.ev-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:999px;
+  background:var(--ev-hover);color:var(--ev-text);font-size:11px;line-height:1.3}
+.ev-pill[data-key]::before{content:attr(data-key);font:550 10px/1.3 var(--ev-mono-font);
+  padding:0 4px;border-radius:4px;border:1px solid var(--ev-border-strong);
+  background:var(--ev-surface);box-shadow:0 1px 0 var(--ev-border-strong)}
+.ev-pending{display:inline-flex;align-items:center;gap:4px;font-family:var(--ev-mono-font);
+  font-variant-numeric:tabular-nums;color:var(--ev-text);background:var(--ev-accent-soft);
+  border:1px solid var(--ev-accent);padding:1px 4px 1px 6px;border-radius:6px;line-height:1}
+.ev-pending .ev-kbd{font-size:10.5px;padding:0 5px;min-width:18px;line-height:1.4}
+.ev-pending-count{font-weight:650;padding-right:2px}
 .ev-pending-label{color:var(--ev-muted);font-family:var(--ev-mono-font)}
 .ev-feedback{color:var(--ev-text);overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ev-spacer{flex:1}

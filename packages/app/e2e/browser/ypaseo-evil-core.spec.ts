@@ -112,9 +112,9 @@ for (const theme of ["light", "dark"] as const) {
         "leader",
       );
       await page.keyboard.press("b");
-      await expect(page.getByTestId("ypaseo-evil-pending")).toHaveText("SPC b -");
+      await expect(page.getByTestId("ypaseo-evil-pending")).toHaveText("SPC b");
       await page.keyboard.press("Backspace");
-      await expect(page.getByTestId("ypaseo-evil-pending")).toHaveText("SPC -");
+      await expect(page.getByTestId("ypaseo-evil-pending")).toHaveText("SPC");
       await expect(page.getByTestId("ypaseo-evil-which-key")).toBeVisible();
       await shoot(page, testInfo, `${theme}-leader`);
       await page.keyboard.press("Escape");
@@ -131,7 +131,7 @@ for (const theme of ["light", "dark"] as const) {
       // A count with a pending prefix.
       await page.keyboard.press("3");
       await page.keyboard.press("g");
-      await expect(page.getByTestId("ypaseo-evil-pending")).toHaveText("3 g -");
+      await expect(page.getByTestId("ypaseo-evil-pending")).toHaveText("3 g");
       await expect(page.getByTestId("ypaseo-evil-which-key")).toBeVisible();
       await expect(page.getByTestId("ypaseo-evil-which-key").locator(".ev-wk-title")).toHaveText(
         "go",
