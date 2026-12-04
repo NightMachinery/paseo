@@ -183,12 +183,11 @@ function onEscape(): void {
   closeHelp("dismissed");
 }
 
+/** The status line's echo while describe key reads: the strokes so far as data (feedback.strokes,
+ * for keycaps), and as words in the text. */
 function echoReading(strokes: readonly string[]): void {
-  const typed = strokes.length > 0 ? `${strokes.join(" ")} -` : "";
-  const text = [HELP_TEXT.readingPrefix, typed, `(${HELP_TEXT.readingHint})`]
-    .filter(Boolean)
-    .join(" ");
-  showEvilFeedback(text, FEEDBACK_WHILE_READING_MS);
+  const text = [HELP_TEXT.readingPrefix, ...strokes, `(${HELP_TEXT.readingHint})`].join(" ");
+  showEvilFeedback(text, FEEDBACK_WHILE_READING_MS, strokes);
 }
 
 function clearReadingEcho(): void {
