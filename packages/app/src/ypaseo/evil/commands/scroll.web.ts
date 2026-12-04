@@ -1,0 +1,98 @@
+// YPaseo fork: see YPASEO.md. Scrolling the chat and other pages from Normal mode. The transcript
+// is virtualized, so chat keys scroll it rather than move a row cursor; `{` and `}` reuse the
+// fork's prompt navigation (ypaseo/prompt-navigation-keys.web.ts) by sending it its own key.
+import { isVisible, regionElement } from "../engine/focus.web";
+import { useEvilUiStore } from "../engine/store";
+import type { EvilCommandDefinition } from "./registry";
+
+const LINE_PX = 40;
+
+function isScrollable(element: HTMLElement): boolean {
+  if (element.scrollHeight <= element.clientHeight + 1 || !isVisible(element)) {
+    return false;
+  }
+  const overflow = getComputedStyle(element).overflowY;
+  return overflow === "auto" || overflow === "scroll";
+}
+
+/** What the region's scrolling keys move: the chat transcript, or the largest scrollable box. */
+export function scrollTarget(): HTMLElement | null {
+  const root = regionElement(useEvilUiStore.getState().region);
+  if (!root) {
+    return null;
+  }
+  const chats = root.querySelectorAll<HTMLElement>('[data-testid="agent-chat-scroll"]');
+  const chat = [...chats].find(isVisible);
+  if (chat) {
+    return chat;
+  }
+  const boxes = [...root.querySelectorAll<HTMLElement>("*")].filter(isScrollable);
+  boxes.sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth);
+  return boxes[0] ?? null;
+}
+
+type ScrollAmount = (box: HTMLElement) => number;
+
+function scrollBy(id: string, label: string, amount: ScrollAmount): EvilCommandDefinition {
+  return {
+    id,
+    label,
+    need: "something to scroll here",
+    repeatable: true,
+    run: (count) => {
+      const box = scrollTarget();
+      if (!box) {
+        return false;
+      }
+      box.scrollBy({ top: amount(box) * count, behavior: "auto" });
+      return true;
+    },
+  };
+}
+
+function scrollToEnd(id: string, label: string, end: "top" | "bottom"): EvilCommandDefinition {
+  return {
+    id,
+    label,
+    need: "something to scroll here",
+    run: () => {
+      const box = scrollTarget();
+      if (!box) {
+        return false;
+      }
+      box.scrollTo({ top: end === "top" ? 0 : box.scrollHeight, behavior: "auto" });
+      return true;
+    },
+  };
+}
+
+function promptStep(id: string, label: string, key: "ArrowUp" | "ArrowDown") {
+  const definition: EvilCommandDefinition = {
+    id,
+    label,
+    need: "an agent tab with two prompts or more",
+    repeatable: true,
+    run: (count) => {
+      for (let i = 0; i < count; i += 1) {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key, code: key, altKey: true, bubbles: true }),
+        );
+      }
+      return true;
+    },
+  };
+  return definition;
+}
+
+export const SCROLL_COMMANDS: readonly EvilCommandDefinition[] = [
+  scrollBy("scroll-down", "Scroll down", () => LINE_PX),
+  scrollBy("scroll-up", "Scroll up", () => -LINE_PX),
+  scrollBy("half-down", "Half a page down", (box) => box.clientHeight / 2),
+  scrollBy("half-up", "Half a page up", (box) => -box.clientHeight / 2),
+  scrollBy("page-down", "A page down", (box) => box.clientHeight * 0.9),
+  scrollBy("page-up", "A page up", (box) => -box.clientHeight * 0.9),
+  scrollToEnd("scroll-top", "To the top", "top"),
+  scrollToEnd("scroll-bottom", "To the bottom", "bottom"),
+  promptStep("prompt-next", "Next prompt of yours", "ArrowDown"),
+  promptStep("prompt-prev", "Previous prompt of yours", "ArrowUp"),
+];
