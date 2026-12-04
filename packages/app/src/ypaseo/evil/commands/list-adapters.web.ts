@@ -14,6 +14,7 @@ import {
   listIdFor,
   mainElement,
   sidebarElement,
+  tabKindIn,
 } from "../engine/focus.web";
 import { useEvilNavStore, type EvilListCursor, type EvilListId } from "../engine/nav-store";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
@@ -251,16 +252,19 @@ export function startCursor(id: EvilListId): boolean {
 
 /**
  * M-1, M-3, SPC w 1 and SPC w 3: the cursor on the region's active row, also when the region was
- * already chosen (ESC had dropped the cursor, or a tab switch left none). A frame later, once the
- * status line knows the region's tab.
+ * already chosen (ESC had dropped the cursor, or a tab switch left none). At once, so a key typed
+ * right after (M-1 m) finds it, and again a frame later for a list that renders late.
  */
 export function ensureListCursor(): void {
-  requestAnimationFrame(() => {
-    const id = currentListId();
+  const place = () => {
+    const { region } = useEvilUiStore.getState();
+    const id = listIdFor(region, tabKindIn(region));
     if (id && useEvilNavStore.getState().cursor?.list !== id) {
       startCursor(id);
     }
-  });
+  };
+  place();
+  requestAnimationFrame(place);
 }
 
 function halfPage(view: ListView): number {
