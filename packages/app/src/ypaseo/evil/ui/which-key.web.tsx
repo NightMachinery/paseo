@@ -7,6 +7,7 @@ import { pendingContinuations, pendingLabel } from "../engine/controller.web";
 import type { Continuation } from "../keymap/effective";
 import { foldDigitRuns } from "../keymap/digit-runs";
 import { useEvilUiStore } from "../engine/store";
+import { useUserKeysStore } from "../keymap/user-keys";
 import { Chord } from "./keycaps.web";
 
 interface WhichKeyRow {
@@ -22,15 +23,24 @@ function whichKeyRows(rows: readonly Continuation[]): WhichKeyRow[] {
   );
 }
 
+/**
+ * The rows under the pending keys. The version argument is not read: it makes the compiled cache
+ * key on the keymap in force as well as on the pending keys.
+ */
+function rowsUnder(pending: readonly string[], _keymapVersion: number): WhichKeyRow[] {
+  return whichKeyRows(pendingContinuations(pending));
+}
+
 export function EvilWhichKey() {
   const open = useEvilUiStore((state) => state.whichKeyOpen);
   const pending = useEvilUiStore((state) => state.pending);
   const capture = useEvilUiStore((state) => state.capture);
   const context = useEvilUiStore((state) => state.contexts[0] ?? null);
+  const keymapVersion = useUserKeysStore((state) => state.keymapVersion);
   if (!open || pending.length === 0) {
     return null;
   }
-  const rows = whichKeyRows(pendingContinuations(pending));
+  const rows = rowsUnder(pending, keymapVersion);
   if (rows.length === 0) {
     return null;
   }

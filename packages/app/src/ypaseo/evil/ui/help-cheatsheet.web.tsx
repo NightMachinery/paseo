@@ -9,7 +9,7 @@ import {
 } from "../commands/help";
 import type { Keymap } from "../keymap/effective";
 import { primaryKey } from "../keymap/effective";
-import { getEvilRuntime } from "../engine/runtime.web";
+import { useKeymapInForce } from "./keymap-in-force.web";
 import { HelpShell, KeyHint, KeyList, type KeyHintData } from "./help-shell.web";
 
 const CHEATSHEET_TEXT = {
@@ -95,5 +95,6 @@ function CheatsheetBody({ keymap }: { keymap: Keymap }) {
 }
 
 export function EvilCheatsheet() {
-  return <CheatsheetBody keymap={getEvilRuntime().keymap} />;
+  const keymap = useKeymapInForce();
+  return <CheatsheetBody keymap={keymap} />;
 }

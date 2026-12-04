@@ -18,7 +18,7 @@ import {
 } from "../commands/mx";
 import { commandNeed, type EvilCommand } from "../commands/registry";
 import { STATIC_CONTRIBUTION_COMMANDS } from "../commands/stock";
-import { primaryKey } from "../keymap/effective";
+import { primaryKey, type Keymap } from "../keymap/effective";
 import { getEvilAppState } from "./app-state";
 import { beginEvilCapture, endEvilCapture, type EvilCapture } from "./capture";
 import { runEvilCommand, syncEvilState } from "./controller.web";
@@ -195,21 +195,25 @@ function toRow(input: {
   entry: PaletteEntry;
   highlights: readonly MxRange[];
   purpose: EvilPalettePurpose;
+  keymap: Keymap;
 }): PaletteRow {
-  const { entry, highlights, purpose } = input;
+  const { entry, highlights, purpose, keymap } = input;
   if (entry.kind === "stock") {
     return { entry, highlights, keys: null, need: null };
   }
-  const keys = primaryKey(getEvilRuntime().keymap, entry.command.id) || null;
+  const keys = primaryKey(keymap, entry.command.id) || null;
   const need = purpose === "run" ? commandNeed(entry.command) : null;
   return { entry, highlights, keys, need };
 }
 
-/** The rows for the palette's query: the ones that can run here first, each part in amx order. */
-export function paletteRows(state: EvilPaletteState): PaletteRow[] {
+/**
+ * The rows for the palette's query: the ones that can run here first, each part in amx order. Keys
+ * come from the keymap given, so a view passes the one in force (ui/keymap-in-force.web.ts).
+ */
+export function paletteRows(state: EvilPaletteState, keymap: Keymap): PaletteRow[] {
   const matches = orderMx(paletteEntries(state), state.query, state.history);
   const rows = matches.map((match) =>
-    toRow({ entry: match.item, highlights: match.highlights, purpose: state.purpose }),
+    toRow({ entry: match.item, highlights: match.highlights, purpose: state.purpose, keymap }),
   );
   return [...rows.filter((r) => r.need === null), ...rows.filter((r) => r.need !== null)];
 }
@@ -278,7 +282,7 @@ function onPaletteKey(key: PaletteKey): void {
     walkHistory(state, key === "history-back" ? 1 : -1);
     return;
   }
-  const rows = paletteRows(state);
+  const rows = paletteRows(state, getEvilRuntime().keymap);
   if (key === "run") {
     const row = rows[clampIndex(state.index, rows.length)];
     if (row) {

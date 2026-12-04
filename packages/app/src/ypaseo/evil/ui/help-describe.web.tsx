@@ -16,6 +16,7 @@ import { describeCommandOfKey } from "../engine/help.web";
 import { getEvilRuntime } from "../engine/runtime.web";
 import type { Keymap } from "../keymap/effective";
 import type { MapName } from "../keymap/keyfile";
+import { useKeymapInForce } from "./keymap-in-force.web";
 import { HelpShell, type KeyHintData } from "./help-shell.web";
 import { Chord } from "./keycaps.web";
 
@@ -147,7 +148,7 @@ export function EvilDescribeKey(props: {
   normal: boolean;
 }) {
   const { strokes, done, place, normal } = props;
-  const keymap = getEvilRuntime().keymap;
+  const keymap = useKeymapInForce();
   return (
     <HelpShell
       title={HELP_TEXT.describeKeyTitle}
@@ -193,7 +194,8 @@ function CommandKeys({ keymap, command }: { keymap: Keymap; command: string }) {
 }
 
 export function EvilDescribeCommand({ command }: { command: string }) {
-  const { keymap, registry } = getEvilRuntime();
+  const keymap = useKeymapInForce();
+  const { registry } = getEvilRuntime();
   const found = registry.get(command);
   const need = found ? commandNeed(found) : null;
   const aliases = found?.aliases ?? [];

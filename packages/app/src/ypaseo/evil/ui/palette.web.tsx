@@ -18,6 +18,7 @@ import {
 } from "../engine/palette.web";
 import { useEvilUiStore, type EvilPaletteState } from "../engine/store";
 import { Chord } from "./keycaps.web";
+import { useKeymapInForce } from "./keymap-in-force.web";
 
 /** Rows rendered at most; more matches than this means the words are too few to be useful. */
 const MAX_ROWS = 200;
@@ -169,7 +170,8 @@ const PALETTE_SURFACE_PROPS = { [PALETTE_SURFACE_ATTRIBUTE]: "palette" };
 function PaletteDialog({ palette }: { palette: EvilPaletteState }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const rows = paletteRows(palette);
+  const keymap = useKeymapInForce();
+  const rows = paletteRows(palette, keymap);
   const shown = rows.slice(0, MAX_ROWS);
   const total = paletteEntries(palette).length;
   const active = Math.min(palette.index, Math.max(0, shown.length - 1));

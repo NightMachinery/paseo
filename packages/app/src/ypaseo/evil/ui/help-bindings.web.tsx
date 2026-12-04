@@ -13,6 +13,7 @@ import {
   type RemovedRow,
 } from "../commands/help";
 import { getEvilRuntime } from "../engine/runtime.web";
+import { useKeymapInForce } from "./keymap-in-force.web";
 import { HelpShell, KeyList, type KeyHintData } from "./help-shell.web";
 
 const BINDINGS_TEXT = {
@@ -101,7 +102,8 @@ function hereText(place: HelpPlace): string {
 }
 
 export function EvilBindings({ filter, place }: { filter: string; place: HelpPlace }) {
-  const { keymap, registry } = getEvilRuntime();
+  const keymap = useKeymapInForce();
+  const { registry } = getEvilRuntime();
   const sections = bindingSections({
     keymap,
     place,
