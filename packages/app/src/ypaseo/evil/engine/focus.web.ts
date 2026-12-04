@@ -67,11 +67,33 @@ export interface DetectedMode {
   rawSurface: RawSurface | null;
 }
 
+const STOCK_DIALOG_ROOT = '[data-menu-surface="true"], [role="dialog"], [aria-modal="true"]';
+const EVIL_OWN_SURFACE = '[class^="ev-"], [class*=" ev-"], [data-testid^="ypaseo-evil-"]';
+
+/**
+ * The stock menu, dialog, sheet or picker on top, when one is open and shown. A registered
+ * overlay with none of these on screen (a sidebar row's hover card, opened by keyboard focus)
+ * does not count: it neither traps focus nor takes the keys the :dialog map moves.
+ */
+export function stockDialogElement(): HTMLElement | null {
+  if (!hasActiveOverlay()) {
+    return null;
+  }
+  const open = [...document.querySelectorAll<HTMLElement>(STOCK_DIALOG_ROOT)].filter(
+    (element) => isVisible(element) && !element.closest(EVIL_OWN_SURFACE),
+  );
+  return open.at(-1) ?? null;
+}
+
+export function isStockDialogOpen(): boolean {
+  return stockDialogElement() !== null;
+}
+
 /** The mode the page is in now. Evil's own palette is handled before this is asked. */
 export function detectMode(): DetectedMode {
   const active = document.activeElement;
   // A text box inside a stock dialog is Insert as everywhere; the dialog keeps its own Escape.
-  if (hasActiveOverlay()) {
+  if (isStockDialogOpen()) {
     return { mode: isTextBox(active) ? "insert" : "dialog", rawSurface: null };
   }
   const raw = rawSurfaceOf(active);

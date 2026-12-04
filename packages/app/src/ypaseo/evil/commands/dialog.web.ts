@@ -1,11 +1,14 @@
 // YPaseo fork: see YPASEO.md. Keys for a stock dialog, sheet, menu or picker that passed a key on
-// (the `:dialog` map): j/k and C-n/C-p move, g g and G go to the ends, RET activates, q closes.
+// (the `:dialog` map): j/k and C-n/C-p move, g g and G go to the ends, RET activates, q closes,
+// and `:`, M-x and `?` close the dialog and open M-x or the cheatsheet.
 // Stock comboboxes move their own highlight on the arrow keys, so evil sends them those keys;
 // menus and modal sheets get real focus moved over their items or focusable elements. Escape and the
 // keys the overlay handles itself never reach evil (stock overlays have first refusal).
 
-import { hasActiveOverlay } from "@/keyboard";
-import { isVisible } from "../engine/focus.web";
+import { isStockDialogOpen, isVisible } from "../engine/focus.web";
+import { openCheatsheet } from "../engine/help.web";
+import { openPalette } from "../engine/palette.web";
+import { showEvilFeedback } from "../engine/store";
 import { takesText, topOverlayElement } from "./hints.web";
 import type { EvilCommandDefinition } from "./registry";
 
@@ -120,6 +123,44 @@ function close(): boolean {
   return true;
 }
 
+/** Frames to wait for a stock overlay to close, and how often to send it Escape again (a
+ * submenu closes one level per Escape). */
+const CLOSE_FRAMES = 30;
+const ESCAPE_EVERY = 3;
+
+export const DIALOG_TEXT = { stuck: "The dialog did not close" } as const;
+
+/**
+ * Closes the stock overlay with its own Escape, then opens evil's surface once none is left.
+ * Every stock overlay traps focus inside itself, so M-x and help cannot sit on top of one: its
+ * trap would pull focus back and cancel them.
+ */
+function afterClosing(open: () => void): boolean {
+  if (!isStockDialogOpen()) {
+    open();
+    return true;
+  }
+  sendKey("Escape");
+  let frames = 0;
+  const wait = () => {
+    if (!isStockDialogOpen()) {
+      open();
+      return;
+    }
+    frames += 1;
+    if (frames >= CLOSE_FRAMES) {
+      showEvilFeedback(DIALOG_TEXT.stuck);
+      return;
+    }
+    if (frames % ESCAPE_EVERY === 0) {
+      sendKey("Escape");
+    }
+    requestAnimationFrame(wait);
+  };
+  requestAnimationFrame(wait);
+  return true;
+}
+
 const NEED = "an open dialog, menu or picker";
 
 function dialogCommand(
@@ -128,7 +169,7 @@ function dialogCommand(
   run: (count: number) => boolean,
   repeatable = false,
 ): EvilCommandDefinition {
-  return { id, label, when: hasActiveOverlay, need: NEED, repeatable, run };
+  return { id, label, when: isStockDialogOpen, need: NEED, repeatable, run };
 }
 
 export const DIALOG_COMMANDS: readonly EvilCommandDefinition[] = [
@@ -138,4 +179,20 @@ export const DIALOG_COMMANDS: readonly EvilCommandDefinition[] = [
   dialogCommand("focus-last", "Last item in the dialog", () => moveFocus("last", 1)),
   dialogCommand("focus-activate", "Press the focused item", activate),
   dialogCommand("dialog-close", "Close the dialog", close),
+  {
+    id: "dialog-m-x",
+    label: "Close the dialog and run a command by name",
+    aliases: ["palette", "M-x"],
+    palette: false,
+    repeatable: true,
+    run: (count) =>
+      afterClosing(() => openPalette({ purpose: "run", count: count > 1 ? count : null })),
+  },
+  {
+    id: "dialog-cheatsheet",
+    label: "Close the dialog and show the keyboard cheatsheet",
+    aliases: ["help", "keys"],
+    palette: false,
+    run: () => afterClosing(openCheatsheet),
+  },
 ];

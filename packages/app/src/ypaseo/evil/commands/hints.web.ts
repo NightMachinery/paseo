@@ -4,10 +4,9 @@
 // when one is open. Labels come from hint-labels.ts; the tags are ui/hints.web.tsx. While hints are open
 // they are a key capture (engine/capture.ts) with the HINTS badge.
 
-import { hasActiveOverlay } from "@/keyboard";
 import { copyToClipboard } from "@/utils/copy-to-clipboard";
 import { beginEvilCapture, endEvilCapture, type EvilCapture } from "../engine/capture";
-import { isTextBox, isVisible, regionElement } from "../engine/focus.web";
+import { isTextBox, isVisible, regionElement, stockDialogElement } from "../engine/focus.web";
 import { useEvilNavStore } from "../engine/nav-store";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import { hintLabels, hintOrder, hintStep, type HintCandidate, type HintPoint } from "./hint-labels";
@@ -39,8 +38,6 @@ const CLICKABLE = [
 /** Evil's own surfaces never get hints. */
 const EVIL_SURFACE = '[class^="ev-"], [class*=" ev-"], [data-testid^="ypaseo-evil-"]';
 
-const OVERLAY_ROOT = '[data-menu-surface="true"], [role="dialog"], [aria-modal="true"]';
-
 export const HINT_TEXT = {
   none: "Nothing to click here",
   gone: "That target is gone",
@@ -51,13 +48,7 @@ export const HINT_TEXT = {
 
 /** The open stock dialog or menu on top, when one is open: hints stay inside it. */
 export function topOverlayElement(): HTMLElement | null {
-  if (!hasActiveOverlay()) {
-    return null;
-  }
-  const open = [...document.querySelectorAll<HTMLElement>(OVERLAY_ROOT)].filter(
-    (element) => isVisible(element) && !element.closest(EVIL_SURFACE),
-  );
-  return open.at(-1) ?? null;
+  return stockDialogElement();
 }
 
 interface VisiblePart {

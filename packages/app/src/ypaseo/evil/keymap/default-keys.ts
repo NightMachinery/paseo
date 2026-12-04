@@ -121,7 +121,8 @@ export const DEFAULT_KEYS = `
  ; A stock dialog, sheet, menu or picker that passed the key on.
  :dialog  {"j" :focus-next  "k" :focus-prev  "C-n" :focus-next  "C-p" :focus-prev
            "g g" :focus-first  "G" :focus-last  "RET" :focus-activate  "q" :dialog-close
-           "f" :hints  "F" :hints-menu  "?" :cheatsheet  ":" :m-x  "M-x" :m-x}
+           "f" :hints  "F" :hints-menu  "?" :dialog-cheatsheet  ":" :dialog-m-x
+           "M-x" :dialog-m-x}
 
  :chat    {"j" :scroll-down  "k" :scroll-up  "<down>" :scroll-down  "<up>" :scroll-up
            "C-d" :half-down  "C-u" :half-up  "C-f" :page-down  "C-b" :page-up

@@ -1,7 +1,8 @@
 // YPaseo fork: see YPASEO.md. Evil's navigation layer: link hints (f, F, y f, inside a menu),
 // the list cursor in the sidebar, the file tree and the changed files, keys in a stock menu, n
 // to the workspace that needs attention, the permission and question keys, and staying in
-// Normal mode across pane moves. Evil is off by default, so each test seeds its setting on.
+// Normal mode across pane moves, and M-x and the cheatsheet from an open menu. Evil is off by
+// default, so each test seeds its setting on.
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Locator, TestInfo } from "@playwright/test";
@@ -424,6 +425,29 @@ test("evil nav: keys in a stock menu", async ({ page }) => {
     await page.keyboard.press("g");
     await page.keyboard.press("Enter");
     await expect(menu).toHaveCount(0);
+
+    // `:` and `?` in an open menu close it (stock overlays trap focus) and open M-x or the
+    // cheatsheet, which take the keys.
+    const openRowMenu = async () => {
+      await page.keyboard.press("Alt+1");
+      await page.keyboard.press("m");
+      await expect(menu).toBeVisible();
+      await expectMenuSettled(page);
+    };
+    await openRowMenu();
+    await page.keyboard.press(":");
+    await expect(page.getByTestId("ypaseo-evil-mx")).toBeVisible();
+    await expect(modeBadge(page)).toHaveText("M-x");
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.type("pin");
+    await expect(page.getByTestId("ypaseo-evil-mx-input")).toHaveValue("pin");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ypaseo-evil-mx")).toHaveCount(0);
+    await openRowMenu();
+    await page.keyboard.press("?");
+    await expect(page.getByTestId("ypaseo-evil-cheatsheet")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ypaseo-evil-cheatsheet")).toHaveCount(0);
   } finally {
     await workspace.cleanup();
   }
