@@ -21,6 +21,9 @@ const CHEATSHEET_TEXT = {
   describeCommand: "describe a command",
   stock: "Paseo's own shortcuts",
   file: "Your keys:",
+  open: "open",
+  reload: "reload",
+  hideProblems: "hide its problems",
 } as const;
 
 const CHEATSHEET_HINTS: readonly KeyHintData[] = [
@@ -28,13 +31,27 @@ const CHEATSHEET_HINTS: readonly KeyHintData[] = [
   { keys: ["q", "ESC"], text: CHEATSHEET_TEXT.close },
 ];
 
-function footerHints(keymap: Keymap): KeyHintData[] {
-  const hints: { command: string; text: string }[] = [
-    { command: "bindings", text: CHEATSHEET_TEXT.bindings },
-    { command: "describe-key", text: CHEATSHEET_TEXT.describeKey },
-    { command: "describe-command", text: CHEATSHEET_TEXT.describeCommand },
-    { command: "stock-shortcuts", text: CHEATSHEET_TEXT.stock },
-  ];
+interface CommandHint {
+  command: string;
+  text: string;
+}
+
+const HELP_HINTS: readonly CommandHint[] = [
+  { command: "bindings", text: CHEATSHEET_TEXT.bindings },
+  { command: "describe-key", text: CHEATSHEET_TEXT.describeKey },
+  { command: "describe-command", text: CHEATSHEET_TEXT.describeCommand },
+  { command: "stock-shortcuts", text: CHEATSHEET_TEXT.stock },
+];
+
+/** The keymap file's own commands (commands/keymap-file.ts), shown after its path. */
+const FILE_HINTS: readonly CommandHint[] = [
+  { command: "keymap-open", text: CHEATSHEET_TEXT.open },
+  { command: "keymap-reload", text: CHEATSHEET_TEXT.reload },
+  { command: "keymap-problems-hide", text: CHEATSHEET_TEXT.hideProblems },
+];
+
+/** The hints whose command has a key now, with that key; the others drop out. */
+function boundHints(keymap: Keymap, hints: readonly CommandHint[]): KeyHintData[] {
   const out: KeyHintData[] = [];
   for (const hint of hints) {
     const keys = primaryKey(keymap, hint.command);
@@ -61,7 +78,8 @@ function Card({ card }: { card: CheatsheetCardNow }) {
 
 function CheatsheetBody({ keymap }: { keymap: Keymap }) {
   const cards = cheatsheetNow(keymap);
-  const hints = footerHints(keymap);
+  const hints = boundHints(keymap, HELP_HINTS);
+  const fileHints = boundHints(keymap, FILE_HINTS);
   const footer = (
     <>
       {CHEATSHEET_TEXT.escape}{" "}
@@ -72,6 +90,12 @@ function CheatsheetBody({ keymap }: { keymap: Keymap }) {
         </span>
       ))}
       {CHEATSHEET_TEXT.file} <span className="ev-mono">{EVIL_KEYMAP_FILE_PATH}</span>
+      {fileHints.map((hint) => (
+        <span key={hint.text} data-testid="ypaseo-evil-cheatsheet-file-hint">
+          {" · "}
+          <KeyHint keys={hint.keys} text={hint.text} />
+        </span>
+      ))}
     </>
   );
   return (
