@@ -1,11 +1,12 @@
 // YPaseo fork: see YPASEO.md. Keys for a stock dialog, sheet, menu or picker that passed a key on
 // (the `:dialog` map): j/k and C-n/C-p move, g g and G go to the ends, RET activates, q closes,
-// and `:`, M-x and `?` close the dialog and open M-x or the cheatsheet.
+// and `:`, M-x and `?` open M-x or the cheatsheet: above a sheet that holds what the user typed
+// (its input is never discarded), or after closing a menu, picker or untouched sheet.
 // Stock comboboxes move their own highlight on the arrow keys, so evil sends them those keys;
 // menus and modal sheets get real focus moved over their items or focusable elements. Escape and the
 // keys the overlay handles itself never reach evil (stock overlays have first refusal).
 
-import { isStockDialogOpen, isVisible } from "../engine/focus.web";
+import { isStockDialogOpen, isVisible, stockDialogElement } from "../engine/focus.web";
 import { openCheatsheet } from "../engine/help.web";
 import { openPalette } from "../engine/palette.web";
 import { showEvilFeedback } from "../engine/store";
@@ -130,11 +131,52 @@ const ESCAPE_EVERY = 3;
 
 export const DIALOG_TEXT = { stuck: "The dialog did not close" } as const;
 
+const TEXT_FIELD =
+  'input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], input[type="password"], textarea, [contenteditable="true"]';
+
 /**
- * Closes the stock overlay with its own Escape, then opens evil's surface once none is left.
- * Every stock overlay traps focus inside itself, so M-x and help cannot sit on top of one: its
- * trap would pull focus back and cancel them.
+ * Whether a stock sheet holds what the user typed or changed: a text field with content, or a
+ * native checkbox, radio or select moved off its default. Menus and pickers hold only a filter.
  */
+export function holdsInput(root: HTMLElement): boolean {
+  if (kindOf(root) !== "sheet") {
+    return false;
+  }
+  for (const element of root.querySelectorAll<HTMLElement>(`${TEXT_FIELD}, input, select`)) {
+    if (element instanceof HTMLInputElement) {
+      if (element.type === "checkbox" || element.type === "radio") {
+        if (element.checked !== element.defaultChecked) return true;
+      } else if (element.matches(TEXT_FIELD) && element.value !== "") {
+        return true;
+      }
+    } else if (element instanceof HTMLTextAreaElement && element.value !== "") {
+      return true;
+    } else if (element instanceof HTMLSelectElement) {
+      if ([...element.options].some((o) => o.selected !== o.defaultSelected)) return true;
+    } else if (element.isContentEditable && (element.textContent ?? "").trim() !== "") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Opens evil's surface (M-x, the cheatsheet) from a stock overlay. A sheet holding the user's
+ * input stays open under it: evil's capture sits on top of the overlay stack, where the sheet's
+ * focus trap stands down (engine/capture-overlay.web.ts), and closing the surface returns focus to
+ * the field. A menu, picker or untouched sheet is closed first with its own Escape, so the command
+ * picked acts on the page rather than under a menu left open.
+ */
+export function openFromStockDialog(open: () => void): boolean {
+  const dialog = stockDialogElement();
+  if (!dialog || holdsInput(dialog)) {
+    open();
+    return true;
+  }
+  return afterClosing(open);
+}
+
+/** Closes the stock overlay with its own Escape, then opens evil's surface once none is left. */
 function afterClosing(open: () => void): boolean {
   if (!isStockDialogOpen()) {
     open();
@@ -181,18 +223,18 @@ export const DIALOG_COMMANDS: readonly EvilCommandDefinition[] = [
   dialogCommand("dialog-close", "Close the dialog", close),
   {
     id: "dialog-m-x",
-    label: "Close the dialog and run a command by name",
+    label: "Run a command by name, from a dialog",
     aliases: ["palette", "M-x"],
     palette: false,
     repeatable: true,
     run: (count) =>
-      afterClosing(() => openPalette({ purpose: "run", count: count > 1 ? count : null })),
+      openFromStockDialog(() => openPalette({ purpose: "run", count: count > 1 ? count : null })),
   },
   {
     id: "dialog-cheatsheet",
-    label: "Close the dialog and show the keyboard cheatsheet",
+    label: "The keyboard cheatsheet, from a dialog",
     aliases: ["help", "keys"],
     palette: false,
-    run: () => afterClosing(openCheatsheet),
+    run: () => openFromStockDialog(openCheatsheet),
   },
 ];

@@ -5,6 +5,7 @@ import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
 import { detectMode, leaveTextBox, selectBox, selectedTextBox } from "../engine/focus.web";
 import { openPalette } from "../engine/palette.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled } from "../settings";
+import { openFromStockDialog } from "./dialog.web";
 import { clearListCursor } from "./list-adapters.web";
 import type { EvilCommandDefinition } from "./registry";
 import { dispatchAction, runBindingAction } from "./stock";
@@ -73,10 +74,9 @@ export const MODE_COMMANDS: readonly EvilCommandDefinition[] = [
     aliases: ["palette", "M-x"],
     // Repeatable only so a count typed before M-x reaches the command it runs.
     repeatable: true,
-    run: (count) => {
-      openPalette({ purpose: "run", count: count > 1 ? count : null });
-      return true;
-    },
+    // From a text box inside a stock sheet (Insert's M-x), M-x opens above the sheet.
+    run: (count) =>
+      openFromStockDialog(() => openPalette({ purpose: "run", count: count > 1 ? count : null })),
   },
   {
     id: "modal-keys-toggle",
