@@ -256,8 +256,7 @@ function eventFunctionKey(event: StrokeEvent): string | null {
 
 /**
  * The stroke a keydown types, or null for a lone modifier, a dead key or a key evil has no name
- * for. Letters, digits and punctuation come from the physical key; a synthetic event without a
- * code falls back to its key.
+ * for. Letters, digits and punctuation are the ASCII character typed, else the physical key's.
  */
 export function strokeFromEvent(event: StrokeEvent): string | null {
   if (LONE_MODIFIER_KEYS.has(event.key)) {
@@ -275,9 +274,11 @@ export function strokeFromEvent(event: StrokeEvent): string | null {
     const shiftCounts = named !== "SPC" && mods.shift;
     return spell({ ...mods, shift: shiftCounts }, named, true);
   }
-  const physical = physicalCharacter(event);
+  // The character typed when it is printable ASCII (Shift, Caps Lock and Dvorak all count); the
+  // key's US position when it is not (a Persian or Russian layout, macOS Option's ≈ for M-x).
   const typed = [...event.key].length === 1 ? event.key : null;
-  const character = physical ?? typed;
+  const asciiTyped = typed !== null && /^[\x21-\x7e]$/.test(typed) ? typed : null;
+  const character = asciiTyped ?? physicalCharacter(event) ?? typed;
   if (character === null) {
     return null;
   }

@@ -72,6 +72,12 @@ describe("strokeFromEvent", () => {
     expect(strokeFromEvent(keydown({ key: "о", code: "KeyJ", shiftKey: true }))).toBe("J");
   });
 
+  it("trusts a typed ASCII character: Caps Lock, synthetic capitals and Dvorak", () => {
+    expect(strokeFromEvent(keydown({ key: "J", code: "KeyJ" }))).toBe("J");
+    expect(strokeFromEvent(keydown({ key: "h", code: "KeyJ" }))).toBe("h");
+    expect(strokeFromEvent(keydown({ key: "/", code: "Digit7", shiftKey: true }))).toBe("/");
+  });
+
   it("reads macOS Option chords by physical key, not the character Option types", () => {
     expect(strokeFromEvent(keydown({ key: "≈", code: "KeyX", altKey: true }))).toBe("M-x");
   });
