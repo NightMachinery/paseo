@@ -1,0 +1,7 @@
+// YPaseo fork: see YPASEO.md. Evil, the modal key layer, is web and desktop only; on native the
+// stock pipeline's hook does nothing.
+import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
+
+export function ypaseoEvilKeyDown(_input: KeyboardSourceInput): boolean {
+  return false;
+}

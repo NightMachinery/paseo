@@ -33,6 +33,8 @@ import {
   navigateToLastWorkspace,
   useActiveWorkspaceSelection,
 } from "@/stores/navigation-active-workspace-store";
+import { setYpaseoShortcutRunner } from "@/ypaseo/evil/commands/stock-runner";
+import { ypaseoEvilKeyDown } from "@/ypaseo/evil/key-hook";
 
 export function useKeyboardShortcuts({
   enabled,
@@ -187,6 +189,10 @@ export function useKeyboardShortcuts({
     return handled;
   };
 
+  // YPaseo fork: see YPASEO.md. Evil runs stock binding actions through this same router.
+  const runYpaseoShortcut = useStableEvent(routeAndPerformShortcut);
+  useEffect(() => setYpaseoShortcutRunner(runYpaseoShortcut), [runYpaseoShortcut]);
+
   const getContext = useStableEvent(() => ({
     isMac,
     usesDesktopBindings: usesDesktopBindings,
@@ -231,6 +237,10 @@ export function useKeyboardShortcuts({
       if (state.altDown || state.cmdOrCtrlDown) {
         state.resetModifiers();
       }
+    }
+    // YPaseo fork: see YPASEO.md. Evil, the modal key layer, reads the key first when it is on.
+    if (ypaseoEvilKeyDown(input)) {
+      return false;
     }
 
     return true;

@@ -386,3 +386,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   (checked every 10 s while routed), and a lost or silent active connection makes it probe the
   others at once. Before this, a faster route took over, and a hung origin left the target
   unreachable. Upstream [#11639](https://github.com/getpaseo/paseo/pull/11639). Drop when it merges.
+
+- **Evil: modal keys (web and desktop).** Vim and Doom Emacs style keys outside text boxes:
+  Normal, Insert and Raw modes, `SPC` leader and `,` localleader with which-key, counts, `M-x`,
+  and a status line row. Off by default; on with Settings > Chat and panes > Modal keys,
+  `SPC t k`, the command center's "Toggle modal keys", or `EXPO_PUBLIC_YPASEO_MODAL_KEYS=on` at
+  build time. Code: `packages/app/src/ypaseo/evil/`. Upstream lines: the `beforeResolve` hook
+  and the stock runner in `keyboard/use-shortcuts.ts`, `<YpaseoEvilHost />` in
+  `app/_layout.tsx`, and the Settings row in `screens/settings-screen.tsx`. Provisional entry
+  from the first milestone; the last one completes it. Permanent while this fork exists.

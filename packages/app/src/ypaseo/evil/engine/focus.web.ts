@@ -1,0 +1,311 @@
+// YPaseo fork: see YPASEO.md. What evil reads from the page: which mode the focused element puts
+// the keys in, which region (sidebar, focused split pane, explorer) Normal-mode keys act on, and
+// the text box Escape left selected. Regions come from Paseo's stores where they exist (the
+// focused pane) and from evil's own tracking otherwise; the DOM has no marker for them.
+
+import { hasActiveOverlay } from "@/keyboard";
+import {
+  collectAllTabs,
+  findPaneById,
+  type WorkspaceLayout,
+} from "@/stores/workspace-layout-actions";
+import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
+import type { ContextMapName, MapName } from "../keymap/keyfile";
+import { getEvilAppState } from "./app-state";
+import type { EvilMode } from "./machine";
+import { useEvilUiStore, type EvilRegion, type RawSurface } from "./store";
+
+const SELECTED_ATTRIBUTE = "data-ypaseo-evil-selected";
+const COMPOSER_ROOT = '[data-testid="message-input-root"]';
+const TERMINAL_SURFACE = '.xterm, [data-testid="terminal-surface"]';
+
+export function isVisible(element: Element): boolean {
+  return element.isConnected && element.getClientRects().length > 0;
+}
+
+/** Whether an element takes typed text, which puts evil in Insert mode. */
+export function isTextBox(element: Element | null): element is HTMLElement {
+  if (!(element instanceof HTMLElement)) {
+    return false;
+  }
+  if (element.matches("textarea, select")) {
+    return true;
+  }
+  if (element.isContentEditable) {
+    return true;
+  }
+  if (element instanceof HTMLInputElement) {
+    return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(
+      element.type,
+    );
+  }
+  return false;
+}
+
+function rawSurfaceOf(element: Element | null): RawSurface | null {
+  if (!element) {
+    return null;
+  }
+  if (element.closest(TERMINAL_SURFACE)) {
+    return "terminal";
+  }
+  if (element.closest(".cm-vimMode")) {
+    return "editor";
+  }
+  return element.tagName === "WEBVIEW" ? "web" : null;
+}
+
+export interface DetectedMode {
+  mode: EvilMode;
+  rawSurface: RawSurface | null;
+}
+
+/** The mode the page is in now. Evil's own palette is handled before this is asked. */
+export function detectMode(): DetectedMode {
+  if (hasActiveOverlay()) {
+    return { mode: "dialog", rawSurface: null };
+  }
+  const active = document.activeElement;
+  const raw = rawSurfaceOf(active);
+  if (raw) {
+    return { mode: "raw", rawSurface: raw };
+  }
+  if (isTextBox(active)) {
+    return { mode: "insert", rawSurface: null };
+  }
+  return { mode: "normal", rawSurface: null };
+}
+
+/** Whether the composer's `/` or `@` menu is open: it owns Escape before evil does. */
+export function isComposerMenuOpen(): boolean {
+  const popover = document.querySelector('[data-testid="composer-autocomplete-popover"]');
+  return popover !== null && isVisible(popover);
+}
+
+// --- regions ---------------------------------------------------------------------------------
+
+interface WorkspaceLayoutView {
+  key: string;
+  layout: WorkspaceLayout;
+  explorerPaneId: string | null;
+}
+
+function workspaceLayout(): WorkspaceLayoutView | null {
+  const workspace = getEvilAppState().workspace;
+  const key = workspace ? buildWorkspaceTabPersistenceKey(workspace) : null;
+  if (!key) {
+    return null;
+  }
+  const state = useWorkspaceLayoutStore.getState();
+  const layout = state.layoutByWorkspace[key];
+  if (!layout) {
+    return null;
+  }
+  return { key, layout, explorerPaneId: state.explorerSidebarPaneIdByWorkspace[key] ?? null };
+}
+
+function paneElement(paneId: string): HTMLElement | null {
+  const candidates = document.querySelectorAll<HTMLElement>(
+    `[data-testid="workspace-pane-${paneId}"]`,
+  );
+  return [...candidates].find(isVisible) ?? null;
+}
+
+export function sidebarElement(): HTMLElement | null {
+  const footer = document.querySelector('[data-testid="sidebar-footer"]');
+  const root = footer?.parentElement ?? null;
+  return root && isVisible(root) ? root : null;
+}
+
+export function explorerElement(): HTMLElement | null {
+  const candidates = document.querySelectorAll<HTMLElement>(
+    '[data-testid="workspace-explorer-sidebar"]',
+  );
+  return [...candidates].find(isVisible) ?? null;
+}
+
+/** The focused split pane's id when it is not the explorer's. */
+function focusedMainPaneId(view: WorkspaceLayoutView): string | null {
+  const focused = view.layout.focusedPaneId;
+  return focused && focused !== view.explorerPaneId ? focused : null;
+}
+
+export function mainElement(): HTMLElement | null {
+  const view = workspaceLayout();
+  if (!view) {
+    return null;
+  }
+  const focused = focusedMainPaneId(view);
+  if (focused) {
+    return paneElement(focused);
+  }
+  const panes = [...document.querySelectorAll<HTMLElement>('[data-testid^="workspace-pane-"]')];
+  return panes.find((pane) => isVisible(pane) && !explorerElement()?.contains(pane)) ?? null;
+}
+
+export function regionElement(region: EvilRegion): HTMLElement | null {
+  if (region === "sidebar") return sidebarElement();
+  if (region === "explorer") return explorerElement();
+  return mainElement();
+}
+
+/** The region an element sits in, or null outside all three. */
+export function regionOf(target: EventTarget | null): EvilRegion | null {
+  if (!(target instanceof Element)) {
+    return null;
+  }
+  if (sidebarElement()?.contains(target)) return "sidebar";
+  if (explorerElement()?.contains(target)) return "explorer";
+  if (target.closest('[data-testid^="workspace-pane-"]')) return "main";
+  return null;
+}
+
+/** The region the focused pane puts keys in when evil has not been told otherwise. */
+export function regionFromLayout(current: EvilRegion): EvilRegion {
+  const view = workspaceLayout();
+  if (!view) {
+    return current === "sidebar" ? "sidebar" : "main";
+  }
+  if (view.layout.focusedPaneId !== null && view.layout.focusedPaneId === view.explorerPaneId) {
+    return current === "sidebar" ? "sidebar" : "explorer";
+  }
+  return current === "explorer" ? "main" : current;
+}
+
+/** The kind of the tab shown in a region's pane ("agent", "terminal", ...), or null. */
+export function tabKindIn(region: EvilRegion): string | null {
+  const view = workspaceLayout();
+  if (!view || region === "sidebar") {
+    return null;
+  }
+  const paneId = region === "explorer" ? view.explorerPaneId : focusedMainPaneId(view);
+  const pane = paneId ? findPaneById(view.layout.root, paneId) : null;
+  const tabId = pane?.focusedTabId ?? null;
+  if (!tabId) {
+    return null;
+  }
+  return collectAllTabs(view.layout.root).find((tab) => tab.tabId === tabId)?.target.kind ?? null;
+}
+
+/** Which pane and tab have focus in the shown workspace; changes when either moves. */
+export function focusedTabSignature(): string {
+  const view = workspaceLayout();
+  if (!view) {
+    return "";
+  }
+  const paneId = view.layout.focusedPaneId;
+  const pane = paneId ? findPaneById(view.layout.root, paneId) : null;
+  return `${view.key}|${paneId ?? ""}|${pane?.focusedTabId ?? ""}`;
+}
+
+/** Focuses a split pane the way a click does, through the layout store. */
+export function focusRegionPane(region: Exclude<EvilRegion, "sidebar">): boolean {
+  const view = workspaceLayout();
+  if (!view) {
+    return false;
+  }
+  if (region === "explorer") {
+    if (!view.explorerPaneId || !explorerElement()) {
+      return false;
+    }
+    useWorkspaceLayoutStore.getState().focusPane(view.key, view.explorerPaneId);
+    return true;
+  }
+  const main = focusedMainPaneId(view) ?? firstMainPaneId(view);
+  if (!main) {
+    return false;
+  }
+  useWorkspaceLayoutStore.getState().focusPane(view.key, main);
+  return true;
+}
+
+function firstMainPaneId(view: WorkspaceLayoutView): string | null {
+  const element = mainElement();
+  const testId = element?.getAttribute("data-testid") ?? "";
+  const id = testId.replace(/^workspace-pane-/, "");
+  return id && id !== view.explorerPaneId ? id : null;
+}
+
+/** Every visible split pane id outside the explorer, in document order, and the focused one. */
+export function mainPaneIds(): { ids: string[]; focused: string | null; key: string } | null {
+  const view = workspaceLayout();
+  if (!view) {
+    return null;
+  }
+  const explorer = explorerElement();
+  const ids = [...document.querySelectorAll<HTMLElement>('[data-testid^="workspace-pane-"]')]
+    .filter((pane) => isVisible(pane) && !explorer?.contains(pane))
+    .map((pane) => (pane.getAttribute("data-testid") ?? "").replace(/^workspace-pane-/, ""));
+  return { ids, focused: focusedMainPaneId(view), key: view.key };
+}
+
+const CONTEXT_BY_TAB_KIND: Readonly<Record<string, ContextMapName>> = {
+  agent: "agent",
+  provider_subagent: "agent",
+  terminal: "terminal-tab",
+};
+
+/** The context maps for what is open in the region, most specific first. */
+export function contextsFor(region: EvilRegion, tabKind: string | null): ContextMapName[] {
+  if (region === "sidebar" || tabKind === null) {
+    return [];
+  }
+  const context = CONTEXT_BY_TAB_KIND[tabKind];
+  return context ? [context] : [];
+}
+
+/** The mode and region maps for Normal mode, most specific first. */
+export function stackFor(mode: EvilMode, region: EvilRegion, tabKind: string | null): MapName[] {
+  if (mode === "insert") return ["insert"];
+  if (mode === "raw") return ["raw"];
+  if (mode === "dialog") return ["dialog"];
+  if (region === "sidebar") return ["sidebar", "normal"];
+  if (region === "main" && (tabKind === "agent" || tabKind === "provider_subagent")) {
+    return ["chat", "normal"];
+  }
+  return ["page", "normal"];
+}
+
+// --- the selected text box -------------------------------------------------------------------
+
+let selectedBox: HTMLElement | null = null;
+
+function outlineTarget(box: HTMLElement): HTMLElement {
+  const composer = box.closest(COMPOSER_ROOT);
+  return composer instanceof HTMLElement ? composer : box;
+}
+
+/** Marks the text box Escape left (null: none). It keeps a dashed outline until cleared. */
+export function selectBox(box: HTMLElement | null): void {
+  if (selectedBox === box) {
+    return;
+  }
+  if (selectedBox) {
+    outlineTarget(selectedBox).removeAttribute(SELECTED_ATTRIBUTE);
+  }
+  selectedBox = box;
+  if (box) {
+    outlineTarget(box).setAttribute(SELECTED_ATTRIBUTE, "true");
+  }
+  useEvilUiStore.setState({ hasSelectedBox: box !== null });
+}
+
+/** The selected text box, while it is on screen and enabled. */
+export function selectedTextBox(): HTMLElement | null {
+  if (selectedBox && !selectedBox.isConnected) {
+    selectBox(null);
+  }
+  if (!selectedBox || !isVisible(selectedBox) || selectedBox.matches(":disabled")) {
+    return null;
+  }
+  return selectedBox;
+}
+
+/** Leaves the text box for Normal mode and keeps it selected for `i`. */
+export function leaveTextBox(box: HTMLElement): void {
+  box.blur();
+  selectBox(box);
+}
+
+export const EVIL_SELECTED_ATTRIBUTE = SELECTED_ATTRIBUTE;
