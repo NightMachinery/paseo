@@ -122,6 +122,7 @@ export const EVIL_PALETTE_CSS = `
 .ev-desc-heading{font-size:11px;font-weight:700;letter-spacing:0.05em;
   text-transform:uppercase;color:var(--ev-muted)}
 .ev-desc-list{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;align-items:center}
+.ev-desc-list-row{display:contents}
 .ev-desc-where{color:var(--ev-muted)}
 .ev-desc-action{align-self:flex-start;font:12px var(--ev-ui-font);color:var(--ev-text);
   background:var(--ev-sunken);border:1px solid var(--ev-border-strong);border-radius:7px;

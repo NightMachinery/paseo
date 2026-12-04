@@ -11,7 +11,7 @@ import {
   mapPlace,
   type HelpPlace,
 } from "../commands/help";
-import { commandNeed } from "../commands/registry";
+import { commandNeed, type EvilCommand } from "../commands/registry";
 import { describeCommandOfKey } from "../engine/help.web";
 import { getEvilRuntime } from "../engine/runtime.web";
 import type { Keymap } from "../keymap/effective";
@@ -54,6 +54,14 @@ function StatusPill({ need }: { need: string | null }) {
       {need === null ? HELP_TEXT.available : `${HELP_TEXT.unavailable}: ${need}`}
     </span>
   );
+}
+
+/** The command's description, left out when it only repeats the label shown above it. */
+function Description({ command }: { command: EvilCommand | null }) {
+  if (!command || command.description === command.label) {
+    return null;
+  }
+  return <p className="ev-desc-text">{command.description}</p>;
 }
 
 function CommandName({ command }: { command: string }) {
@@ -106,7 +114,7 @@ function KeyResult(props: {
   return (
     <>
       <CommandName command={binding.command} />
-      <p className="ev-desc-text">{command?.description}</p>
+      <Description command={command ?? null} />
       <div className="ev-desc-status">
         <StatusPill need={need} />
         <span className="ev-desc-where" data-testid="ypaseo-evil-describe-map">
@@ -202,7 +210,7 @@ export function EvilDescribeCommand({ command }: { command: string }) {
     >
       <div className="ev-desc">
         <CommandName command={command} />
-        <p className="ev-desc-text">{found?.description}</p>
+        <Description command={found ?? null} />
         <div className="ev-desc-status" data-testid="ypaseo-evil-describe-status">
           <StatusPill need={need} />
         </div>
