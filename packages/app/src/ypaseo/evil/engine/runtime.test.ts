@@ -44,6 +44,23 @@ describe("the built-in keymap and command registry", () => {
     expect(unknown).toEqual([]);
   });
 
+  it("keeps the bracket pairs apart: [ w and ] b beside the recent-place keys", () => {
+    const normal = new Map(
+      getEvilRuntime()
+        .bindings.filter((binding) => binding.map === "normal")
+        .map((binding) => [binding.keys, binding.command]),
+    );
+    expect(normal.get("[ w")).toBe("workspace-prev");
+    expect(normal.get("] w")).toBe("workspace-next");
+    expect(normal.get("[ b")).toBe("tab-prev");
+    expect(normal.get("] b")).toBe("tab-next");
+    expect(normal.get("[ [")).toBe("recent-older");
+    expect(normal.get("] ]")).toBe("recent-newer");
+    expect(normal.get("[ ]")).toBe("recent-newer");
+    expect(normal.get("s-k")).toBe("workspace-new");
+    expect(normal.get("SPC w m")).toBe("window-minimize");
+  });
+
   it("gives every command a label and a unique id", () => {
     const commands = getEvilRuntime().registry.list();
     expect(new Set(commands.map((command) => command.id)).size).toBe(commands.length);
