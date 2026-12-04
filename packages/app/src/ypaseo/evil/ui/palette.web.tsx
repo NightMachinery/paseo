@@ -178,9 +178,11 @@ function PaletteFoot({ purpose }: { purpose: EvilPaletteState["purpose"] }) {
       <span>
         <Chord keys="RET" /> {PICK_VERBS[purpose]}
       </span>
-      <span>
-        <Chord keys="M-p" /> <Chord keys="M-n" /> {PALETTE_TEXT.history}
-      </span>
+      {purpose === "tab" ? null : (
+        <span>
+          <Chord keys="M-p" /> <Chord keys="M-n" /> {PALETTE_TEXT.history}
+        </span>
+      )}
       <span>
         <Chord keys="ESC" /> {PALETTE_TEXT.close}
       </span>

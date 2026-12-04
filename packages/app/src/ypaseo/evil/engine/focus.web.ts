@@ -379,9 +379,12 @@ export function stackFor(mode: EvilMode, region: EvilRegion, tabKind: string | n
 
 let selectedBox: HTMLElement | null = null;
 
+/** Where a selected box's outline is drawn: the composer or raw surface around a hidden input. */
+const OUTLINE_ROOT = `${COMPOSER_ROOT}, ${TERMINAL_SURFACE}, .cm-editor`;
+
 function outlineTarget(box: HTMLElement): HTMLElement {
-  const composer = box.closest(COMPOSER_ROOT);
-  return composer instanceof HTMLElement ? composer : box;
+  const root = box.closest(OUTLINE_ROOT);
+  return root instanceof HTMLElement ? root : box;
 }
 
 /** Marks the text box Escape left (null: none). It keeps a dashed outline until cleared. */

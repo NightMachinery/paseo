@@ -29,6 +29,7 @@ import { dispatchAction } from "./stock";
 export const CONTEXT_ACTION_TEXT = {
   copiedUrl: "Copied the page's address",
   noUrl: "This browser tab has no address yet",
+  current: "current",
 } as const;
 
 // --- the focused tab ---------------------------------------------------------------------------
@@ -102,6 +103,9 @@ function tabLabel(tab: WorkspaceTab): string {
 /** One tab as a palette entry; picking it focuses the tab (and its pane) as a click does. */
 function tabEntry(key: string, tab: WorkspaceTab, current: boolean): CommandCenterContribution {
   const kind = TAB_KIND_NAMES[tab.target.kind] ?? tab.target.kind;
+  const title = tabLabel(tab);
+  // A tab named only by its kind (the explorer's files and changes) needs no subtitle saying so.
+  const subtitle = title === kind ? "" : kind;
   return {
     id: `tab:${tab.tabId}`,
     group: "tabs",
@@ -112,8 +116,10 @@ function tabEntry(key: string, tab: WorkspaceTab, current: boolean): CommandCent
     run: () => useWorkspaceLayoutStore.getState().focusTab(key, tab.tabId),
     presentation: {
       kind: "action",
-      title: tabLabel(tab),
-      subtitle: current ? `${kind} · current` : kind,
+      title,
+      subtitle: current
+        ? [subtitle, CONTEXT_ACTION_TEXT.current].filter(Boolean).join(" · ")
+        : subtitle,
     },
   };
 }
