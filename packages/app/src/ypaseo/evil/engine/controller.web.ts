@@ -105,9 +105,9 @@ function environment(): MachineEnv {
   };
 }
 
-/** What may follow the pending sequence now, for which-key. */
-export function pendingContinuations(): Continuation[] {
-  const pending = useEvilUiStore.getState().pending;
+/** What may follow the pending sequence now, for which-key. Components pass the pending
+ * sequence they render, so the React Compiler sees the dependency. */
+export function pendingContinuations(pending: readonly string[]): Continuation[] {
   if (pending.length === 0) {
     return [];
   }
@@ -119,11 +119,9 @@ export function pendingContinuations(): Continuation[] {
   });
 }
 
-/** The label of a pending prefix ("tab" for SPC b), or "". */
-export function pendingLabel(): string {
-  const pending = useEvilUiStore.getState().pending.join(" ");
-  const map = machine.frozen;
-  return map?.labels.get(pending) ?? "";
+/** The label of a pending prefix ("tab" for SPC b, "go" for g), or "". */
+export function pendingLabel(pending: readonly string[]): string {
+  return machine.frozen?.labels.get(pending.join(" ")) ?? "";
 }
 
 /** Runs a command by id, as its key would; reports why when it cannot run here. */

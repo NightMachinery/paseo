@@ -119,7 +119,8 @@ export const EVIL_CSS = `
 .ev-pill{padding:2px 7px;border-radius:999px;background:var(--ev-hover);color:var(--ev-text);
   font-size:11px}
 .ev-pending{font-family:var(--ev-mono-font);font-variant-numeric:tabular-nums;
-  color:var(--ev-accent);background:var(--ev-accent-soft);padding:2px 7px;border-radius:5px}
+  color:var(--ev-text);background:var(--ev-accent-soft);border:1px solid var(--ev-accent);
+  padding:1px 7px;border-radius:5px}
 .ev-pending-label{color:var(--ev-muted);font-family:var(--ev-mono-font)}
 .ev-feedback{color:var(--ev-text);overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ev-spacer{flex:1}

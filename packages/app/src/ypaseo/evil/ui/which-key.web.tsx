@@ -14,11 +14,11 @@ export function EvilWhichKey() {
   if (!open || pending.length === 0) {
     return null;
   }
-  const rows = pendingContinuations();
+  const rows = pendingContinuations(pending);
   if (rows.length === 0) {
     return null;
   }
-  const label = pendingLabel();
+  const label = pendingLabel(pending);
   return createPortal(
     <div className="ev-whichkey" role="status" data-testid="ypaseo-evil-which-key">
       <div className="ev-wk-head">

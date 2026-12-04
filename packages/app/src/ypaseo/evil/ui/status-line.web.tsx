@@ -38,7 +38,7 @@ function PendingEcho({ count, pending }: { count: string; pending: readonly stri
   if (!count && pending.length === 0) {
     return null;
   }
-  const label = pending.length > 0 ? pendingLabel() : "";
+  const label = pending.length > 0 ? pendingLabel(pending) : "";
   const sequence = pending.length > 0 ? `${pending.join(" ")} -` : "";
   return (
     <>
