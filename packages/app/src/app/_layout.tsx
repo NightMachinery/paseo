@@ -76,6 +76,7 @@ import {
   resolveLeftSidebarPresentation,
 } from "@/components/desktop-sidebar-layout";
 import { isNative, isWeb } from "@/constants/platform";
+import { YpaseoEvilHost } from "@/ypaseo/evil/host";
 import { HorizontalScrollProvider } from "@/contexts/horizontal-scroll-context";
 import { SessionProvider } from "@/contexts/session-context";
 import { SidebarCalloutProvider } from "@/contexts/sidebar-callout-context";
@@ -529,6 +530,8 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
   const surface = (
     <View style={layoutStyles.surfaceFill}>
       {workspaceChrome}
+      {/* YPaseo fork: see YPASEO.md. Evil's status line row and key surfaces. */}
+      <YpaseoEvilHost />
       <AddHostFlowHost />
       <WorkspaceArchiveShortcutHandler />
       <AppearanceStyleBoundary>

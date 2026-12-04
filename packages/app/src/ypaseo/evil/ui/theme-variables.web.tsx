@@ -1,0 +1,10 @@
+// YPaseo fork: see YPASEO.md. Writes evil's stylesheet and its `--ev-*` theme variables. Wrapped
+// with withUnistyles, so only this leaf re-renders when Paseo's theme changes.
+import { withUnistyles } from "react-native-unistyles";
+import { EVIL_CSS, evilThemeTokens, evilVariables, type EvilThemeTokens } from "./evil-css";
+
+function EvilStyle({ tokens }: { tokens: EvilThemeTokens }) {
+  return <style data-ypaseo-evil-style="true">{`${evilVariables(tokens)}${EVIL_CSS}`}</style>;
+}
+
+export const ThemedEvilStyle = withUnistyles(EvilStyle, evilThemeTokens);
