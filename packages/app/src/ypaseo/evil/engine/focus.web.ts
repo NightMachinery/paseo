@@ -50,6 +50,16 @@ export function isTextBox(element: Element | null): element is HTMLElement {
   return false;
 }
 
+/**
+ * Whether element is in a CodeMirror editor with its vim mode on. The vim extension keeps its own
+ * cursor layer in the editor's scroller while it is on, in vim's Insert state too (its
+ * `cm-vimMode` class goes away there, so it cannot tell).
+ */
+function hasVimOn(element: Element): boolean {
+  const scroller = element.closest(".cm-scroller");
+  return scroller?.querySelector(":scope > .cm-vimCursorLayer") != null;
+}
+
 function rawSurfaceOf(element: Element | null): RawSurface | null {
   if (!element) {
     return null;
@@ -57,7 +67,7 @@ function rawSurfaceOf(element: Element | null): RawSurface | null {
   if (element.closest(TERMINAL_SURFACE)) {
     return "terminal";
   }
-  if (element.closest(".cm-vimMode")) {
+  if (hasVimOn(element)) {
     return "editor";
   }
   return element.tagName === "WEBVIEW" ? "web" : null;

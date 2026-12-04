@@ -7,3 +7,7 @@ export function ypaseoEvilKeyDown(_input: KeyboardSourceInput): boolean {
 }
 
 export function ypaseoEvilStockChord(_pending: boolean): void {}
+
+export function withYpaseoEvilWebviewKeys<Policy>(policy: Policy): Policy {
+  return policy;
+}

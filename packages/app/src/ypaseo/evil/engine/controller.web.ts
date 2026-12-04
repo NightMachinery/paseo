@@ -10,8 +10,14 @@ import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { commandNeed, unavailableMessage } from "../commands/registry";
 import { strokeFromEvent } from "../keymap/chord";
-import { continuations, type Continuation } from "../keymap/effective";
-import { isYpaseoEvilEnabled } from "../settings";
+import {
+  continuations,
+  effective,
+  type Continuation,
+  type EffectiveMap,
+  type Keymap,
+} from "../keymap/effective";
+import { isYpaseoEvilEnabled, useEvilSettingsStore } from "../settings";
 import { getEvilAppState } from "./app-state";
 import {
   contextsFor,
@@ -50,6 +56,8 @@ import {
 import { noteEvilCommand } from "./keep-normal.web";
 import { getEvilRuntime } from "./runtime.web";
 import { showEvilFeedback, useEvilUiStore } from "./store";
+import { webviewStrokes } from "./webview-prefixes";
+import { setEvilWebviewStrokes } from "./webview-keys.web";
 
 export const WHICH_KEY_DELAY_MS = 300;
 
@@ -82,6 +90,7 @@ function resetSequence(): void {
   machine = IDLE;
   clearWhichKeyTimer();
   useEvilUiStore.setState({ pending: [], count: "", capture: null, whichKeyOpen: false });
+  syncWebviewStrokes();
 }
 
 // A capture takes over the keys, so a half-typed sequence ends when one begins.
@@ -93,6 +102,33 @@ onEvilCaptureBegin(resetSequence);
  */
 export function cancelPendingSequence(): void {
   resetSequence();
+  syncWebviewStrokes();
+}
+
+const rawMaps = new WeakMap<Keymap, EffectiveMap>();
+
+function rawMapOf(keymap: Keymap): EffectiveMap {
+  let map = rawMaps.get(keymap);
+  if (!map) {
+    map = effective(keymap, ["raw"]);
+    rawMaps.set(keymap, map);
+  }
+  return map;
+}
+
+/**
+ * Tells the desktop app which keys a browser tab's page must hand over (webview-prefixes.ts): none
+ * while evil is off, the next strokes of a sequence half typed from the page, else the strokes
+ * that start a `:raw` sequence.
+ */
+function syncWebviewStrokes(): void {
+  if (!isEvilActive()) {
+    setEvilWebviewStrokes([]);
+    return;
+  }
+  const fromPage = machine.pending.length > 0 && useEvilUiStore.getState().rawSurface === "web";
+  const map = fromPage && machine.frozen ? machine.frozen : rawMapOf(getEvilRuntime().keymap);
+  setEvilWebviewStrokes(webviewStrokes(map, fromPage ? machine.pending : []));
 }
 
 /**
@@ -217,6 +253,13 @@ function consume(input: KeyboardSourceInput): true {
   return true;
 }
 
+/** Whether a browser tab's page has focus, so a key it handed over is a raw-surface key. */
+function isPageFocused(): boolean {
+  syncEvilState();
+  const ui = useEvilUiStore.getState();
+  return ui.mode === "raw" && ui.rawSurface === "web";
+}
+
 /** Whether Insert mode should leave this C-c to the text box: it has text selected to copy. */
 function hasSelectedText(): boolean {
   const active = document.activeElement;
@@ -226,12 +269,25 @@ function hasSelectedText(): boolean {
   return false;
 }
 
+/** A key while M-x, a help view or hints are open; a page's keys stay the page's. */
+function captureKey(input: KeyboardSourceInput, stroke: string, fromPage: boolean): boolean {
+  const capture = currentEvilCapture();
+  if (!capture || fromPage) {
+    return false;
+  }
+  // The capture's overlay entry was offered this key first (capture-overlay.web.ts).
+  if (isCaptureOverlayOn()) {
+    return true;
+  }
+  return capture.onKey(stroke, input.event) ? consume(input) : true;
+}
+
 /**
  * Evil's part of a keydown. True: stock must not resolve the key (evil consumed it, or left it to
  * the focused element on purpose). False: stock handles it as if evil were off.
  */
 export function handleEvilKey(input: KeyboardSourceInput): boolean {
-  if (!isEvilActive() || "browserId" in input.event) {
+  if (!isEvilActive()) {
     return false;
   }
   const event = input.event;
@@ -239,13 +295,14 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   if (!stroke) {
     return false;
   }
-  const capture = currentEvilCapture();
-  if (capture) {
-    // The capture's overlay entry was offered this key first (capture-overlay.web.ts).
-    if (isCaptureOverlayOn()) {
-      return true;
-    }
-    return capture.onKey(stroke, event) ? consume(input) : true;
+  // A key a browser tab's page handed over: evil reads it only while that page is the raw
+  // surface in focus (the exit chord); stock's own shortcuts from the page stay stock's.
+  const fromPage = "browserId" in event;
+  if (fromPage && !isPageFocused()) {
+    return false;
+  }
+  if (currentEvilCapture()) {
+    return captureKey(input, stroke, fromPage);
   }
   if (stockChordPending && machine.pending.length === 0) {
     return false;
@@ -263,6 +320,7 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   const result = step(env, machine, { stroke, repeat: event.repeat });
   machine = result.state;
   apply(result.effect);
+  syncWebviewStrokes();
   if (result.consumed) {
     return consume(input);
   }
@@ -333,7 +391,9 @@ export function attachEvilController(): () => void {
   });
   const unsubscribeCapture = onEvilCaptureChange((active) => syncCaptureOverlay(active !== null));
   const unsubscribeBegin = onEvilCaptureBegin(noteCaptureOpened);
+  const unsubscribeSettings = useEvilSettingsStore.subscribe(syncWebviewStrokes);
   syncEvilState();
+  syncWebviewStrokes();
   return () => {
     attached = false;
     cancelPending();
@@ -346,6 +406,8 @@ export function attachEvilController(): () => void {
     unsubscribeOverlays();
     unsubscribeCapture();
     unsubscribeBegin();
+    unsubscribeSettings();
     syncCaptureOverlay(false);
+    setEvilWebviewStrokes([]);
   };
 }

@@ -1,6 +1,7 @@
 import { getDesktopHost } from "@/desktop/host";
 import { getResidentBrowserWebview } from "@/desktop/browser/resident-webviews";
 import { setCommandCenterFocusRestoreElement } from "@/utils/command-center-focus-restore";
+import { withYpaseoEvilWebviewKeys } from "@/ypaseo/evil/key-hook";
 import { buildBrowserKeyboardPolicy, attachElectronBrowserSource } from "./electron-browser";
 import { attachDomKeyboardSource } from "./dom.web";
 import type { KeyboardSourceHandlers } from "./contract";
@@ -27,5 +28,6 @@ export function publishKeyboardPolicy(input: import("./contract").KeyboardPolicy
   const policy = input.enabled
     ? buildBrowserKeyboardPolicy(input)
     : { menuPrefixes: [], prefixes: [] };
-  void getDesktopHost()?.browser?.setShortcutPolicy?.(policy);
+  // YPaseo fork: see YPASEO.md. Evil's raw-surface exit chord must reach the app from a page.
+  void getDesktopHost()?.browser?.setShortcutPolicy?.(withYpaseoEvilWebviewKeys(policy));
 }
