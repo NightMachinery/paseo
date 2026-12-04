@@ -7,7 +7,8 @@ and `k` scroll, `SPC` opens a menu of every command by group, `,` opens the keys
 focused, and `M-x` runs any command by name. Every surface shows the key that does a thing, so
 the keys can be learned while using them.
 
-Paseo's own shortcuts (Cmd+K, Cmd+1 to 9, Cmd+W and the rest) keep working in every mode.
+Paseo's own shortcuts (Cmd+1 to 9, Cmd+W and the rest) keep working in every mode, apart from
+Cmd+N, Cmd+M and Cmd+K, which modal keys take (see "Recent places").
 
 ## Turning it on
 
@@ -15,8 +16,8 @@ Modal keys are off by default. Any of these turns them on or off, and the choice
 
 - Settings, page "Chat and panes", switch "Modal keys".
 - `SPC t k` (with modal keys on, this turns them off).
-- The command center (Cmd+K): type "modal keys" and pick "Toggle modal keys". This works with
-  modal keys off too.
+- The command center (Cmd+K while modal keys are off): type "modal keys" and pick "Toggle modal
+  keys".
 
 A build can make them on by default: set `EXPO_PUBLIC_YPASEO_MODAL_KEYS=on` when building the
 app. The build default applies only until the switch is used once; from then on the switch wins.
@@ -113,9 +114,21 @@ useful keys:
   `H`/`J`/`K`/`L` move the tab, `1`/`2`/`3` sidebar, main area, explorer, `m` minimize the
   window (desktop app).
 - `SPC 1` to `SPC 9`: the workspace in that place in the sidebar.
-- `SPC SPC`: Paseo's command center. `SPC :`, `:` and `M-x`: evil's command palette.
-- `SPC ,` (and `SPC b b`): the tab switcher, the command palette listing the workspace's tabs.
-  Type to filter, `RET` switches.
+- `SPC SPC`: find anything. One list of every workspace, the open workspace's tabs, the agents
+  of other workspaces, and every command `M-x` runs, each row tagged with its kind. With nothing
+  typed, what you picked here recently comes first, then the workspaces in sidebar order.
+- `SPC RET` (and `SPC s w`): switch workspace. The workspaces you visited most recently come
+  first (the order `Cmd+N` walks), then the ones you picked here, then the sidebar's order; the
+  one you are in is listed but never first. Each row shows its project, branch and, when it has
+  one, its status.
+- `SPC ,` (and `SPC b b`): switch to a tab of the open workspace by name, the most recently
+  visited first.
+- `SPC :`, `:` and `M-x`: evil's command palette, commands only.
+- These pickers work like `M-x`: words in any order (or initials) narrow the list, `C-n`/`C-p`
+  move, `RET` goes, `M-p`/`M-n` walk what you typed before, `ESC` or `C-g` closes and puts
+  focus back. Each keeps its own history. A pick keeps the mode you opened it from.
+- Paseo's own command center: `M-x` runs it as `stock-command-center`. With modal keys off it
+  is on Cmd+K as always.
 
 Short keys for frequent commands, each also in a group: `c` new agent, `p` pin the workspace,
 `u` undo an archive, `J`/`K` (or `C-j`/`C-k`) next and previous workspace (from any region,
@@ -158,7 +171,8 @@ in most-recently-used order, the way a browser can walk its recent tabs, and rem
 - It keeps the mode: from Normal you arrive in Normal, from a composer in Insert you arrive in
   the next composer. `Cmd+N`, `Cmd+M` and `Cmd+K` work in a text box and in a terminal or
   browser page too.
-- `Cmd+K` opens a new workspace (Paseo's `Cmd+N`). The command center stays on `SPC SPC`.
+- `Cmd+K` opens a new workspace (Paseo's `Cmd+N`). `SPC SPC` finds what the command center
+  found; the command center itself is `stock-command-center` in `M-x`.
 - In the desktop app, Window > Minimize is off while modal keys are on, so that `Cmd+M` reaches
   evil; `SPC w m` minimizes.
 

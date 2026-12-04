@@ -456,5 +456,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     reading each key before the stock keyboard source does (its window keydown listener is
     added when the module loads). If a move starts landing in Insert, check those selectors
     and that order; the "going somewhere" tests in `e2e/browser/ypaseo-evil-nav.spec.ts` show it.
+  - The pickers (`SPC SPC`, `SPC RET`, `SPC ,`) read the places from stock stores in
+    `ypaseo/evil/commands/places.web.ts`: the session store's workspaces and agents, the sidebar
+    order (`sidebarShortcutWorkspaceTargets`), `deriveEffectiveWorkspaceStatus` and
+    `getStatusBucketLabel`, the layout store's tabs. They go there with `navigateToWorkspace`,
+    `navigateToAgent` and `focusTab`, as a click does. A renamed field fails the typecheck; a
+    changed meaning shows in `e2e/browser/ypaseo-evil-pickers.spec.ts`.
 
   Permanent while this fork exists.
