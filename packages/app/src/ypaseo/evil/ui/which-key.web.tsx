@@ -1,10 +1,26 @@
 // YPaseo fork: see YPASEO.md. The docked which-key drawer: after a short pause inside a sequence,
 // it lists what can follow, flush above the status line. Groups (+tab) and commands are told
-// apart; only commands that apply here are listed.
+// apart; only commands that apply here are listed. A run of numbered commands (SPC 1 to SPC 9)
+// folds into one row.
 import { createPortal } from "react-dom";
 import { pendingContinuations, pendingLabel } from "../engine/controller.web";
+import type { Continuation } from "../keymap/effective";
+import { foldDigitRuns } from "../keymap/digit-runs";
 import { useEvilUiStore } from "../engine/store";
 import { Chord } from "./keycaps.web";
+
+interface WhichKeyRow {
+  key: string;
+  label: string;
+  kind: Continuation["kind"];
+  command: string | null;
+}
+
+function whichKeyRows(rows: readonly Continuation[]): WhichKeyRow[] {
+  return foldDigitRuns(
+    rows.map((row) => ({ ...row, command: row.kind === "command" ? row.command : null })),
+  );
+}
 
 export function EvilWhichKey() {
   const open = useEvilUiStore((state) => state.whichKeyOpen);
@@ -14,7 +30,7 @@ export function EvilWhichKey() {
   if (!open || pending.length === 0) {
     return null;
   }
-  const rows = pendingContinuations(pending);
+  const rows = whichKeyRows(pendingContinuations(pending));
   if (rows.length === 0) {
     return null;
   }

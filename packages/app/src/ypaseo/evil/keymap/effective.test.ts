@@ -156,7 +156,7 @@ describe("effective", () => {
     ]);
     const onlyNext = { label: (id: string) => id, applies: (id: string) => id === "tab-next" };
     expect(continuations(map, ["g"], onlyNext)).toEqual([
-      { key: "t", label: "tab-next", kind: "command" },
+      { key: "t", label: "tab-next", kind: "command", command: "tab-next" },
     ]);
   });
 });

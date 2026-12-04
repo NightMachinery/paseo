@@ -400,11 +400,9 @@ export function primaryKey(keymap: Keymap, command: string): string {
   return candidates[0]?.keys ?? "";
 }
 
-export interface Continuation {
-  key: string;
-  label: string;
-  kind: "group" | "command";
-}
+export type Continuation =
+  | { kind: "group"; key: string; label: string }
+  | { kind: "command"; key: string; label: string; command: string };
 
 export interface CommandLookup {
   label(command: string): string;
@@ -433,7 +431,12 @@ export function continuations(
     const isLeaf = binding.seq.length === prefix.length + 1;
     const existing = out.get(key);
     if (isLeaf && (!existing || existing.kind === "group")) {
-      out.set(key, { key, label: commands.label(binding.command), kind: "command" });
+      out.set(key, {
+        key,
+        label: commands.label(binding.command),
+        kind: "command",
+        command: binding.command,
+      });
     } else if (!isLeaf && !existing) {
       const label = map.labels.get([...prefix, key].join(" ")) ?? "prefix";
       out.set(key, { key, label, kind: "group" });
