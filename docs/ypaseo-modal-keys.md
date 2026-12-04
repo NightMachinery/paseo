@@ -1,0 +1,201 @@
+# Modal keys (YPaseo)
+
+YPaseo, this fork, adds an optional modal key layer to the desktop and web app, in the style of
+Vim and Doom Emacs. Its code name is **evil**, and its code lives in
+`packages/app/src/ypaseo/evil/`. With it on, plain letters outside text boxes are commands: `j`
+and `k` scroll, `SPC` opens a menu of every command by group, `,` opens the keys for what is
+focused, and `M-x` runs any command by name. Every surface shows the key that does a thing, so
+the keys can be learned while using them.
+
+Paseo's own shortcuts (Cmd+K, Cmd+1 to 9, Cmd+W and the rest) keep working in every mode.
+
+## Turning it on
+
+Modal keys are off by default. Any of these turns them on or off, and the choice is kept:
+
+- Settings, page "Chat and panes", switch "Modal keys".
+- `SPC t k` (with modal keys on, this turns them off).
+- The command center (Cmd+K): type "modal keys" and pick "Toggle modal keys". This works with
+  modal keys off too.
+
+A build can make them on by default: set `EXPO_PUBLIC_YPASEO_MODAL_KEYS=on` when building the
+app. The build default applies only until the switch is used once; from then on the switch wins.
+
+Modal keys stay off on phone-sized layouts, whatever the switch says.
+
+## The status line
+
+With modal keys on, a 26 px row along the bottom of the window shows, from left to right:
+
+- the **mode badge**: `NORMAL`, `INSERT`, or what is reading keys right now (`LEADER`, `LOCAL`,
+  `HINTS`, `M-x`, `HELP`, `KEY?`, `PICK`), or the raw surface (`TERM`, `EDITOR`, `WEB`);
+- **where keys act**: the region and the kind of tab, for example `main · agent`, and a pill
+  naming the localleader context when one applies (`permission`, `workspace-row`);
+- the **count and the keys typed so far**, as keycaps, with the group's name (`3` `g` +go);
+- the last **message**, for example `SPC b q is undefined` or `Needs an open workspace`;
+- on the right, the **list position** (`4/19`) when a list has the cursor, and a reminder of
+  the three keys to start from (`SPC` leader, `,` local, `M-x` commands).
+
+## Modes
+
+- **Normal**: the focus is not in a text box. Plain keys are commands.
+- **Insert**: the focus is in a text box (the composer, a search field, a form). Typing is never
+  read; only chords with Control or Alt reach the keymap (`M-x`, `C-c`, `M-'`).
+- **Raw**: a terminal, a code editor with its own vim mode on, or the browser tab's page. These
+  keep every plain key, Escape included. `C-\ C-n` (Neovim's terminal escape) leaves them for
+  Normal mode, and `i` goes back.
+- **Dialog**: a stock dialog, sheet, menu or picker is open. `j`/`k` move through it, `RET`
+  presses the focused item, `q` closes it, and `f` hints its items.
+
+`i` or `a` goes into the text box of the focused pane. `ESC` leaves it.
+
+## Escape, one step at a time
+
+`ESC` (also `C-g`, and `C-[` outside raw surfaces) backs out one step per press:
+
+1. an open menu, IME composition or stock dialog closes first (they see the key before evil);
+2. then evil's own innermost surface: hints, a half-typed key sequence or count, `M-x`, a help
+   view, which-key;
+3. then the text box: you leave Insert mode, and the box stays **selected** (a dashed outline),
+   so `i` returns to it with the caret where it was;
+4. then the selection or the list cursor clears;
+5. then the page's own Escape (on Settings, it leaves Settings).
+
+**Escape never stops a running agent.** Stop it with `C-c` in the composer (as in a terminal;
+with text selected in the box, `C-c` copies instead) or with `, s` in Normal mode.
+
+## The leader: `SPC`
+
+`SPC` opens which-key, a panel above the status line listing what can follow. Groups (shown as
+`+name`) open further panels. `DEL` takes back one key, `ESC` cancels. Each group with its most
+useful keys:
+
+- `SPC b`, the focused tab: `d` close, `r` rename, `R` reload, `n`/`N` next and previous,
+  `O` close the others, `f` reveal its file in the tree.
+- `SPC d`, the workspace shown: `f` switch, `r` rename, `p` pin, `a` archive, `u` undo the
+  archive, `s` set up.
+- `SPC f`, files: `f` find a file, `t` the file tree, `e d` open your keymap file.
+- `SPC g`, git: `g` the changes, `r` the pull request.
+- `SPC h`, help: `b` every key, `k` describe a key, `f` describe a command, `c` the cheatsheet,
+  `s` Paseo's own shortcuts, `r` reload the keymap file.
+- `SPC i`, the composer: `i` into it, `s` send, `m` next agent mode, `M` pick a model, `e` next
+  effort, `v` dictation.
+- `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree.
+- `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer.
+- `SPC p`, projects: `p` open a project, `w` new worktree.
+- `SPC t`, toggles: `b` sidebar, `e` explorer, `f` focus mode, `t` theme, `k` modal keys.
+- `SPC w` (and `C-w`), panes: `h`/`j`/`k`/`l` move between panes, `v`/`s` split, `c` close,
+  `H`/`J`/`K`/`L` move the tab, `1`/`2`/`3` sidebar, main area, explorer.
+- `SPC 1` to `SPC 9`: the workspace in that place in the sidebar.
+- `SPC SPC`: Paseo's command center. `SPC :`, `:` and `M-x`: evil's command palette.
+
+Short keys for frequent commands, each also in a group: `c` new agent, `p` pin the workspace,
+`u` undo an archive, `J`/`K` (or `C-j`/`C-k`) next and previous workspace, `g t`/`g T` next and
+previous tab, `n`/`N` the next workspace that needs attention.
+
+`g` goes places: `g h` home, `g s` Settings, `g l` sessions, `g a` schedules, `g c` changes,
+`g e` files, `g p` pull request, `g r` reload the tab. `y` copies: `y p` path, `y b` branch,
+`y i` the tab's id, `y r` resume command, `y f` the text of something picked by hint.
+
+## Moving around
+
+The window has three **regions**: the sidebar (`M-1`), the main area with its split panes
+(`M-2`), and the explorer on the right (`M-3`). A thin accent line marks the focused one.
+
+- In a chat, `j`/`k` scroll, `C-d`/`C-u` half a page, `C-f`/`C-b` a page, `g g`/`G` top and
+  bottom, `{`/`}` the previous and next prompt you sent, `h`/`l` the pane to the left or right.
+- In a list (the sidebar's workspaces, the file tree, the changed files), a **cursor** ring
+  marks a row. `j`/`k` move it without opening anything; `g g`/`G` go to the ends, `{`/`}` to
+  the next section, `C-d`/`C-u` half a page. `RET`, `o` or `l` opens the row, `m` opens its menu.
+  In the file tree, `l` opens a folder and `h` closes it or goes to its parent.
+- A count before a motion repeats it: `5j`. Counts stop at 999.
+
+## The localleader: `,`
+
+`,` (or `SPC m`) opens the keys for what is focused, listed in which-key with the context's name
+(`LOCAL · AGENT`). Where nothing has local keys, the status line says "No local keys here". The
+letters mean the same thing everywhere: `m` menu, `r` rename or reload, `o` open, `y` copy, `s`
+stop, and a capital `D` for the destructive action, behind its usual confirmation.
+
+- An agent tab: `, s` stop the agent, `, r` reload, `, R` rename, `, t` the transcript, `, b` to
+  the bottom.
+- A permission request: `, y` allow once, `, a` always allow, `, n` deny.
+- A question from the agent: `, 1` to `, 9` pick an option, `, o` write an answer.
+- A terminal tab: `, R` rename, `, D` close.
+- A workspace row with the cursor on it: `, r` rename, `, p` pin, `, d` mark read or unread,
+  `, y` copy its path, `, b` copy its branch, `, x` select, `, D` archive.
+- A file tree row: `, r` rename, `, y`/`, Y` copy the path or the relative path, `, v` open to
+  the side, `, a` add to the chat, `, e` open in the editor, `, n`/`, N` new file or folder,
+  `, c` duplicate, `, D` delete.
+- A changed file: `, o` open the file, `, v` open to the side, `, a` add to the chat, `, y`/`, Y`
+  copy the path, `, D` revert.
+
+## Hints
+
+`f` (or `SPC j`) puts a short yellow tag beside everything that can be clicked. Type a tag's
+letters to click it; nearer targets get one letter. `F` opens the target's context menu instead,
+and `y f` copies its text. Tags follow the page if it scrolls or the window resizes, and inside
+an open menu only the menu's items get tags. `DEL` takes back a letter, `ESC` cancels.
+
+## `M-x` and the help views
+
+- `M-x` (also `:` and `SPC :`) lists every command, including those without a key. Words match
+  in any order, as do initials (`sr` finds "Split right"). The commands you ran last come
+  first. Each row shows its key on the right, or why it cannot run here ("Needs an open
+  workspace"). `C-n`/`C-p` move, `RET` runs, `M-p`/`M-n` step through what you typed before. A
+  count typed before `M-x` reaches the command.
+- `?` opens the cheatsheet: cards with the keys worth learning first. `TAB` switches to every key.
+- `SPC h b` (or `SPC ?`) lists every key in force here, most specific first, with a filter (`/`).
+- `SPC h k` describes a key: type a key sequence and see what it runs here, and where else it is
+  bound.
+- `SPC h f` describes a command: its keys, where each works, and whether it can run here.
+- `SPC h s` opens Paseo's own shortcuts dialog.
+
+## Your keymap file
+
+On the desktop app, `~/.config/ypaseo/keys.edn` changes the built-in keys (or
+`$XDG_CONFIG_HOME/ypaseo/keys.edn` when that variable is set). The app creates the file with
+commented examples the first time it reads it, and never overwrites it.
+`SPC f e d` opens it in your editor. The app reloads it when you save it; `SPC h r` reloads it
+by hand.
+
+The file is one map of named maps, in the EDN format Doom-style tools share. Each entry binds a
+chord to a command (`:command-id`), removes a built-in key (`nil`), or names a which-key group
+(`"label"`). Find command ids with `SPC h f` or in `M-x`. For example:
+
+```clojure
+{:normal {"SPC w d" :pane-close     ; Doom's "delete window"
+          "SPC b k" :tab-close      ; Doom's "kill buffer"
+          "g s"     nil             ; drop "go to Settings" (SPC o s still works)
+          "SPC d"   "workspaces"}   ; rename a which-key group
+ :chat   {"C-e" :scroll-down        ; Vim's line scrolling in the transcript
+          "C-y" :scroll-up}
+ :insert {"M-m" :mode-cycle}        ; chords in a text box need C- or M-
+ :agent  {"x" :agent-stop}          ; , x stops the agent
+ :localleader ["SPC m"]}            ; only SPC m starts local keys, freeing ","
+```
+
+The named maps, most specific first: `:dialog`; the region maps `:sidebar`, `:chat`, `:tree`,
+`:changes`, `:page`; `:normal`; `:insert` and `:raw`; and the localleader maps `:agent`,
+`:permission`, `:question`, `:terminal-tab`, `:workspace-row`, `:tree-row`, `:changes-row`.
+
+If any entry is wrong, the app ignores the whole file and keeps the last good keys (the built-in
+ones at first). A banner above the status line names the line and the problem; `SPC h x` hides
+it until the file changes. The cheatsheet's footer shows the file's path. In the web app there
+is no file, and the built-in keys apply.
+
+## Not included yet
+
+- Visual mode (selecting a range of rows with `v`). Paseo's sidebar has its own select mode;
+  `, x` on a workspace row starts it.
+- A cursor on the rows of a chat transcript. The transcript is virtualized; hints reach what is
+  on screen.
+- Plain keys inside a browser tab's page: the page keeps them. Only the exit chord leaves it.
+- Phones and tablets: the native apps behave as stock Paseo.
+- Hiding the status line on a touch screen with no hardware keyboard. On a tablet-sized web
+  layout with modal keys on, the status line shows.
+- Some keys of the design are still being added: the tab switcher (`SPC ,` and `SPC b b`), the
+  tab and workspace menus (`SPC b m`, `SPC d m`), search in the focused surface (`/`,
+  `SPC s s`), the remaining git and workspace keys (`SPC g m/c/p/l`, `SPC d d/e/x`), attach a
+  file (`SPC i f`), usage (`SPC o u`), copy the last turn (`y y`), and localleader keys for
+  browser tabs, file tabs and Settings.

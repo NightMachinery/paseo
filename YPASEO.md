@@ -388,10 +388,46 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   unreachable. Upstream [#11639](https://github.com/getpaseo/paseo/pull/11639). Drop when it merges.
 
 - **Evil: modal keys (web and desktop).** Vim and Doom Emacs style keys outside text boxes:
-  Normal, Insert and Raw modes, `SPC` leader and `,` localleader with which-key, counts, `M-x`,
-  and a status line row. Off by default; on with Settings > Chat and panes > Modal keys,
-  `SPC t k`, the command center's "Toggle modal keys", or `EXPO_PUBLIC_YPASEO_MODAL_KEYS=on` at
-  build time. Code: `packages/app/src/ypaseo/evil/`. Upstream lines: the `beforeResolve` and
-  `chordChanged` hooks and the stock runner in `keyboard/use-shortcuts.ts`, `<YpaseoEvilHost />` in
-  `app/_layout.tsx`, and the Settings row in `screens/settings-screen.tsx`. Provisional entry
-  from the first milestone; the last one completes it. Permanent while this fork exists.
+  Normal, Insert and Raw modes, the `SPC` leader and `,` localleader with which-key, counts,
+  `M-x`, help views, link hints, list cursors, a status line row and a user keymap file
+  (`~/.config/ypaseo/keys.edn`). How to use it: [docs/ypaseo-modal-keys.md](docs/ypaseo-modal-keys.md).
+  Code: `packages/app/src/ypaseo/evil/` (renderer) and
+  `packages/desktop/src/ypaseo-evil-keymap-file.ts` (Electron main). Off by default; on with
+  Settings > Chat and panes > Modal keys, `SPC t k`, or the command center's "Toggle modal
+  keys". Build variable: `EXPO_PUBLIC_YPASEO_MODAL_KEYS=on` makes it on by default until the
+  switch is used once. Electron commands: `ypaseo_evil_keymap_read` (reads the file, creating
+  the commented starter when missing, never overwriting), `ypaseo_evil_keymap_open` (opens it
+  in the system editor) and the event `ypaseo-evil-keymap-changed` (the file was saved);
+  `YPASEO_EVIL_KEYS_FILE` overrides the path for tests. Upstream lines, each marked
+  "YPaseo fork: see YPASEO.md":
+  - `packages/app/src/keyboard/use-shortcuts.ts`: two imports; `setYpaseoShortcutRunner`
+    receives `routeAndPerformShortcut`, so evil runs stock binding actions through the stock
+    router; in `chordChanged`, `ypaseoEvilStockChord(next.step > 0)` leaves the keys of a
+    half-typed stock chord to stock; at the end of `beforeResolve`,
+    `if (ypaseoEvilKeyDown(input)) return false;` gives evil each key after stock overlays,
+    the IME guard and shortcut capture had first refusal.
+  - `packages/app/src/app/_layout.tsx`: the import and `<YpaseoEvilHost />` after
+    `{workspaceChrome}` in `AppContainer`'s `surface` (the status line row and the floating
+    surfaces).
+  - `packages/app/src/screens/settings-screen.tsx`: the import and
+    `<YpaseoEvilSettingsSection />` on the "Chat and panes" page (native renders null).
+  - `packages/desktop/src/daemon/daemon-manager.ts`: the import and
+    `...createEvilKeymapFileCommandHandlers()` beside `createOpenTranscriptCommandHandlers()`.
+
+  When upstream changes these:
+  - `use-shortcuts.ts` (the keyboard pipeline): keep the evil hook last in `beforeResolve`,
+    after the overlay, IME and capture guards, and keep the runner fed the function a key
+    press uses. If upstream renames `routeAndPerformShortcut` or splits `beforeResolve`, hook
+    the equivalent spots; `e2e/browser/ypaseo-evil-core.spec.ts` and the stock
+    `keyboard-shortcut-sequence.spec.ts` (modal keys off and on) show whether it still works.
+  - A new stock binding action, dispatcher action or static command-center entry: the
+    exhaustive maps in `ypaseo/evil/commands/stock.ts` fail the typecheck until it gets an
+    evil command or a reason (see the rule in `CLAUDE.md`).
+  - `_layout.tsx`: the host must stay inside `CommandCenterProvider` and
+    `KeyboardActionDispatcherProvider`, in the column under the workspace chrome.
+  - The settings page: move the row beside the editor's vim switch wherever that goes.
+  - `daemon-manager.ts`: keep the spread in whatever builds the desktop command table.
+  - Theme tokens (`styles/theme.ts`): `ypaseo/evil/ui/evil-css.ts` maps them to `--ev-*`;
+    a renamed token fails the typecheck there.
+
+  Permanent while this fork exists.
