@@ -433,9 +433,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     tooltip through `useShortcutKeys`, the command center's entries and the settings rows. In
     `buildKeyboardShortcutHelpSections`, `chord:` goes through `ypaseoEvilHelpChord(...)` for
     the shortcuts dialog. A stock combo whose first stroke evil reads itself (Cmd+N, Cmd+K)
-    shows evil's key for the same action instead (Cmd+K for a new workspace, `SPC SPC` for
-    the command center), taken from the keymap in force, so a `keys.edn` remap shows; a combo
-    evil leaves alone stays stock. With modal keys off every label is stock. The labels are
+    shows evil's key for the same action instead (Cmd+K for a new workspace), or no key when
+    evil has none for it (the command center, the keyless `stock-command-center` in `M-x`),
+    taken from the keymap in force, so a `keys.edn` remap shows; a combo evil leaves alone
+    stays stock. With modal keys off every label is stock. The labels are
     memoized on the shortcut overrides, so the fork hands that react-query entry a fresh copy
     when modal keys or the keymap change (`ypaseo/evil/ui/stock-label-refresh.web.ts`).
 

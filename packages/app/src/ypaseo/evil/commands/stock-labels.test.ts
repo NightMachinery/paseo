@@ -45,12 +45,14 @@ describe("stock key labels while modal keys are on", () => {
     expect(preferredChord([])).toBeNull();
   });
 
-  it("shows Cmd+K for a new workspace and SPC SPC for the command center", () => {
+  it("shows Cmd+K for a new workspace and no key for the command center", () => {
+    // Cmd+N goes to an older place and Cmd+K makes a workspace; the command center is the
+    // keyless stock-command-center (M-x), so its Cmd+K label goes.
     const keymap = keymapWith(null);
     const label = (command: string, stock: string[][]) =>
       evilLabelForKeymap({ keymap, command, stock, isMac: true });
     expect(label("workspace-new", CMD_N)).toEqual([["meta", "K"]]);
-    expect(label("find", CMD_K)).toEqual([["SPC"], ["SPC"]]);
+    expect(label("stock-command-center", CMD_K)).toBeNull();
   });
 
   it("leaves a combo evil does not read as stock, and hides one it reads with no key to offer", () => {
@@ -62,11 +64,10 @@ describe("stock key labels while modal keys are on", () => {
   });
 
   it("follows a remap in keys.edn", () => {
-    // The finder moves from SPC SPC to SPC /: the command center's label moves with it.
-    const keymap = keymapWith(`{:normal {"SPC SPC" :workspace-switch "SPC /" :find}}`);
-    expect(evilLabelForKeymap({ keymap, command: "find", stock: CMD_K, isMac: true })).toEqual([
-      ["SPC"],
-      ["/"],
-    ]);
+    // Give the command center a key of your own: its label shows it.
+    const keymap = keymapWith(`{:normal {"SPC o c" :stock-command-center}}`);
+    expect(
+      evilLabelForKeymap({ keymap, command: "stock-command-center", stock: CMD_K, isMac: true }),
+    ).toEqual([["SPC"], ["O"], ["C"]]);
   });
 });

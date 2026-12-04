@@ -1,7 +1,8 @@
 // YPaseo fork: see YPASEO.md. Paseo's own key labels while modal keys are on
 // (ypaseo/evil/shortcut-labels.web.ts): a stock shortcut whose key evil reads itself shows evil's
-// key for the same action. New workspace shows Cmd+K (Cmd+N goes to an older place), the command
-// center shows SPC SPC (Cmd+K makes a workspace). With modal keys off every label is stock, and
+// key for the same action. New workspace shows Cmd+K (Cmd+N goes to an older place); the command
+// center shows no key (Cmd+K makes a workspace, and the command center is the keyless
+// stock-command-center in M-x). With modal keys off every label is stock, and
 // the labels follow the switch without a reload.
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
@@ -60,14 +61,17 @@ test("evil labels: Paseo's key labels show the keys that work, with modal keys o
   await openShortcutsDialog(page);
   await expect(dialogRow(page, "new-workspace")).toContainText("⌘K");
   await expect(dialogRow(page, "new-workspace")).not.toContainText("⌘N");
-  await expect(dialogRow(page, "toggle-command-center")).toContainText("SPC");
+  await expect(dialogRow(page, "toggle-command-center")).toBeVisible();
   await expect(dialogRow(page, "toggle-command-center")).not.toContainText("⌘K");
+  await expect(dialogRow(page, "toggle-command-center")).not.toContainText("SPC");
   await closeShortcutsDialog(page);
 
-  // The command center's own entry agrees.
+  // Paseo's command center (stock-command-center, from M-x): its own entry agrees.
   await page.keyboard.press("Escape");
-  await page.keyboard.press(" ");
-  await page.keyboard.press(" ");
+  await page.keyboard.press("Alt+x");
+  await page.getByTestId("ypaseo-evil-mx-input").fill("Paseo's command center");
+  await expect(page.getByTestId("ypaseo-evil-mx-row-stock-command-center")).toBeVisible();
+  await page.keyboard.press("Enter");
   const entry = page
     .getByTestId("command-center-panel")
     .getByRole("button", { name: /^New workspace/ })

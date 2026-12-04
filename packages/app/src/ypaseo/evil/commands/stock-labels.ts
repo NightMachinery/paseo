@@ -1,8 +1,8 @@
 // YPaseo fork: see YPASEO.md. What Paseo's own key labels show while modal keys are on. Stock
 // shows a shortcut's combo in its dialog, in tooltips and in the command center. While evil is on,
 // a combo whose first stroke evil binds (Cmd+N, Cmd+K) no longer does what the label says, so the
-// label shows the key that runs the same action in evil instead (Cmd+K for a new workspace,
-// SPC SPC for the command center), or nothing when evil has no key for it. Combos evil leaves
+// label shows the key that runs the same action in evil instead (Cmd+K for a new workspace), or
+// nothing when evil has no key for it (the command center, keyless in M-x). Combos evil leaves
 // alone keep their stock label. Everything here is derived from the keymap in force, so a remap in
 // keys.edn shows. shortcut-labels.web.ts feeds it the stock tables and the keymap.
 
