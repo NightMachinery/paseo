@@ -41,6 +41,12 @@ import { showEvilFeedback, useEvilUiStore } from "./store";
 export const WHICH_KEY_DELAY_MS = 300;
 
 let machine: MachineState = IDLE;
+let stockChordPending = false;
+
+/** Whether a stock multi-key shortcut is half typed (Cmd+K, then J). Its next key is stock's. */
+export function setStockChordPending(pending: boolean): void {
+  stockChordPending = pending;
+}
 let whichKeyTimer: ReturnType<typeof setTimeout> | null = null;
 let attached = false;
 
@@ -213,6 +219,9 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   const capture = currentEvilCapture();
   if (capture) {
     return capture.onKey(stroke, event) ? consume(input) : true;
+  }
+  if (stockChordPending && machine.pending.length === 0) {
+    return false;
   }
   const env = environment();
   const escapes = stroke === "ESC" || stroke === "C-g" || stroke === "C-[";

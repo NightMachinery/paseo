@@ -230,6 +230,31 @@ test("evil on: counts, tabs, panes and workspaces", async ({ page }) => {
   }
 });
 
+test("evil on: a half-typed stock sequence keeps its next key in Normal mode", async ({ page }) => {
+  await seedStorage(page, { evil: true, theme: "light" });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "@paseo:keyboard-shortcut-overrides",
+      JSON.stringify({
+        "command-center-toggle-cmd-k-mac": "Cmd+K J",
+        "command-center-toggle-ctrl-k-non-mac": "Ctrl+K J",
+      }),
+    );
+  });
+  const workspace = await seedWorkspace({ repoPrefix: "evil-core-sequence-" });
+  try {
+    await gotoWorkspace(page, workspace.workspaceId);
+    await clickNewChat(page);
+    await expect(modeBadge(page)).toBeVisible({ timeout: 30_000 });
+    await toNormal(page);
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+K" : "Control+K");
+    await page.keyboard.press("j");
+    await expect(page.getByTestId("command-center-panel")).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
 test("evil off by default: stock keys, letters do nothing, the toggle turns it on", async ({
   page,
 }) => {

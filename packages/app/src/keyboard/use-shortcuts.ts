@@ -34,7 +34,7 @@ import {
   useActiveWorkspaceSelection,
 } from "@/stores/navigation-active-workspace-store";
 import { setYpaseoShortcutRunner } from "@/ypaseo/evil/commands/stock-runner";
-import { ypaseoEvilKeyDown } from "@/ypaseo/evil/key-hook";
+import { ypaseoEvilKeyDown, ypaseoEvilStockChord } from "@/ypaseo/evil/key-hook";
 
 export function useKeyboardShortcuts({
   enabled,
@@ -210,6 +210,8 @@ export function useKeyboardShortcuts({
   );
   const chordChanged = useStableEvent(
     (previous: ChordState, next: ChordState, input: KeyboardSourceInput | null) => {
+      // YPaseo fork: see YPASEO.md. Evil leaves the keys of a half-typed stock chord to stock.
+      ypaseoEvilStockChord(next.step > 0);
       const isBrowserInput = input !== null && "browserId" in input.event;
       if (
         !input ||

@@ -391,7 +391,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Normal, Insert and Raw modes, `SPC` leader and `,` localleader with which-key, counts, `M-x`,
   and a status line row. Off by default; on with Settings > Chat and panes > Modal keys,
   `SPC t k`, the command center's "Toggle modal keys", or `EXPO_PUBLIC_YPASEO_MODAL_KEYS=on` at
-  build time. Code: `packages/app/src/ypaseo/evil/`. Upstream lines: the `beforeResolve` hook
-  and the stock runner in `keyboard/use-shortcuts.ts`, `<YpaseoEvilHost />` in
+  build time. Code: `packages/app/src/ypaseo/evil/`. Upstream lines: the `beforeResolve` and
+  `chordChanged` hooks and the stock runner in `keyboard/use-shortcuts.ts`, `<YpaseoEvilHost />` in
   `app/_layout.tsx`, and the Settings row in `screens/settings-screen.tsx`. Provisional entry
   from the first milestone; the last one completes it. Permanent while this fork exists.

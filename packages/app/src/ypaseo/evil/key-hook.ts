@@ -5,3 +5,5 @@ import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
 export function ypaseoEvilKeyDown(_input: KeyboardSourceInput): boolean {
   return false;
 }
+
+export function ypaseoEvilStockChord(_pending: boolean): void {}
