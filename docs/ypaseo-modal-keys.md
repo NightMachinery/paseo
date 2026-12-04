@@ -50,7 +50,9 @@ With modal keys on, a 26 px row along the bottom of the window shows, from left 
 - **Dialog**: a stock dialog, sheet, menu or picker is open. `j`/`k` move through it, `RET`
   presses the focused item, `q` closes it, and `f` hints its items.
 
-`i` or `a` goes into the text box of the focused pane. `ESC` leaves it.
+`i` or `a` goes into the text box of the focused pane. `ESC` leaves it. Paseo focuses an
+agent's composer by itself a moment after the agent opens; a key pressed just as that happens
+still counts as Normal mode, so it is not typed into the box.
 
 ## Escape, one step at a time
 
