@@ -17,7 +17,9 @@ import { dispatchAction, runBindingAction } from "./stock";
  */
 function escapeOneStep(): boolean {
   const active = document.activeElement;
-  if (detectMode().mode === "insert" && active instanceof HTMLElement) {
+  // From raw mode only `C-\ C-n` gets here: the terminal, editor or page keeps Escape itself.
+  const { mode } = detectMode();
+  if ((mode === "insert" || mode === "raw") && active instanceof HTMLElement) {
     leaveTextBox(active);
     return true;
   }
