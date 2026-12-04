@@ -50,9 +50,21 @@ With modal keys on, a 26 px row along the bottom of the window shows, from left 
 - **Dialog**: a stock dialog, sheet, menu or picker is open. `j`/`k` move through it, `RET`
   presses the focused item, `q` closes it, and `f` hints its items.
 
-`i` or `a` goes into the text box of the focused pane. `ESC` leaves it. Paseo focuses an
-agent's composer by itself a moment after the agent opens; a key pressed just as that happens
-still counts as Normal mode, so it is not typed into the box.
+`i` or `a` goes into the text box of the focused pane. `ESC` leaves it.
+
+**Going somewhere never changes the mode.** Moving to another tab, pane, workspace or page
+(by a key, a picker, the command center, or a click on a sidebar row or a tab) leaves you in
+the mode you were in:
+
+- From Normal you stay in Normal. Paseo focuses the new place's composer by itself, sometimes
+  seconds later on a workspace that is still loading; evil leaves it again at once and keeps it
+  selected, so `i` goes into it.
+- From Insert you stay in Insert, in the new place's composer.
+
+Insert starts only when you ask for it: a click into a text box, `Tab` onto one, `i`, `a`,
+`/`, a command whose purpose is typing (`c` and the other new-agent, terminal and browser
+commands), or a dialog that opens with a field. A key pressed in the moment Paseo focuses a
+composer by itself counts as Normal mode, so it is not typed into the box.
 
 ## Escape, one step at a time
 

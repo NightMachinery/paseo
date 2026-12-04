@@ -450,5 +450,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     upstream gives Minimize another accelerator or drops it, follow it there or drop the line.
   - Theme tokens (`styles/theme.ts`): `ypaseo/evil/ui/evil-css.ts` maps them to `--ev-*`;
     a renamed token fails the typecheck there.
+  - Where stock focuses a box by itself (the composer's autofocus, a terminal, an editor):
+    `ypaseo/evil/engine/keep-normal.web.ts` keeps the mode across a move by recognising those
+    boxes (`message-input-root`, `.xterm`, `.cm-editor` inside a `workspace-pane-*`) and by
+    reading each key before the stock keyboard source does (its window keydown listener is
+    added when the module loads). If a move starts landing in Insert, check those selectors
+    and that order; the "going somewhere" tests in `e2e/browser/ypaseo-evil-nav.spec.ts` show it.
 
   Permanent while this fork exists.
