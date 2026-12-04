@@ -1,0 +1,117 @@
+// YPaseo fork: see YPASEO.md. Evil's built-in keymap, in the shared EDN format (keymap-edn.md in
+// the evilify skill). Every command has one home in a SPC group, a Vim prefix or the localleader;
+// frequent ones add a short key reusing the letter; Shift reverses or widens; short keys never
+// commit what cannot be undone. A tab is Doom's buffer (SPC b), a workspace is the scope shown
+// (SPC d), a project is SPC p.
+
+export const DEFAULT_KEYS = `
+{:localleader ["," "SPC m"]
+
+ :normal
+ {"SPC" "leader"  "SPC b" "tab"  "SPC d" "workspace"  "SPC f" "files"  "SPC g" "git"
+  "SPC h" "help"  "SPC i" "composer"  "SPC n" "new"  "SPC o" "open"  "SPC p" "project"
+  "SPC q" "session"  "SPC s" "search"  "SPC t" "toggle"  "SPC w" "window"
+  "g" "go"  "y" "yank"  "[" "previous"  "]" "next"  "C-w" "window"
+
+  ; Help and pickers.
+  "SPC h s" :stock-shortcuts
+  ":" :m-x  "M-x" :m-x  "SPC :" :m-x
+  "SPC SPC" :find  "SPC RET" :workspace-switch
+  "SPC s f" :files-search  "SPC s w" :workspace-switch
+  "ESC" :escape  "C-g" :escape
+
+  ; Modes.
+  "i" :insert  "a" :insert
+
+  ; Moving between workspaces and tabs.
+  "J" :workspace-next  "K" :workspace-prev  "C-j" :workspace-next  "C-k" :workspace-prev
+  "] w" :workspace-next  "[ w" :workspace-prev
+  "g t" :tab-next  "g T" :tab-prev  "] b" :tab-next  "[ b" :tab-prev
+  "SPC 1" :workspace-1  "SPC 2" :workspace-2  "SPC 3" :workspace-3  "SPC 4" :workspace-4
+  "SPC 5" :workspace-5  "SPC 6" :workspace-6  "SPC 7" :workspace-7  "SPC 8" :workspace-8
+  "SPC 9" :workspace-9
+
+  ; g: go.
+  "g h" :home  "g s" :settings  "g l" :sessions  "g a" :schedules
+  "g r" :tab-reload  "g R" :app-reload  "g i" :insert
+  "g c" :changes-open  "g e" :explorer-files  "g p" :pull-request-open
+
+  ; Short keys (each has its group home below).
+  "c" :agent-new  "p" :workspace-pin  "u" :workspace-archive-undo
+
+  ; SPC b: the focused tab.
+  "SPC b n" :tab-next  "SPC b N" :tab-prev
+  "SPC b d" :tab-close  "SPC b r" :tab-rename  "SPC b R" :tab-reload
+  "SPC b H" :tab-close-left  "SPC b L" :tab-close-right
+  "SPC b O" :tab-close-others  "SPC b f" :tab-reveal-in-files
+
+  ; SPC d: the workspace shown.
+  "SPC d f" :workspace-switch  "SPC d r" :workspace-rename  "SPC d p" :workspace-pin
+  "SPC d a" :workspace-archive  "SPC d u" :workspace-archive-undo
+  "SPC d s" :workspace-setup
+
+  ; SPC p: projects.
+  "SPC p p" :project-open  "SPC p w" :worktree-new
+
+  ; SPC f, SPC g.
+  "SPC f f" :files-search  "SPC f t" :explorer-files
+  "SPC g g" :changes-open  "SPC g r" :pull-request-open
+
+  ; SPC i: the composer.
+  "SPC i i" :insert  "SPC i v" :dictation-toggle  "SPC i V" :voice-toggle
+  "SPC i m" :mode-cycle  "SPC i M" :model-picker  "SPC i e" :effort-cycle  "SPC i s" :send
+  "M-'" :dictation-toggle
+
+  ; SPC n: new.
+  "SPC n a" :agent-new  "SPC n t" :terminal-new  "SPC n b" :browser-new
+  "SPC n n" :tab-new  "SPC n w" :workspace-new  "SPC n W" :worktree-new
+  "SPC n i" :session-import
+
+  ; SPC o: open a page or panel.
+  "SPC o s" :settings  "SPC o h" :home  "SPC o l" :sessions  "SPC o a" :schedules
+  "SPC o p" :explorer-files  "SPC o t" :terminal-new  "SPC o b" :browser-new
+
+  ; SPC q, SPC t.
+  "SPC q r" :app-reload
+  "SPC t b" :sidebar-toggle  "SPC t e" :explorer-toggle  "SPC t B" :sidebars-toggle
+  "SPC t f" :focus-mode-toggle  "SPC t t" :theme-cycle  "SPC t g" :sidebar-grouping
+  "SPC t k" :modal-keys-toggle
+
+  ; SPC w and C-w: regions and split panes.
+  "SPC w h" :pane-left  "SPC w j" :pane-down  "SPC w k" :pane-up  "SPC w l" :pane-right
+  "SPC w w" :pane-next  "SPC w v" :pane-split-right  "SPC w s" :pane-split-down
+  "SPC w c" :pane-close  "SPC w o" :focus-mode-toggle
+  "SPC w H" :tab-move-left  "SPC w J" :tab-move-down  "SPC w K" :tab-move-up
+  "SPC w L" :tab-move-right
+  "SPC w 1" :region-sidebar  "SPC w 2" :region-main  "SPC w 3" :region-explorer
+  "C-w h" :pane-left  "C-w j" :pane-down  "C-w k" :pane-up  "C-w l" :pane-right
+  "C-w w" :pane-next  "C-w v" :pane-split-right  "C-w s" :pane-split-down
+  "C-w c" :pane-close  "C-w o" :focus-mode-toggle
+  "C-w H" :tab-move-left  "C-w J" :tab-move-down  "C-w K" :tab-move-up
+  "C-w L" :tab-move-right
+  "C-w 1" :region-sidebar  "C-w 2" :region-main  "C-w 3" :region-explorer
+  "M-1" :region-sidebar  "M-2" :region-main  "M-3" :region-explorer
+
+  ; y: everything copyable.
+  "y i" :yank-id  "y r" :yank-resume  "y p" :yank-path
+  "y b" :yank-branch  "y h" :yank-browser-host}
+
+ :chat    {"j" :scroll-down  "k" :scroll-up  "<down>" :scroll-down  "<up>" :scroll-up
+           "C-d" :half-down  "C-u" :half-up  "C-f" :page-down  "C-b" :page-up
+           "g g" :scroll-top  "G" :scroll-bottom  "}" :prompt-next  "{" :prompt-prev
+           "h" :pane-left  "l" :pane-right}
+ :page    {"j" :scroll-down  "k" :scroll-up  "<down>" :scroll-down  "<up>" :scroll-up
+           "C-d" :half-down  "C-u" :half-up  "C-f" :page-down  "C-b" :page-up
+           "g g" :scroll-top  "G" :scroll-bottom}
+ :insert  {"M-x" :m-x  "C-c" :agent-stop  "M-'" :dictation-toggle}
+ :raw     {"C-\\\\ C-n" :escape}
+
+ ; Context maps, after the localleader. Same letter, same idea: m menu, r rename or reload,
+ ; y / n yes and no, s stop, D the destructive variant behind its usual confirmation.
+ :agent        {"s" :agent-stop  "r" :tab-reload  "R" :tab-rename  "t" :transcript-open
+                "b" :scroll-bottom}
+ :terminal-tab {"R" :tab-rename  "D" :tab-close}
+
+ ; Reached by name (M-x) on purpose. The help views move out of this list in M2.
+ :keyless [:voice-mute-toggle :cheatsheet :bindings :describe-key :describe-command]}
+`;
