@@ -10,7 +10,10 @@ import {
   type WorkspaceLayout,
 } from "@/stores/workspace-layout-actions";
 import { useSessionStore } from "@/stores/session-store";
-import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+import {
+  selectExplorerSidebarPaneId,
+  useWorkspaceLayoutStore,
+} from "@/stores/workspace-layout-store";
 import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
 import { agentContexts, promptKindFor, type PromptKind } from "../commands/permission-prompt";
 import type { ContextMapName, MapName } from "../keymap/keyfile";
@@ -106,7 +109,7 @@ function workspaceLayout(): WorkspaceLayoutView | null {
   if (!layout) {
     return null;
   }
-  return { key, layout, explorerPaneId: state.explorerSidebarPaneIdByWorkspace[key] ?? null };
+  return { key, layout, explorerPaneId: selectExplorerSidebarPaneId(state, key) };
 }
 
 function paneElement(paneId: string): HTMLElement | null {
@@ -174,7 +177,12 @@ export function regionFromLayout(current: EvilRegion): EvilRegion {
   if (view.layout.focusedPaneId !== null && view.layout.focusedPaneId === view.explorerPaneId) {
     return current === "sidebar" ? "sidebar" : "explorer";
   }
-  return current === "explorer" ? "main" : current;
+  // The layout store never focuses the explorer's pane, so the explorer region holds while the
+  // explorer is shown; a click, a region key or a main-pane focus change moves it.
+  if (current === "explorer") {
+    return explorerElement() ? "explorer" : "main";
+  }
+  return current;
 }
 
 /** The kind of the tab shown in a region's pane ("agent", "terminal", ...), or null. */
@@ -210,11 +218,8 @@ export function focusRegionPane(region: Exclude<EvilRegion, "sidebar">): boolean
     return false;
   }
   if (region === "explorer") {
-    if (!view.explorerPaneId || !explorerElement()) {
-      return false;
-    }
-    useWorkspaceLayoutStore.getState().focusPane(view.key, view.explorerPaneId);
-    return true;
+    // focusPane refuses the explorer's pane; the region alone carries it.
+    return view.explorerPaneId !== null && explorerElement() !== null;
   }
   const main = focusedMainPaneId(view) ?? firstMainPaneId(view);
   if (!main) {

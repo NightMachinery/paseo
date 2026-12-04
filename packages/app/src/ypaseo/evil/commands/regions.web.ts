@@ -4,6 +4,7 @@ import { isWorkspaceShown } from "../engine/app-state";
 import { focusRegionPane, mainPaneIds, sidebarElement } from "../engine/focus.web";
 import { useEvilUiStore } from "../engine/store";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+import { ensureListCursor } from "./list-adapters.web";
 import type { EvilCommandDefinition } from "./registry";
 
 function blurUnlessInside(region: HTMLElement | null): void {
@@ -20,6 +21,7 @@ function toSidebar(): boolean {
   }
   blurUnlessInside(sidebar);
   useEvilUiStore.setState({ region: "sidebar" });
+  ensureListCursor();
   return true;
 }
 
@@ -29,6 +31,7 @@ function toPane(region: "main" | "explorer"): boolean {
   }
   blurUnlessInside(null);
   useEvilUiStore.setState({ region });
+  ensureListCursor();
   return true;
 }
 

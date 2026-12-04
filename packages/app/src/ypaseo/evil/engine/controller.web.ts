@@ -290,6 +290,9 @@ export function attachEvilController(): () => void {
     if (next !== focusedTab) {
       focusedTab = next;
       cancelPending();
+      if (useEvilUiStore.getState().region === "explorer") {
+        useEvilUiStore.setState({ region: "main" });
+      }
       syncEvilState();
     }
   });
