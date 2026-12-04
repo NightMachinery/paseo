@@ -7,6 +7,7 @@ import { create } from "zustand";
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import type { HelpPlace } from "../commands/help";
 import type { MxHistory } from "../commands/mx";
+import type { PlaceEntry } from "../commands/picker-order";
 import type { CaptureKind, EvilMode } from "./machine";
 import type { ContextMapName } from "../keymap/keyfile";
 
@@ -30,9 +31,10 @@ export interface EvilFeedbackKeys {
   after: string;
 }
 
-/** What a pick in the palette does: run the command (M-x), describe it (SPC h f), or switch to
- * the tab it names (SPC , and SPC b b, whose entries are the workspace's tabs). */
-export type EvilPalettePurpose = "run" | "describe" | "tab";
+/** What a pick in the palette does: run the command (M-x), describe it (SPC h f), or go to the
+ * place it names: SPC SPC finds places and commands, SPC RET workspaces, SPC , the workspace's
+ * tabs (commands/picker-order.ts). */
+export type EvilPalettePurpose = "run" | "describe" | "find" | "workspace" | "tab";
 
 export interface EvilPaletteState {
   purpose: EvilPalettePurpose;
@@ -43,11 +45,18 @@ export interface EvilPaletteState {
   /** Where M-p and M-n are in the input history: -1 is the draft. */
   historyAt: number;
   draft: string;
-  /** M-x's history as it was when the palette opened. */
+  /** The history (M-x's, or the picker's own) as it was when the palette opened. */
   history: MxHistory;
-  /** The command center's entries that no evil command covers, as they were when it opened; for
-   * the tab switcher, its tabs. */
+  /** The command center's entries no evil command covers (M-x and find), as they were at opening. */
   stock: readonly CommandCenterContribution[];
+  /** The places a picker lists, as they were when it opened. */
+  places: readonly PlaceEntry[];
+  /** The keys of the places visited, most recent first, which lead the picker's order. */
+  visited: readonly string[];
+  /** The mode it was opened from, which a place picked in it keeps (engine/keep-normal.web.ts). */
+  opened: "normal" | "insert";
+  /** Counts the openings, so a palette opened by a pick in another one is a new view. */
+  serial: number;
 }
 
 /** The open help view (ui/help-*.web.tsx), one at a time. place: the maps consulted where the

@@ -45,6 +45,8 @@ export const HELP_TEXT = {
 const KEYLESS_REASONS: Readonly<Record<string, string>> = {
   "voice-mute-toggle":
     "Stock mutes the voice session with Space, which evil keeps for the leader; M-x runs it",
+  "stock-command-center":
+    "SPC SPC (find) lists the same places and commands in evil's own palette; M-x runs it",
 };
 
 export function keylessReason(command: string): string {
@@ -168,7 +170,8 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
       row(["recent-older", "recent-newer"], "Older / newer recent place"),
       row(["workspace-1"], "Workspace 1 (to 9) in the sidebar"),
       row(["workspace-switch"], "Switch workspace"),
-      row(["find"], "Command center"),
+      row(["tab-switch"], "Switch to a tab by name"),
+      row(["find"], "Find a place or command"),
       row(["files-search"], "Find a file"),
     ],
   },

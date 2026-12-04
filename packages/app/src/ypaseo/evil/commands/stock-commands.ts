@@ -12,7 +12,6 @@ import type { EvilCommandDefinition } from "./registry";
 import { revealActiveSidebarRow } from "./sidebar-actions.web";
 import {
   dispatchAction,
-  openCommandCenter,
   runBindingAction,
   runContribution,
   type StaticContributionId,
@@ -145,18 +144,6 @@ const WORKSPACE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
   // Pickers and help.
-  {
-    id: "find",
-    label: "Command center",
-    aliases: ["palette", "search"],
-    run: () => runBindingAction("command-center.toggle", null),
-  },
-  {
-    id: "workspace-switch",
-    label: "Switch workspace",
-    aliases: ["jump"],
-    run: () => openCommandCenter("workspaces"),
-  },
   {
     id: "files-search",
     label: "Find a file",

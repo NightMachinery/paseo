@@ -66,7 +66,7 @@ export const BINDING_ACTION_COMMANDS: Record<BindingActionId, StockMapping> = {
   "sidebar.toggle.right": to("explorer-toggle"),
   "sidebar.toggle.both": to("sidebars-toggle"),
   "settings.toggle": to("settings"),
-  "command-center.toggle": to("find"),
+  "command-center.toggle": to("stock-command-center"),
   "command-center.files": to("files-search"),
   "shortcuts.dialog.toggle": to("stock-shortcuts"),
   "workspace.terminal.new": to("terminal-new"),

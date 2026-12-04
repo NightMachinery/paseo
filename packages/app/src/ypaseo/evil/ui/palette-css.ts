@@ -43,6 +43,17 @@ body:has(.ev-modeline) .ev-scrim{bottom:var(--ev-modeline-h)}
 .ev-pal-need{font-size:11px;color:var(--ev-muted);border:1px solid var(--ev-border);
   border-radius:999px;padding:1px 8px;white-space:nowrap;max-width:240px;overflow:hidden;
   text-overflow:ellipsis}
+.ev-pal-tag[data-kind="workspace"],.ev-pal-tag[data-kind="tab"],.ev-pal-tag[data-kind="agent"]{
+  color:var(--ev-accent);border-color:color-mix(in srgb, var(--ev-accent) 35%, transparent)}
+.ev-pal-status{display:inline-flex;align-items:center;gap:6px;font-size:11px;
+  color:var(--ev-muted);border:1px solid var(--ev-border);border-radius:999px;padding:1px 8px;
+  white-space:nowrap}
+.ev-pal-status::before{content:"";width:6px;height:6px;border-radius:50%;
+  background:var(--ev-muted)}
+.ev-pal-status[data-bucket="running"]::before{background:var(--ev-mode-insert)}
+.ev-pal-status[data-bucket="needs_input"]::before,
+.ev-pal-status[data-bucket="attention"]::before{background:var(--ev-accent)}
+.ev-pal-status[data-bucket="failed"]::before{background:var(--ev-mode-capture)}
 .ev-pal-empty{padding:24px 16px;text-align:center;color:var(--ev-muted);font-size:13px}
 .ev-pal-foot{padding:7px 14px;border-top:1px solid var(--ev-border);font-size:11px;
   color:var(--ev-muted);background:var(--ev-sunken);display:flex;gap:14px;flex-wrap:wrap}

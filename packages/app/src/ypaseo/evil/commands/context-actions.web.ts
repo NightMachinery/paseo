@@ -1,19 +1,15 @@
 // YPaseo fork: see YPASEO.md. Commands for what is open in the focused pane, mostly reached through
 // the localleader: the focused tab's own menu and its items (a file tab's path, reveal and open
-// with), a browser tab's navigation, Settings' sections, and the tab switcher (SPC , and SPC b b).
+// with), a browser tab's navigation and Settings' sections. The tab switcher is in pickers.web.ts.
 // Each runs the stock handler: a layout store action, the surface's own key, or the item the
 // stock menu or toolbar would press.
-import type { CommandCenterContribution } from "@/command-center/contributions";
 import { useBrowserStore } from "@/desktop/browser/store";
 import { i18n } from "@/i18n/i18next";
-import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { copyToClipboard } from "@/utils/copy-to-clipboard";
 import { openExternalUrl } from "@/utils/open-external-url";
-import { buildDeterministicWorkspaceTabId } from "@/workspace-tabs/identity";
 import type { WorkspaceTab } from "@/workspace-tabs/model";
 import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
-import { focusedTabIn, isVisible, mainElement, shownWorkspaceTabs } from "../engine/focus.web";
-import { openPalette } from "../engine/palette.web";
+import { focusedTabIn, isVisible, mainElement } from "../engine/focus.web";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import {
   pressMenuItem,
@@ -24,12 +20,12 @@ import {
 } from "./dom-actions.web";
 import { openContextMenuAt } from "./list-adapters.web";
 import type { EvilCommandDefinition } from "./registry";
+import { tabChipTestId } from "./places.web";
 import { dispatchAction } from "./stock";
 
 export const CONTEXT_ACTION_TEXT = {
   copiedUrl: "Copied the page's address",
   noUrl: "This browser tab has no address yet",
-  current: "current",
 } as const;
 
 // --- the focused tab ---------------------------------------------------------------------------
@@ -39,16 +35,9 @@ function focusedTab(): { key: string; paneId: string; tab: WorkspaceTab } | null
   return focusedTabIn(region === "sidebar" ? "main" : region);
 }
 
-/** The test id of a tab's chip in the tab bar. */
-function chipTestId(tab: WorkspaceTab): string {
-  const identity =
-    tab.target.kind === "new_tab" ? tab.tabId : buildDeterministicWorkspaceTabId(tab.target);
-  return `workspace-tab-${identity}`;
-}
-
 function focusedChip(): { tab: WorkspaceTab; chip: HTMLElement } | null {
   const at = focusedTab();
-  const chip = at ? visibleTestId([chipTestId(at.tab)]) : null;
+  const chip = at ? visibleTestId([tabChipTestId(at.tab)]) : null;
   return at && chip ? { tab: at.tab, chip } : null;
 }
 
@@ -74,66 +63,6 @@ function tabMenuItem(item: string): boolean {
 
 function hasTabKind(kind: string): () => boolean {
   return () => isWorkspaceShown() && focusedTab()?.tab.target.kind === kind;
-}
-
-// --- the tab switcher ----------------------------------------------------------------------------
-
-const TAB_KIND_NAMES: Readonly<Record<string, string>> = {
-  agent: "agent",
-  provider_subagent: "subagent",
-  terminal: "terminal",
-  browser: "browser",
-  file: "file",
-  files: "files",
-  changes_tree: "changes",
-  pull_request: "pull request",
-  draft: "draft",
-  new_tab: "new tab",
-  setup: "setup",
-  commit_diff: "commit",
-  working_diff: "diff",
-};
-
-function tabLabel(tab: WorkspaceTab): string {
-  const chip = visibleTestId([chipTestId(tab)]);
-  const named = chip?.getAttribute("aria-label")?.trim() || chip?.textContent?.trim();
-  return named || (TAB_KIND_NAMES[tab.target.kind] ?? tab.target.kind);
-}
-
-/** One tab as a palette entry; picking it focuses the tab (and its pane) as a click does. */
-function tabEntry(key: string, tab: WorkspaceTab, current: boolean): CommandCenterContribution {
-  const kind = TAB_KIND_NAMES[tab.target.kind] ?? tab.target.kind;
-  const title = tabLabel(tab);
-  // A tab named only by its kind (the explorer's files and changes) needs no subtitle saying so.
-  const subtitle = title === kind ? "" : kind;
-  return {
-    id: `tab:${tab.tabId}`,
-    group: "tabs",
-    groupRank: 0,
-    rank: 0,
-    keywords: [kind],
-    visibility: "always",
-    run: () => useWorkspaceLayoutStore.getState().focusTab(key, tab.tabId),
-    presentation: {
-      kind: "action",
-      title,
-      subtitle: current
-        ? [subtitle, CONTEXT_ACTION_TEXT.current].filter(Boolean).join(" · ")
-        : subtitle,
-    },
-  };
-}
-
-/** SPC , and SPC b b: pick one of the workspace's tabs by name. */
-function switchTab(): boolean {
-  const shown = shownWorkspaceTabs();
-  if (!shown || shown.tabs.length === 0) {
-    return false;
-  }
-  const current = focusedTab()?.tab.tabId ?? null;
-  const entries = shown.tabs.map((tab) => tabEntry(shown.key, tab, tab.tabId === current));
-  openPalette({ purpose: "tab", count: null, entries });
-  return true;
 }
 
 // --- a browser tab -------------------------------------------------------------------------------
@@ -247,14 +176,6 @@ const FILE = { when: hasTabKind("file"), need: "a file tab focused" };
 const SETTINGS = { when: onSettings, need: "Settings open (g s)" };
 
 export const CONTEXT_ACTION_COMMANDS: readonly EvilCommandDefinition[] = [
-  {
-    id: "tab-switch",
-    label: "Switch to a tab by name",
-    aliases: ["buffer", "tabs"],
-    when: isWorkspaceShown,
-    need: "an open workspace",
-    run: switchTab,
-  },
   {
     id: "tab-menu",
     label: "The tab's menu",

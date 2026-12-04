@@ -177,6 +177,8 @@ export const DEFAULT_KEYS = `
 
  ; Reached by name (M-x) on purpose.
  :keyless [:voice-mute-toggle
+           ; Paseo's own command center; SPC SPC (find) is evil's way in.
+           :stock-command-center
            ; For a report on misplaced hints: copies what hints considered, as JSON.
            :hints-diagnose]}
 `;

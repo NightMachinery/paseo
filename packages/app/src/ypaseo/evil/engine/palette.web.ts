@@ -4,6 +4,11 @@
 // covers (models, modes, labels, plugin and git actions), ordered by commands/mx.ts. SPC h f
 // opens the same palette to pick a command to describe. Closing puts focus back where it was,
 // so M-x from the composer returns to the composer with its caret.
+//
+// The pickers are the same palette over places (commands/places.web.ts), ordered by
+// commands/picker-order.ts, each with its own history: SPC SPC finds workspaces, tabs, agents and
+// everything M-x lists; SPC RET lists workspaces; SPC , the shown workspace's tabs. A place picked
+// keeps the mode the picker was opened from (engine/keep-normal.web.ts).
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import type { KeyboardInputEvent } from "@/keyboard/internal/overlays";
 import {
@@ -12,10 +17,19 @@ import {
   recordMx,
   saveMxHistory,
   stepMxInput,
-  type MxItem,
+  type MxHistory,
   type MxRange,
   type MxStorage,
 } from "../commands/mx";
+import {
+  commandOrder,
+  orderPicker,
+  withVisits,
+  PICKER_HISTORY_KEYS,
+  type EvilPicker,
+  type PickerItem,
+  type PlaceEntry,
+} from "../commands/picker-order";
 import { commandNeed, type EvilCommand } from "../commands/registry";
 import { STATIC_CONTRIBUTION_COMMANDS } from "../commands/stock";
 import { primaryKey, type Keymap } from "../keymap/effective";
@@ -23,6 +37,7 @@ import { getEvilAppState } from "./app-state";
 import { beginEvilCapture, endEvilCapture, type EvilCapture } from "./capture";
 import { runEvilCommand, syncEvilState } from "./controller.web";
 import { openDescribeCommand } from "./help.web";
+import { keptMode, noteInsertAsked } from "./keep-normal.web";
 import { getEvilRuntime } from "./runtime.web";
 import { useEvilUiStore, type EvilPalettePurpose, type EvilPaletteState } from "./store";
 import { restoreSurfaceReturn, takeSurfaceReturn, type SurfaceReturn } from "./surface-focus.web";
@@ -81,19 +96,24 @@ const COVERED_CONTRIBUTIONS: ReadonlySet<string> = new Set([
     .map(([id]) => id),
 ]);
 
-export interface CommandEntry extends MxItem {
+export interface CommandEntry extends PickerItem {
   kind: "command";
   command: EvilCommand;
 }
 
-export interface StockEntry extends MxItem {
+export interface StockEntry extends PickerItem {
   kind: "stock";
   contribution: CommandCenterContribution;
   /** A subtitle, section or "current" for a selected choice. */
   detail: string | null;
 }
 
-export type PaletteEntry = CommandEntry | StockEntry;
+export type PaletteEntry = CommandEntry | StockEntry | PlaceEntry;
+
+/** The pickers among the palette's purposes. */
+export function pickerOf(purpose: EvilPalettePurpose): EvilPicker | null {
+  return purpose === "find" || purpose === "workspace" || purpose === "tab" ? purpose : null;
+}
 
 export interface PaletteRow {
   entry: PaletteEntry;
@@ -166,6 +186,8 @@ function commandEntry(command: EvilCommand): CommandEntry {
     id: command.id,
     label: command.label,
     aliases: command.aliases,
+    order: 0,
+    current: false,
     command,
   };
 }
@@ -177,21 +199,33 @@ function stockEntry(contribution: CommandCenterContribution): StockEntry {
     id: contribution.id,
     label: contributionLabel(contribution),
     aliases: contribution.keywords,
+    order: 0,
+    current: false,
     contribution,
     detail: contributionDetail(contribution),
   };
 }
 
+/** M-x's entries numbered after the finder's places, in M-x's empty-query order. */
+function finderCommands(entries: readonly PaletteEntry[], from: number, history: MxHistory) {
+  const order = commandOrder(entries, history, from);
+  return entries.map((entry) => ({ ...entry, order: order.get(entry.key) ?? from }));
+}
+
 /** Everything the palette lists before narrowing. M-x: commands it offers plus stock entries;
- * describe: every registered command. */
+ * describe: every registered command; a picker: its places (and, for find, what M-x lists). */
 export function paletteEntries(state: EvilPaletteState): PaletteEntry[] {
-  if (state.purpose === "tab") {
-    return state.stock.map(stockEntry);
+  if (state.purpose === "workspace" || state.purpose === "tab") {
+    return [...state.places];
   }
   const commands = getEvilRuntime()
     .registry.list()
     .filter((command) => state.purpose === "describe" || command.palette);
-  return [...commands.map(commandEntry), ...state.stock.map(stockEntry)];
+  const listed = [...commands.map(commandEntry), ...state.stock.map(stockEntry)];
+  if (state.purpose === "find") {
+    return [...state.places, ...finderCommands(listed, state.places.length, state.history)];
+  }
+  return listed;
 }
 
 function toRow(input: {
@@ -201,11 +235,11 @@ function toRow(input: {
   keymap: Keymap;
 }): PaletteRow {
   const { entry, highlights, purpose, keymap } = input;
-  if (entry.kind === "stock") {
+  if (entry.kind !== "command") {
     return { entry, highlights, keys: null, need: null };
   }
   const keys = primaryKey(keymap, entry.command.id) || null;
-  const need = purpose === "run" ? commandNeed(entry.command) : null;
+  const need = purpose === "run" || purpose === "find" ? commandNeed(entry.command) : null;
   return { entry, highlights, keys, need };
 }
 
@@ -214,7 +248,10 @@ function toRow(input: {
  * come from the keymap given, so a view passes the one in force (ui/keymap-in-force.web.ts).
  */
 export function paletteRows(state: EvilPaletteState, keymap: Keymap): PaletteRow[] {
-  const matches = orderMx(paletteEntries(state), state.query, state.history);
+  const entries = paletteEntries(state);
+  const matches = pickerOf(state.purpose)
+    ? orderPicker(entries, state.query, withVisits(state.history, state.visited))
+    : orderMx(entries, state.query, state.history);
   const rows = matches.map((match) =>
     toRow({ entry: match.item, highlights: match.highlights, purpose: state.purpose, keymap }),
   );
@@ -223,6 +260,7 @@ export function paletteRows(state: EvilPaletteState, keymap: Keymap): PaletteRow
 
 let returnPoint: SurfaceReturn | null = null;
 let activeCapture: EvilCapture | null = null;
+let openings = 0;
 
 function surfaceElement(): Element | null {
   return document.querySelector(`[${PALETTE_SURFACE_ATTRIBUTE}="${PALETTE_SURFACE}"]`);
@@ -322,20 +360,31 @@ function paletteCapture(badge: string): EvilCapture {
 const PALETTE_BADGES: Readonly<Record<EvilPalettePurpose, string>> = {
   run: "M-x",
   describe: "PICK",
+  find: "FIND",
+  workspace: "PICK",
   tab: "PICK",
 };
 
+/** Where a palette's history is kept: M-x's, or the picker's own. */
+function historyKey(purpose: EvilPalettePurpose): string | undefined {
+  const picker = pickerOf(purpose);
+  return picker ? PICKER_HISTORY_KEYS[picker] : undefined;
+}
+
 /**
- * Opens M-x (run), the command picker of SPC h f (describe) or the tab switcher (tab, listing
- * `entries`). count: typed before M-x.
+ * Opens M-x (run), the command picker of SPC h f (describe), or a picker over `places` (find,
+ * workspace, tab). count: typed before M-x.
  */
 export function openPalette(input: {
   purpose: EvilPalettePurpose;
   count: number | null;
-  entries?: readonly CommandCenterContribution[];
+  places?: readonly PlaceEntry[];
+  visited?: readonly string[];
 }): void {
+  // Read before the palette's input takes focus: the mode a place picked here keeps.
+  const opened = keptMode();
   returnPoint = takeSurfaceReturn();
-  const stock = input.purpose === "run" ? liveStockContributions() : (input.entries ?? []);
+  const listsCommands = input.purpose === "run" || input.purpose === "find";
   useEvilUiStore.setState({
     palette: {
       purpose: input.purpose,
@@ -344,8 +393,12 @@ export function openPalette(input: {
       count: input.count,
       historyAt: -1,
       draft: "",
-      history: loadMxHistory(storage()),
-      stock,
+      history: loadMxHistory(storage(), historyKey(input.purpose)),
+      stock: listsCommands ? liveStockContributions() : [],
+      places: input.places ?? [],
+      visited: input.visited ?? [],
+      opened,
+      serial: ++openings,
     },
   });
   activeCapture = paletteCapture(PALETTE_BADGES[input.purpose]);
@@ -370,7 +423,10 @@ export function closePalette(how: "picked" | "dismissed" | "cancelled"): void {
     return;
   }
   const surface = surfaceElement();
-  const point = returnPoint;
+  const opened = useEvilUiStore.getState().palette?.opened;
+  const point = returnPoint
+    ? backToTyping(returnPoint, opened === "insert" && how === "dismissed")
+    : null;
   returnPoint = null;
   useEvilUiStore.setState({ palette: null });
   if (point && how !== "cancelled") {
@@ -379,7 +435,21 @@ export function closePalette(how: "picked" | "dismissed" | "cancelled"): void {
   queueMicrotask(syncEvilState);
 }
 
-/** Runs (or, for SPC h f, describes) a row, recording a run in M-x's history. */
+/**
+ * A palette opened from Insert gives Insert back when dismissed. Opened by a command M-x ran from a
+ * text box, it finds that box only selected (the pick left it so); focus goes back into it then.
+ */
+function backToTyping(point: SurfaceReturn, typing: boolean): SurfaceReturn {
+  if (!typing || point.focused || !point.selected?.isConnected) {
+    return point;
+  }
+  noteInsertAsked();
+  return { focused: point.selected, selected: null };
+}
+
+/** Runs (or, for SPC h f, describes) a row, or goes to the place it names, recording the pick
+ * in the palette's history. A place keeps the mode the picker was opened from: from Insert, focus
+ * goes back to the text box and follows into the new place's composer. */
 export function pickPaletteRow(row: PaletteRow): void {
   const state = useEvilUiStore.getState().palette;
   if (!state) {
@@ -394,13 +464,21 @@ export function pickPaletteRow(row: PaletteRow): void {
     }
     return;
   }
-  if (state.purpose === "run") {
-    saveMxHistory(recordMx(state.history, row.entry.key, state.query), storage());
+  saveMxHistory(
+    recordMx(state.history, row.entry.key, state.query),
+    storage(),
+    historyKey(state.purpose),
+  );
+  const entry = row.entry;
+  if (entry.kind === "place") {
+    closePalette(state.opened === "insert" ? "dismissed" : "picked");
+    entry.run();
+    return;
   }
   closePalette("picked");
-  if (row.entry.kind === "command") {
-    runEvilCommand(row.entry.command.id, state.count ?? 1);
+  if (entry.kind === "command") {
+    runEvilCommand(entry.command.id, state.count ?? 1);
   } else {
-    void row.entry.contribution.run();
+    void entry.contribution.run();
   }
 }

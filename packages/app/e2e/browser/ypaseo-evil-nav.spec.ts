@@ -1012,9 +1012,13 @@ async function expectInsertHolds(page: Page): Promise<void> {
   await expect(shownComposer(page).locator("textarea").first()).toBeFocused();
 }
 
-/** Opens the stock command center by its own key, and picks a workspace on its Workspaces tab. */
+/** Opens Paseo's command center (through M-x: with modal keys on, Cmd+K makes a new workspace),
+ * and picks a workspace on its Workspaces tab. */
 async function pickInCommandCenter(page: Page, title: string): Promise<void> {
-  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.press("Alt+x");
+  await page.getByTestId("ypaseo-evil-mx-input").fill("Paseo's command center");
+  await expect(page.getByTestId("ypaseo-evil-mx-row-stock-command-center")).toBeVisible();
+  await page.keyboard.press("Enter");
   const center = page.getByTestId("command-center-panel");
   await expect(center).toBeVisible();
   await expect(center.getByTestId("command-center-input")).toBeFocused();
@@ -1091,7 +1095,7 @@ test("evil nav: going somewhere from Normal stays in Normal", async ({ page }) =
     await expect(page).toHaveURL(new RegExp(`${otherRoute}$`));
     await expectNormalHolds(page);
 
-    // A pick in the stock command center, opened by its own key.
+    // A pick in Paseo's command center.
     await pickInCommandCenter(page, "Nav one");
     await expect(page).toHaveURL(new RegExp(`${firstRoute}$`));
     await expectNormalHolds(page);
@@ -1126,7 +1130,7 @@ test("evil nav: going somewhere from Insert stays in Insert", async ({ page }) =
     await expect.poll(() => activeTab(page)).not.toBe(tab);
     await expectInsertHolds(page);
 
-    // A pick in the stock command center, opened from the composer by its own key.
+    // A pick in Paseo's command center, opened from the composer.
     await pickInCommandCenter(page, "Nav two");
     await expect(page).toHaveURL(new RegExp(`${otherRoute}$`));
     await expectInsertHolds(page);

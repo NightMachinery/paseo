@@ -144,6 +144,12 @@ function tabName(place: RecentPlace): string | null {
 }
 
 /** "my-project · chat": the workspace and the tab, for the status line. */
+/** The places visited, most recent first (the current place leads); for the pickers' order. */
+export function recentPlaces(): readonly RecentPlace[] {
+  load();
+  return state.places;
+}
+
 export function placeName(place: RecentPlace): string {
   const tab = tabName(place);
   return tab ? `${workspaceName(place)} · ${tab}` : workspaceName(place);

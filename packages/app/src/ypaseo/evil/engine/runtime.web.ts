@@ -14,6 +14,7 @@ import { PERMISSION_COMMANDS } from "../commands/permission.web";
 import { createCommandRegistry, type CommandRegistry } from "../commands/registry";
 import { REGION_COMMANDS } from "../commands/regions.web";
 import { SCROLL_COMMANDS } from "../commands/scroll.web";
+import { PICKER_COMMANDS } from "../commands/pickers.web";
 import { RECENT_COMMANDS } from "../commands/recent-places.web";
 import { SIDEBAR_ACTION_COMMANDS } from "../commands/sidebar-actions.web";
 import { STOCK_COMMANDS } from "../commands/stock-commands";
@@ -28,6 +29,7 @@ export const EVIL_COMMAND_DEFINITIONS = [
   ...REGION_COMMANDS,
   ...SCROLL_COMMANDS,
   ...STOCK_COMMANDS,
+  ...PICKER_COMMANDS,
   ...KEYMAP_FILE_COMMANDS,
   ...HINT_COMMANDS,
   ...LIST_COMMANDS,

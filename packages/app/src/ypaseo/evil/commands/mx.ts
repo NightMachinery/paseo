@@ -269,16 +269,21 @@ function parseHistory(text: string): MxHistory | null {
   return { recent, counts, inputs };
 }
 
-/** The saved history; an empty one when none is saved or it is damaged. */
-export function loadMxHistory(storage: MxStorage | null): MxHistory {
-  const text = storage?.getItem(MX_HISTORY_KEY) ?? null;
+/** The saved history; an empty one when none is saved or it is damaged. key: M-x's by default,
+ * or a picker's own (commands/picker-order.ts). */
+export function loadMxHistory(storage: MxStorage | null, key = MX_HISTORY_KEY): MxHistory {
+  const text = storage?.getItem(key) ?? null;
   return (text === null ? null : parseHistory(text)) ?? freshMxHistory();
 }
 
 /** Saves the history. A full or disabled storage only means the order stops learning. */
-export function saveMxHistory(history: MxHistory, storage: MxStorage | null): void {
+export function saveMxHistory(
+  history: MxHistory,
+  storage: MxStorage | null,
+  key = MX_HISTORY_KEY,
+): void {
   try {
-    storage?.setItem(MX_HISTORY_KEY, JSON.stringify(history));
+    storage?.setItem(key, JSON.stringify(history));
   } catch (error) {
     if (!(error instanceof DOMException)) {
       throw error;

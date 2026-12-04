@@ -1,8 +1,9 @@
-// YPaseo fork: see YPASEO.md. Evil's M-x palette (and SPC h f's command picker), anchored in the
-// upper third so the input never moves while the list narrows. Each row: the label with the typed
-// words highlighted, the id in muted mono (or a `stock` tag for a command-center entry), and on
-// the right the command's key, or what it needs when it cannot run here. engine/palette.web.ts
-// owns the state and the keys.
+// YPaseo fork: see YPASEO.md. Evil's M-x palette (and SPC h f's command picker, and the pickers of
+// SPC SPC, SPC RET and SPC ,), anchored in the upper third so the input never moves while the list
+// narrows. Each row: the label with the typed words highlighted, the id in muted mono (or a `stock`
+// tag for a command-center entry, or a place's detail), and on the right the command's key, what
+// it needs when it cannot run here, or a workspace's status. The finder tags each row with its
+// kind. engine/palette.web.ts owns the state and the keys.
 import { useCallback, useEffect, useRef } from "react";
 import type { ChangeEvent, PointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -28,18 +29,28 @@ const PALETTE_TEXT = {
   describe: "Describe command",
   runPlaceholder: "Run a command: words in any order, or initials",
   describePlaceholder: "Pick a command to describe",
+  find: "Find",
+  findPlaceholder: "Go to a workspace, tab or agent, or run a command",
+  workspace: "Workspace",
+  workspacePlaceholder: "Switch to a workspace: its name, project or branch",
   tab: "Tab",
   tabPlaceholder: "Switch to a tab: its name or kind",
   empty: "No command matches",
+  emptyFind: "Nothing matches",
+  emptyWorkspace: "No workspace matches",
   emptyTab: "No tab matches",
   switches: "switch",
+  goes: "go",
   move: "move",
   runs: "run",
   describes: "describe",
   history: "history",
   close: "close",
   stock: "stock",
+  command: "command",
 } as const;
+
+type Purpose = EvilPaletteState["purpose"];
 
 interface LabelPart {
   text: string;
@@ -94,35 +105,56 @@ function setQuery(event: ChangeEvent<HTMLInputElement>) {
   setPaletteQuery(event.target.value);
 }
 
-function RowMeta({ row, purpose }: { row: PaletteRow; purpose: EvilPaletteState["purpose"] }) {
+/** The kind tag the finder puts on each row: workspace, tab, agent, command or stock. */
+function kindTag(row: PaletteRow): string {
   const { entry } = row;
-  if (entry.kind === "stock") {
+  if (entry.kind === "place") {
+    return entry.place;
+  }
+  return entry.kind === "stock" ? PALETTE_TEXT.stock : PALETTE_TEXT.command;
+}
+
+function RowMeta({ row, purpose }: { row: PaletteRow; purpose: Purpose }) {
+  const { entry } = row;
+  const tag =
+    purpose === "find" ? (
+      <span className="ev-pal-tag" data-kind={kindTag(row)}>
+        {kindTag(row)}
+      </span>
+    ) : null;
+  if (entry.kind === "command") {
     return (
       <span className="ev-pal-meta">
-        {purpose === "tab" ? null : <span className="ev-pal-tag">{PALETTE_TEXT.stock}</span>}
-        {entry.detail ? <span className="ev-pal-detail">{entry.detail}</span> : null}
+        {tag}
+        <span className="ev-pal-id">:{entry.id}</span>
       </span>
     );
   }
   return (
     <span className="ev-pal-meta">
-      <span className="ev-pal-id">:{entry.id}</span>
+      {tag ??
+        (entry.kind === "stock" ? <span className="ev-pal-tag">{PALETTE_TEXT.stock}</span> : null)}
+      {entry.detail ? <span className="ev-pal-detail">{entry.detail}</span> : null}
     </span>
   );
 }
 
 function RowKeys({ row }: { row: PaletteRow }) {
+  if (row.entry.kind === "place") {
+    const status = row.entry.status;
+    return status ? (
+      <span className="ev-pal-status" data-bucket={status.bucket}>
+        {status.label}
+      </span>
+    ) : null;
+  }
   if (row.need !== null) {
     return <span className="ev-pal-need">{row.need}</span>;
   }
   return row.keys ? <Chord keys={row.keys} /> : null;
 }
 
-function PaletteRowView(props: {
-  row: PaletteRow;
-  active: boolean;
-  purpose: EvilPaletteState["purpose"];
-}) {
+function PaletteRowView(props: { row: PaletteRow; active: boolean; purpose: Purpose }) {
   const { row, active, purpose } = props;
   const onPick = useCallback(() => pickPaletteRow(row), [row]);
   return (
@@ -147,29 +179,46 @@ function PaletteRowView(props: {
   );
 }
 
+const PROMPTS: Readonly<Record<Purpose, string>> = {
+  run: PALETTE_TEXT.run,
+  describe: PALETTE_TEXT.describe,
+  find: PALETTE_TEXT.find,
+  workspace: PALETTE_TEXT.workspace,
+  tab: PALETTE_TEXT.tab,
+};
+
 function promptText(palette: EvilPaletteState): string {
-  if (palette.purpose === "describe") {
-    return PALETTE_TEXT.describe;
-  }
-  if (palette.purpose === "tab") {
-    return PALETTE_TEXT.tab;
-  }
-  return palette.count === null ? PALETTE_TEXT.run : `${palette.count} ${PALETTE_TEXT.run}`;
+  const prompt = PROMPTS[palette.purpose];
+  return palette.purpose === "run" && palette.count !== null
+    ? `${palette.count} ${prompt}`
+    : prompt;
 }
 
-const PICK_VERBS: Readonly<Record<EvilPaletteState["purpose"], string>> = {
+const PICK_VERBS: Readonly<Record<Purpose, string>> = {
   run: PALETTE_TEXT.runs,
   describe: PALETTE_TEXT.describes,
+  find: PALETTE_TEXT.goes,
+  workspace: PALETTE_TEXT.switches,
   tab: PALETTE_TEXT.switches,
 };
 
-const PLACEHOLDERS: Readonly<Record<EvilPaletteState["purpose"], string>> = {
+const PLACEHOLDERS: Readonly<Record<Purpose, string>> = {
   run: PALETTE_TEXT.runPlaceholder,
   describe: PALETTE_TEXT.describePlaceholder,
+  find: PALETTE_TEXT.findPlaceholder,
+  workspace: PALETTE_TEXT.workspacePlaceholder,
   tab: PALETTE_TEXT.tabPlaceholder,
 };
 
-function PaletteFoot({ purpose }: { purpose: EvilPaletteState["purpose"] }) {
+const EMPTY_TEXTS: Readonly<Record<Purpose, string>> = {
+  run: PALETTE_TEXT.empty,
+  describe: PALETTE_TEXT.empty,
+  find: PALETTE_TEXT.emptyFind,
+  workspace: PALETTE_TEXT.emptyWorkspace,
+  tab: PALETTE_TEXT.emptyTab,
+};
+
+function PaletteFoot({ purpose }: { purpose: Purpose }) {
   return (
     <div className="ev-pal-foot">
       <span>
@@ -178,11 +227,9 @@ function PaletteFoot({ purpose }: { purpose: EvilPaletteState["purpose"] }) {
       <span>
         <Chord keys="RET" /> {PICK_VERBS[purpose]}
       </span>
-      {purpose === "tab" ? null : (
-        <span>
-          <Chord keys="M-p" /> <Chord keys="M-n" /> {PALETTE_TEXT.history}
-        </span>
-      )}
+      <span>
+        <Chord keys="M-p" /> <Chord keys="M-n" /> {PALETTE_TEXT.history}
+      </span>
       <span>
         <Chord keys="ESC" /> {PALETTE_TEXT.close}
       </span>
@@ -245,8 +292,7 @@ function PaletteDialog({ palette }: { palette: EvilPaletteState }) {
         <div className="ev-pal-list" ref={listRef} data-testid="ypaseo-evil-mx-list">
           {shown.length === 0 ? (
             <div className="ev-pal-empty">
-              {palette.purpose === "tab" ? PALETTE_TEXT.emptyTab : PALETTE_TEXT.empty} “
-              {palette.query}”
+              {EMPTY_TEXTS[palette.purpose]} “{palette.query}”
             </div>
           ) : (
             shown.map((row, i) => (
@@ -270,5 +316,7 @@ export function EvilPalette() {
   if (!palette) {
     return null;
   }
-  return createPortal(<PaletteDialog palette={palette} />, document.body);
+  // A palette opened by a pick in another one (M-x running a picker) mounts afresh, so its input
+  // takes focus again.
+  return createPortal(<PaletteDialog key={palette.serial} palette={palette} />, document.body);
 }
