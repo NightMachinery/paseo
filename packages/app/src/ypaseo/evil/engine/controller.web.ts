@@ -44,6 +44,7 @@ import {
 import {
   isCaptureOverlayOn,
   isCaptureOverlayOnTop,
+  noteCaptureOpened,
   syncCaptureOverlay,
 } from "./capture-overlay.web";
 import { noteEvilCommand } from "./keep-normal.web";
@@ -331,6 +332,7 @@ export function attachEvilController(): () => void {
     syncEvilState();
   });
   const unsubscribeCapture = onEvilCaptureChange((active) => syncCaptureOverlay(active !== null));
+  const unsubscribeBegin = onEvilCaptureBegin(noteCaptureOpened);
   syncEvilState();
   return () => {
     attached = false;
@@ -343,6 +345,7 @@ export function attachEvilController(): () => void {
     unsubscribeLayout();
     unsubscribeOverlays();
     unsubscribeCapture();
+    unsubscribeBegin();
     syncCaptureOverlay(false);
   };
 }
