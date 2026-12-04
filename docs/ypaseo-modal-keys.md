@@ -140,7 +140,7 @@ stop, and a capital `D` for the destructive action, behind its usual confirmatio
 - A browser tab: `, r` reload, `, H`/`, L` back and forward, `, l` the address bar, `, y` copy
   the address, `, o` open it in the system browser, `, m` the tab's menu, `, D` close.
 - A file tab: `, y`/`, Y` copy the path or the relative path, `, f` reveal it in the file tree,
-  `, o` (or `, e`) open it in its default app, `, O` show it in the file manager, `, /` find,
+  `, o` open it in its default app, `, O` show it in the file manager, `, /` find,
   `, m` the tab's menu, `, D` close.
 - Settings: `, j`/`, k` (or `, n`/`, N`) the next and previous section, `, /` (or `, i`) the
   page's search or first control.

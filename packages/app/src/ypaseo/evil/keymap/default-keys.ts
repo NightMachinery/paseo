@@ -149,7 +149,7 @@ export const DEFAULT_KEYS = `
                 "l" :browser-address  "y" :browser-copy-url  "o" :browser-open-outside
                 "m" :tab-menu  "D" :tab-close}
  :file-tab     {"y" :file-copy-path  "Y" :file-copy-relative-path  "f" :tab-reveal-in-files
-                "o" :file-open-outside  "e" :file-open-outside  "O" :file-reveal-outside
+                "o" :file-open-outside  "O" :file-reveal-outside
                 "/" :search  "m" :tab-menu  "D" :tab-close}
  :settings     {"j" :settings-section-next  "k" :settings-section-prev
                 "n" :settings-section-next  "N" :settings-section-prev
