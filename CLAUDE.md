@@ -208,3 +208,5 @@ Find the complete daemon logs and traces in the $PASEO_HOME/daemon.log
 ## YPaseo fork
 
 This checkout may be the `ypaseo` fork branch. If `YPASEO.md` exists, read it before changing anything: it says how local changes must be written to stay mergeable with upstream.
+
+On that branch, a new user-facing action also gets a modal-keys (evil) command, with a key in `packages/app/src/ypaseo/evil/keymap/default-keys.ts` or a `:keyless` entry with a reason. The coverage tests under `packages/app/src/ypaseo/evil/` fail until it has one.
