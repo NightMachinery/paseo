@@ -228,6 +228,8 @@ for (const theme of ["light", "dark"] as const) {
         inside: 0,
         outside: expect.any(Number),
       });
+      // The main header's sidebar button is the main region's.
+      await hintLabelFor(page, page.getByTestId("menu-button").filter({ visible: true }).first());
       await page.keyboard.press("Escape");
 
       // With the sidebar focused (M-1), f labels the sidebar alone; a label clicks a row.
@@ -237,6 +239,15 @@ for (const theme of ["light", "dark"] as const) {
       const sidebarTags = await tagsInside(page, "sidebar-footer");
       expect(sidebarTags.outside).toBe(0);
       expect(sidebarTags.inside).toBeGreaterThan(2);
+      // Nothing on the sidebar's edge: its resize handle is not a target, and the main header's
+      // sidebar button beside it belongs to the main region.
+      const sidebarRight = await page.evaluate(
+        () =>
+          document
+            .querySelector('[data-testid="sidebar-footer"]')
+            ?.parentElement?.getBoundingClientRect().right ?? 0,
+      );
+      expect((await tagBoxes(page)).filter((tag) => tag.right > sidebarRight)).toEqual([]);
       await shoot(page, testInfo, `${theme}-hints-sidebar`);
       await typeLabel(page, await hintLabelFor(page, sidebarRow(page, otherId)));
       await expect(page.getByTestId("ypaseo-evil-hints")).toHaveCount(0);

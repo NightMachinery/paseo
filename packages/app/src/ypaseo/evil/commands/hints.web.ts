@@ -73,9 +73,11 @@ export function topOverlayElement(): HTMLElement | null {
 /**
  * Never hinted. The chat outline's rail draws one tick per prompt along the transcript's edge;
  * on a long chat that is hundreds of tags on a strip the eye reads as one line, and every other
- * label grows to three letters. `{` and `}` step through the prompts instead.
+ * label grows to three letters. `{` and `}` step through the prompts instead. The resize handles
+ * (sidebar, explorer, split panes) are dragged, not pressed; the sidebar's sits on its right edge,
+ * so its tag landed at the top beside the main header's sidebar button and read as that button's.
  */
-const HINT_SKIP = '[data-testid="chat-outline-rail"]';
+const HINT_SKIP = '[data-testid="chat-outline-rail"], [data-testid$="resize-handle"]';
 
 /** The explorer's lists: their rows are hinted only while the explorer is the focused region
  * (M-3, SPC w 3), as the sidebar's are; the explorer's toolbar buttons always are. */
