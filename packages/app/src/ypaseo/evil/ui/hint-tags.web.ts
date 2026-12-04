@@ -1,11 +1,11 @@
 // YPaseo fork: see YPASEO.md. Where the hint tags are drawn, and keeping them on their targets
 // while hints are open. commands/hints.web.ts decides the targets and their labels, and records
-// each target's top-left corner in the mark; this file finds the target element again from that
-// corner when hints open, places each tag beside its target (hint-placement.ts), and places the
-// tags again when anything scrolls or the window resizes. Picking a label stays the command's
+// each target's top-left corner in the mark; this file takes the target elements from it when hints
+// open, places each tag beside its target (hint-placement.ts), and places the tags again when
+// anything scrolls or the window resizes. Picking a label stays the command's
 // job: only the drawing is here.
 import { create } from "zustand";
-import { collectHintTargets } from "../commands/hints.web";
+import { openHintTargets } from "../commands/hints.web";
 import { stockDialogElement } from "../engine/focus.web";
 import type { EvilHintMark } from "../engine/nav-store";
 import { placeHintTags, type HintBox, type HintTarget } from "./hint-placement";
@@ -32,41 +32,6 @@ interface Placement {
 
 let placement: Placement | null = null;
 let frame = 0;
-
-/** The mark's corner as commands/hints.web.ts computed it from the element's rectangle. */
-function cornerOf(element: HTMLElement): { x: number; y: number } {
-  const rect = element.getBoundingClientRect();
-  return {
-    x: Math.min(Math.max(0, rect.left), window.innerWidth - 24),
-    y: Math.min(Math.max(0, rect.top), window.innerHeight - 18),
-  };
-}
-
-/** Finds each mark's target again: the hintable element whose corner the mark recorded. */
-function matchTargets(
-  marks: readonly EvilHintMark[],
-  scope: HTMLElement | null,
-): Map<string, HTMLElement> {
-  const candidates = collectHintTargets(scope ?? document.body).map((element) => ({
-    element,
-    corner: cornerOf(element),
-  }));
-  const taken = new Set<HTMLElement>();
-  const out = new Map<string, HTMLElement>();
-  for (const mark of marks) {
-    const found = candidates.find(
-      (candidate) =>
-        !taken.has(candidate.element) &&
-        Math.abs(candidate.corner.x - mark.x) < 1 &&
-        Math.abs(candidate.corner.y - mark.y) < 1,
-    );
-    if (found) {
-      taken.add(found.element);
-      out.set(mark.label, found.element);
-    }
-  }
-  return out;
-}
 
 /** Where the element's own text starts, if it shows any: a tag in front of it stops there. */
 function textLeftOf(element: HTMLElement, box: DOMRect): number | null {
@@ -167,7 +132,7 @@ function placeSoon(): void {
  */
 export function followHintTargets(marks: readonly EvilHintMark[]): () => void {
   const scope = stockDialogElement();
-  placement = { marks, elements: matchTargets(marks, scope), scope };
+  placement = { marks, elements: openHintTargets(), scope };
   place();
   window.addEventListener("scroll", placeSoon, { capture: true, passive: true });
   window.addEventListener("resize", placeSoon);

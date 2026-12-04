@@ -171,5 +171,7 @@ export const DEFAULT_KEYS = `
                 "c" :row-duplicate  "D" :row-revert}
 
  ; Reached by name (M-x) on purpose.
- :keyless [:voice-mute-toggle]}
+ :keyless [:voice-mute-toggle
+           ; For a report on misplaced hints: copies what hints considered, as JSON.
+           :hints-diagnose]}
 `;

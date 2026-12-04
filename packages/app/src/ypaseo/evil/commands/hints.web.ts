@@ -1,15 +1,31 @@
 // YPaseo fork: see YPASEO.md. Link hints (Avy): `f` and `SPC j` click a visible target, `F`
 // opens its context menu, `y f` copies its text. Targets are what a mouse could click right now:
-// visible, enabled, not covered, inside the viewport, and inside the open stock dialog or menu
-// when one is open. Labels come from hint-labels.ts; the tags are ui/hints.web.tsx. While hints are open
-// they are a key capture (engine/capture.ts) with the HINTS badge.
+// visible, enabled, not covered, inside the viewport (hint-visibility.ts has the exact rule), and
+// inside the open stock dialog or menu when one is open, or the focused side region (hintScope).
+// Labels come from hint-labels.ts; the tags are ui/hints.web.tsx. While hints are open they are a
+// key capture (engine/capture.ts) with the HINTS badge. `hints-diagnose` copies what was considered
+// and why, for a report from the installed app.
 
 import { copyToClipboard } from "@/utils/copy-to-clipboard";
 import { beginEvilCapture, endEvilCapture, type EvilCapture } from "../engine/capture";
-import { isTextBox, isVisible, regionElement, stockDialogElement } from "../engine/focus.web";
+import {
+  explorerElement,
+  isTextBox,
+  isVisible,
+  regionElement,
+  sidebarElement,
+  stockDialogElement,
+} from "../engine/focus.web";
 import { useEvilNavStore } from "../engine/nav-store";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import { hintLabels, hintOrder, hintStep, type HintCandidate, type HintPoint } from "./hint-labels";
+import {
+  firstHintHit,
+  hintVisiblePart,
+  type HintLayer,
+  type HintMiss,
+  type HintRect,
+} from "./hint-visibility";
 import { openContextMenuAt } from "./list-adapters.web";
 import type { EvilCommandDefinition } from "./registry";
 
@@ -44,6 +60,8 @@ export const HINT_TEXT = {
   noText: "Nothing to copy there",
   miss: (tried: string) => `No hint ${tried}`,
   copied: (text: string) => `Copied “${text.length > 40 ? `${text.slice(0, 39)}…` : text}”`,
+  diagnosed: (candidates: number, hinted: number) =>
+    `Copied hint diagnostics: ${candidates} candidates, ${hinted} hinted`,
 } as const;
 
 /** The open stock dialog or menu on top, when one is open: hints stay inside it. */
@@ -51,21 +69,59 @@ export function topOverlayElement(): HTMLElement | null {
   return stockDialogElement();
 }
 
-interface VisiblePart {
-  rect: DOMRect;
-  centre: HintPoint;
+/**
+ * Never hinted. The chat outline's rail draws one tick per prompt along the transcript's edge;
+ * on a long chat that is hundreds of tags on a strip the eye reads as one line, and every other
+ * label grows to three letters. `{` and `}` step through the prompts instead.
+ */
+const HINT_SKIP = '[data-testid="chat-outline-rail"]';
+
+/** The explorer's lists: their rows are hinted only while the explorer is the focused region
+ * (M-3, SPC w 3), as the sidebar's are; the explorer's toolbar buttons always are. */
+const EXPLORER_LISTS =
+  '[data-testid="file-explorer-tree-scroll"], [data-testid="changes-file-tree"]';
+
+/** Where hints look, and what they leave out. */
+export interface HintScope {
+  /** What is searched for targets. */
+  root: HTMLElement;
+  /** The open stock dialog or menu being labelled, if any. */
+  overlay: HTMLElement | null;
+  /** Targets in here get the shorter labels. */
+  preferred: HTMLElement | null;
+  /** A target inside root that hints still leave out. */
+  skip: (element: HTMLElement) => boolean;
+  /** Says where the hints looked, for the diagnostics copy. */
+  name: string;
 }
 
-function visiblePart(element: HTMLElement): VisiblePart | null {
-  const rect = element.getBoundingClientRect();
-  const left = Math.max(0, rect.left);
-  const top = Math.max(0, rect.top);
-  const right = Math.min(window.innerWidth, rect.right);
-  const bottom = Math.min(window.innerHeight, rect.bottom);
-  if (rect.width <= 0 || rect.height <= 0 || right <= left || bottom <= top) {
-    return null;
+/**
+ * The open dialog or menu when there is one. Else the focused side region alone (the sidebar after
+ * M-1, the explorer after M-3). Else the whole window without the sidebar and without the explorer's
+ * list rows: the sidebar has its own keys (J and K step through workspaces from anywhere, j and k
+ * move its cursor), and hinting its rows from the main pane pushed every label to two letters.
+ */
+export function hintScope(): HintScope {
+  const overlay = topOverlayElement();
+  if (overlay) {
+    return { root: overlay, overlay, preferred: overlay, skip: () => false, name: "dialog" };
   }
-  return { rect, centre: { x: (left + right) / 2, y: (top + bottom) / 2 } };
+  const region = useEvilUiStore.getState().region;
+  const side = region === "main" ? null : regionElement(region);
+  if (side) {
+    return { root: side, overlay: null, preferred: side, skip: () => false, name: region };
+  }
+  const sidebar = sidebarElement();
+  const explorer = explorerElement();
+  return {
+    root: document.body,
+    overlay: null,
+    preferred: regionElement(region),
+    skip: (element) =>
+      (sidebar?.contains(element) ?? false) ||
+      ((explorer?.contains(element) ?? false) && element.closest(EXPLORER_LISTS) !== null),
+    name: "main",
+  };
 }
 
 function isDisabled(element: HTMLElement): boolean {
@@ -76,22 +132,72 @@ function isDisabled(element: HTMLElement): boolean {
   );
 }
 
-/** Whether a mouse at the centre would hit the element (not covered, not scrolled away). */
-function isHittable(element: HTMLElement, centre: HintPoint): boolean {
-  const top = document.elementFromPoint(centre.x, centre.y);
-  return top !== null && (top === element || element.contains(top) || top.contains(element));
+/** Reads an element's rectangle and the styles the visibility rule needs, once per element. */
+function layerReader(): (element: Element) => HintLayer {
+  const cache = new Map<Element, HintLayer>();
+  return (element) => {
+    let found = cache.get(element);
+    if (!found) {
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      found = {
+        rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+        opacity: style.opacity,
+        visibility: style.visibility,
+        clips:
+          style.display !== "contents" &&
+          (style.overflowX !== "visible" || style.overflowY !== "visible"),
+      };
+      cache.set(element, found);
+    }
+    return found;
+  };
+}
+
+function viewportRect(): HintRect {
+  return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+}
+
+/** Whether the topmost element at the point is the target or inside it. */
+function hitsTarget(element: HTMLElement, point: HintPoint): boolean {
+  const top = document.elementFromPoint(point.x, point.y);
+  return top !== null && (top === element || element.contains(top));
+}
+
+type HintVerdict =
+  | { ok: true; box: HintRect; centre: HintPoint }
+  | { ok: false; miss: HintMiss | "disabled" | "evil" };
+
+/** Whether the element is a live, visible, enabled, uncovered target now, and where. */
+function hintVerdict(element: HTMLElement, read: (element: Element) => HintLayer): HintVerdict {
+  if (!element.isConnected || !isVisible(element)) {
+    return { ok: false, miss: "zero-size" };
+  }
+  if (isDisabled(element)) {
+    return { ok: false, miss: "disabled" };
+  }
+  if (element.closest(EVIL_SURFACE)) {
+    return { ok: false, miss: "evil" };
+  }
+  if (element.closest('[aria-hidden="true"]')) {
+    return { ok: false, miss: "hidden" };
+  }
+  const ancestors: HintLayer[] = [];
+  for (let up = element.parentElement; up && up !== document.documentElement; ) {
+    ancestors.push(read(up));
+    up = up.parentElement;
+  }
+  const part = hintVisiblePart({ target: read(element), ancestors, viewport: viewportRect() });
+  if (!part.ok) {
+    return part;
+  }
+  const hit = firstHintHit(part.box, (point) => hitsTarget(element, point));
+  return hit ? { ok: true, box: part.box, centre: hit } : { ok: false, miss: "covered" };
 }
 
 /** Whether the element is a live, visible, enabled, uncovered target now. */
 export function isHintTarget(element: HTMLElement): boolean {
-  if (!element.isConnected || !isVisible(element) || isDisabled(element)) {
-    return false;
-  }
-  if (element.closest(EVIL_SURFACE) || element.closest('[aria-hidden="true"]')) {
-    return false;
-  }
-  const part = visiblePart(element);
-  return part !== null && isHittable(element, part.centre);
+  return hintVerdict(element, layerReader()).ok;
 }
 
 function sameBox(a: DOMRect, b: DOMRect): boolean {
@@ -103,19 +209,106 @@ function sameBox(a: DOMRect, b: DOMRect): boolean {
   );
 }
 
-/** The targets, one per clickable thing: a wrapper and the button filling it count once (the
- * inner one, which owns the handler). */
-export function collectHintTargets(root: ParentNode): HTMLElement[] {
-  const found = [...root.querySelectorAll<HTMLElement>(CLICKABLE)].filter(isHintTarget);
-  return found.filter((element) => {
+interface HintTarget {
+  element: HTMLElement;
+  centre: HintPoint;
+}
+
+/** The targets in a scope, one per clickable thing: a wrapper and the button filling it count once
+ * (the inner one, which owns the handler). */
+export function collectHintTargets(scope: HintScope): HintTarget[] {
+  const read = layerReader();
+  const found: HintTarget[] = [];
+  for (const element of scope.root.querySelectorAll<HTMLElement>(CLICKABLE)) {
+    if (scope.skip(element) || element.closest(HINT_SKIP)) continue;
+    const verdict = hintVerdict(element, read);
+    if (verdict.ok) found.push({ element, centre: verdict.centre });
+  }
+  return found.filter(({ element }) => {
     const rect = element.getBoundingClientRect();
     return !found.some(
-      (other) =>
+      ({ element: other }) =>
         other !== element &&
         element.contains(other) &&
         sameBox(rect, other.getBoundingClientRect()),
     );
   });
+}
+
+/** One candidate as the diagnostics copy lists it. */
+interface HintDiagnostic {
+  tag: string;
+  role: string | null;
+  testId: string | null;
+  text: string;
+  rect: HintRect;
+  hinted: boolean;
+  /** Why not, when it is not hinted. */
+  miss: string | null;
+  /** The element the hit test returns at the centre of the candidate's visible rectangle. */
+  hit: string | null;
+}
+
+function describeElement(element: Element | null): string | null {
+  if (!element) return null;
+  const testId = element.getAttribute("data-testid");
+  const role = element.getAttribute("role");
+  return `${element.tagName.toLowerCase()}${testId ? `[data-testid="${testId}"]` : ""}${role ? `[role="${role}"]` : ""}`;
+}
+
+function textStart(element: HTMLElement): string {
+  const text =
+    element.innerText || element.getAttribute("aria-label") || element.getAttribute("title") || "";
+  return text.replaceAll(/\s+/g, " ").trim().slice(0, 40);
+}
+
+/** Every candidate where hints look now, hinted or not, with the reason and the hit test. */
+export function hintDiagnostics(): {
+  scope: string;
+  viewport: HintRect;
+  candidates: HintDiagnostic[];
+} {
+  const scope = hintScope();
+  const read = layerReader();
+  const hinted = new Set(collectHintTargets(scope).map((target) => target.element));
+  const candidates = [...scope.root.querySelectorAll<HTMLElement>(CLICKABLE)].flatMap((element) => {
+    if (!isVisible(element)) return [];
+    const { rect } = read(element);
+    const viewport = viewportRect();
+    const x = (Math.max(rect.left, 0) + Math.min(rect.right, viewport.right)) / 2;
+    const y = (Math.max(rect.top, 0) + Math.min(rect.bottom, viewport.bottom)) / 2;
+    const skipped = scope.skip(element) || element.closest(HINT_SKIP) !== null;
+    let miss: string | null = "skipped";
+    if (!skipped) {
+      const verdict = hintVerdict(element, read);
+      miss = verdict.ok ? null : verdict.miss;
+    }
+    return [
+      {
+        tag: element.tagName.toLowerCase(),
+        role: element.getAttribute("role"),
+        testId: element.getAttribute("data-testid"),
+        text: textStart(element),
+        rect: {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          right: Math.round(rect.right),
+          bottom: Math.round(rect.bottom),
+        },
+        hinted: hinted.has(element),
+        miss: miss ?? (hinted.has(element) ? null : "inside-another-target"),
+        hit: describeElement(document.elementFromPoint(x, y)),
+      },
+    ];
+  });
+  return { scope: scope.name, viewport: viewportRect(), candidates };
+}
+
+async function copyHintDiagnostics(): Promise<void> {
+  const report = hintDiagnostics();
+  await copyToClipboard(JSON.stringify(report, null, 2));
+  const shown = report.candidates.filter((candidate) => candidate.hinted).length;
+  showEvilFeedback(HINT_TEXT.diagnosed(report.candidates.length, shown));
 }
 
 function anchorPoint(scope: HTMLElement | null): HintPoint {
@@ -228,24 +421,42 @@ const HINTS_CAPTURE: EvilCapture = {
   contains: (target) => target instanceof Node && (hintedOverlay?.contains(target) ?? false),
 };
 
-/** Labels every target on screen (inside the open dialog, if any). False when there is none. */
+/** The open hints' targets by label, for the tags to follow (ui/hint-tags.web.ts). */
+export function openHintTargets(): ReadonlyMap<string, HTMLElement> {
+  return new Map(open.map((hint) => [hint.label, hint.element]));
+}
+
+/** Labels every target in the hint scope (hintScope). Says so when there is none. */
 export function startHints(kind: HintAction): boolean {
-  const overlay = topOverlayElement();
-  const scope = overlay ?? regionElement(useEvilUiStore.getState().region);
-  const targets = collectHintTargets(overlay ?? document.body);
+  return startHintsIn(hintScope(), kind);
+}
+
+/**
+ * Labels every target in a scope; with `pickLone`, a lone target is acted on at once. Says so
+ * when there is none.
+ */
+export function startHintsIn(scope: HintScope, kind: HintAction, pickLone = false): boolean {
+  const targets = collectHintTargets(scope);
   if (targets.length === 0) {
     showEvilFeedback(HINT_TEXT.none);
     return true;
   }
-  const candidates: HintCandidate[] = targets.map((element) => ({
-    centre: visiblePart(element)?.centre ?? { x: 0, y: 0 },
-    preferred: scope?.contains(element) ?? false,
+  if (pickLone && targets.length === 1) {
+    activateHint(targets[0].element, kind);
+    return true;
+  }
+  const candidates: HintCandidate[] = targets.map((target) => ({
+    centre: target.centre,
+    preferred: scope.preferred?.contains(target.element) ?? false,
   }));
-  const order = hintOrder(candidates, anchorPoint(scope));
+  const order = hintOrder(candidates, anchorPoint(scope.preferred));
   const labels = hintLabels(targets.length);
-  open = order.map((targetIndex, rank) => ({ label: labels[rank], element: targets[targetIndex] }));
+  open = order.map((targetIndex, rank) => ({
+    label: labels[rank],
+    element: targets[targetIndex].element,
+  }));
   action = kind;
-  hintedOverlay = overlay;
+  hintedOverlay = scope.overlay;
   const marks = open.map((hint) => {
     const rect = hint.element.getBoundingClientRect();
     return {
@@ -277,5 +488,18 @@ export const HINT_COMMANDS: readonly EvilCommandDefinition[] = [
     label: "Copy something's text by its hint",
     aliases: ["avy", "copy text"],
     run: () => startHints("copy"),
+  },
+  {
+    id: "hints-diagnose",
+    label: "Copy hint diagnostics",
+    description:
+      "Copies, as JSON, every clickable element where hints look now: whether it got a hint, why " +
+      "not, its rectangle and what the hit test returns at its centre.",
+    aliases: ["debug hints", "avy"],
+    // After the frame M-x closes in: its backdrop would cover every target.
+    run: () => {
+      requestAnimationFrame(() => requestAnimationFrame(() => void copyHintDiagnostics()));
+      return true;
+    },
   },
 ];

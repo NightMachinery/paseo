@@ -159,6 +159,24 @@ letters to click it; nearer targets get one letter. `F` opens the target's conte
 and `y f` copies its text. Tags follow the page if it scrolls or the window resizes, and inside
 an open menu only the menu's items get tags. `DEL` takes back a letter, `ESC` cancels.
 
+Where tags go:
+
+- Only on what you can see. A target gets a tag when a point inside its visible part (what is
+  left of it inside the window and inside every scrolled or clipped box around it) is the
+  target itself when clicked there. So nothing scrolled away, collapsed, transparent (the copy
+  and rewind buttons that appear only when the pointer is over a message), or covered gets one.
+- Not on the chat outline's ticks along the transcript's edge: there is one per prompt, and `{`
+  and `}` step through the prompts.
+- Not in the sidebar, and not on the rows of the explorer's file tree and changed files. The
+  sidebar has its own keys: `J`/`K` step through its workspaces from anywhere, `M-1` and then
+  `j`/`k` move its cursor, and each of its buttons has a key (see the groups above). With the
+  sidebar focused (`M-1`), `f` tags the sidebar alone; with the explorer focused (`M-3`), the
+  explorer alone, rows included. The explorer's toolbar buttons get tags from the main area too.
+
+If tags land on nothing you can see, run "Copy hint diagnostics" from `M-x` (no key on purpose)
+where it happens and paste the result into a bug report: it lists every clickable element the
+hints looked at, whether it got a tag and why not, and what a click at its centre would hit.
+
 ## `M-x` and the help views
 
 - `M-x` (also `:` and `SPC :`) lists every command, including those without a key. Words match
