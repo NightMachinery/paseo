@@ -116,4 +116,62 @@ describe("placeHintTags", () => {
       }),
     ).toEqual([null, null]);
   });
+
+  /** Fails when two placed tags overlap or one leaves the bounds. */
+  function expectApart(
+    places: ReturnType<typeof placeHintTags>,
+    labels: string[],
+    bounds: HintBox,
+  ) {
+    const boxes = places.flatMap((place, index) =>
+      place
+        ? [
+            {
+              left: place.x,
+              top: place.y,
+              right: place.x + hintTagWidth(labels[index]),
+              bottom: place.y + HINT_TAG_HEIGHT,
+            },
+          ]
+        : [],
+    );
+    for (const box of boxes) {
+      expect(box.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(box.right).toBeLessThanOrEqual(bounds.right);
+      expect(box.top).toBeGreaterThanOrEqual(bounds.top);
+      expect(box.bottom).toBeLessThanOrEqual(bounds.bottom);
+    }
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const overlap =
+          a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        expect(overlap, `${JSON.stringify(a)} overlaps ${JSON.stringify(b)}`).toBe(false);
+      }
+    }
+  }
+
+  it("never stacks the tags of three targets 20 px apart (a message's toolbar)", () => {
+    // Copy, fork and a third icon under a reply, 16 px wide, 20 px apart, with text after them.
+    const targets = [target(500, 436, 16, 16), target(520, 436, 16, 16), target(540, 436, 16, 16)];
+    const labels = ["C", "AA", "AI"];
+    const places = placeHintTags({ targets, labels, bounds: VIEWPORT });
+    expect(places.every((place) => place !== null)).toBe(true);
+    expectApart(places, labels, VIEWPORT);
+  });
+
+  it("keeps them apart when no place beside them is free, in any order", () => {
+    const targets = [target(540, 436, 16, 16), target(500, 436, 16, 16), target(520, 436, 16, 16)];
+    const labels = ["C", "AA", "AI"];
+    const places = placeHintTags({ targets, labels, bounds: VIEWPORT, isFree: () => false });
+    expect(places.every((place) => place !== null)).toBe(true);
+    expectApart(places, labels, VIEWPORT);
+  });
+
+  it("keeps a crowded row apart and on screen at the right edge", () => {
+    const targets = Array.from({ length: 8 }, (_, i) => target(1340 + i * 12, 2, 10, 10));
+    const labels = ["AS", "AD", "AF", "AG", "AH", "AJ", "AK", "AL"];
+    const places = placeHintTags({ targets, labels, bounds: VIEWPORT });
+    expect(places.every((place) => place !== null)).toBe(true);
+    expectApart(places, labels, VIEWPORT);
+  });
 });

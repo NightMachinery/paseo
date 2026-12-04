@@ -98,23 +98,58 @@ function targetOf(element: HTMLElement | undefined, bounds: HintBox): HintTarget
   return { box, textLeft: textLeftOf(element, rect) };
 }
 
+/** Rendered tag sizes by label length (capitals in a monospace font all have one width). */
+let tagSizes = new Map<number, { width: number; height: number }>();
+
+/** The size of a tag the page has drawn, by label length; a hidden probe before the first one.
+ * Placement must know it exactly, or two tags it keeps apart overlap and one at the window's edge
+ * pokes past it. */
+function measuredTagSize(label: string): { width: number; height: number } {
+  let size = tagSizes.get(label.length);
+  if (!size) {
+    const drawn = [...document.querySelectorAll<HTMLElement>(".ev-hints .ev-hint")].find(
+      (tag) => (tag.textContent ?? "").length === label.length,
+    );
+    const probe = drawn ? null : document.createElement("span");
+    if (probe) {
+      probe.className = "ev-hint";
+      probe.style.visibility = "hidden";
+      probe.textContent = "W".repeat(label.length);
+      document.body.appendChild(probe);
+    }
+    const rect = (drawn ?? probe)?.getBoundingClientRect();
+    probe?.remove();
+    size = { width: Math.ceil(rect?.width ?? 0), height: Math.ceil(rect?.height ?? 0) };
+    tagSizes.set(label.length, size);
+  }
+  return size;
+}
+
 function place(): void {
   if (!placement) return;
   const { marks, elements, scope } = placement;
   const bounds = boundsOf(scope);
   const labels = marks.map((mark) => mark.label);
+  // A mark whose element was not found again is placed at the corner the command gave it, as a
+  // small target, so it too keeps clear of the other tags.
+  const targetOfMark = (mark: EvilHintMark): HintTarget | null => {
+    const element = elements.get(mark.label);
+    if (element) return targetOf(element, bounds);
+    const box = { left: mark.x, top: mark.y, right: mark.x + 16, bottom: mark.y + 16 };
+    return { box, textLeft: null };
+  };
   const spots = placeHintTags({
-    targets: marks.map((mark) => targetOf(elements.get(mark.label), bounds)),
+    targets: marks.map(targetOfMark),
     labels,
     bounds,
     isFree: showsNoText,
+    tagSize: measuredTagSize,
   });
-  // A mark whose element was not found again keeps the corner the command gave it.
-  const spotOf = (mark: EvilHintMark, index: number): HintTagSpot | null =>
-    elements.has(mark.label) ? (spots[index] ?? null) : { x: mark.x, y: mark.y };
   useHintTagsStore.setState({
     marks,
-    spots: new Map(marks.map((mark, index) => [mark.label, spotOf(mark, index)])),
+    spots: new Map(
+      marks.map((mark, index): [string, HintTagSpot | null] => [mark.label, spots[index] ?? null]),
+    ),
   });
 }
 
@@ -133,7 +168,15 @@ function placeSoon(): void {
 export function followHintTargets(marks: readonly EvilHintMark[]): () => void {
   const scope = stockDialogElement();
   placement = { marks, elements: openHintTargets(), scope };
+  tagSizes = new Map();
   place();
+  // Once the tags are drawn (and their font has loaded), place them again at their real size.
+  const remeasure = () => {
+    tagSizes = new Map();
+    placeSoon();
+  };
+  requestAnimationFrame(remeasure);
+  void document.fonts?.ready.then(remeasure);
   window.addEventListener("scroll", placeSoon, { capture: true, passive: true });
   window.addEventListener("resize", placeSoon);
   return () => {

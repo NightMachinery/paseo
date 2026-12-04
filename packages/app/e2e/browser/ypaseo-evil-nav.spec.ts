@@ -781,6 +781,23 @@ for (const theme of ["light", "dark"] as const) {
 
       await page.keyboard.press("f");
       await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
+      // No tag overlaps another, and none leaves the window (once placed at their drawn size).
+      const misplaced = async () => {
+        const boxes = await tagBoxes(page);
+        const stacked = boxes.flatMap((a, k) =>
+          boxes
+            .slice(k + 1)
+            .filter(
+              (b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+            )
+            .map((b) => `${a.label}/${b.label}`),
+        );
+        const outside = boxes
+          .filter((tag) => tag.left < 0 || tag.right > 1440 || tag.top < 0 || tag.bottom > 900)
+          .map((tag) => `${tag.label} ${tag.left},${tag.top} ${tag.right},${tag.bottom}`);
+        return [...stacked, ...outside];
+      };
+      await expect.poll(misplaced, { timeout: 5_000 }).toEqual([]);
       const tags = await tagBoxes(page);
       await shoot(page, testInfo, `${theme}-hints-long-transcript`);
       await page.keyboard.press("Escape");
