@@ -1,10 +1,9 @@
 // YPaseo fork: see YPASEO.md. Evil's own commands for modes and its surfaces: the Escape ladder,
-// `i` back into the selected text box, M-x, the off switch and the help views M2 brings.
+// `i` back into the selected text box, M-x and the off switch. The help views are in help.web.ts.
 
 import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
 import { detectMode, leaveTextBox, selectBox, selectedTextBox } from "../engine/focus.web";
 import { openPalette } from "../engine/palette.web";
-import { showEvilFeedback } from "../engine/store";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled } from "../settings";
 import type { EvilCommandDefinition } from "./registry";
 import { dispatchAction, runBindingAction } from "./stock";
@@ -46,13 +45,6 @@ function enterInsert(): boolean {
   return dispatchAction({ id: "message-input.focus", scope: "message-input" });
 }
 
-function comingInM2(label: string): EvilCommandDefinition["run"] {
-  return () => {
-    showEvilFeedback(`${label} is coming in the next milestone`);
-    return true;
-  };
-}
-
 export const MODE_COMMANDS: readonly EvilCommandDefinition[] = [
   {
     id: "escape",
@@ -70,9 +62,13 @@ export const MODE_COMMANDS: readonly EvilCommandDefinition[] = [
   {
     id: "m-x",
     label: "Run a command by name",
+    description:
+      "Every command by name, most recently and most often run first. A count typed before it goes to the command run.",
     aliases: ["palette", "M-x"],
-    run: () => {
-      openPalette();
+    // Repeatable only so a count typed before M-x reaches the command it runs.
+    repeatable: true,
+    run: (count) => {
+      openPalette({ purpose: "run", count: count > 1 ? count : null });
       return true;
     },
   },
@@ -94,8 +90,4 @@ export const MODE_COMMANDS: readonly EvilCommandDefinition[] = [
       return true;
     },
   },
-  { id: "cheatsheet", label: "Keyboard cheatsheet", run: comingInM2("The cheatsheet") },
-  { id: "bindings", label: "Every active key", run: comingInM2("The binding list") },
-  { id: "describe-key", label: "Describe a key", run: comingInM2("Describe key") },
-  { id: "describe-command", label: "Describe a command", run: comingInM2("Describe command") },
 ];

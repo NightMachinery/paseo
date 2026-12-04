@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md. Evil's command registry and the keymap in force: the built-in keymap
 // file, with the user's keys.edn over it once it loads (keymap/user-keys.ts). Dispatch, which-key,
 // M-x and help all read these.
+import { HELP_COMMANDS } from "../commands/help-commands.web";
 import { KEYMAP_FILE_COMMANDS } from "../commands/keymap-file";
 import { MODE_COMMANDS } from "../commands/modes.web";
 import { createCommandRegistry, type CommandRegistry } from "../commands/registry";
@@ -13,6 +14,7 @@ import { readKeyFile, type KeyFile } from "../keymap/keyfile";
 
 export const EVIL_COMMAND_DEFINITIONS = [
   ...MODE_COMMANDS,
+  ...HELP_COMMANDS,
   ...REGION_COMMANDS,
   ...SCROLL_COMMANDS,
   ...STOCK_COMMANDS,

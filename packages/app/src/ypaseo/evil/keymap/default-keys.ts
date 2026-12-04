@@ -14,6 +14,8 @@ export const DEFAULT_KEYS = `
   "g" "go"  "y" "yank"  "[" "previous"  "]" "next"  "C-w" "window"
 
   ; Help and pickers.
+  "?" :cheatsheet  "SPC ?" :bindings  "SPC h b" :bindings  "SPC h c" :cheatsheet
+  "SPC h k" :describe-key  "SPC h f" :describe-command
   "SPC h s" :stock-shortcuts
   "SPC h r" :keymap-reload  "SPC h x" :keymap-problems-hide
   "SPC f e" "keys file"  "SPC f e d" :keymap-open
@@ -114,6 +116,6 @@ export const DEFAULT_KEYS = `
                 "b" :scroll-bottom}
  :terminal-tab {"R" :tab-rename  "D" :tab-close}
 
- ; Reached by name (M-x) on purpose. The help views move out of this list in M2.
- :keyless [:voice-mute-toggle :cheatsheet :bindings :describe-key :describe-command]}
+ ; Reached by name (M-x) on purpose.
+ :keyless [:voice-mute-toggle]}
 `;
