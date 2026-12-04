@@ -6,9 +6,24 @@
 import type { Locator, TestInfo } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { clickNewChat, getActiveTabTestId, gotoWorkspace } from "../support/helpers/launcher";
+import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
 import { seedWorkspace } from "../support/helpers/seed-client";
 
 type ThemeName = "light" | "dark";
+
+interface KeysStub {
+  text: string;
+  reads: number;
+  handlers: Set<(payload: unknown) => void>;
+}
+
+declare global {
+  interface Window {
+    __ypaseoEvilPalKeys?: KeysStub;
+  }
+}
+
+const KEYS_PATH = "/home/e2e/.config/ypaseo/keys.edn";
 
 const EVIL_ON = JSON.stringify({ state: { enabled: true }, version: 0 });
 
@@ -401,6 +416,112 @@ test("evil help views: scroll, filter, describe key cases, return to the prior s
     await page.keyboard.press("i");
     await expect(composerInput(page)).toBeFocused();
     await expect(composerInput(page)).toHaveValue("draft");
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+/** A keys.edn behind the faked desktop bridge, as ypaseo-evil-keyfile.spec.ts fakes it. */
+async function installKeymapFile(page: Page, text: string) {
+  await page.addInitScript(
+    ({ path, initial }) => {
+      const desktop = window.paseoDesktop;
+      if (!desktop) throw new Error("installLocalDesktopHost must run first");
+      const keys: KeysStub = { text: initial, reads: 0, handlers: new Set() };
+      window.__ypaseoEvilPalKeys = keys;
+      const invoke = desktop.invoke;
+      desktop.invoke = async (command, args) => {
+        if (command === "ypaseo_evil_keymap_read") {
+          keys.reads += 1;
+          return { path, text: keys.text };
+        }
+        return invoke ? invoke(command, args) : null;
+      };
+      const on = desktop.events?.on;
+      desktop.events = {
+        on: async (event, handler) => {
+          if (event === "ypaseo-evil-keymap-changed") {
+            keys.handlers.add(handler);
+            return () => {
+              keys.handlers.delete(handler);
+            };
+          }
+          return on ? on(event, handler) : () => undefined;
+        },
+      };
+    },
+    { path: KEYS_PATH, initial: text },
+  );
+}
+
+async function saveKeys(page: Page, text: string): Promise<number> {
+  return page.evaluate((next) => {
+    const keys = window.__ypaseoEvilPalKeys;
+    if (!keys) throw new Error("keymap stub missing");
+    const before = keys.reads;
+    keys.text = next;
+    for (const handler of keys.handlers) handler({});
+    return before;
+  }, text);
+}
+
+async function keyReads(page: Page): Promise<number> {
+  return page.evaluate(() => window.__ypaseoEvilPalKeys?.reads ?? -1);
+}
+
+const NO_USER_KEYS = "{}\n";
+const CLOSE_ON_X = '{:normal {"SPC b d" nil "SPC b x" :tab-close}}\n';
+
+test("evil M-x and help: keys shown follow a keys.edn reload", async ({ page }) => {
+  await seedStorage(page, "light");
+  const workspace = await seedWorkspace({ repoPrefix: "evil-pal-reload-" });
+  try {
+    await installLocalDesktopHost(page, workspace.repoPath);
+    await installKeymapFile(page, NO_USER_KEYS);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoWorkspace(page, workspace.workspaceId);
+    await clickNewChat(page);
+    await expect(page.getByTestId("ypaseo-evil-status-line")).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => keyReads(page)).toBeGreaterThan(0);
+    await toNormal(page);
+
+    const closeRow = page.getByTestId("ypaseo-evil-mx-row-tab-close").locator(".ev-pal-keys");
+    const closeCard = page
+      .getByTestId("ypaseo-evil-cheatsheet")
+      .locator(".ev-card-row", { hasText: "Close the tab" });
+    async function expectCloseKey(keys: RegExp) {
+      await page.keyboard.press(":");
+      await page.getByTestId("ypaseo-evil-mx-input").fill("close the tab");
+      await expect(closeRow).toHaveText(keys);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("?");
+      await expect(closeCard).toHaveText(keys);
+      await page.keyboard.press("q");
+      await expect(page.getByTestId("ypaseo-evil-cheatsheet")).toHaveCount(0);
+    }
+    await expectCloseKey(/SPC\s*b\s*d/);
+
+    // Saving the file puts the new keys in force; every view shows them.
+    const before = await saveKeys(page, CLOSE_ON_X);
+    await expect.poll(() => keyReads(page)).toBeGreaterThan(before);
+    await toNormal(page);
+    await expectCloseKey(/SPC\s*b\s*x/);
+    await press(page, "SPC b");
+    const whichKey = page.getByTestId("ypaseo-evil-which-key");
+    await expect(whichKey.locator(".ev-wk-row", { hasText: "Close the tab" })).toContainText("x");
+    await page.keyboard.press("Escape");
+    await press(page, "SPC h f");
+    await page.getByTestId("ypaseo-evil-mx-input").fill("tab-close");
+    await page.keyboard.press("Enter");
+    const describe = page.getByTestId("ypaseo-evil-describe-command");
+    await expect(describe.locator(".ev-desc-list")).toContainText(/SPC\s*b\s*x/);
+    await expect(describe.locator(".ev-desc-list")).not.toContainText(/SPC\s*b\s*d/);
+    await page.keyboard.press("q");
+
+    // The cheatsheet footer lists the keymap file's own keys.
+    await page.keyboard.press("?");
+    await expect(page.getByTestId("ypaseo-evil-cheatsheet-file-hint")).toHaveCount(3);
+    await page.keyboard.press("q");
   } finally {
     await workspace.cleanup();
   }
