@@ -85,16 +85,18 @@ useful keys:
 - `SPC g`, git: `g` the changes, `r` the pull request, `m` the git menu (every action that
   applies, such as merge or pull and push), `c` commit, `p` push, `l` pull.
 - `SPC h`, help: `b` every key, `k` describe a key, `f` describe a command, `c` the cheatsheet,
-  `s` Paseo's own shortcuts, `r` reload the keymap file.
+  `s` Paseo's own shortcuts, `r` reload the keymap file, `m` the sidebar's help menu (changelog,
+  diagnostics, version).
 - `SPC i`, the composer: `i` into it, `s` send, `m` next agent mode, `M` pick a model, `e` next
   effort, `v` dictation, `f` attach a file.
 - `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree.
 - `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer,
-  `u` usage.
+  `u` usage, `H` the hosts menu, `P` a plugin's item in the sidebar (Agent desk, for one).
 - `SPC p`, projects: `p` open a project, `w` new worktree.
 - `SPC s`, search: `s` find in the focused chat, terminal or file, `f` find a file, `w` switch
   workspace.
-- `SPC t`, toggles: `b` sidebar, `e` explorer, `f` focus mode, `t` theme, `k` modal keys.
+- `SPC t`, toggles: `b` sidebar, `e` explorer, `f` focus mode, `t` theme, `k` modal keys,
+  `d` the sidebar's display preferences (grouping, titles, checks).
 - `SPC w` (and `C-w`), panes: `h`/`j`/`k`/`l` move between panes, `v`/`s` split, `c` close,
   `H`/`J`/`K`/`L` move the tab, `1`/`2`/`3` sidebar, main area, explorer.
 - `SPC 1` to `SPC 9`: the workspace in that place in the sidebar.
@@ -103,7 +105,8 @@ useful keys:
   Type to filter, `RET` switches.
 
 Short keys for frequent commands, each also in a group: `c` new agent, `p` pin the workspace,
-`u` undo an archive, `J`/`K` (or `C-j`/`C-k`) next and previous workspace, `g t`/`g T` next and
+`u` undo an archive, `J`/`K` (or `C-j`/`C-k`) next and previous workspace (from any region,
+with a count, wrapping at the ends, and scrolling the sidebar to the row), `g t`/`g T` next and
 previous tab, `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
 terminal or file.
 

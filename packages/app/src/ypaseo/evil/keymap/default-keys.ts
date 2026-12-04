@@ -17,7 +17,7 @@ export const DEFAULT_KEYS = `
   "?" :cheatsheet  "SPC ?" :bindings  "SPC h b" :bindings  "SPC h c" :cheatsheet
   "SPC h k" :describe-key  "SPC h f" :describe-command
   "SPC h s" :stock-shortcuts
-  "SPC h r" :keymap-reload  "SPC h x" :keymap-problems-hide
+  "SPC h r" :keymap-reload  "SPC h x" :keymap-problems-hide  "SPC h m" :help-menu
   "SPC f e" "keys file"  "SPC f e d" :keymap-open
   ":" :m-x  "M-x" :m-x  "SPC :" :m-x
   "SPC SPC" :find  "SPC ," :tab-switch  "SPC RET" :workspace-switch
@@ -78,13 +78,13 @@ export const DEFAULT_KEYS = `
   ; SPC o: open a page or panel.
   "SPC o s" :settings  "SPC o h" :home  "SPC o l" :sessions  "SPC o a" :schedules
   "SPC o p" :explorer-files  "SPC o t" :terminal-new  "SPC o b" :browser-new
-  "SPC o u" :usage
+  "SPC o u" :usage  "SPC o H" :hosts-menu  "SPC o P" :sidebar-plugins
 
   ; SPC q, SPC t.
   "SPC q r" :app-reload
   "SPC t b" :sidebar-toggle  "SPC t e" :explorer-toggle  "SPC t B" :sidebars-toggle
   "SPC t f" :focus-mode-toggle  "SPC t t" :theme-cycle  "SPC t g" :sidebar-grouping
-  "SPC t k" :modal-keys-toggle
+  "SPC t k" :modal-keys-toggle  "SPC t d" :sidebar-display
 
   ; SPC w and C-w: regions and split panes.
   "SPC w h" :pane-left  "SPC w j" :pane-down  "SPC w k" :pane-up  "SPC w l" :pane-right

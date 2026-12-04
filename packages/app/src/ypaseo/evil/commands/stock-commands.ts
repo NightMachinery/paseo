@@ -9,6 +9,7 @@ import type {
 } from "@/keyboard/keyboard-action-dispatcher";
 import { isWorkspaceShown } from "../engine/app-state";
 import type { EvilCommandDefinition } from "./registry";
+import { revealActiveSidebarRow } from "./sidebar-actions.web";
 import {
   dispatchAction,
   openCommandCenter,
@@ -91,7 +92,9 @@ function tabStep(id: string, label: string, delta: 1 | -1): EvilCommandDefinitio
 
 function workspaceStep(id: string, label: string, delta: 1 | -1): EvilCommandDefinition {
   function step(): boolean {
-    return runBindingAction("workspace.navigate.relative", { delta });
+    const moved = runBindingAction("workspace.navigate.relative", { delta });
+    if (moved) revealActiveSidebarRow();
+    return moved;
   }
   return {
     id,

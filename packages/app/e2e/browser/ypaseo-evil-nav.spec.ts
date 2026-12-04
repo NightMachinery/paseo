@@ -9,6 +9,7 @@ import type { Locator, TestInfo } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
 import { clickNewChat, gotoWorkspace, waitForTabBar } from "../support/helpers/launcher";
+import { openFileFromExplorer } from "../support/helpers/file-explorer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { waitForPermissionPrompt } from "../support/helpers/permissions";
 import { waitForQuestionPrompt } from "../support/helpers/questions";
@@ -115,6 +116,67 @@ async function hintLabelFor(page: Page, target: Locator): Promise<string> {
   return label;
 }
 
+/** How many hint tags sit inside and outside the region holding the element with this test id
+ * (the sidebar for "sidebar-footer"). */
+async function tagsInside(
+  page: Page,
+  testId: string,
+): Promise<{ inside: number; outside: number }> {
+  return page.evaluate((id) => {
+    const marker = [...document.querySelectorAll(`[data-testid="${id}"]`)].find(
+      (element) => element.getClientRects().length > 0,
+    );
+    const rect = marker?.parentElement?.getBoundingClientRect();
+    const tags = [...document.querySelectorAll<HTMLElement>(".ev-hint")];
+    const inside = tags.filter((tag) => {
+      const x = Number(tag.dataset.targetX);
+      const y = Number(tag.dataset.targetY);
+      return (
+        rect !== undefined &&
+        x >= rect.left - 1 &&
+        x < rect.right &&
+        y >= rect.top - 1 &&
+        y < rect.bottom
+      );
+    }).length;
+    return { inside, outside: tags.length - inside };
+  }, testId);
+}
+
+/** How many hint tags target something in a list (rows), elsewhere in its region, or outside it. */
+async function tagsIn(
+  page: Page,
+  listTestId: string,
+  regionTestId: string,
+): Promise<{ rows: number; region: number; elsewhere: number }> {
+  return page.evaluate(
+    ({ listId, regionId }) => {
+      const shown = (id: string) =>
+        [...document.querySelectorAll(`[data-testid="${id}"]`)]
+          .find((element) => element.getClientRects().length > 0)
+          ?.getBoundingClientRect();
+      const list = shown(listId);
+      const region = shown(regionId);
+      const within = (rect: DOMRect | undefined, x: number, y: number) =>
+        rect !== undefined &&
+        x >= rect.left - 1 &&
+        x < rect.right &&
+        y >= rect.top - 1 &&
+        y < rect.bottom;
+      const counts = { rows: 0, region: 0, elsewhere: 0 };
+      for (const tag of document.querySelectorAll<HTMLElement>(".ev-hint")) {
+        const x = Number(tag.dataset.targetX);
+        const y = Number(tag.dataset.targetY);
+        if (within(list, x, y)) counts.rows += 1;
+        else if (within(region, x, y)) counts.region += 1;
+        else counts.elsewhere += 1;
+      }
+      return counts;
+    },
+    { listId: listTestId, regionId: regionTestId },
+  );
+}
+
 async function typeLabel(page: Page, label: string): Promise<void> {
   for (const letter of label) {
     await page.keyboard.press(letter);
@@ -152,18 +214,33 @@ for (const theme of ["light", "dark"] as const) {
     await seedStorage(page, theme);
     const { workspace, otherId } = await seedTwoWorkspaces(page, `evil-nav-hints-${theme}-`);
     try {
-      // f labels what can be clicked; a label clicks a sidebar row.
+      // f labels what can be clicked, outside the sidebar: it has its own keys.
       await page.keyboard.press("f");
       await expect(modeBadge(page)).toHaveText("HINTS");
       await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
       await shoot(page, testInfo, `${theme}-hints`);
+      expect(await tagsInside(page, "sidebar-footer")).toEqual({
+        inside: 0,
+        outside: expect.any(Number),
+      });
+      await page.keyboard.press("Escape");
+
+      // With the sidebar focused (M-1), f labels the sidebar alone; a label clicks a row.
+      await page.keyboard.press("Alt+1");
+      await page.keyboard.press("f");
+      await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
+      const sidebarTags = await tagsInside(page, "sidebar-footer");
+      expect(sidebarTags.outside).toBe(0);
+      expect(sidebarTags.inside).toBeGreaterThan(2);
+      await shoot(page, testInfo, `${theme}-hints-sidebar`);
       await typeLabel(page, await hintLabelFor(page, sidebarRow(page, otherId)));
       await expect(page.getByTestId("ypaseo-evil-hints")).toHaveCount(0);
       const otherRoute = buildHostWorkspaceRoute(getServerId(), otherId);
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(otherRoute);
 
-      // ...and a toolbar button.
+      // ...and a toolbar button, back in the main region.
       await toNormal(page);
+      await page.keyboard.press("Alt+2");
       const explorerToggle = page
         .getByTestId("workspace-explorer-toggle")
         .filter({ visible: true })
@@ -185,12 +262,16 @@ for (const theme of ["light", "dark"] as const) {
       await expect(modeBadge(page)).toHaveText("NORMAL");
 
       // y f copies a target's text and says what it copied.
+      await page.keyboard.press("Alt+1");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("y");
       await page.keyboard.press("f");
       await typeLabel(page, await hintLabelFor(page, sidebarRow(page, workspace.workspaceId)));
       await expect(feedback(page)).toContainText("Copied");
 
       // F opens a row's context menu; hints in an open menu label only its items.
+      await page.keyboard.press("Alt+1");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("F");
       await typeLabel(page, await hintLabelFor(page, sidebarRow(page, otherId)));
       const menu = page.getByTestId(`sidebar-workspace-context-menu-${getServerId()}:${otherId}`);
@@ -301,6 +382,33 @@ for (const theme of ["light", "dark"] as const) {
       const tree = page.getByTestId("file-explorer-tree-scroll").filter({ visible: true });
       await expect(tree).toBeVisible({ timeout: 30_000 });
       await expect(tree.getByText("alpha", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await toNormal(page);
+
+      // From the main region, f labels the explorer's toolbar but not its rows; with the explorer
+      // focused (M-3), it labels the explorer alone, rows included.
+      await page.keyboard.press("f");
+      await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
+      const fromMain = await tagsIn(
+        page,
+        "file-explorer-tree-scroll",
+        "workspace-explorer-sidebar",
+      );
+      expect(fromMain.rows).toBe(0);
+      expect(fromMain.region).toBeGreaterThan(0);
+      expect(fromMain.elsewhere).toBeGreaterThan(0);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Alt+3");
+      await page.keyboard.press("f");
+      await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
+      const fromExplorer = await tagsIn(
+        page,
+        "file-explorer-tree-scroll",
+        "workspace-explorer-sidebar",
+      );
+      expect(fromExplorer.rows).toBeGreaterThan(2);
+      expect(fromExplorer.elsewhere).toBe(0);
+      await shoot(page, testInfo, `${theme}-hints-explorer`);
+      await page.keyboard.press("Escape");
       await toNormal(page);
       await page.keyboard.press("Alt+3");
       await expect(ring(page)).toBeVisible();
@@ -583,5 +691,285 @@ test("evil nav: the question keys", async ({ page }) => {
     await expect(options.nth(0)).toHaveAttribute("aria-checked", "true");
   } finally {
     await session.cleanup();
+  }
+});
+
+interface HintDiagnosticsCopy {
+  scope: string;
+  candidates: {
+    testId: string | null;
+    text: string;
+    rect: { left: number; top: number; right: number; bottom: number };
+    hinted: boolean;
+    miss: string | null;
+  }[];
+}
+
+/** Runs the keyless hints-diagnose through M-x and reads what it copied. */
+async function copyHintDiagnostics(page: Page): Promise<HintDiagnosticsCopy> {
+  await page.keyboard.press("Alt+x");
+  await page.getByTestId("ypaseo-evil-mx-input").fill("Copy hint diagnostics");
+  await expect(page.getByTestId("ypaseo-evil-mx-row-hints-diagnose")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(feedback(page)).toContainText("Copied hint diagnostics");
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  return JSON.parse(text) as HintDiagnosticsCopy;
+}
+
+/** Each hint tag's box, in viewport pixels. */
+async function tagBoxes(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".ev-hint")].map((tag) => {
+      const rect = tag.getBoundingClientRect();
+      return {
+        label: (tag.dataset.testid ?? "").replace("ypaseo-evil-hint-", ""),
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+      };
+    }),
+  );
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`evil nav (${theme}): hints show only what is on screen, on a long transcript`, async ({
+    page,
+    context,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.addInitScript(
+      ({ themeName, evilOn }) => {
+        localStorage.setItem(
+          "@paseo:app-settings",
+          JSON.stringify({ theme: themeName, chatDisplay: "collapseToolCalls" }),
+        );
+        localStorage.setItem("ypaseo-evil-settings", evilOn);
+      },
+      { themeName: theme, evilOn: EVIL_ON },
+    );
+    // Prompts (each one a tick on the chat outline), runs of commands that collapse into groups,
+    // and hover-only message toolbars: what piled up as phantom tags.
+    const agent = await seedMockAgentWorkspace({
+      repoPrefix: `evil-nav-long-${theme}-`,
+      title: "Long transcript",
+    });
+    try {
+      for (let turn = 0; turn < 4; turn++) {
+        await agent.client.sendAgentMessage(agent.agentId, "emit 12 tool agent stream updates");
+        await agent.client.waitForFinish(agent.agentId, 30_000);
+        await agent.client.sendAgentMessage(
+          agent.agentId,
+          `long-turn-${turn}: emit 3 coalesced agent stream updates`,
+        );
+        await agent.client.waitForFinish(agent.agentId, 30_000);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openAgentRoute(page, { workspaceId: agent.workspaceId, agentId: agent.agentId });
+      await expect(modeBadge(page)).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId("chat-outline-rail").filter({ visible: true })).toBeVisible({
+        timeout: 30_000,
+      });
+      await page.mouse.move(5, 895);
+      await toNormal(page);
+
+      await page.keyboard.press("f");
+      await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
+      const tags = await tagBoxes(page);
+      await shoot(page, testInfo, `${theme}-hints-long-transcript`);
+      await page.keyboard.press("Escape");
+
+      const report = await copyHintDiagnostics(page);
+      const hinted = report.candidates.filter((candidate) => candidate.hinted);
+      expect(report.scope).toBe("main");
+      expect(hinted.length).toBe(tags.length);
+      // Not the outline's ticks, not the hover-only copy and rewind buttons under each prompt.
+      expect(hinted.filter((c) => c.testId?.startsWith("chat-outline-tick-"))).toEqual([]);
+      expect(
+        hinted.filter((c) => c.text === "Copy message" || c.testId === "rewind-menu-trigger"),
+      ).toEqual([]);
+      expect(
+        report.candidates.filter((c) => c.testId?.startsWith("chat-outline-tick-")).length,
+      ).toBeGreaterThanOrEqual(8);
+      // Every tag sits on or beside a target that is hinted.
+      const near = (tag: (typeof tags)[number]) =>
+        hinted.some(
+          ({ rect }) =>
+            tag.left <= rect.right + 4 &&
+            rect.left <= tag.right + 4 &&
+            tag.top <= rect.bottom + 4 &&
+            rect.top <= tag.bottom + 4,
+        );
+      expect(tags.filter((tag) => !near(tag))).toEqual([]);
+      // Short labels: the nearest targets get one letter, nothing needs three.
+      expect(tags.filter((tag) => tag.label.length === 1).length).toBeGreaterThanOrEqual(6);
+      expect(tags.filter((tag) => tag.label.length > 2)).toEqual([]);
+    } finally {
+      await agent.cleanup();
+    }
+  });
+}
+
+test("evil nav: the sidebar's own buttons have keys", async ({ page }) => {
+  await seedStorage(page, "light");
+  const { workspace } = await seedTwoWorkspaces(page, "evil-nav-side-keys-");
+  try {
+    const region = page.getByTestId("ypaseo-evil-region");
+    const press = async (...keys: string[]) => {
+      for (const key of keys) await page.keyboard.press(key);
+    };
+    // SPC h m: the help menu.
+    await press("Space", "h", "m");
+    await expect(page.getByTestId("sidebar-help-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("sidebar-help-menu")).toHaveCount(0);
+    // SPC t d: the workspace list's display preferences.
+    await press("Space", "t", "d");
+    await expect(page.getByTestId("sidebar-display-preferences-content")).toBeVisible();
+    await page.keyboard.press("Escape");
+    // SPC o H: the hosts menu, a stock dialog or menu.
+    await toNormal(page);
+    await press("Space", "o", "Shift+H");
+    await expect(region).toHaveText("dialog");
+    await page.keyboard.press("Escape");
+    // SPC o P: no plugin item here, and it says so.
+    await toNormal(page);
+    await press("Space", "o", "Shift+P");
+    await expect(feedback(page)).toContainText("plugin");
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+/** Several workspaces in one project; returns their ids in the sidebar's order. */
+async function seedManyWorkspaces(page: Page, prefix: string, count: number) {
+  const workspace = await seedWorkspace({
+    repoPrefix: prefix,
+    title: "Step 0",
+    repo: { files: [{ path: "notes.md", content: "# Notes\n" }] },
+  });
+  for (let index = 1; index < count; index++) {
+    const created = await workspace.client.createWorkspace({
+      source: { kind: "directory", path: workspace.repoPath },
+      title: `Step ${index}`,
+    });
+    expect(created.error).toBeNull();
+  }
+  return workspace;
+}
+
+/** The sidebar's workspace ids, top to bottom. */
+async function sidebarOrder(page: Page): Promise<string[]> {
+  return page.evaluate((serverId) => {
+    const prefix = `sidebar-workspace-row-${serverId}:`;
+    return [...document.querySelectorAll<HTMLElement>(`[data-testid^="${prefix}"]`)]
+      .filter((row) => row.getClientRects().length > 0)
+      .map((row) => (row.dataset.testid ?? "").slice(prefix.length));
+  }, getServerId());
+}
+
+test("evil nav: J and K step through workspaces from every region", async ({ page }) => {
+  test.setTimeout(180_000);
+  await seedStorage(page, "light");
+  const workspace = await seedManyWorkspaces(page, "evil-nav-jk-", 9);
+  try {
+    // A short window, so the sidebar scrolls.
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await gotoWorkspace(page, workspace.workspaceId);
+    await expect(modeBadge(page)).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(async () => (await sidebarOrder(page)).length, { timeout: 30_000 })
+      .toBeGreaterThanOrEqual(6);
+    await waitForTabBar(page);
+    await clickNewChat(page);
+    await toNormal(page);
+    const shownPath = () => new URL(page.url()).pathname;
+
+    // From an agent tab, J walks every workspace and wraps back to the first: that is the order.
+    const start = shownPath();
+    const routes = [start];
+    for (let step = 0; step < 20; step++) {
+      const before = shownPath();
+      await toNormal(page);
+      await page.keyboard.press("Shift+J");
+      await expect.poll(shownPath, { timeout: 15_000 }).not.toBe(before);
+      if (shownPath() === start) break;
+      routes.push(shownPath());
+    }
+    expect(shownPath()).toBe(start);
+    expect(routes.length).toBe(9);
+    const at = async () => routes.indexOf(shownPath());
+    const expectAt = async (index: number) =>
+      expect.poll(at, { timeout: 15_000 }).toBe((index + routes.length) % routes.length);
+
+    // K steps back and wraps at the top; a count steps several at once.
+    await toNormal(page);
+    await page.keyboard.press("Shift+K");
+    let index = routes.length - 1;
+    await expectAt(index);
+    await toNormal(page);
+    await page.keyboard.press("2");
+    await page.keyboard.press("Shift+J");
+    index += 2;
+    await expectAt(index);
+    await toNormal(page);
+    await page.keyboard.press("2");
+    await page.keyboard.press("Shift+K");
+    index -= 2;
+    await expectAt(index);
+    const order = await sidebarOrder(page);
+
+    // The last row was out of view in the short window: the sidebar scrolled to it.
+    const lastId = order.find(
+      (id) => buildHostWorkspaceRoute(getServerId(), id) === routes[routes.length - 1],
+    );
+    expect(lastId).toBeTruthy();
+    await expect(sidebarRow(page, lastId ?? "")).toBeInViewport();
+
+    // Held: repeats.
+    await toNormal(page);
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("J");
+    await page.keyboard.down("J");
+    await page.keyboard.down("J");
+    await page.keyboard.up("J");
+    await page.keyboard.up("Shift");
+    await expect.poll(at, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+    index = await at();
+
+    // From the sidebar region.
+    await toNormal(page);
+    await page.keyboard.press("Alt+1");
+    await page.keyboard.press("Shift+J");
+    await expectAt(++index);
+
+    // From a file tab.
+    await toNormal(page);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("f");
+    await page.keyboard.press("t");
+    await expect(
+      page.getByTestId("file-explorer-tree-scroll").filter({ visible: true }),
+    ).toBeVisible({ timeout: 30_000 });
+    await openFileFromExplorer(page, "notes.md");
+    await expect(page.getByTestId("ypaseo-evil-region")).toHaveText(/file/, { timeout: 30_000 });
+    await toNormal(page);
+    await page.keyboard.press("Alt+2");
+    index = await at();
+    await page.keyboard.press("Shift+J");
+    await expectAt(++index);
+
+    // From Settings.
+    await toNormal(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("s");
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/settings/);
+    await page.keyboard.press("Shift+J");
+    await expect
+      .poll(() => new URL(page.url()).pathname, { timeout: 15_000 })
+      .toMatch(/\/workspace\//);
+  } finally {
+    await workspace.cleanup();
   }
 });
