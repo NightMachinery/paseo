@@ -12,6 +12,7 @@ import {
   parseChordString,
 } from "@/keyboard/shortcut-string";
 import { OPEN_TRANSCRIPT_BINDINGS } from "@/ypaseo/open-transcript-shortcut";
+import { ypaseoEvilHelpChord, ypaseoEvilShortcutKeys } from "@/ypaseo/evil/shortcut-labels"; // YPaseo fork: see YPASEO.md.
 
 export type { KeyCombo } from "@/keyboard/shortcut-string";
 
@@ -1753,6 +1754,8 @@ export function resolveShortcutKeysForAction(
   overrides: ShortcutOverrides,
   platform: { isMac: boolean; usesDesktopBindings: boolean },
 ): ShortcutKey[][] | null {
+  const ypaseoKeys = ypaseoEvilShortcutKeys(actionId, overrides, platform); // YPaseo fork: see YPASEO.md.
+  if (ypaseoKeys !== undefined) return ypaseoKeys; // Modal keys on: the keys that work there.
   const bindingId = getBindingIdForAction(actionId, platform);
   if (bindingId === null) {
     return null;
@@ -1855,7 +1858,7 @@ export function buildKeyboardShortcutHelpSections(
       id: help.id,
       label: help.label,
       labelKey: SHORTCUT_HELP_LABEL_KEYS[help.id] ?? help.label,
-      chord: displayChordForBinding(binding),
+      chord: ypaseoEvilHelpChord(binding.action, displayChordForBinding(binding), input), // YPaseo fork: see YPASEO.md.
       ...(help.note ? { note: help.note } : {}),
       ...(SHORTCUT_HELP_NOTE_KEYS[help.id] ? { noteKey: SHORTCUT_HELP_NOTE_KEYS[help.id] } : {}),
     });

@@ -22,6 +22,7 @@ import { WINDOW_COMMANDS } from "../commands/window.web";
 import { DEFAULT_KEYS } from "../keymap/default-keys";
 import { allBindings, buildKeymap, type Binding, type Keymap } from "../keymap/effective";
 import { readKeyFile, type KeyFile } from "../keymap/keyfile";
+import { setEvilLabelKeymap } from "../shortcut-labels.web";
 
 export const EVIL_COMMAND_DEFINITIONS = [
   ...MODE_COMMANDS,
@@ -71,6 +72,7 @@ export function buildEvilKeymap(user: KeyFile | null): Keymap {
 /** Puts a keymap in force; dispatch, which-key and help read it from the next key on. */
 export function setEvilKeymap(keymap: Keymap): void {
   runtime = { registry: evilRegistry(), keymap, bindings: allBindings(keymap) };
+  setEvilLabelKeymap(keymap);
 }
 
 /** The registry and the keymap in force. Read it at use time: the user's file can replace it. */

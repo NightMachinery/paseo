@@ -25,6 +25,7 @@ import { EvilHints } from "./ui/hints.web";
 import { EvilPalette } from "./ui/palette.web";
 import { EvilRegionLine } from "./ui/region-line.web";
 import { EvilStatusLine } from "./ui/status-line.web";
+import { useEvilStockLabelRefresh } from "./ui/stock-label-refresh.web";
 import { ThemedEvilStyle } from "./ui/theme-variables.web";
 import { EvilWhichKey } from "./ui/which-key.web";
 
@@ -106,6 +107,7 @@ export function YpaseoEvilHost() {
   const isCompact = useAppStateBridge();
   const hasKeyboard = useHardwareKeyboardPresent();
   useToggleContribution();
+  useEvilStockLabelRefresh(enabled && !isCompact);
   if (!enabled || isCompact) {
     return null;
   }

@@ -427,6 +427,18 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     minimizing; macOS skips a disabled item's key equivalent, the way this file frees the zoom
     keys during shortcut capture. With modal keys off it is the stock item.
 
+  - `packages/app/src/keyboard/keyboard-shortcuts.ts`: the import, then two hooks. At the top
+    of `resolveShortcutKeysForAction`, `ypaseoEvilShortcutKeys(...)` returns the keys to show
+    while modal keys are on (undefined leaves it to stock). That one resolver feeds every
+    tooltip through `useShortcutKeys`, the command center's entries and the settings rows. In
+    `buildKeyboardShortcutHelpSections`, `chord:` goes through `ypaseoEvilHelpChord(...)` for
+    the shortcuts dialog. A stock combo whose first stroke evil reads itself (Cmd+N, Cmd+K)
+    shows evil's key for the same action instead (Cmd+K for a new workspace, `SPC SPC` for
+    the command center), taken from the keymap in force, so a `keys.edn` remap shows; a combo
+    evil leaves alone stays stock. With modal keys off every label is stock. The labels are
+    memoized on the shortcut overrides, so the fork hands that react-query entry a fresh copy
+    when modal keys or the keymap change (`ypaseo/evil/ui/stock-label-refresh.web.ts`).
+
   When upstream changes these:
   - `use-shortcuts.ts` (the keyboard pipeline): keep the evil hook last in `beforeResolve`,
     after the overlay, IME and capture guards, and keep the runner fed the function a key
@@ -446,6 +458,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     `KeyboardActionDispatcherProvider`, in the column under the workspace chrome.
   - The settings page: move the row beside the editor's vim switch wherever that goes.
   - `daemon-manager.ts`: keep the spread in whatever builds the desktop command table.
+  - `keyboard-shortcuts.ts`: keep the first hook at the top of whatever resolves a help id's
+    display keys, and the second on the dialog rows' chord. If the overrides move out of
+    react-query (`hooks/use-keyboard-shortcut-overrides.ts`, key
+    `["keyboard-shortcut-overrides"]`), update `stock-label-refresh.web.ts`;
+    `e2e/browser/ypaseo-evil-labels.spec.ts` shows whether the labels still follow the switch.
   - `menu.ts`: keep `ypaseoMinimizeMenuItem()` where the Window menu's Minimize is; if
     upstream gives Minimize another accelerator or drops it, follow it there or drop the line.
   - Theme tokens (`styles/theme.ts`): `ypaseo/evil/ui/evil-css.ts` maps them to `--ev-*`;
