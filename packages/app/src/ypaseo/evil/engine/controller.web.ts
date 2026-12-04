@@ -87,6 +87,14 @@ function resetSequence(): void {
 onEvilCaptureBegin(resetSequence);
 
 /**
+ * Cancels a half-typed sequence or count only. A keys.edn reload does this: the keys may mean
+ * something else now, while an open M-x or help view stays (each shows the keymap in force).
+ */
+export function cancelPendingSequence(): void {
+  resetSequence();
+}
+
+/**
  * Cancels a pending sequence or count and the active key capture, as a focus, route, tab, window
  * or overlay change does. target: where focus or a click went, which a capture may own.
  */

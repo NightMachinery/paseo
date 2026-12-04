@@ -5,7 +5,7 @@
 // same loader).
 import { useEffect } from "react";
 import { evilKeymapSource, setEvilUserKeysLoader } from "../commands/keymap-file";
-import { cancelPending } from "../engine/controller.web";
+import { cancelPendingSequence } from "../engine/controller.web";
 import { buildEvilKeymap, keysForCommand, setEvilKeymap } from "../engine/runtime.web";
 import { showEvilFeedback } from "../engine/store";
 import {
@@ -38,7 +38,7 @@ function startEvilUserKeys(): () => void {
       source: evilKeymapSource(),
       build: buildEvilKeymap,
       commit: setEvilKeymap,
-      cancelPending: () => cancelPending(),
+      cancelPending: () => cancelPendingSequence(),
       feedback: (text) => showEvilFeedback(text),
     });
     setEvilUserKeysLoader(loader);

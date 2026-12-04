@@ -204,7 +204,8 @@ export interface UserKeysLoaderDeps {
   build(user: KeyFile | null): Keymap;
   /** Puts a keymap in force. */
   commit(keymap: Keymap): void;
-  /** Cancels a pending prefix or count, which may mean something else under the new map. */
+  /** Cancels a pending prefix or count, which may mean something else under the new map. Open
+   * views (M-x, help) stay: they show the keymap in force. */
   cancelPending(): void;
   feedback(text: string): void;
   /** The desktop command names, to recognise a desktop app that predates them. */
