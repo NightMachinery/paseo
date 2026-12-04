@@ -5,7 +5,7 @@
 
 export const EVIL_NAV_CSS = `
 .ev-hints{position:fixed;inset:0;z-index:30030;pointer-events:none}
-.ev-hint{position:fixed;transform:translate(-2px,-2px);background:#ffd84a;color:#1c1917;
+.ev-hint{position:fixed;background:#ffd84a;color:#1c1917;
   border:1px solid #b89200;border-radius:4px;padding:0 4px;
   font:700 11px/1.5 var(--ev-mono-font);letter-spacing:0.04em;text-transform:uppercase;
   box-shadow:0 1px 3px rgba(0,0,0,0.3);white-space:nowrap}

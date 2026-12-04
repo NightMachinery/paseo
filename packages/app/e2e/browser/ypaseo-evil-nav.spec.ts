@@ -91,7 +91,7 @@ async function shoot(page: Page, testInfo: TestInfo, name: string): Promise<void
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
 }
 
-/** The label of the hint tag drawn at a target's top-left corner. */
+/** The label of the hint tag of a target (each tag records its target's top-left corner). */
 async function hintLabelFor(page: Page, target: Locator): Promise<string> {
   const box = await target.boundingBox();
   if (!box) {
@@ -102,8 +102,8 @@ async function hintLabelFor(page: Page, target: Locator): Promise<string> {
       const tags = [...document.querySelectorAll<HTMLElement>(".ev-hint")];
       const near = tags.find(
         (tag) =>
-          Math.abs(parseFloat(tag.style.left) - Math.max(0, x)) < 2 &&
-          Math.abs(parseFloat(tag.style.top) - Math.max(0, y)) < 2,
+          Math.abs(Number(tag.dataset.targetX) - Math.max(0, x)) < 2 &&
+          Math.abs(Number(tag.dataset.targetY) - Math.max(0, y)) < 2,
       );
       return near?.dataset.testid?.replace("ypaseo-evil-hint-", "") ?? "";
     },
