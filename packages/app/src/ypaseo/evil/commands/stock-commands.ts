@@ -54,25 +54,45 @@ function openPanel(id: string, label: string, target: WorkspacePanelTarget): Evi
   };
 }
 
+/**
+ * Runs `step` `left` more times, one per frame. The stock handlers read the active tab or
+ * workspace from their last render, so a second step in the same tick would land where the first
+ * one did.
+ */
+function stepOverFrames(step: () => boolean, left: number): void {
+  if (left <= 0) {
+    return;
+  }
+  requestAnimationFrame(() => {
+    if (step()) {
+      stepOverFrames(step, left - 1);
+    }
+  });
+}
+
 function tabStep(id: string, label: string, delta: 1 | -1): EvilCommandDefinition {
+  function step(): boolean {
+    return dispatchAction({ id: "workspace.tab.navigate-relative", scope: "workspace", delta });
+  }
   return {
     id,
     label,
     ...WORKSPACE,
     repeatable: true,
     run: (count) => {
-      let moved = false;
-      for (let i = 0; i < count; i += 1) {
-        moved =
-          dispatchAction({ id: "workspace.tab.navigate-relative", scope: "workspace", delta }) ||
-          moved;
+      if (!step()) {
+        return false;
       }
-      return moved;
+      stepOverFrames(step, count - 1);
+      return true;
     },
   };
 }
 
 function workspaceStep(id: string, label: string, delta: 1 | -1): EvilCommandDefinition {
+  function step(): boolean {
+    return runBindingAction("workspace.navigate.relative", { delta });
+  }
   return {
     id,
     label,
@@ -80,11 +100,11 @@ function workspaceStep(id: string, label: string, delta: 1 | -1): EvilCommandDef
     need: "workspaces in the sidebar",
     repeatable: true,
     run: (count) => {
-      let moved = false;
-      for (let i = 0; i < count; i += 1) {
-        moved = runBindingAction("workspace.navigate.relative", { delta }) || moved;
+      if (!step()) {
+        return false;
       }
-      return moved;
+      stepOverFrames(step, count - 1);
+      return true;
     },
   };
 }
