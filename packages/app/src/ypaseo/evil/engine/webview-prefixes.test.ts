@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildKeymap, effective } from "../keymap/effective";
+import { DEFAULT_KEYS } from "../keymap/default-keys";
 import { readKeyFile } from "../keymap/keyfile";
 import { prefixForStroke, webviewStrokes, withWebviewStrokes } from "./webview-prefixes";
 
-// The default keymap's :raw map (default-keys.ts), with the binding every keymap must have.
+// A :raw map with only the binding every keymap must have.
 const KEYS = `{:normal {"M-x" :m-x} :raw {"C-\\\\ C-n" :escape}}`;
 
 describe("webview keys", () => {
@@ -40,5 +41,17 @@ describe("webview keys", () => {
     const merged = withWebviewStrokes(stock, ["C-\\"]);
     expect(merged.prefixes.map((p) => p.code)).toEqual(["KeyT", "Backslash"]);
     expect(merged.menuPrefixes).toEqual([]);
+  });
+
+  it("hands Cmd+N, Cmd+M and Cmd+K over from a page, for the recent places and a new workspace", () => {
+    const keymap = buildKeymap({
+      base: readKeyFile(DEFAULT_KEYS),
+      user: null,
+      // Every keyword in the file stands in for the registry; the extra mode names do no harm.
+      commands: new Set([...DEFAULT_KEYS.matchAll(/:([a-z0-9-]+)/g)].map((match) => match[1])),
+    });
+    const strokes = webviewStrokes(effective(keymap, ["raw"]), []);
+    expect(strokes).toEqual(expect.arrayContaining(["C-\\", "s-n", "s-m", "s-k"]));
+    expect(prefixForStroke("s-n")).toMatchObject({ code: "KeyN", meta: true, control: false });
   });
 });

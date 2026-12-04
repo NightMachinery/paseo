@@ -31,8 +31,19 @@ export function getEvilAppState(): EvilAppState {
   return appState;
 }
 
+const appStateListeners = new Set<() => void>();
+
 export function updateEvilAppState(patch: Partial<EvilAppState>): void {
   appState = { ...appState, ...patch };
+  for (const listener of appStateListeners) listener();
+}
+
+/** Calls listener after each update (the route or workspace moving, for one); returns the stop. */
+export function subscribeEvilAppState(listener: () => void): () => void {
+  appStateListeners.add(listener);
+  return () => {
+    appStateListeners.delete(listener);
+  };
 }
 
 /** Whether a workspace is on screen (its tabs, panes and composer can take commands). */

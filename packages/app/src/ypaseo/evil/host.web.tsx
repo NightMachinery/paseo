@@ -12,6 +12,8 @@ import { useHardwareKeyboardPresent } from "@/keyboard";
 import { useKeyboardActionDispatcher } from "@/keyboard/keyboard-action-dispatcher-context";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { setCommandCenterFocusRestoreElement } from "@/utils/command-center-focus-restore";
+import { attachRecentPlaces } from "./commands/recent-places.web";
+import { attachEvilMenuKeys } from "./commands/window.web";
 import { updateEvilAppState } from "./engine/app-state";
 import { attachEvilController, cancelPending, syncEvilState } from "./engine/controller.web";
 import { isTextBox, selectedTextBox } from "./engine/focus.web";
@@ -82,6 +84,8 @@ function useAppStateBridge(): boolean {
 
 function EvilSurfaces({ showStatusLine }: { showStatusLine: boolean }) {
   useEffect(() => attachEvilController(), []);
+  useEffect(() => attachRecentPlaces(), []);
+  useEffect(() => attachEvilMenuKeys(), []);
   return (
     <>
       <ThemedEvilStyle />

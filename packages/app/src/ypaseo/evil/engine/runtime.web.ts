@@ -14,8 +14,10 @@ import { PERMISSION_COMMANDS } from "../commands/permission.web";
 import { createCommandRegistry, type CommandRegistry } from "../commands/registry";
 import { REGION_COMMANDS } from "../commands/regions.web";
 import { SCROLL_COMMANDS } from "../commands/scroll.web";
+import { RECENT_COMMANDS } from "../commands/recent-places.web";
 import { SIDEBAR_ACTION_COMMANDS } from "../commands/sidebar-actions.web";
 import { STOCK_COMMANDS } from "../commands/stock-commands";
+import { WINDOW_COMMANDS } from "../commands/window.web";
 import { DEFAULT_KEYS } from "../keymap/default-keys";
 import { allBindings, buildKeymap, type Binding, type Keymap } from "../keymap/effective";
 import { readKeyFile, type KeyFile } from "../keymap/keyfile";
@@ -35,6 +37,8 @@ export const EVIL_COMMAND_DEFINITIONS = [
   ...PAGE_ACTION_COMMANDS,
   ...CONTEXT_ACTION_COMMANDS,
   ...SIDEBAR_ACTION_COMMANDS,
+  ...RECENT_COMMANDS,
+  ...WINDOW_COMMANDS,
 ];
 
 interface EvilRuntime {

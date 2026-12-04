@@ -98,7 +98,8 @@ useful keys:
 - `SPC t`, toggles: `b` sidebar, `e` explorer, `f` focus mode, `t` theme, `k` modal keys,
   `d` the sidebar's display preferences (grouping, titles, checks).
 - `SPC w` (and `C-w`), panes: `h`/`j`/`k`/`l` move between panes, `v`/`s` split, `c` close,
-  `H`/`J`/`K`/`L` move the tab, `1`/`2`/`3` sidebar, main area, explorer.
+  `H`/`J`/`K`/`L` move the tab, `1`/`2`/`3` sidebar, main area, explorer, `m` minimize the
+  window (desktop app).
 - `SPC 1` to `SPC 9`: the workspace in that place in the sidebar.
 - `SPC SPC`: Paseo's command center. `SPC :`, `:` and `M-x`: evil's command palette.
 - `SPC ,` (and `SPC b b`): the tab switcher, the command palette listing the workspace's tabs.
@@ -127,6 +128,27 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
   the next section, `C-d`/`C-u` half a page. `RET`, `o` or `l` opens the row, `m` opens its menu.
   In the file tree, `l` opens a folder and `h` closes it or goes to its parent.
 - A count before a motion repeats it: `5j`. Counts stop at 999.
+
+### Recent places
+
+A **place** is a workspace together with the tab focused in it. Evil keeps the places you visit
+in most-recently-used order, the way a browser can walk its recent tabs, and remembers the last
+50 across restarts.
+
+- `Cmd+N` or `[ [` goes to the previous place, `Cmd+M`, `] ]` or `[ ]` back towards the newer
+  ones. Each takes a count (`3 [ [`).
+- Held `Cmd`, or bracket keys pressed within 1.2 s of each other, keep walking the same order:
+  `Cmd` held with `n n n` goes three places back. The walk ends when `Cmd` is released, or for
+  the bracket keys at the next other key, a click or a pause; the place you stopped on becomes
+  the most recent. So separate presses toggle between the last two places.
+- The walk stops at the ends (the status line says `Oldest place` or `Newest place`) and shows
+  where you are, such as `2/8  my-project · chat`. Closed tabs and archived workspaces drop out.
+- It keeps the mode: from Normal you arrive in Normal, from a composer in Insert you arrive in
+  the next composer. `Cmd+N`, `Cmd+M` and `Cmd+K` work in a text box and in a terminal or
+  browser page too.
+- `Cmd+K` opens a new workspace (Paseo's `Cmd+N`). The command center stays on `SPC SPC`.
+- In the desktop app, Window > Minimize is off while modal keys are on, so that `Cmd+M` reaches
+  evil; `SPC w m` minimizes.
 
 ## The localleader: `,`
 

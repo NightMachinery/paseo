@@ -8,6 +8,7 @@
 import { subscribeOverlays } from "@/keyboard";
 import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+import { noteRecentKey } from "../commands/recent-places.web";
 import { commandNeed, unavailableMessage } from "../commands/registry";
 import { strokeFromEvent } from "../keymap/chord";
 import {
@@ -304,6 +305,7 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   if (currentEvilCapture()) {
     return captureKey(input, stroke, fromPage);
   }
+  noteRecentKey(stroke, event);
   if (stockChordPending && machine.pending.length === 0) {
     return false;
   }

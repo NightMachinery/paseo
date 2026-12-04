@@ -15,7 +15,7 @@ const COMPOSER_ROOT = '[data-testid="message-input-root"]';
 
 /** Commands after which the composer stock focuses is left again: they move where keys act. */
 const KEEPS_NORMAL =
-  /^(pane-|tab-(next|prev|close|move-)|workspace-(next|prev|\d$|switch)|region-|attention-|cursor-open$)/;
+  /^(pane-|tab-(next|prev|close|move-)|workspace-(next|prev|\d$|switch)|region-|attention-|cursor-open$|recent-)/;
 
 /** How long after such a command a composer taking focus is put back to Normal. Stock focuses
  * it after the pane or workspace renders, which on a cold workspace takes a moment. */

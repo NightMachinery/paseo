@@ -33,6 +33,9 @@ export const DEFAULT_KEYS = `
   "] w" :workspace-next  "[ w" :workspace-prev
   "n" :attention-next  "N" :attention-prev
   "g t" :tab-next  "g T" :tab-prev  "] b" :tab-next  "[ b" :tab-prev
+  ; Most recently used places (a workspace with its tab), like a browser's recent tabs.
+  "s-n" :recent-older  "s-m" :recent-newer  "[ [" :recent-older  "] ]" :recent-newer
+  "[ ]" :recent-newer  "s-k" :workspace-new
   "SPC 1" :workspace-1  "SPC 2" :workspace-2  "SPC 3" :workspace-3  "SPC 4" :workspace-4
   "SPC 5" :workspace-5  "SPC 6" :workspace-6  "SPC 7" :workspace-7  "SPC 8" :workspace-8
   "SPC 9" :workspace-9
@@ -91,7 +94,7 @@ export const DEFAULT_KEYS = `
   "SPC w w" :pane-next  "SPC w v" :pane-split-right  "SPC w s" :pane-split-down
   "SPC w c" :pane-close  "SPC w o" :focus-mode-toggle
   "SPC w H" :tab-move-left  "SPC w J" :tab-move-down  "SPC w K" :tab-move-up
-  "SPC w L" :tab-move-right
+  "SPC w L" :tab-move-right  "SPC w m" :window-minimize
   "SPC w 1" :region-sidebar  "SPC w 2" :region-main  "SPC w 3" :region-explorer
   "C-w h" :pane-left  "C-w j" :pane-down  "C-w k" :pane-up  "C-w l" :pane-right
   "C-w w" :pane-next  "C-w v" :pane-split-right  "C-w s" :pane-split-down
@@ -137,8 +140,10 @@ export const DEFAULT_KEYS = `
  ; C-n and C-p move in an open picker (the composer's / and @ menus, a dialog's search) and are
  ; left to the text box otherwise.
  :insert  {"M-x" :m-x  "C-c" :agent-stop  "M-'" :dictation-toggle
-           "C-n" :picker-next  "C-p" :picker-prev}
- :raw     {"C-\\\\ C-n" :escape}
+           "C-n" :picker-next  "C-p" :picker-prev
+           "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
+ :raw     {"C-\\\\ C-n" :escape
+           "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
 
  ; Context maps, after the localleader. Same letter, same idea: m menu, r rename or reload,
  ; y / n yes and no, s stop, D the destructive variant behind its usual confirmation.
