@@ -267,8 +267,12 @@ function onPointerDown(event: PointerEvent) {
   cancelPending(event.target);
 }
 
+/** Switching to another app cancels a half-typed sequence, and a capture unless it survives. */
 function onWindowBlur() {
-  cancelPending();
+  resetSequence();
+  if (!currentEvilCapture()?.survivesBlur) {
+    cancelEvilCapture();
+  }
 }
 
 /** Starts listening to focus and layout changes; returns the stop function. */
