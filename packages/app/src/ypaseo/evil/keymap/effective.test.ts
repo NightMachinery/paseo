@@ -68,6 +68,24 @@ describe("buildKeymap", () => {
     expect(keymap.maps.get("chat")?.binds.get("j")?.command).toBe("scroll-down");
   });
 
+  it("records what the user's file replaced and removed, for the help views", () => {
+    const keymap = build('{:normal\n {"g t" nil\n  "g T" :tab-next\n  "g x" :tab-prev}}');
+    expect(keymap.removed).toEqual([{ map: "normal", chord: "g t", command: "tab-next", line: 2 }]);
+    const normal = keymap.maps.get("normal");
+    expect(normal?.binds.get("g T")).toEqual({
+      command: "tab-next",
+      userLine: 3,
+      replaced: "tab-prev",
+    });
+    expect(normal?.binds.get("g x")).toEqual({ command: "tab-prev", userLine: 4, replaced: null });
+    expect(normal?.binds.get("j")).toEqual({
+      command: "scroll-down",
+      userLine: null,
+      replaced: null,
+    });
+    expect(build(null).removed).toEqual([]);
+  });
+
   it("rejects unknown command ids with the user's line", () => {
     expect(problem('{:normal\n {"x" :no-such-command}}')).toMatchObject({
       map: "normal",

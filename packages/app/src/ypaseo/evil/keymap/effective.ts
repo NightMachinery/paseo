@@ -24,6 +24,16 @@ export interface BoundCommand {
   command: string;
   /** The line in the user's file that bound it, or null for a built-in binding. */
   userLine: number | null;
+  /** The built-in command the user's file replaced on this chord, if any. */
+  replaced: string | null;
+}
+
+/** A built-in binding the user's file removed with nil, for the help views. */
+export interface RemovedBinding {
+  map: MapName;
+  chord: string;
+  command: string;
+  line: number;
 }
 
 export interface NamedMap {
@@ -35,6 +45,7 @@ export interface Keymap {
   maps: ReadonlyMap<MapName, NamedMap>;
   localleader: readonly string[];
   keyless: ReadonlySet<string>;
+  removed: readonly RemovedBinding[];
 }
 
 /** One chord of the effective map. Context bindings appear once under each localleader. */
@@ -108,7 +119,18 @@ interface LayerInput {
   isUser: boolean;
 }
 
-function layer(input: LayerInput, keymap: { localleader: string[]; keyless: Set<string> }) {
+interface LayerExtras {
+  localleader: string[];
+  keyless: Set<string>;
+  removed: RemovedBinding[];
+}
+
+/** The built-in command a user entry replaces or removes on its chord, if any. */
+function changedByUser(isUser: boolean, before: BoundCommand | undefined): string | null {
+  return isUser && before ? before.command : null;
+}
+
+function layer(input: LayerInput, keymap: LayerExtras) {
   const { file, commands, isUser } = input;
   if (file.localleader) {
     keymap.localleader = [...file.localleader.items];
@@ -135,7 +157,16 @@ function layer(input: LayerInput, keymap: { localleader: string[]; keyless: Set<
           line: entry.line,
         });
       }
+      const changed = changedByUser(isUser, map.binds.get(entry.chord));
       if (entry.value.kind === "remove") {
+        if (changed !== null) {
+          keymap.removed.push({
+            map: name,
+            chord: entry.chord,
+            command: changed,
+            line: entry.line,
+          });
+        }
         map.binds.delete(entry.chord);
         map.labels.delete(entry.chord);
       } else if (entry.value.kind === "command") {
@@ -149,6 +180,7 @@ function layer(input: LayerInput, keymap: { localleader: string[]; keyless: Set<
         map.binds.set(entry.chord, {
           command: entry.value.command,
           userLine: isUser ? entry.line : null,
+          replaced: changed,
         });
       } else {
         map.labels.set(entry.chord, entry.value.label);
@@ -253,10 +285,7 @@ export function buildKeymap(input: {
   commands: ReadonlySet<string>;
 }): Keymap {
   const maps = emptyMaps();
-  const extras: { localleader: string[]; keyless: Set<string> } = {
-    localleader: [],
-    keyless: new Set(),
-  };
+  const extras: LayerExtras = { localleader: [], keyless: new Set(), removed: [] };
   layer({ maps, file: input.base, commands: input.commands, isUser: false }, extras);
   if (input.user) {
     layer({ maps, file: input.user, commands: input.commands, isUser: true }, extras);
@@ -266,7 +295,12 @@ export function buildKeymap(input: {
   }
   checkLocalleader(maps, extras.localleader);
   checkRequired(maps, input.user !== null);
-  return { maps, localleader: extras.localleader, keyless: extras.keyless };
+  return {
+    maps,
+    localleader: extras.localleader,
+    keyless: extras.keyless,
+    removed: extras.removed,
+  };
 }
 
 /** Every binding in the keymap; context maps appear under each localleader. */
