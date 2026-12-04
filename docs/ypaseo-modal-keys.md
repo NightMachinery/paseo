@@ -221,7 +221,9 @@ Where tags go:
   target itself when clicked there. So nothing scrolled away, collapsed, transparent (the copy
   and rewind buttons that appear only when the pointer is over a message), or covered gets one.
 - Not on the chat outline's ticks along the transcript's edge: there is one per prompt, and `{`
-  and `}` step through the prompts.
+  and `}` step through the prompts. Not on resize handles, which you drag.
+- Never on top of each other and never past the window's edge. Where targets sit close together
+  (the small buttons under a reply), tags move along the row, or to the line above or below.
 - Not in the sidebar, and not on the rows of the explorer's file tree and changed files. The
   sidebar has its own keys: `J`/`K` step through its workspaces from anywhere, `M-1` and then
   `j`/`k` move its cursor, and each of its buttons has a key (see the groups above). With the
