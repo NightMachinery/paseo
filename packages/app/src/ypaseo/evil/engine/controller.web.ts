@@ -5,7 +5,7 @@
 // capture had their turn. Returning true there stops stock resolving the key; evil consumes a key
 // (preventDefault and stopPropagation) only when it acts on it.
 
-import { hasActiveOverlay, subscribeOverlays } from "@/keyboard";
+import { subscribeOverlays } from "@/keyboard";
 import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { commandNeed, unavailableMessage } from "../commands/registry";
@@ -18,6 +18,7 @@ import {
   detectMode,
   focusedTabSignature,
   isComposerMenuOpen,
+  isStockDialogOpen,
   isTextBox,
   regionFromLayout,
   regionOf,
@@ -34,7 +35,17 @@ import {
   type MachineEnv,
   type MachineState,
 } from "./machine";
-import { cancelEvilCapture, currentEvilCapture, onEvilCaptureBegin } from "./capture";
+import {
+  cancelEvilCapture,
+  currentEvilCapture,
+  onEvilCaptureBegin,
+  onEvilCaptureChange,
+} from "./capture";
+import {
+  isCaptureOverlayOn,
+  isCaptureOverlayOnTop,
+  syncCaptureOverlay,
+} from "./capture-overlay.web";
 import { noteEvilCommand } from "./keep-normal.web";
 import { getEvilRuntime } from "./runtime.web";
 import { showEvilFeedback, useEvilUiStore } from "./store";
@@ -221,6 +232,10 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   }
   const capture = currentEvilCapture();
   if (capture) {
+    // The capture's overlay entry was offered this key first (capture-overlay.web.ts).
+    if (isCaptureOverlayOn()) {
+      return true;
+    }
     return capture.onKey(stroke, event) ? consume(input) : true;
   }
   if (stockChordPending && machine.pending.length === 0) {
@@ -297,13 +312,17 @@ export function attachEvilController(): () => void {
       syncEvilState();
     }
   });
+  // A stock dialog, sheet or menu opening ends a half-typed sequence. It cancels a capture only
+  // when it comes out on top of it; a hover card is not a dialog, and evil's own capture entry sits
+  // above every stock overlay while it is registered.
   const unsubscribeOverlays = subscribeOverlays(() => {
     resetSequence();
-    if (hasActiveOverlay()) {
+    if (!isCaptureOverlayOnTop() && isStockDialogOpen()) {
       cancelEvilCapture();
     }
     syncEvilState();
   });
+  const unsubscribeCapture = onEvilCaptureChange((active) => syncCaptureOverlay(active !== null));
   syncEvilState();
   return () => {
     attached = false;
@@ -315,5 +334,7 @@ export function attachEvilController(): () => void {
     window.removeEventListener("blur", onWindowBlur);
     unsubscribeLayout();
     unsubscribeOverlays();
+    unsubscribeCapture();
+    syncCaptureOverlay(false);
   };
 }

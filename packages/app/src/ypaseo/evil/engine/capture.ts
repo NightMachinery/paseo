@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. A key capture: a surface that takes every key while it is open (the
 // M-x palette now; help views, describe-key and hints later). While one is active the controller
 // hands it each stroke before the sequence machine, which does not run, and stock never resolves
-// the key. Focus leaving the surface, a stock overlay opening, a route or tab change, the window
+// the key. Focus leaving the surface, a route or tab change, the window
 // blurring (unless the capture survives it) and evil switching off cancel it.
 import type { KeyboardInputEvent } from "@/keyboard/internal/overlays";
 import { useEvilUiStore } from "./store";
@@ -24,9 +24,13 @@ export interface EvilCapture {
 
 let current: EvilCapture | null = null;
 const beginListeners = new Set<() => void>();
+const changeListeners = new Set<(active: EvilCapture | null) => void>();
 
 function publish() {
   useEvilUiStore.setState({ captureBadge: current?.badge ?? null });
+  for (const listener of changeListeners) {
+    listener(current);
+  }
 }
 
 /** Makes capture the active one. Cancels an earlier capture, and (through the controller's
@@ -78,5 +82,13 @@ export function onEvilCaptureBegin(listener: () => void): () => void {
   beginListeners.add(listener);
   return () => {
     beginListeners.delete(listener);
+  };
+}
+
+/** Calls listener with the active capture (or null) whenever it changes; returns the unsubscribe. */
+export function onEvilCaptureChange(listener: (active: EvilCapture | null) => void): () => void {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
   };
 }
