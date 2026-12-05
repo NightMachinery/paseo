@@ -131,3 +131,28 @@ describe("buildNoWaitResult", () => {
     });
   });
 });
+
+it("sends the requested steer mode and displays the daemon's rejection", async () => {
+  const rejection = "A steer cannot change the mode of a running turn.";
+  const rejectingSend = vi.fn().mockRejectedValue(new Error(rejection));
+  const closeClient = vi.fn().mockResolvedValue(undefined);
+  const client = { sendAgentMessage: rejectingSend, close: closeClient } as unknown as Awaited<
+    ReturnType<typeof connectToDaemon>
+  >;
+  vi.mocked(connectToDaemon).mockResolvedValue(client);
+  const cmd = addSendOptions(new Command());
+  cmd.parse([agentId, "Change course", "--behavior", "steer", "--mode", "mode-b"], {
+    from: "user",
+  });
+
+  await expect(runSendCommand(agentId, "Change course", cmd.opts(), cmd)).rejects.toMatchObject({
+    code: "SEND_FAILED",
+    message: expect.stringContaining(rejection),
+  });
+  expect(rejectingSend).toHaveBeenCalledWith(
+    agentId,
+    "Change course",
+    expect.objectContaining({ activeTurnBehavior: "steer", sessionMode: "mode-b" }),
+  );
+  expect(closeClient).toHaveBeenCalledOnce();
+});

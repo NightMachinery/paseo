@@ -35,6 +35,7 @@ export interface AgentSendOptions extends CommandOptions {
   behavior?: AgentActiveTurnBehavior;
   /** YPaseo fork: see YPASEO.md (queue-own-turn). Absent: the daemon's default. */
   batchable?: boolean;
+  mode?: string;
   wait?: boolean;
   image?: string[];
   prompt?: string;
@@ -77,6 +78,7 @@ export function addSendOptions(cmd: Command): Command {
       .argument("<id>", "Agent ID (or prefix)")
       .argument("[prompt]", "The message to send")
       .option("--prompt <text>", "Provide the message inline as a flag")
+      .option("--mode <mode>", "Request a provider-specific session mode for this prompt")
       .option("--prompt-file <path>", "Read the message from a UTF-8 text file")
       .option("--image <path>", "Attach image(s) to the message", collectMultiple, [])
       .addOption(
@@ -267,6 +269,7 @@ export async function runSendCommand(
       sourceAgentId,
       activeTurnBehavior,
       batchable: options.batchable,
+      ...(options.mode !== undefined ? { sessionMode: options.mode } : {}),
     });
 
     // If --no-wait, return immediately

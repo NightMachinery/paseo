@@ -103,6 +103,7 @@ import {
   toScheduleSummary,
 } from "../mcp-shared.js";
 import {
+  AgentSteerModeError,
   type PromptDispatchDisposition,
   sendPromptToAgent,
   waitForAgentRunStartWithTimeout,
@@ -2202,6 +2203,7 @@ function createToolCatalog(
           })
           .catch((error) => {
             rejectNotification();
+            if (error instanceof AgentSteerModeError) throw new PaseoToolInputError(error.message);
             throw error;
           });
         return formatQueuedResponse(receipt);
@@ -2220,7 +2222,7 @@ function createToolCatalog(
         logger: childLogger,
       }).catch((error) => {
         rejectNotification();
-        if (error instanceof AgentNotFoundError) {
+        if (error instanceof AgentNotFoundError || error instanceof AgentSteerModeError) {
           throw new PaseoToolInputError(error.message);
         }
         throw error;
