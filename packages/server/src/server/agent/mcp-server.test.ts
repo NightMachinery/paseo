@@ -4129,13 +4129,16 @@ describe("send_agent_prompt MCP tool", () => {
   );
 
   it.each([
+    // YPaseo fork: see YPASEO.md (Settled decisions, agent to agent). An agent's send queues by
+    // default; only an explicit steer joins the running turn.
     {
       agentScoped: true,
       behavior: undefined,
       steering: "accepted",
-      applied: "steer",
-      outcome: "steered",
-      guidance: "Steering the running turn.",
+      applied: "queue",
+      outcome: "queued",
+      guidance:
+        'or "interrupt" (it stops the turn and starts a new one). This queued message stays',
     },
     {
       agentScoped: true,
@@ -4384,12 +4387,13 @@ describe("send_agent_prompt MCP tool", () => {
           notifyOnFinish: false,
         },
       );
+      // YPaseo fork: see YPASEO.md (Settled decisions, agent to agent).
       expect(response.structuredContent).toMatchObject({
         deliveryStatus: "queued",
-        activeTurnBehavior: "steer",
+        activeTurnBehavior: "queue",
       });
       expect(response.structuredContent.guidance).toContain(
-        "The agent is idle, so your message starts a turn now.",
+        "Queued. The agent is idle, so your message starts a turn in about 2 seconds.",
       );
       expect(client.sessions[1]!.prompts).toHaveLength(1);
     } finally {
@@ -4870,11 +4874,16 @@ describe("send_agent_prompt MCP tool", () => {
             items: [{ text: "Replacement task", state: "queued" }],
           });
           expect(parentClient.sessions[0]!.prompts).toHaveLength(0);
-          // YPaseo fork: see YPASEO.md (queue-own-turn). The next message reopens the queue and
+          // YPaseo fork: see YPASEO.md (queue-own-turn). The next steer reopens the queue and
           // goes alone; the held one follows in a turn of its own, and its sender hears about it.
           await invokeToolWithParsedInput(
             tool,
-            { agentId: child.id, prompt: "Recovery", notifyOnFinish: false },
+            {
+              agentId: child.id,
+              prompt: "Recovery",
+              notifyOnFinish: false,
+              activeTurnBehavior: "steer",
+            },
             false,
           );
           await vi.waitFor(() =>

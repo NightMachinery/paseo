@@ -10090,7 +10090,10 @@ export class Session {
     }
   }
 
-  /** An agent sender's message steers by default (or queues if its provider cannot steer). */
+  /**
+   * YPaseo fork: see YPASEO.md (Settled decisions, agent to agent). An agent sender's message
+   * queues by default; an explicit steer joins the running turn now.
+   */
   private agentSenderBehavior(
     requested: AgentActiveTurnBehavior | undefined,
   ): AgentMessageBehavior {
@@ -10099,7 +10102,7 @@ export class Session {
     // meaning wait for the turn to end, so only their interrupt stays an interrupt.
     if (!this.supports(CLIENT_CAPS.agentActiveTurnBehaviors))
       return requested === "interrupt" ? "interrupt" : "queue";
-    return requested ?? "steer";
+    return requested ?? "queue";
   }
 
   private async handleAgentProviderSwitchRequest(

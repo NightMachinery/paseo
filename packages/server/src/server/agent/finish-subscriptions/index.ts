@@ -337,8 +337,9 @@ export function createFinishSubscriptions(deps: Dependencies): FinishSubscriptio
           title,
           event: finishNotificationEvents[reason],
         },
-        // A finish report steers when the provider supports it and queues until turn end otherwise.
-        activeTurnBehavior: "steer",
+        // YPaseo fork: see YPASEO.md (Settled decisions, automatic notices). A finish report waits
+        // for the recipient's turn to end; it never enters a running turn.
+        activeTurnBehavior: "queue",
         unarchive: false,
       });
       const acknowledge = () => {

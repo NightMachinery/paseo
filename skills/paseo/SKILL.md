@@ -96,17 +96,17 @@ Agent-scoped `create_agent` defaults `notifyOnFinish` to true. Set it to `false`
 
 **`send_agent_prompt`** — `{ agentId, prompt, activeTurnBehavior?, batchable? }`. Sends a follow-up to an existing agent and returns at once.
 
-Leave `activeTurnBehavior` out unless you want non-default handling when the agent is mid-turn:
+Queue by default; use steer for something the recipient must see now. Leave `activeTurnBehavior` out unless the message cannot wait:
 
-- `steer` (default): the agent reads the message at its next step and keeps working. If its provider cannot steer (or refuses steering mid-turn), the message waits until the turn ends instead of interrupting it.
-- `queue`: wait until the running turn ends.
+- `queue` (default): the message runs after the agent's running turn, and after the messages queued before it.
+- `steer`: the agent reads the message at its next step and keeps working. If its provider cannot steer (or refuses steering mid-turn), the message waits until the turn ends instead of interrupting it.
 - `interrupt`: stop the running turn and start a new turn with the message.
 
 Queued agent messages next to each other can share the next turn; set `batchable: false` when your message needs a turn of its own. A steer or interrupt goes alone and leaves earlier queued messages waiting; set `batchable: true` on it to carry the batchable messages at the head of the queue along.
 
 Read `guidance` in the response. If your message is waiting for turn end and something cannot wait, send it as a separate `steer` or `interrupt`. The queued message stays in the queue, so do not resend it.
 
-A steer the agent has not read is lost if its turn stops or is interrupted. For a message that must arrive, use `queue` or `interrupt`.
+A steer the agent has not read is lost if its turn stops or is interrupted. For a message that must arrive, use `queue` (the default) or `interrupt`.
 
 ### Held message queues
 
@@ -170,8 +170,8 @@ paseo run --provider codex/gpt-5.4 --mode full-access --workspace <workspace-id>
 paseo workspace create --background --isolation worktree --mode branch-off --new-branch helper-x --base origin/main   # hidden workspace for a helper the user does not watch
 paseo run --no-wait --provider codex/gpt-5.4 --mode full-access --workspace <workspace-id> "<prompt>"   # the helper itself stays in your subagent track
 paseo run --provider codex/gpt-5.4 --mode full-access --new-workspace worktree --worktree-mode branch-off --new-branch fix-x --base origin/main "<prompt>"
-paseo send <agent-id> "<follow-up>"
-paseo send <agent-id> --behavior steer "<follow-up that cannot wait>"
+paseo send <agent-id> "<follow-up>"   # from an agent: queued behind the running turn
+paseo send <agent-id> --behavior steer "<follow-up the agent must see now>"
 paseo ls
 paseo schedule create --cron "*/15 * * * *" "ping main build"
 paseo heartbeat create --cron "*/15 * * * *" "check the build"

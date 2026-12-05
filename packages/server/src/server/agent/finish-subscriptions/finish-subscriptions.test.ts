@@ -1070,13 +1070,14 @@ describe("suppressing redundant finished notices after an explicit child report"
     expect(state.delivery.prompts[1]).toContain("Done after bash");
   });
 
-  test("finish notifications default to activeTurnBehavior steer", async () => {
+  // YPaseo fork: see YPASEO.md (Settled decisions, automatic notices).
+  test("finish notifications wait for the turn to end (activeTurnBehavior queue)", async () => {
     const state = await scenario();
     await state.service.register(intent);
     await until(() => state.observation.waits.length === 1);
 
     state.observation.waits[0]!.result.resolve(outcome("idle", "child", "All tests passed"));
     await until(() => state.delivery.prompts.length === 1);
-    expect(state.delivery.behaviors).toEqual(["steer"]);
+    expect(state.delivery.behaviors).toEqual(["queue"]);
   });
 });
