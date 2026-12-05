@@ -116,12 +116,6 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Daily cleanup applies a shared 30-day and 200 MB budget.
   See [Debugging crashes](packages/desktop/README.md#debugging-crashes) for
   paths and retention. Drop when upstream ships equivalent diagnostics.
-- **Early security fixes from upstream main.** Cherry-picked (`-x`) ahead of
-  the next release: #11686 (only canonical loopback hosts count as the same
-  origin; `*.localhost` subdomains and other 127.x addresses no longer do) and
-  #11689 (the Copilot usage source reads only github.com's token from gh's
-  `hosts.yml`). Drop when a release tag containing both is merged; the merge
-  should resolve to upstream's identical text.
 - **Provider login from Paseo.** When a provider's login on a host expires,
   the daemon runs the provider's own login (`claude auth login`,
   `codex login --device-auth`) with the same command and environment its
