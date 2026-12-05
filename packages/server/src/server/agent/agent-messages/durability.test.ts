@@ -8,6 +8,7 @@ import { AgentTurnStartRejectedError } from "../agent-prompt.js";
 import type { AgentPromptInput, AgentTimelineItem } from "../agent-sdk-types.js";
 import {
   agentMessageQueueSchema,
+  ypaseoAgentMessageQueueBatchableSchema,
   createAgentMessageDelivery,
   createSqliteAgentMessageQueueStore,
   MAX_AGENT_QUEUE_DEPTH,
@@ -29,7 +30,7 @@ const openDatabases: DaemonDatabase[] = [];
 function openQueueDatabase(paseoHome: string): DaemonDatabase {
   const database = openDaemonDatabase({
     path: join(paseoHome, "paseo.db"),
-    modules: [agentMessageQueueSchema],
+    modules: [agentMessageQueueSchema, ypaseoAgentMessageQueueBatchableSchema],
     logger: createTestLogger(),
   });
   openDatabases.push(database);

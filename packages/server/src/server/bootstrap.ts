@@ -11,6 +11,7 @@ import {
 } from "./agent/finish-subscriptions/index.js";
 import {
   agentMessageQueueSchema,
+  ypaseoAgentMessageQueueBatchableSchema,
   createSqliteAgentMessageQueueStore,
   type AgentMessageDelivery,
   type AgentMessageQueueStore,
@@ -625,7 +626,7 @@ export async function createPaseoDaemon(
   await mkdir(config.paseoHome, { recursive: true });
   const database = openDaemonDatabase({
     path: path.join(config.paseoHome, "paseo.db"),
-    modules: [timelineSchema, agentMessageQueueSchema],
+    modules: [timelineSchema, agentMessageQueueSchema, ypaseoAgentMessageQueueBatchableSchema],
     logger: rootLogger.child({ module: "database" }),
   });
   const timeline = createStoredAgentTimeline(database);

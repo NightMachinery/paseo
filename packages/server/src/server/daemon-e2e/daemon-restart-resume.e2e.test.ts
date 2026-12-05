@@ -7,6 +7,7 @@ import path from "node:path";
 
 import {
   agentMessageQueueSchema,
+  ypaseoAgentMessageQueueBatchableSchema,
   createSqliteAgentMessageQueueStore,
 } from "../agent/agent-messages/index.js";
 import { openDaemonDatabase } from "../database/index.js";
@@ -384,7 +385,7 @@ async function readSavedQueue(
   if (!existsSync(dbPath)) return [];
   const database = openDaemonDatabase({
     path: dbPath,
-    modules: [agentMessageQueueSchema],
+    modules: [agentMessageQueueSchema, ypaseoAgentMessageQueueBatchableSchema],
     logger: createTestLogger(),
   });
   try {
@@ -616,7 +617,7 @@ test("a message the saved timeline holds is not sent again after a crash mid-dis
     expect(existsSync(path.join(first.paseoHome, "agent-queues"))).toBe(false);
     const database = openDaemonDatabase({
       path: path.join(first.paseoHome, "paseo.db"),
-      modules: [agentMessageQueueSchema],
+      modules: [agentMessageQueueSchema, ypaseoAgentMessageQueueBatchableSchema],
       logger: createTestLogger(),
     });
     try {

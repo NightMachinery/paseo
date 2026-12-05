@@ -23,5 +23,6 @@ export {
 export { createMemoryAgentMessageQueueStore } from "./internal/memory-store.js";
 export {
   agentMessageQueueSchema,
+  ypaseoAgentMessageQueueBatchableSchema,
   createSqliteAgentMessageQueueStore,
 } from "./internal/sqlite-store.js";

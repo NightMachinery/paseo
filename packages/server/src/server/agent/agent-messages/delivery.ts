@@ -47,6 +47,11 @@ interface Message {
   clearPendingPermissions?: boolean;
   /** Absent: queue. */
   activeTurnBehavior?: AgentMessageBehavior;
+  /**
+   * YPaseo fork: see YPASEO.md (queue-own-turn). Absent: a queued agent message or notice
+   * batches, anything else travels alone.
+   */
+  batchable?: boolean;
   /** The sender's identity for retries of `messageId`. Another value under that id conflicts. */
   fingerprint?: string;
   beforeDispatch?: () => void;
@@ -1086,6 +1091,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         text: item.text,
         attachments: item.attachments,
         source: item.source,
+        batchable: item.batchable,
         sessionMode: item.sessionMode,
         providerSwitch: item.providerSwitch,
         unarchive: item.unarchive,
@@ -1274,6 +1280,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         text: message.text,
         attachments,
         source,
+        batchable: message.batchable ?? (activeTurnBehavior === "queue" && source !== null),
         sessionMode: message.sessionMode,
         providerSwitch: message.providerSwitch,
         unarchive: message.unarchive !== false,
