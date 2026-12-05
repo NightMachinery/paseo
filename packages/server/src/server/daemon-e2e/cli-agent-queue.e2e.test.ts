@@ -82,7 +82,8 @@ async function setupQueue() {
     );
     return stdout.trim();
   };
-  return { id, host, client, mcp, started, steered, start, enqueue, cli };
+  const endTurn = () => releaseTurn?.();
+  return { id, host, client, mcp, started, steered, start, endTurn, enqueue, cli };
 }
 
 function item(messageId: string, firstLine: string, position: number, state: "queued" | "held") {
@@ -198,20 +199,25 @@ test("local MCP status omits the queue for an archived agent", async () => {
   expect(status.structuredContent).not.toHaveProperty("queue");
 });
 
+// YPaseo fork: see YPASEO.md (Settled "Send now"). Send now sends its message alone; the one
+// ahead of it keeps its place and runs in its own turn afterwards.
 test("CLI send-now defaults to steering the running turn", async () => {
-  const { id, client, started, steered, start, enqueue, cli } = await setupQueue();
+  const { id, client, started, steered, start, endTurn, enqueue, cli } = await setupQueue();
   await start();
   await enqueue("first", "First steered prompt");
   await enqueue("second", "Second steered prompt");
   expect(await cli("agent", "queue", "send-now", id, "second")).toBe(
     "Message released for immediate delivery.",
   );
-  await expect.poll(() => steered).toEqual(["First steered prompt", "Second steered prompt"]);
+  await expect.poll(() => steered).toEqual(["Second steered prompt"]);
   expect(started).toEqual(["Hold the current turn"]);
+  expect((await client.listAgentQueue(id)).items).toMatchObject([{ id: "first", state: "queued" }]);
+  endTurn();
+  await expect.poll(() => started).toEqual(["Hold the current turn", "First steered prompt"]);
   await expect.poll(() => client.listAgentQueue(id)).toEqual({ held: false, items: [] });
 }, 35_000);
 
-test("CLI send-now interrupts a fake turn and releases the selected FIFO prefix", async () => {
+test("CLI send-now interrupts a fake turn and releases only the selected message", async () => {
   const { id, client, started, start, enqueue, cli } = await setupQueue();
   await start();
   await enqueue("first", "First queued prompt");
@@ -221,7 +227,7 @@ test("CLI send-now interrupts a fake turn and releases the selected FIFO prefix"
   );
   await expect
     .poll(() => started)
-    .toEqual(["Hold the current turn", "First queued prompt", "Second queued prompt"]);
+    .toEqual(["Hold the current turn", "Second queued prompt", "First queued prompt"]);
   await expect.poll(() => client.listAgentQueue(id)).toEqual({ held: false, items: [] });
 }, 35_000);
 

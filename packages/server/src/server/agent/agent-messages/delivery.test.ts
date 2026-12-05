@@ -3807,14 +3807,21 @@ test("deliver preserves queued batches across AgentTurnBusyError on steer and tr
   });
   expect(errors).toHaveLength(2);
 
-  // 4. Reopening delivers all preserved messages cleanly.
+  // 4. Reopening delivers all preserved messages cleanly. YPaseo fork: see YPASEO.md
+  // (queue-own-turn). Send now releases msg-2 alone; steer-1 stays held until its own Send now.
   mode = "ok";
   await delivery.promote("agent", "msg-2", "steer");
-  await Promise.all([
-    expect(first.dispatched).resolves.toBe("turn_started"),
-    expect(second.dispatched).resolves.toBe("turn_started"),
+  await expect(second.dispatched).resolves.toBe("turn_started");
+  expect(await delivery.list("agent")).toMatchObject({
+    held: true,
+    items: [{ id: "steer-1", held: true }],
+  });
+  await delivery.promote("agent", "steer-1", "steer");
+  await expect(first.dispatched).resolves.toBe("turn_started");
+  expect(sent).toEqual([
+    { ids: ["msg-2"], idleOnly: false },
+    { ids: ["steer-1"], idleOnly: false },
   ]);
-  expect(sent).toEqual([{ ids: ["steer-1", "msg-2"], idleOnly: false }]);
   await delivery.close();
 });
 

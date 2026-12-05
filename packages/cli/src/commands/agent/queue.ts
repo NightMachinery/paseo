@@ -101,7 +101,7 @@ export function createQueueCommand(): Command {
       ),
     );
 
-  subcommand("send-now", "Send a queued message and the messages ahead of it now")
+  subcommand("send-now", "Send this message now, alone; the rest of the queue keeps its order")
     .argument("<messageId>", "Queued message ID")
     .addOption(
       new Option("--behavior <behavior>", "How to deliver during a running turn")

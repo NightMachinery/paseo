@@ -304,7 +304,8 @@ describe.each(adapters)("AgentMessageQueueStore contract ($name)", (adapter) => 
     const promoted = await store.promote("agent-1", trickyId, "interrupt");
     expect(promoted.status).toBe("promoted");
     if (promoted.status === "promoted") {
-      expect(promoted.promoted.map((item) => item.id)).toEqual([secondId, trickyId]);
+      // YPaseo fork: see YPASEO.md (queue-own-turn). Send now promotes the target alone.
+      expect(promoted.promoted.map((item) => item.id)).toEqual([trickyId]);
     }
 
     const marked = await store.markDispatching("agent-1", [trickyId], "2026-11-30T07:05:00.000Z");
@@ -641,7 +642,8 @@ describe.each(adapters)("AgentMessageQueueStore contract ($name)", (adapter) => 
     ]);
   });
 
-  test("promote promotes FIFO prefix 0..k, clears held, and reports not_found / already_dispatching", async () => {
+  // YPaseo fork: see YPASEO.md (queue-own-turn). Upstream promotes the prefix 0..k.
+  test("promote promotes the target alone, clears its hold, and reports not_found / already_dispatching", async () => {
     const { store } = await adapter.create();
 
     expect(await store.promote("agent-1", "missing", "steer")).toEqual({ status: "not_found" });
@@ -650,32 +652,31 @@ describe.each(adapters)("AgentMessageQueueStore contract ($name)", (adapter) => 
     await store.enqueue(makeInput({ id: "m2", held: true, urgency: null }));
     await store.enqueue(makeInput({ id: "m3", held: true, urgency: null }));
 
-    // Promote middle item m2 -> promotes prefix [m1, m2], leaves m3 untouched.
-    const promotedPrefix = await store.promote("agent-1", "m2", "interrupt");
-    expect(promotedPrefix.status).toBe("promoted");
-    if (promotedPrefix.status === "promoted") {
-      expect(promotedPrefix.promoted.map((item) => item.id)).toEqual(["m1", "m2"]);
-      expect(
-        promotedPrefix.promoted.every((item) => !item.held && item.urgency === "interrupt"),
-      ).toBe(true);
-      expect(promotedPrefix.items.map((item) => [item.id, item.held, item.urgency])).toEqual([
-        ["m1", false, "interrupt"],
+    // Promote middle item m2 -> promotes m2 alone, leaves m1 and m3 held.
+    const promotedOne = await store.promote("agent-1", "m2", "interrupt");
+    expect(promotedOne.status).toBe("promoted");
+    if (promotedOne.status === "promoted") {
+      expect(promotedOne.promoted.map((item) => [item.id, item.held, item.urgency])).toEqual([
+        ["m2", false, "interrupt"],
+      ]);
+      expect(promotedOne.items.map((item) => [item.id, item.held, item.urgency])).toEqual([
+        ["m1", true, null],
         ["m2", false, "interrupt"],
         ["m3", true, null],
       ]);
     }
 
     // Target itself is dispatching -> already_dispatching without mutating anything.
-    await store.markDispatching("agent-1", ["m1"], "2026-11-30T07:05:00.000Z");
-    expect(await store.promote("agent-1", "m1", "steer")).toEqual({
+    await store.markDispatching("agent-1", ["m2"], "2026-11-30T07:05:00.000Z");
+    expect(await store.promote("agent-1", "m2", "steer")).toEqual({
       status: "already_dispatching",
     });
 
-    // Earlier item m1 is dispatching while target m3 is queued -> leaves m1 dispatching, promotes queued prefix [m2, m3].
+    // An earlier item is dispatching while target m3 is queued -> m3 alone is promoted.
     const promotePastDispatching = await store.promote("agent-1", "m3", "steer");
     expect(promotePastDispatching.status).toBe("promoted");
     if (promotePastDispatching.status === "promoted") {
-      expect(promotePastDispatching.promoted.map((item) => item.id)).toEqual(["m2", "m3"]);
+      expect(promotePastDispatching.promoted.map((item) => item.id)).toEqual(["m3"]);
       expect(
         promotePastDispatching.items.map((item) => ({
           id: item.id,
@@ -684,8 +685,8 @@ describe.each(adapters)("AgentMessageQueueStore contract ($name)", (adapter) => 
           urgency: item.urgency,
         })),
       ).toEqual([
-        { id: "m1", state: "dispatching", held: false, urgency: "interrupt" },
-        { id: "m2", state: "queued", held: false, urgency: "steer" },
+        { id: "m1", state: "queued", held: true, urgency: null },
+        { id: "m2", state: "dispatching", held: false, urgency: "interrupt" },
         { id: "m3", state: "queued", held: false, urgency: "steer" },
       ]);
     }

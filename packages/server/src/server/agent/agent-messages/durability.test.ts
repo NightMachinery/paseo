@@ -170,6 +170,10 @@ function openDaemon(paseoHome: string, options: DaemonOptions = {}) {
       running = false;
       await settle();
     },
+    /** The turn ends without the recipient telling the queue yet (its quiet window is open). */
+    setRunning(value: boolean) {
+      running = value;
+    },
     async endTurn() {
       running = false;
       for (const listener of settleListeners) listener("parent");
@@ -351,7 +355,7 @@ test("a prompt sent after a restart runs alone, clears the hold, and delivers he
   await second.delivery.close();
 });
 
-test("promoting releases the message and everything admitted before it, and nothing after", async () => {
+test("promoting a batchable message takes the batchable messages before it, and nothing after", async () => {
   const daemon = openDaemon(await createHome(), { running: true });
   await queue(daemon.delivery, "one");
   await queue(daemon.delivery, "two");
@@ -363,6 +367,90 @@ test("promoting releases the message and everything admitted before it, and noth
   expect(daemon.sent).toMatchObject([{ ids: ["one", "two"], behavior: "interrupt" }]);
   expect(await daemon.saved("parent")).toMatchObject([{ id: "three", state: "queued" }]);
   await expect(daemon.delivery.promote("parent", "one", "steer")).resolves.toBe("not_found");
+  await daemon.delivery.close();
+});
+
+// YPaseo fork: see YPASEO.md (queue-own-turn, Send now).
+const person = { source: undefined, activeTurnBehavior: "queue" } as const;
+
+test("Send now on a running agent starts that message alone; the ones ahead keep their order and turns", async () => {
+  const daemon = openDaemon(await createHome(), { running: true });
+  for (const id of ["p1", "p2", "p3"]) await queue(daemon.delivery, id, person);
+  await daemon.tick();
+  expect(daemon.ids()).toEqual([]);
+
+  await expect(daemon.delivery.promote("parent", "p3", "steer")).resolves.toBe("promoted");
+  await daemon.settle();
+  expect(daemon.ids()).toEqual([["p3"]]);
+  expect(await daemon.saved("parent")).toEqual([
+    { id: "p1", state: "queued", held: false },
+    { id: "p2", state: "queued", held: false },
+  ]);
+
+  await daemon.endTurn();
+  await daemon.tick();
+  expect(daemon.ids()).toEqual([["p3"], ["p1"]]);
+  await daemon.endTurn();
+  await daemon.tick();
+  expect(daemon.ids()).toEqual([["p3"], ["p1"], ["p2"]]);
+  await daemon.delivery.close();
+});
+
+test("Send now on an idle agent starts that message alone, ahead of the ones queued before it", async () => {
+  const daemon = openDaemon(await createHome(), { running: true });
+  for (const id of ["p1", "p2", "p3"]) await queue(daemon.delivery, id, person);
+  daemon.setRunning(false);
+
+  await daemon.delivery.promote("parent", "p3", "steer");
+  await daemon.settle();
+  expect(daemon.ids()).toEqual([["p3"]]);
+
+  await daemon.endTurn();
+  await daemon.tick();
+  await daemon.endTurn();
+  await daemon.tick();
+  expect(daemon.ids()).toEqual([["p3"], ["p1"], ["p2"]]);
+  await daemon.delivery.close();
+});
+
+test("Send now on a batchable message takes the batchable head of the queue up to the first that is not", async () => {
+  const daemon = openDaemon(await createHome(), { running: true });
+  await queue(daemon.delivery, "n1");
+  await queue(daemon.delivery, "n2");
+  await queue(daemon.delivery, "p1", person);
+  await queue(daemon.delivery, "n3");
+
+  await daemon.delivery.promote("parent", "n3", "steer");
+  await daemon.settle();
+  expect(daemon.ids()).toEqual([["n1", "n2", "n3"]]);
+  expect(await daemon.saved("parent")).toMatchObject([{ id: "p1", state: "queued" }]);
+  await daemon.delivery.close();
+});
+
+test("Send now on a held message sends it and leaves the other held messages held", async () => {
+  const daemon = openDaemon(await createHome(), { running: true });
+  for (const id of ["p1", "p2", "p3"]) await queue(daemon.delivery, id, person);
+  await daemon.stop();
+
+  await daemon.delivery.promote("parent", "p2", "steer");
+  await daemon.settle();
+  expect(daemon.ids()).toEqual([["p2"]]);
+  await daemon.endTurn();
+  await daemon.tick();
+  expect(daemon.ids()).toEqual([["p2"]]);
+  expect(await daemon.delivery.list("parent")).toMatchObject({
+    held: true,
+    items: [
+      { id: "p1", held: true },
+      { id: "p3", held: true },
+    ],
+  });
+
+  await daemon.delivery.resume("parent");
+  await daemon.settle();
+  await daemon.endTurn();
+  await daemon.tick();
+  expect(daemon.ids()).toEqual([["p2"], ["p1"], ["p3"]]);
   await daemon.delivery.close();
 });
 

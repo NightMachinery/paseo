@@ -49,7 +49,7 @@ export type EnqueueStoreResult =
 export type PromoteStoreResult =
   | {
       status: "promoted";
-      /** Queued items in prefix `0..k` that were promoted, in ascending `seq` order. */
+      /** The promoted item when it was queued (YPaseo fork: Send now promotes it alone). */
       promoted: PersistedQueuedMessage[];
       /** Full recipient queue after promotion, in ascending `seq` order. */
       items: PersistedQueuedMessage[];

@@ -368,9 +368,9 @@ export function promoteInQueue(
   const promoted: PersistedQueuedMessage[] = [];
   const nextItems = current.items.map((item, index) => {
     const copy = cloneQueuedMessage(item);
-    // Prefix 0..targetIndex advances in FIFO admission order; items already
-    // dispatching stay in flight untouched while queued items are released.
-    if (index <= targetIndex && copy.state === "queued") {
+    // YPaseo fork: see YPASEO.md (queue-own-turn). Send now releases this message alone; the
+    // messages ahead of it keep their place, their hold and their own turns.
+    if (index === targetIndex && copy.state === "queued") {
       if (copy.held || copy.urgency !== urgency) {
         copy.held = false;
         copy.urgency = urgency;

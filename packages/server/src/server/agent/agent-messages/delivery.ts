@@ -250,7 +250,10 @@ export interface AgentMessageDelivery {
   dispatchOf(recipientId: string, messageId: string): Promise<unknown> | undefined;
   /** Take one message back, unless a dispatch already has it. */
   withdraw(recipientId: string, messageId: string): Promise<WithdrawStoreResult>;
-  /** Release a message now, with everything queued before it. */
+  /**
+   * Release a message now, alone (YPaseo fork, queue-own-turn): the rest of the queue keeps its
+   * order and its hold. A batchable message takes the batchable head of the queue with it.
+   */
   promote(
     recipientId: string,
     messageId: string,
@@ -1059,11 +1062,11 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     const index = currentProvider.findIndex(isUrgent);
     const urgent = currentProvider[index];
     if (!urgent) return "sweep";
-    if (currentProvider.slice(0, index + 1).some((message) => message.promoted)) return "sweep";
     const running = isRunning(recipientId);
     // Idle, nothing is running to join: the queue goes in admission order, each in its own turn.
-    // Messages a Stop held wait for this one, which reopens the queue.
-    if (!running && currentProvider.slice(0, index).some((message) => !message.held)) return false;
+    // Messages a Stop held wait for this one, which reopens the queue. Send now goes first.
+    const inOrder = !running && !urgent.promoted;
+    if (inOrder && currentProvider.slice(0, index).some((message) => !message.held)) return false;
     const behavior = urgent.urgency ?? "steer";
     const replaceActiveTurn = behavior === "interrupt" || isDirectUrgent(urgent);
     if (running && behavior === "steer" && !replaceActiveTurn && !canSteer(recipientId)) {
@@ -1089,6 +1092,8 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       allowReplace: replaceActiveTurn,
       required: urgent,
     });
+    // Send now on a held queue released this message alone: the rest stays held.
+    if (urgent.promoted && !isQueued(urgent)) holdIfNothingReopensIt(recipientId);
     // The next steer or interrupt ready now goes next, once this one left the queue.
     const inbox = inboxes.get(recipientId);
     if (inbox && !isQueued(urgent) && !stopped() && inbox.messages.some(isUrgent))

@@ -374,7 +374,8 @@ paseo agent queue resume <id>
 
 The list shows message IDs, position, state, sender, and the first line of each message.
 `paseo inspect <id>` also shows whether the queue is held. Cancel removes one message.
-Send now releases the selected message together with the messages ahead of it. It defaults to
+Send now sends this message now, alone; the rest of the queue keeps its order (a batchable
+message takes the batchable messages at the head of the queue with it). It defaults to
 `steer`. Use `--behavior interrupt` to replace the running turn.
 
 `paseo stop <id>` reports any messages it held and prints the resume command. Resume releases

@@ -117,7 +117,8 @@ delivery when the agent is idle, call `resume_agent_queue` with `{ agentId }` or
 
 `paseo agent queue ls <id> --json` lists queued messages. Use
 `paseo agent queue cancel <id> <message-id>` to withdraw one or
-`paseo agent queue send-now <id> <message-id>` to send it and any messages ahead of it.
+`paseo agent queue send-now <id> <message-id>` to send it now, alone; the rest of the queue
+keeps its order.
 
 ## Agent profiles and provider discovery
 

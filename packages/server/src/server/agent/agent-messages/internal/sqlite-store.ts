@@ -464,12 +464,11 @@ export function createSqliteAgentMessageQueueStore(
         if (target.state === "dispatching") {
           return { status: "already_dispatching" };
         }
-        // Prefix 0..target advances in FIFO admission order; items already
-        // dispatching stay in flight untouched while queued items are released.
+        // YPaseo fork: see YPASEO.md (queue-own-turn). Send now releases this message alone.
         sql.run(
           "UPDATE agent_message_queue_items " +
             "SET held = 0, urgency = ? " +
-            "WHERE recipient_id = ? AND seq <= ? AND state = 'queued'",
+            "WHERE recipient_id = ? AND seq = ? AND state = 'queued'",
           urgency,
           recipientId,
           target.seq,
@@ -481,7 +480,7 @@ export function createSqliteAgentMessageQueueStore(
           )
           .map(deserializeRow);
         const promoted = items
-          .filter((item) => item.seq <= target.seq && item.state === "queued")
+          .filter((item) => item.seq === target.seq && item.state === "queued")
           .map(cloneQueuedMessage);
         return { status: "promoted", promoted, items };
       });

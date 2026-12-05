@@ -95,6 +95,11 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   and a steer that carries a different mode is rejected. Upstream PR #11638.
 - **Editing:** plain Up in an empty composer edits the newest queued message,
   through upstream's Edit action. No time bound on waiting.
+- **Send now** (derived 2026-12-05, not yet confirmed by the owner): Send now
+  on a queued message sends that message now, alone. Messages ahead of it stay
+  queued, keep their order and their own turns, and held ones stay held. A
+  batchable message takes the batchable head of the queue with it, as a
+  batchable steer does. Upstream's provider-switch handling stays. #11630.
 - **Unloaded agent:** a send is acknowledged once it is saved, before the
   agent loads; a later load failure is reported on the agent, and the message
   stays held in the queue.
@@ -316,7 +321,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   from the fork's own schema module `ypaseo_agent_message_queue_batchable`, registered after
   upstream's in `bootstrap.ts`, so upstream's migration numbers stay free; rows saved before it
   read as batchable when they came from an agent and were not urgent. A person's batchable steer
-  or interrupt goes through the queue (`session.ts`). Surface: protocol `batchable` and
+  or interrupt goes through the queue (`session.ts`). Send now releases its message alone
+  (Settled "Send now"): `promoteInQueue` and the SQLite `promote` mark only the target, and
+  `releaseAlone` sends a promoted message even on an idle agent and holds the queue again after
+  it when everything left was held. Surface: protocol `batchable` and
   `features.agentQueueBatchable`, the client's `QUEUE_BATCHABLE_UNSUPPORTED`, CLI
   `paseo send --batchable/--no-batchable`, the agent-scoped MCP `batchable`, and
   `docs/agent-lifecycle.md`. Tests `delivery.test.ts`, `durability.test.ts`,
