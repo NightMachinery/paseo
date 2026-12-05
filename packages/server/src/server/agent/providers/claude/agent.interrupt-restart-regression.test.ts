@@ -937,6 +937,9 @@ test("steers an autonomous turn through its existing query without restarting it
           return;
         }
         if (promptRecord.text === "steer prompt") {
+          // YPaseo fork: see YPASEO.md (Claude completion hold). Claude Code announces that it
+          // started a steer; the fork holds a turn's completion until it does.
+          query.emit(buildCommandLifecycle(promptRecord.uuid, "started"));
           query.emit({
             type: "assistant",
             message: { content: "STEERED_RESPONSE" },
