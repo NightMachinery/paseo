@@ -176,8 +176,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   focus is not in a text field. Upstream Discussion #9198; drop when upstream
   ships prompt navigation keys.
 - **Up in an empty composer edits the newest queued message.**
-  `packages/app/src/composer/recall.ts` and the composer's key handler in
-  `packages/app/src/composer/index.tsx`. Upstream PR #9202 (Discussion #9201);
+  `packages/app/src/composer/edit-newest-queued.ts` (the newest message the user queued, taken
+  back through upstream's queue Edit action `editQueuedMessage`), `composer/recall.ts` and the
+  composer's key handler in `packages/app/src/composer/index.tsx`. Upstream PR #9202 (Discussion #9201);
   drop when merged.
 - **Desktop About shows how YPaseo updates.** `packages/app/src/ypaseo/desktop-update-row.tsx`,
   chosen in `packages/app/src/screens/settings-screen.tsx`. Replaces upstream's
@@ -185,8 +186,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   updater is off) and whose channel setting is shared with the official app.
   Permanent while this fork exists.
 - **A Claude turn that ends with a steer still queued finishes after Claude answers it.**
-  `packages/server/src/server/agent/providers/claude/agent.ts` (`holdTurnCompletion` and the
-  steer lifecycle in `forgetStartedMessage`), tests in `providers/claude/agent.test.ts` and
+  `packages/server/src/server/agent/providers/claude/agent.ts` (`heldTurnCompletion`, held while
+  `unstartedMessages` holds a steer), tests in `providers/claude/agent.test.ts` and
   `daemon-e2e/claude-steer-during-compaction.real.e2e.test.ts`. With upstream #10028 Claude
   Code queues a steer sent during a manual `/compact`, ends the `/compact` turn first and
   answers the steer in a turn of its own. The session now holds a turn's completion while a
@@ -307,27 +308,55 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   fixes for nested discriminated unions and both former local compiler patches.
   Drop the fork's dependency update when upstream carries equivalent generation
   and envelope handling. See [Protocol Validation](docs/protocol-validation.md).
-- **Queue a message until the running turn ends (`--behavior queue`).** A daemon-owned
-  per-agent queue (`packages/server/src/server/agent/agent-message-queue.ts`, persisted in
-  `$PASEO_HOME/agent-message-queue/`) behind `AgentManager.streamAgentIfIdle`; CLI
-  `paseo send --behavior queue`, MCP `activeTurnBehavior: "queue"`, receipts with
-  `disposition`/`queuePosition`/`revived`, `queuedMessages` in snapshots, `paseo inspect` and
-  `get_agent_status`, and host `features` in `paseo daemon status --json`. Gated on
-  `server_info.features.agentMessageQueue`. Upstream v0.17.2 handles ordinary agent
-  messages through its own dispatcher. YPaseo clients and MCP keep explicit
-  `queue` durable and start one turn per message. Tests
-  `agent-message-queue.test.ts`, `daemon-e2e/message-queue.test.ts`. Upstream PR #10026
-  (branch `send-queue-behavior`, issue #9853); drop when upstream merges it.
-- **`paseo send` steers by default, or follows `$PASEO_SEND_BEHAVIOR`.**
-  `resolveSendBehavior` in `packages/cli/src/commands/agent/send.ts` (tests in `send.test.ts`),
-  the `--behavior` help, `public-docs/cli.md` and `cli.zh-CN.md`, and the send example in
-  `skills/paseo/SKILL.md`, which passes `--behavior steer`. Without `--behavior` the CLI uses
-  the variable when set (`interrupt`, `steer` or `queue`; any other value is an error and
-  nothing is sent), else `steer` for every caller, where upstream interrupts for callers that
-  are not agents. An interrupt during a Claude tool call makes Claude Code tell the agent its
-  tool call was rejected and to stop. The YPaseo client leaves the
-  `agent_active_turn_behaviors` capability off so an agent's ordinary `steer`
-  waits for the running turn to end. Permanent while this fork exists.
+- **Queued messages get their own turns, and steers leave the queue alone (queue-own-turn).**
+  On upstream's durable queue: `agent-messages/delivery.ts` (`releaseAlone`, `batchablePrefix`,
+  `urgentWithPrefix`, the idle path of `advance`), `guidance.ts`, and a `batchable` flag on every
+  message (`store.ts`, `internal/queue-state.ts`, `internal/sqlite-store.ts`). The column comes
+  from the fork's own schema module `ypaseo_agent_message_queue_batchable`, registered after
+  upstream's in `bootstrap.ts`, so upstream's migration numbers stay free; rows saved before it
+  read as batchable when they came from an agent and were not urgent. A person's batchable steer
+  or interrupt goes through the queue (`session.ts`). Surface: protocol `batchable` and
+  `features.agentQueueBatchable`, the client's `QUEUE_BATCHABLE_UNSUPPORTED`, CLI
+  `paseo send --batchable/--no-batchable`, the agent-scoped MCP `batchable`, and
+  `docs/agent-lifecycle.md`. Tests `delivery.test.ts`, `durability.test.ts`,
+  `store-contract.test.ts`, `mcp-server.test.ts`, CLI `send.test.ts`, `daemon-client.test.ts`.
+  Upstream PR #11630; drop when it merges, and then make sure the fork's schema module does not
+  add a column upstream's migration already added.
+- **Queues in the CLI and MCP, and Stop that shows what it held (queue-cli-view).**
+  `paseo agent queue ls|cancel|send-now|resume` (`packages/cli/src/commands/agent/queue.ts`),
+  held messages and the resume command after `paseo stop` (`stop.ts`) and MCP `cancel_agent`,
+  the queue in `paseo inspect` (`Queue` in `--json`) and `get_agent_status` (`queue`), MCP
+  `resume_agent_queue` (with its timeline label in the protocol's tool catalog), delivery
+  `resume()` built on upstream's `clearHeld`, `features.agentQueueResume`,
+  `protocol/src/agent-queue.ts` and `agent-messages/queue-presentation.ts`. Tests
+  `daemon-e2e/cli-agent-queue.e2e.test.ts`, `durability.test.ts`. Upstream PR #11616; drop when
+  it merges.
+- **A prompt's mode change and its turn start are one step (atomic-mode-start).**
+  `agent-manager.ts` reserves the foreground run before applying a prompt's session mode and
+  tracks the running turn's mode (`activeTurnModeId`, `getActiveTurnMode`); OpenCode v1 restores
+  its configured default when startup fails (`providers/opencode-agent.ts`,
+  `provider-registry.ts`, `agent-sdk-types.ts`). A steer that asks for another mode is rejected
+  (`AgentSteerModeError`, `assertSteerMode` in `agent-prompt.ts`): at enqueue, when its queue step
+  runs, and when the provider refuses it (`delivery.ts`), and the sender gets the error (MCP,
+  CLI `paseo send --mode`, connected hosts). On the own-turn queue a steer leaves riders in
+  another mode queued, and Send now in another mode starts a new turn as upstream's fallback did.
+  Fix found while porting: only a replacement's own canceled start clears `pendingReplacement`.
+  Tests `agent-manager.test.ts`, `delivery.test.ts`, `session.test.ts`, `mcp-server.test.ts`,
+  `opencode-agent.full-access.test.ts`, CLI `send.test.ts`. Upstream PR #11638; drop when it
+  merges.
+- **Queue by default; steer for what the recipient must see now.** `resolveSendBehavior` in
+  `packages/cli/src/commands/agent/send.ts` (tests in `send.test.ts`): without `--behavior` the
+  CLI uses `$PASEO_SEND_BEHAVIOR` when set (`interrupt`, `steer` or `queue`; any other value is
+  an error and nothing is sent), else sends no behavior for an agent caller and `steer` for a
+  person. Upstream steers an agent's send and interrupts a person's; an interrupt during a
+  Claude tool call makes Claude Code tell the agent its tool call was rejected and to stop. In
+  the daemon an agent's send without a behavior is queued (`agentSenderBehavior` in
+  `session.ts`, the agent-scoped MCP default in `tools/paseo-tools.ts`), and finish
+  notifications are queued (`finish-subscriptions/index.ts`), so they never enter a running
+  turn. The client advertises `agent_active_turn_behaviors`, so an agent's explicit steer joins
+  the running turn. The `--behavior` and MCP help, `public-docs/cli.md`, `cli.zh-CN.md`,
+  `docs/agent-lifecycle.md`, `docs/glossary.md` and `skills/paseo/SKILL.md` say so.
+  Permanent while this fork exists.
 - **Requests to an unloaded agent do not wait for its history replay.** Upstream
   PR #10140 (branch `unloaded-agent-requests`), part of issue #8314.
   Upstream #10369 in v0.17.2 replaces the fork's transcript reader with
@@ -379,11 +408,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   (branch `spawn-resolved-path`); drop when it merges.
 - **Restart recovery keeps interrupted turns and queued messages.** Port of upstream PR
   https://github.com/getpaseo/paseo/pull/9277 (author kept) for issue
-  https://github.com/getpaseo/paseo/issues/9278, adapted to the fork's queue shutdown order:
+  https://github.com/getpaseo/paseo/issues/9278, adapted to the daemon's shutdown order:
   recovery intent is tracked from shutdown entry, so a turn that provider cancellation settles
-  to idle during shutdown is still resumed, and the durable message queue waits behind the
-  recovery turn (also when reopening publishes an idle snapshot). `agent-manager.ts`,
-  `agent-message-queue.ts`, `agent-storage.ts`, `restart-recovery/index.ts`, `bootstrap.ts`, with
+  to idle during shutdown is still resumed, and upstream's durable message queue waits behind the
+  recovery turn (`start({ waitForResume })` in `bootstrap.ts`, also when reopening publishes an
+  idle snapshot). `agent-manager.ts`, `agent-storage.ts`, `restart-recovery/index.ts`,
+  `bootstrap.ts`, with
   tests and `daemon-restart-resume.e2e.test.ts`. Used with `agents.resumeOnStartup` so the daemon
   can be restarted without waiting for idle. Drop when #9277 (or an equivalent fix) merges.
 
