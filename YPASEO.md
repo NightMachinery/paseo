@@ -359,6 +359,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Tests `agent-manager.test.ts`, `delivery.test.ts`, `session.test.ts`, `mcp-server.test.ts`,
   `opencode-agent.full-access.test.ts`, CLI `send.test.ts`. Upstream PR #11638; drop when it
   merges.
+- **`paseo daemon status --json` lists the host's capability flags.** `serverInfoFields` in
+  `packages/cli/src/commands/daemon/status.ts` adds `server_info.features` to the status as
+  `features`, so a script can check a capability (for example `features.agentQueueResume`)
+  before using it; the human output leaves it out. Test `daemon/status.test.ts`. Fork commit
+  1f75a6720, reapplied on v0.19.2. Drop when upstream prints the flags.
 - **Queue by default; steer for what the recipient must see now.** `resolveSendBehavior` in
   `packages/cli/src/commands/agent/send.ts` (tests in `send.test.ts`): without `--behavior` the
   CLI uses `$PASEO_SEND_BEHAVIOR` when set (`interrupt`, `steer` or `queue`; any other value is
