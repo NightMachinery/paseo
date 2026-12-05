@@ -292,6 +292,8 @@ export function createHostResolver(input: {
                 sourceAgentId: input.callerAgentId,
                 sourceAgentServerId: input.callerAgentId ? input.serverId : undefined,
                 activeTurnBehavior: args.activeTurnBehavior as AgentActiveTurnBehavior | undefined,
+                // YPaseo fork: see YPASEO.md (queue-own-turn). Refused by a host without it.
+                batchable: args.batchable as boolean | undefined,
               })
               .catch((error) => {
                 if (isAmbiguousPromptFailure(error)) throw error;

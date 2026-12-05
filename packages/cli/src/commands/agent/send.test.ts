@@ -77,6 +77,36 @@ describe("YPaseo: paseo send's default behavior", () => {
   });
 });
 
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+describe("YPaseo: paseo send --batchable", () => {
+  beforeEach(() => {
+    sendAgentMessage.mockReset();
+    sendAgentMessage.mockResolvedValue({});
+  });
+
+  async function sentBatchable(args: string[]) {
+    const command = addSendOptions(new Command("send")).exitOverride();
+    command.parse([agentId, "hello", ...args], { from: "user" });
+    await runSendCommand(
+      agentId,
+      "hello",
+      { ...command.opts(), daemonTarget, wait: false },
+      {} as never,
+    );
+    return sendAgentMessage.mock.calls[0]?.[2]?.batchable;
+  }
+
+  it("leaves batching to the daemon when neither flag is given", async () => {
+    expect(await sentBatchable([])).toBeUndefined();
+  });
+
+  it("sends the explicit choice", async () => {
+    expect(await sentBatchable(["--batchable"])).toBe(true);
+    sendAgentMessage.mockClear();
+    expect(await sentBatchable(["--no-batchable"])).toBe(false);
+  });
+});
+
 describe("buildNoWaitResult", () => {
   it("reports the behavior the host applied to an agent's message", () => {
     expect(

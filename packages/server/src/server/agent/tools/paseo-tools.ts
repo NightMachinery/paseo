@@ -1397,6 +1397,13 @@ function createToolCatalog(
   };
   const agentToAgentSendAgentPromptInputSchema = {
     ...commonSendAgentPromptInputSchema,
+    // YPaseo fork: see YPASEO.md (queue-own-turn).
+    batchable: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the message may share a turn with adjacent batchable messages. Default: true for a queued message, false for a steer or interrupt. Set true on a steer or interrupt to carry the batchable messages at the head of the queue along; set false on a queued message that needs its own turn.",
+      ),
     activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
       'Default "steer": the message joins the running turn, or waits until the turn ends if the provider cannot steer. "queue": the message waits until the running turn ends. "interrupt": the running turn stops and a new turn starts with the message. A steer or interrupt carries earlier agent-queued messages ahead of it (never human-queued items), in order.',
     ),
@@ -2121,7 +2128,9 @@ function createToolCatalog(
       sessionMode,
       notifyOnFinish = Boolean(callerAgentId),
       activeTurnBehavior,
+      ...rest
     }) => {
+      const batchable = "batchable" in rest ? (rest.batchable as boolean | undefined) : undefined;
       if (callerAgentId && !agentManager.getAgent(agentId) && !(await agentStorage.get(agentId))) {
         throw new PaseoToolInputError(`Agent ${agentId} not found`);
       }
@@ -2183,6 +2192,7 @@ function createToolCatalog(
             },
             sessionMode,
             activeTurnBehavior: activeTurnBehavior ?? "steer",
+            batchable,
             onDispatch: confirmDispatch,
           })
           .catch((error) => {

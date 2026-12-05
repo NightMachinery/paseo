@@ -33,6 +33,8 @@ export const agentSendSchema: OutputSchema<AgentSendResult> = {
 
 export interface AgentSendOptions extends CommandOptions {
   behavior?: AgentActiveTurnBehavior;
+  /** YPaseo fork: see YPASEO.md (queue-own-turn). Absent: the daemon's default. */
+  batchable?: boolean;
   wait?: boolean;
   image?: string[];
   prompt?: string;
@@ -69,20 +71,28 @@ export function resolveSendBehavior(
 }
 
 export function addSendOptions(cmd: Command): Command {
-  return cmd
-    .description("Send a message/task to an existing agent")
-    .argument("<id>", "Agent ID (or prefix)")
-    .argument("[prompt]", "The message to send")
-    .option("--prompt <text>", "Provide the message inline as a flag")
-    .option("--prompt-file <path>", "Read the message from a UTF-8 text file")
-    .option("--image <path>", "Attach image(s) to the message", collectMultiple, [])
-    .addOption(
-      new Option(
-        "--behavior <behavior>",
-        `Queue by default; use steer for something the recipient must see now. Default: $${SEND_BEHAVIOR_ENV} if set, else queue from an agent (PASEO_AGENT_ID set) and steer from a person. queue: run after the running turn and earlier queued messages. steer: join the running turn now. interrupt: replace it`,
-      ).choices([...SEND_BEHAVIORS]),
-    )
-    .option("--no-wait", "Return immediately without waiting for completion");
+  return (
+    cmd
+      .description("Send a message/task to an existing agent")
+      .argument("<id>", "Agent ID (or prefix)")
+      .argument("[prompt]", "The message to send")
+      .option("--prompt <text>", "Provide the message inline as a flag")
+      .option("--prompt-file <path>", "Read the message from a UTF-8 text file")
+      .option("--image <path>", "Attach image(s) to the message", collectMultiple, [])
+      .addOption(
+        new Option(
+          "--behavior <behavior>",
+          `Queue by default; use steer for something the recipient must see now. Default: $${SEND_BEHAVIOR_ENV} if set, else queue from an agent (PASEO_AGENT_ID set) and steer from a person. queue: run after the running turn and earlier queued messages. steer: join the running turn now. interrupt: replace it`,
+        ).choices([...SEND_BEHAVIORS]),
+      )
+      // YPaseo fork: see YPASEO.md (queue-own-turn).
+      .option(
+        "--batchable",
+        "Let this message share a turn with adjacent batchable messages. On a steer or interrupt, carry the batchable messages at the head of the queue along",
+      )
+      .option("--no-batchable", "Give this message a turn of its own")
+      .option("--no-wait", "Return immediately without waiting for completion")
+  );
 }
 
 /**
@@ -256,6 +266,7 @@ export async function runSendCommand(
       images,
       sourceAgentId,
       activeTurnBehavior,
+      batchable: options.batchable,
     });
 
     // If --no-wait, return immediately
