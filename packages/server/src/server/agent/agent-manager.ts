@@ -132,9 +132,11 @@ import {
 import { limitAgentTimelineItemContent } from "./agent-timeline-content.js";
 import {
   AgentRunState,
+  type ForegroundPromptMode,
   type ForegroundPromptStart,
   type ForegroundTurnWaiter,
   type PendingForegroundRun,
+  type TrackedAgentRun,
 } from "./agent-run-state.js";
 import {
   invokeRewindCapability,
@@ -1245,6 +1247,7 @@ export class AgentManager {
   private readonly foregroundMutationTails = new Map<string, Promise<void>>();
   private readonly replacementMutationTails = new Map<string, Promise<void>>();
   private readonly runs = new AgentRunState();
+  private readonly sessionsWithFailedModeRestore = new WeakSet<AgentSession>();
   private readonly subscribers = new Set<SubscriptionRecord>();
   private readonly stopListeners = new Set<(agentId: string) => void>();
   private readonly usageListeners = new Set<UsageObservedListener>();
@@ -1712,6 +1715,7 @@ export class AgentManager {
 
     return (
       agent.lifecycle === "running" ||
+      agent.pendingReplacement ||
       Boolean(agent.activeForegroundTurnId) ||
       this.runs.hasRun(agentId)
     );
@@ -3852,23 +3856,25 @@ export class AgentManager {
     return this.runLifecycleMutation(agentId, () =>
       this.withLiveInteractiveSessionUnlocked(
         agentId,
-        async (agent) => {
-          const notice = (await agent.session.setMode(modeId)) ?? null;
-          await this.drainSessionEvents(agentId);
-          const currentMode = (await agent.session.getCurrentMode()) ?? modeId;
-          agent.config.modeId = currentMode ?? undefined;
-          agent.currentModeId = currentMode;
-          // Update runtimeInfo to reflect the new mode
-          if (agent.runtimeInfo) {
-            agent.runtimeInfo = { ...agent.runtimeInfo, modeId: currentMode };
-          }
-          this.touchUpdatedAt(agent);
-          this.emitState(agent);
-          return notice;
-        },
+        (agent) => this.setSessionMode(agent, modeId),
         options,
       ),
     );
+  }
+
+  private async setSessionMode(
+    agent: ActiveManagedAgent,
+    modeId: string,
+  ): Promise<AgentProviderNotice | null> {
+    const notice = (await agent.session.setMode(modeId)) ?? null;
+    await this.drainSessionEvents(agent.id);
+    const currentMode = (await agent.session.getCurrentMode()) ?? modeId;
+    this.applyObservedMode(agent, currentMode);
+    if (agent.runtimeInfo) agent.runtimeInfo = { ...agent.runtimeInfo, modeId: currentMode };
+    this.sessionsWithFailedModeRestore.delete(agent.session);
+    this.touchUpdatedAt(agent);
+    this.emitState(agent);
+    return notice;
   }
 
   async setAgentModel(
@@ -4626,7 +4632,7 @@ export class AgentManager {
     agentId: string,
     prompt: AgentPromptInput,
     options?: AgentPromptSubmissionOptions,
-    onAccepted?: () => void,
+    onAccepted?: () => void | Promise<void>,
   ): Promise<boolean> {
     const agent = await this.findOutOfBandRecipient(agentId);
     if (!agent) return false;
@@ -4639,7 +4645,8 @@ export class AgentManager {
     if (!handler) {
       return false;
     }
-    onAccepted?.();
+    const acceptance = onAccepted?.();
+    if (acceptance) await acceptance;
     this.touchUpdatedAt(agent);
     if (options?.clientMessageId) {
       await this.recordSubmittedPrompt(agent, prompt, options.clientMessageId, "accepted", {
@@ -4801,6 +4808,106 @@ export class AgentManager {
     }
   }
 
+  private startTurnWithMode(
+    agent: ActiveManagedAgent,
+    pendingRun: PendingForegroundRun,
+    mode: ForegroundPromptMode,
+    admit: ForegroundPromptStart["admit"],
+    start: () => Promise<{ turnId: string }>,
+  ): Promise<{ turnId: string }> {
+    // Keep an explicit settings edit or a session reload from overtaking startup or rollback.
+    return this.runLifecycleMutation(agent.id, async () => {
+      const assertAdmitted = () => {
+        if (pendingRun.settled || pendingRun.modeStart === "canceled" || admit?.() === false) {
+          throw new AgentTurnStartCanceledError();
+        }
+      };
+      assertAdmitted();
+      this.assertSettingsMutationAllowedDuringSwitch(agent.id);
+      await this.drainSessionEvents(agent.id);
+      const previousMode =
+        agent.currentModeId ?? (await agent.session.getCurrentMode()) ?? agent.config.modeId;
+      assertAdmitted();
+      if (previousMode == null) {
+        throw new Error(
+          `Cannot change the mode for agent ${agent.id}: its current mode is unknown`,
+        );
+      }
+      const changeMode = previousMode !== mode.id;
+      try {
+        if (changeMode) {
+          await this.setSessionMode(agent, mode.id);
+          if (agent.currentModeId !== mode.id) {
+            throw new Error(`Provider did not select mode '${mode.id}'`);
+          }
+        }
+        assertAdmitted();
+        await mode.beforeDispatch?.();
+        assertAdmitted();
+        pendingRun.modeStart = "submitting";
+        return await start();
+      } catch (error) {
+        if (changeMode) {
+          pendingRun.modeStart = "canceled";
+          try {
+            await this.setSessionMode(agent, previousMode);
+            if (agent.currentModeId !== previousMode) {
+              throw new Error(`Provider did not restore mode '${previousMode}'`, { cause: error });
+            }
+          } catch (restoreError) {
+            // Recover on an explicit settings edit or by reopening with the saved mode.
+            this.sessionsWithFailedModeRestore.add(agent.session);
+            agent.config.modeId = previousMode;
+            this.logger.error(
+              { err: restoreError, agentId: agent.id },
+              "Failed to restore session mode after a rejected prompt",
+            );
+            if (!isStaleProviderSessionError(error)) {
+              throw new Error(
+                `${error instanceof Error ? error.message : String(error)} (also failed to restore the previous session mode)`,
+                { cause: restoreError },
+              );
+            }
+          }
+        }
+        throw error;
+      }
+    });
+  }
+
+  /** A foreground start the provider canceled before its turn began. */
+  private async settleCanceledStart(params: {
+    agent: ActiveManagedAgent;
+    pendingRun: PendingForegroundRun;
+    effectivePrompt: AgentPromptInput;
+    options?: AgentPromptSubmissionOptions;
+    isReplacement?: boolean;
+  }): Promise<void> {
+    const { agent, pendingRun, effectivePrompt, options, isReplacement } = params;
+    // YPaseo fork: see YPASEO.md (atomic-mode-start). The turn a replacement cancels keeps the
+    // agent busy for it; only the replacement's own canceled start clears that.
+    if (isReplacement) agent.pendingReplacement = false;
+    if (options?.clientMessageId) {
+      await this.recordSubmittedPrompt(
+        agent,
+        effectivePrompt,
+        options.clientMessageId,
+        "rejected",
+        {
+          messageId: options.clientMessageId,
+          uploadedImages: options.uploadedImages,
+        },
+      );
+    }
+    await this.handleStreamEvent(agent, {
+      type: "turn_canceled",
+      provider: agent.provider,
+      reason: "interrupted",
+    });
+    this.finalizeForegroundTurn(agent, undefined, "turn_canceled");
+    this.runs.settleForegroundRun(agent.id, pendingRun.token);
+  }
+
   private async startPendingForegroundTurn(params: {
     agent: ActiveManagedAgent;
     agentId: string;
@@ -4808,9 +4915,15 @@ export class AgentManager {
     prompt: AgentPromptInput;
     options?: AgentPromptSubmissionOptions;
     promptStart?: ForegroundPromptStart;
+    /** This run replaces a turn; only its own canceled start clears the pending replacement. */
+    isReplacement?: boolean;
   }): Promise<{ turnId: string; effectivePrompt: AgentPromptInput } | null> {
-    const { agent, agentId, pendingRun, prompt, options, promptStart } = params;
+    const { agent, agentId, pendingRun, prompt, options, promptStart, isReplacement } = params;
     if (promptStart?.admit?.() === false) {
+      if (agent.pendingReplacement) {
+        agent.pendingReplacement = false;
+        this.finalizeForegroundTurn(agent);
+      }
       this.runs.settleForegroundRun(agentId, pendingRun.token);
       return null;
     }
@@ -4819,8 +4932,24 @@ export class AgentManager {
       // A rewind still open from an earlier failure must settle before the conversation moves on.
       await this.settleOpenRewind(agent, { judge: false });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
-      this.trackPendingSubmittedPrompt(options, effectivePrompt);
-      const result = await agent.session.startTurn(effectivePrompt, toProviderRunOptions(options));
+      if (this.sessionsWithFailedModeRestore.has(agent.session)) {
+        throw new Error(
+          "Session mode could not be restored. Set the session mode before sending another prompt.",
+        );
+      }
+      const start = () => {
+        this.trackPendingSubmittedPrompt(options, effectivePrompt);
+        return agent.session.startTurn(effectivePrompt, toProviderRunOptions(options));
+      };
+      const result = promptStart?.mode
+        ? await this.startTurnWithMode(
+            agent,
+            pendingRun,
+            promptStart.mode,
+            promptStart.admit,
+            start,
+          )
+        : await start();
       if (pendingRun.settled) {
         this.clearPendingSubmittedPrompt(options);
         throw new Error(`Agent ${agentId} run was canceled before its turn started`);
@@ -4830,25 +4959,13 @@ export class AgentManager {
       this.clearPendingSubmittedPrompt(options);
       if (error instanceof AgentTurnStartCanceledError) {
         if (!pendingRun.settled) {
-          if (options?.clientMessageId) {
-            await this.recordSubmittedPrompt(
-              agent,
-              effectivePrompt,
-              options.clientMessageId,
-              "rejected",
-              {
-                messageId: options.clientMessageId,
-                uploadedImages: options.uploadedImages,
-              },
-            );
-          }
-          await this.handleStreamEvent(agent, {
-            type: "turn_canceled",
-            provider: agent.provider,
-            reason: "interrupted",
+          await this.settleCanceledStart({
+            agent,
+            pendingRun,
+            effectivePrompt,
+            options,
+            isReplacement,
           });
-          this.finalizeForegroundTurn(agent, undefined, "turn_canceled");
-          this.runs.settleForegroundRun(agentId, pendingRun.token);
         }
         return null;
       }
@@ -4992,6 +5109,16 @@ export class AgentManager {
     options?: AgentPromptSubmissionOptions,
     promptStart?: ForegroundPromptStart,
   ): AsyncGenerator<AgentStreamEvent> {
+    return this.reserveForegroundRun(agentId, prompt, options, promptStart);
+  }
+
+  private reserveForegroundRun(
+    agentId: string,
+    prompt: AgentPromptInput,
+    options?: AgentPromptSubmissionOptions,
+    promptStart?: ForegroundPromptStart,
+    isReplacement = false,
+  ): AsyncGenerator<AgentStreamEvent> {
     if (this.collectingRuntimes.has(agentId) || (!this.agents.has(agentId) && this.registry))
       return this.streamAfterRuntimeCollection(agentId, prompt, options, promptStart);
     const existingAgent = this.requireSessionAgent(agentId);
@@ -5012,31 +5139,14 @@ export class AgentManager {
       "agent.manager.stream.request",
     );
     const switchReservationToken = promptStart?.switchReservationToken;
-    if (
-      existingAgent.activeForegroundTurnId ||
-      this.runs.hasRun(agentId) ||
-      this.hasOtherProviderSwitchReservation(agentId, switchReservationToken)
-    ) {
-      this.logger.trace(
-        {
-          agentId,
-          provider: existingAgent.provider,
-          sessionId: existingAgent.persistence?.sessionId ?? undefined,
-          turnId: existingAgent.activeForegroundTurnId ?? undefined,
-          lifecycle: existingAgent.lifecycle,
-          hasTrackedRun: this.runs.hasRun(agentId),
-        },
-        "agent.manager.stream.reject",
-      );
-      throw new AgentTurnBusyError(`Agent ${agentId} already has an active run`);
-    }
+    this.assertForegroundSlotAvailable(existingAgent, switchReservationToken, isReplacement);
 
     const agent = existingAgent;
-    const isReplacement = agent.pendingReplacement;
     agent.lastError = undefined;
     agent.historySaveError = undefined;
 
     const pendingRun = this.runs.createPendingRun(agentId);
+    if (promptStart?.mode) pendingRun.modeStart = "preparing";
     promptStart?.bind(pendingRun);
     if (switchReservationToken) {
       this.releaseProviderSwitchReservation(agentId, switchReservationToken);
@@ -5051,6 +5161,7 @@ export class AgentManager {
         prompt,
         options,
         promptStart,
+        isReplacement,
       });
       if (startedTurn === null) {
         const canceledEvent: AgentStreamEvent = {
@@ -5067,6 +5178,7 @@ export class AgentManager {
         agent.pendingReplacement = false;
       }
       const turnStartedAt = new Date();
+      pendingRun.modeStart = undefined;
       this.runs.settleForegroundStart(pendingRun, { status: "started", turnId });
       agent.activeForegroundTurnId = turnId;
       this.openActiveTurn(agent, turnId, turnStartedAt);
@@ -5164,6 +5276,33 @@ export class AgentManager {
     }.call(this);
 
     return streamForwarder;
+  }
+
+  private assertForegroundSlotAvailable(
+    existingAgent: ActiveManagedAgent,
+    switchReservationToken: string | undefined,
+    isReplacement: boolean,
+  ): void {
+    const agentId = existingAgent.id;
+    if (
+      existingAgent.activeForegroundTurnId ||
+      (existingAgent.pendingReplacement && !isReplacement) ||
+      this.runs.hasRun(agentId) ||
+      this.hasOtherProviderSwitchReservation(agentId, switchReservationToken)
+    ) {
+      this.logger.trace(
+        {
+          agentId,
+          provider: existingAgent.provider,
+          sessionId: existingAgent.persistence?.sessionId ?? undefined,
+          turnId: existingAgent.activeForegroundTurnId ?? undefined,
+          lifecycle: existingAgent.lifecycle,
+          hasTrackedRun: this.runs.hasRun(agentId),
+        },
+        "agent.manager.stream.reject",
+      );
+      throw new AgentTurnBusyError(`Agent ${agentId} already has an active run`);
+    }
   }
 
   private finalizeForegroundTurn(
@@ -5303,6 +5442,18 @@ export class AgentManager {
 
     const result = agent.session.steerActiveTurn
       ? await this.runSteerAdmission(agent, expectedTurnId, async () => {
+          const mode = promptStart?.mode;
+          if (mode && mode.id !== agent.currentModeId) return { status: "unavailable" as const };
+          if (mode && promptStart.admit?.() === false) {
+            throw new Error("Queued agent message was withdrawn");
+          }
+          if (mode?.beforeDispatch) {
+            await mode.beforeDispatch();
+            this.assertSteerAdmissionOwnsTurn(agent, expectedTurnId);
+            if (promptStart?.admit?.() === false)
+              throw new Error("Queued agent message was withdrawn");
+            if (mode.id !== agent.currentModeId) return { status: "unavailable" as const };
+          }
           const admission = await agent.session.steerActiveTurn!(prompt, {
             ...toProviderSteerOptions(options),
             expectedTurnId,
@@ -5474,7 +5625,7 @@ export class AgentManager {
           }
           return {
             status: "reserved" as const,
-            iterator: this.streamAgent(agent.id, prompt, options, promptStart),
+            iterator: this.reserveForegroundRun(agent.id, prompt, options, promptStart, true),
           };
         } catch (error) {
           agent.pendingReplacement = false;
@@ -5492,6 +5643,9 @@ export class AgentManager {
         ),
       });
       if (started === "timed_out") {
+        if (admission.run.modeStart && !admission.run.settled) {
+          throw new AgentTurnBusyError(`Agent ${agentId} is starting a turn with a session mode`);
+        }
         stalledStart = admission.run;
       }
     }
@@ -5716,13 +5870,36 @@ export class AgentManager {
       for (const listener of this.stopListeners) listener(agentId);
     }
 
+    if (
+      run.kind === "foreground" &&
+      (run.modeStart === "preparing" || run.modeStart === "canceled")
+    ) {
+      // The provider has no turn to cancel. Leave the slot held until mode setup rolls back.
+      run.modeStart = "canceled";
+      return { status: "settled" };
+    }
+
+    return this.interruptTrackedRun(agent, run);
+  }
+
+  private async interruptTrackedRun(
+    agent: ActiveManagedAgent,
+    run: TrackedAgentRun,
+  ): Promise<AgentRunCancellationResult> {
+    const agentId = agent.id;
     const interruptAcknowledged = await this.interruptSession(agent.session, agentId);
     const settlement = await this.waitWithTimeout({
       operation: run.settledPromise,
       timeoutMs: Math.min(INTERRUPT_SETTLEMENT_TIMEOUT_MS, this.rescueTimeouts.interruptSessionMs),
     });
 
-    if (!interruptAcknowledged) {
+    if (
+      !interruptAcknowledged ||
+      (run.kind === "foreground" &&
+        run.modeStart &&
+        settlement === "timed_out" &&
+        run.start.status !== "started")
+    ) {
       return { status: settlement === "completed" ? "settled" : "refused" };
     }
 
