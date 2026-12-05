@@ -7974,6 +7974,8 @@ describe("agent snapshot MCP serialization", () => {
       expect(status.structuredContent).toEqual({
         status: "idle",
         snapshot: expect.objectContaining({ status: "idle", backgroundWork: { count: 1 } }),
+        // YPaseo fork: see YPASEO.md (queue-cli-view).
+        queue: { held: false, items: [] },
       });
       expect(list.structuredContent).toEqual({
         agents: [expect.objectContaining({ status: "idle", backgroundWork: { count: 1 } })],

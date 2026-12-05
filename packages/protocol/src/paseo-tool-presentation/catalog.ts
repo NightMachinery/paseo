@@ -196,6 +196,13 @@ export const PASEO_TOOL_CATALOG = {
     context: targetAgent(),
     detail: { inputOrder: ["agentId"] },
   },
+  // YPaseo fork: see YPASEO.md (queue-cli-view).
+  resume_agent_queue: {
+    label: "Resume queue",
+    completedLabel: "Resumed queue",
+    context: targetAgent(),
+    detail: { inputOrder: ["agentId"] },
+  },
   archive_agent: {
     label: "Archive agent",
     completedLabel: "Archived agent",
