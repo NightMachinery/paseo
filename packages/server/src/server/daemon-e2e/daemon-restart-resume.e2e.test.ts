@@ -527,13 +527,19 @@ test("Stop holds the queue and its finish notice across a restart until the next
     expect(await readSavedQueue(second.paseoHome, agentId)).toMatchObject([{ held: true }]);
     await restarted.sendMessage(agentId, "NEXT_PROMPT respond with exactly: FOLLOW_UP_DONE");
 
-    // The only notice is for the turn that carried the held message.
+    // YPaseo fork: see YPASEO.md (queue-own-turn). The next prompt goes alone and reopens the
+    // queue; the held message follows in a turn of its own, and the only notice is for that turn.
     await expect.poll(() => readPrompts(root), SETTLE).toHaveLength(1);
     await expect.poll(() => readSavedQueue(second.paseoHome, agentId), SETTLE).toEqual([]);
-    const prompts = await readAllPrompts(root);
-    const carried = prompts.findIndex((prompt) => prompt.includes("NEXT_PROMPT"));
-    expect(prompts[carried]).toContain("HELD_NOTE");
-    expect((await readPrompts(root))[0]).toContain("FOLLOW_UP_DONE");
+    const prompts = (await readAllPrompts(root)).filter(
+      (prompt) => !prompt.includes("agent-notification"),
+    );
+    const next = prompts.findIndex((prompt) => prompt.includes("NEXT_PROMPT"));
+    const held = prompts.findIndex((prompt) => prompt.includes("HELD_NOTE"));
+    expect(next).toBeGreaterThanOrEqual(0);
+    expect(prompts[next]).not.toContain("HELD_NOTE");
+    expect(held).toBeGreaterThan(next);
+    expect((await readPrompts(root))[0]).toContain("finished.");
   });
 }, 60000);
 
