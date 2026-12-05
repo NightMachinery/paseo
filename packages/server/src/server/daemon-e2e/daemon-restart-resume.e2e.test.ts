@@ -512,13 +512,17 @@ test("Stop holds the queue and its finish notice across a restart until the next
     );
     await mcp.callTool({
       name: "send_agent_prompt",
-      arguments: { agentId, prompt: "HELD_NOTE", notifyOnFinish: true },
+      arguments: {
+        agentId,
+        prompt: "HELD_NOTE respond with exactly: HELD_DONE",
+        notifyOnFinish: true,
+      },
     });
     await mcp.close();
     await client.cancelAgent(agentId);
     await expect
       .poll(() => readSavedQueue(first.paseoHome, agentId), SETTLE)
-      .toMatchObject([{ text: "HELD_NOTE", held: true }]);
+      .toMatchObject([{ text: "HELD_NOTE respond with exactly: HELD_DONE", held: true }]);
     await client.close();
     await stopFixture(first.child, false);
 
@@ -539,7 +543,11 @@ test("Stop holds the queue and its finish notice across a restart until the next
     expect(next).toBeGreaterThanOrEqual(0);
     expect(prompts[next]).not.toContain("HELD_NOTE");
     expect(held).toBeGreaterThan(next);
-    expect((await readPrompts(root))[0]).toContain("finished.");
+    // The notice reports the held message's own turn, not the next prompt's.
+    const [notice] = await readPrompts(root);
+    expect(notice).toContain("finished.");
+    expect(notice).toContain("HELD_DONE");
+    expect(notice).not.toContain("FOLLOW_UP_DONE");
   });
 }, 60000);
 
