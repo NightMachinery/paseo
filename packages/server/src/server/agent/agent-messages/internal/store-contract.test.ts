@@ -109,6 +109,57 @@ test("rows saved before batchability was stored batch only plain agent messages"
   ]);
 });
 
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+test("a database a later upstream already gave the batchable column opens and reads", async () => {
+  const home = await createTempHome();
+  const laterUpstream = {
+    ...agentMessageQueueSchema,
+    migrations: [
+      ...agentMessageQueueSchema.migrations,
+      {
+        up: (sql: { exec(statement: string): void }) =>
+          sql.exec("ALTER TABLE agent_message_queue_items ADD COLUMN batchable INTEGER"),
+      },
+    ],
+  };
+  const altered = openDaemonDatabase({
+    path: join(home, "paseo.db"),
+    modules: [laterUpstream],
+    logger: createTestLogger(),
+  });
+  createSqliteAgentMessageQueueStore(altered);
+  altered.write((sql) => {
+    sql.run(
+      "INSERT INTO agent_message_queue_recipients (recipient_id, next_seq) VALUES ('agent-1', 2)",
+    );
+    sql.run(
+      "INSERT INTO agent_message_queue_items (recipient_id, id_json, seq, enqueued_at, " +
+        "text_json, attachments_json, source_json, unarchive, clear_pending_permissions, " +
+        "urgency, held, state, batchable) VALUES ('agent-1', ?, 1, ?, ?, '[]', ?, 1, 0, NULL, 0, " +
+        "'queued', 0)",
+      JSON.stringify("agent"),
+      "2026-11-30T07:00:00.000Z",
+      JSON.stringify("agent"),
+      JSON.stringify({ kind: "agent-message", agentId: "sender-1" }),
+    );
+  });
+  altered.close();
+
+  const database = openDaemonDatabase({
+    path: join(home, "paseo.db"),
+    modules: [laterUpstream, ypaseoAgentMessageQueueBatchableSchema],
+    logger: createTestLogger(),
+  });
+  openDatabases.push(database);
+  const store = createSqliteAgentMessageQueueStore(database);
+  expect(await store.listByRecipient("agent-1")).toMatchObject([{ id: "agent", batchable: false }]);
+  await store.enqueue(makeInput({ id: "next", batchable: true }));
+  expect((await store.listByRecipient("agent-1")).map((item) => item.batchable)).toEqual([
+    false,
+    true,
+  ]);
+});
+
 interface AdapterFactory {
   name: string;
   create(): Promise<{ store: AgentMessageQueueStore; home?: string }>;

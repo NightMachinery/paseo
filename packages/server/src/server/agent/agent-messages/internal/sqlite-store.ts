@@ -69,11 +69,15 @@ export const ypaseoAgentMessageQueueBatchableSchema: SchemaModule = {
   name: "ypaseo_agent_message_queue_batchable",
   migrations: [
     {
-      up: (sql) =>
+      up: (sql) => {
+        // A later upstream may have added the column itself; then there is nothing to add.
+        const columns = sql.all<{ name: string }>("PRAGMA table_info(agent_message_queue_items)");
+        if (columns.some((column) => column.name === "batchable")) return;
         sql.exec(
           "ALTER TABLE agent_message_queue_items " +
             "ADD COLUMN batchable INTEGER CHECK (batchable IS NULL OR batchable IN (0, 1))",
-        ),
+        );
+      },
     },
   ],
 };

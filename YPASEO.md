@@ -329,8 +329,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `paseo send --batchable/--no-batchable`, the agent-scoped MCP `batchable`, and
   `docs/agent-lifecycle.md`. Tests `delivery.test.ts`, `durability.test.ts`,
   `store-contract.test.ts`, `mcp-server.test.ts`, CLI `send.test.ts`, `daemon-client.test.ts`.
-  Upstream PR #11630; drop when it merges, and then make sure the fork's schema module does not
-  add a column upstream's migration already added.
+  The fork's migration adds the column only when `PRAGMA table_info` does not list it yet, so a
+  database a later upstream already altered still opens (`store-contract.test.ts`). Upstream PR
+  #11630; drop when it merges. The reverse case cannot be fixed from here: a fork database already
+  has the column, so upstream's own `ADD COLUMN batchable` would fail on it with "duplicate column
+  name". When upstream ships the column, in that merge: make upstream's migration skip an existing
+  column the same way (a one-line fork guard, or ask upstream to write it so), check that its
+  column type and meaning match ours (0/1, null for rows saved before it), keep the fork's module
+  registered so its recorded version stays known, and test opening a database the fork migrated.
 - **Queues in the CLI and MCP, and Stop that shows what it held (queue-cli-view).**
   `paseo agent queue ls|cancel|send-now|resume` (`packages/cli/src/commands/agent/queue.ts`),
   held messages and the resume command after `paseo stop` (`stop.ts`) and MCP `cancel_agent`,
