@@ -422,10 +422,13 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     sequence, and while one is half typed from the page, the strokes that can follow and `C-g`.
     With modal keys off it adds nothing.
   - `packages/desktop/src/features/menu.ts`: the import and `ypaseoMinimizeMenuItem()` in
-    place of `{ role: "minimize" }` in the Window menu. It is the same item with an id, disabled
-    while modal keys are on, so that Cmd+M reaches the page (evil's "newer place") instead of
-    minimizing; macOS skips a disabled item's key equivalent, the way this file frees the zoom
-    keys during shortcut capture. With modal keys off it is the stock item.
+    place of `{ role: "minimize" }` in the Window menu. It is a Minimize item with an id, the
+    same label and Cmd+M, disabled while modal keys are on, so that Cmd+M reaches the page
+    (evil's "newer place") instead of minimizing; macOS skips a disabled item's key equivalent,
+    the way this file frees the zoom keys during shortcut capture. It has a click handler and no
+    role, like those zoom items, because on macOS Electron applies only the label and
+    accelerator of an item with a role and ignores `enabled`. With modal keys off it minimizes
+    as the stock item does.
 
   - `packages/app/src/keyboard/keyboard-shortcuts.ts`: the import, then two hooks. At the top
     of `resolveShortcutKeysForAction`, `ypaseoEvilShortcutKeys(...)` returns the keys to show

@@ -1,8 +1,11 @@
 // YPaseo fork: see YPASEO.md. The application menu's part in the modal key layer (evil). While
 // modal keys are on, Cmd+M goes to the page (evil binds it to "newer place"), so the Window menu's
-// Minimize item, whose role gives it Cmd+M, is disabled: macOS then passes the key on instead of
-// minimizing, the same way features/menu.ts frees the zoom keys while a shortcut is captured. With
-// modal keys off, Minimize and its Cmd+M are as stock. Evil's `SPC w m` minimizes through
+// Minimize item is disabled: macOS then passes the key on instead of minimizing, the same way
+// features/menu.ts frees the zoom keys while a shortcut is captured. The item is built without a
+// role, like those zoom items: on macOS Electron applies only the label and accelerator of an item
+// with a role (docs/tutorial/menus.md), so `enabled: false` on `role: "minimize"` did nothing and
+// Cmd+M went on minimizing.
+// With modal keys off, Minimize and its Cmd+M work as stock. Evil's `SPC w m` minimizes through
 // EVIL_MINIMIZE_COMMAND, and the renderer reports the modal-key state through
 // EVIL_MENU_KEYS_COMMAND when evil turns on or off.
 import { BrowserWindow, Menu } from "electron";
@@ -14,9 +17,21 @@ export const MINIMIZE_MENU_ITEM_ID = "ypaseo-minimize";
 
 let modalKeysOn = false;
 
+function windowToMinimize(): Electron.BaseWindow | undefined {
+  return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+}
+
 /** The Window menu's Minimize item; features/menu.ts puts it where `{ role: "minimize" }` was. */
 export function ypaseoMinimizeMenuItem(): Electron.MenuItemConstructorOptions {
-  return { role: "minimize", id: MINIMIZE_MENU_ITEM_ID, enabled: !modalKeysOn };
+  return {
+    id: MINIMIZE_MENU_ITEM_ID,
+    label: "Minimize",
+    accelerator: "CmdOrCtrl+M",
+    enabled: !modalKeysOn,
+    click: (_item, win) => {
+      (win ?? windowToMinimize())?.minimize();
+    },
+  };
 }
 
 /** Records whether modal keys are on and updates the menu in place. */
@@ -43,7 +58,7 @@ export function createEvilMenuCommandHandlers(): Record<string, DesktopCommandHa
       return null;
     },
     [EVIL_MINIMIZE_COMMAND]: () => {
-      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      const win = windowToMinimize();
       win?.minimize();
       return win !== undefined;
     },

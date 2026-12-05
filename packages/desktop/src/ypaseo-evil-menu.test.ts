@@ -35,11 +35,24 @@ describe("ypaseo evil menu", () => {
   });
 
   it("keeps Minimize (and its Cmd+M) as stock while modal keys are off", () => {
-    expect(ypaseoMinimizeMenuItem()).toEqual({
-      role: "minimize",
+    const item = ypaseoMinimizeMenuItem();
+    expect(item).toMatchObject({
       id: "ypaseo-minimize",
+      label: "Minimize",
+      accelerator: "CmdOrCtrl+M",
       enabled: true,
     });
+    // No role: on macOS Electron ignores `enabled` on an item with a role.
+    expect(item.role).toBeUndefined();
+  });
+
+  it("minimizes the window the menu names, or the focused one, when clicked", () => {
+    const click = ypaseoMinimizeMenuItem().click as (item: unknown, win: unknown) => void;
+    const named = { minimize: vi.fn() };
+    click({}, named);
+    expect(named.minimize).toHaveBeenCalledTimes(1);
+    click({}, undefined);
+    expect(electron.win.minimize).toHaveBeenCalledTimes(1);
   });
 
   it("disables Minimize while modal keys are on, in the live menu and in a rebuilt one", () => {
