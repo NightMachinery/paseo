@@ -453,7 +453,11 @@ test("a turn starting during dispatch preparation keeps receipts queued and join
   await delivery.close();
 });
 
-test("an interrupt takes the messages queued before it along in one replacing dispatch", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+test.each([
+  { batchable: undefined, ids: ["interrupt"], pending: true },
+  { batchable: true, ids: ["wait", "interrupt"], pending: false },
+])("an interrupt goes alone unless sent batchable (batchable=$batchable)", async (scenario) => {
   const clock = createClock();
   const sent: Array<{ ids: readonly string[]; behavior: string; idleOnly: boolean }> = [];
   const delivery = createAgentMessageDelivery({
@@ -482,11 +486,12 @@ test("an interrupt takes the messages queued before it along in one replacing di
     ...message,
     messageId: "interrupt",
     activeTurnBehavior: "interrupt",
+    batchable: scenario.batchable,
   });
   // No quiet window: the interrupt releases at admission.
   await interrupt.dispatched;
-  expect(sent).toEqual([{ ids: ["wait", "interrupt"], behavior: "interrupt", idleOnly: false }]);
-  expect(delivery.hasPending("parent")).toBe(false);
+  expect(sent).toEqual([{ ids: scenario.ids, behavior: "interrupt", idleOnly: false }]);
+  expect(delivery.hasPending("parent")).toBe(scenario.pending);
   await delivery.close();
   expect(sent).toHaveLength(1);
 });
@@ -1157,6 +1162,7 @@ function createRecipient(
       activeTurnBehavior: "queue" | "steer" | "interrupt",
       messageId = `m${next++}`,
       agentId = "sender",
+      batchable?: boolean,
     ) {
       void delivery.enqueue({
         recipientId: "recipient",
@@ -1164,6 +1170,7 @@ function createRecipient(
         messageId,
         text: messageId,
         activeTurnBehavior,
+        batchable,
       });
       return messageId;
     },
@@ -1278,8 +1285,9 @@ function createRecipient(
   };
 }
 
+// YPaseo fork: see YPASEO.md (queue-own-turn).
 test.each(["sender", "another-sender"])(
-  "a queued message that waited ten minutes is delivered ahead of a later interrupt from %s, never after it",
+  "a queued message that waited ten minutes keeps waiting through a later interrupt from %s, and gets its own turn",
   async (interrupter) => {
     const recipient = createRecipient();
     recipient.send("queue", "go-ahead", "sender");
@@ -1289,51 +1297,78 @@ test.each(["sender", "another-sender"])(
     recipient.send("interrupt", "pause", interrupter);
     await recipient.settle();
     expect(recipient.sent).toEqual([
-      { ids: ["go-ahead", "pause"], behavior: "interrupt", idleOnly: false, mode: undefined },
+      { ids: ["pause"], behavior: "interrupt", idleOnly: false, mode: undefined },
     ]);
 
     await recipient.endTurn();
     await recipient.tick();
-    expect(recipient.sent).toHaveLength(1);
+    expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["pause"], ["go-ahead"]]);
+    expect(recipient.sent[1]).toMatchObject({ idleOnly: true });
     expect(recipient.delivery.hasPending("recipient")).toBe(false);
     await recipient.delivery.close();
   },
 );
 
-test("a queued message admitted after an interrupt waits for the replacement turn to end", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn). The queued messages on either side of the
+// interrupt are batchable agent messages, so they share the turn after the replacement.
+test("queued messages around an interrupt wait for the replacement turn to end", async () => {
   const recipient = createRecipient();
   recipient.send("queue", "A");
   recipient.send("interrupt", "B");
   recipient.send("queue", "C");
   await recipient.tick();
-  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["A", "B"]]);
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["B"]]);
 
   await recipient.endTurn();
-  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["A", "B"], ["C"]]);
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["B"], ["A", "C"]]);
   expect(recipient.sent[1]).toMatchObject({ behavior: "steer", idleOnly: true });
   await recipient.delivery.close();
 });
 
-test("a steer enters the running turn at admission and carries the messages queued before it", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+test("a steer enters the running turn at admission alone, and the queued report gets the next turn", async () => {
   const recipient = createRecipient();
   recipient.send("queue", "report");
   recipient.send("steer", "course-correction");
   await recipient.settle();
   expect(recipient.sent).toEqual([
-    {
-      ids: ["report", "course-correction"],
-      behavior: "steer",
-      idleOnly: false,
-      mode: undefined,
-    },
+    { ids: ["course-correction"], behavior: "steer", idleOnly: false, mode: undefined },
   ]);
 
   await recipient.endTurn();
   await recipient.tick();
-  expect(recipient.sent).toHaveLength(1);
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([
+    ["course-correction"],
+    ["report"],
+  ]);
   await recipient.delivery.close();
 });
 
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+test("a steer sent batchable carries the batchable messages at the head of the queue", async () => {
+  const recipient = createRecipient();
+  recipient.send("queue", "report");
+  recipient.send("queue", "own-turn", "sender", false);
+  recipient.send("queue", "later-report");
+  recipient.send("steer", "course-correction", "sender", true);
+  await recipient.settle();
+  expect(recipient.sent).toEqual([
+    { ids: ["report", "course-correction"], behavior: "steer", idleOnly: false, mode: undefined },
+  ]);
+
+  await recipient.endTurn();
+  await recipient.tick();
+  await recipient.endTurn();
+  await recipient.tick();
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([
+    ["report", "course-correction"],
+    ["own-turn"],
+    ["later-report"],
+  ]);
+  await recipient.delivery.close();
+});
+
+// YPaseo fork: see YPASEO.md (queue-own-turn). Sent batchable, so it carries the report.
 test("a steer that misses the turn's end goes again with the messages it carries", async () => {
   const clock = createClock();
   let running = true;
@@ -1369,6 +1404,7 @@ test("a steer that misses the turn's end goes again with the messages it carries
     ...message,
     messageId: "steer",
     activeTurnBehavior: "steer",
+    batchable: true,
   });
   await expect(Promise.all([report.dispatched, steer.dispatched])).resolves.toEqual([
     "turn_started",
@@ -1416,7 +1452,7 @@ test.each([
     running: true,
     canSteer: true,
     guidance:
-      'Queued, not delivered yet. The agent is working and reads your message when its current turn ends. If the message cannot wait, send a short follow-up with activeTurnBehavior "steer" (it joins the running turn) or "interrupt" (it stops the turn and starts a new one). The follow-up carries this message ahead of it, so do not send this message again.',
+      'Queued, not delivered yet. The agent is working and reads your message when its current turn ends. If you need to send something now, use a separate message with activeTurnBehavior "steer" (it joins the running turn) or "interrupt" (it stops the turn and starts a new one). This queued message stays in the queue.',
   },
   {
     behavior: "queue",
@@ -1424,7 +1460,7 @@ test.each([
     canSteer: false,
     expectedBehavior: "queue",
     guidance:
-      'Queued, not delivered yet. The agent is working and reads your message when its current turn ends. If the message cannot wait, send a short follow-up with activeTurnBehavior "interrupt" (it stops the turn and starts a new one). This agent\'s provider cannot steer, so "steer" also waits until the current turn ends. The follow-up carries this message ahead of it, so do not send this message again.',
+      'Queued, not delivered yet. The agent is working and reads your message when its current turn ends. If you need to send something now, use a separate message with activeTurnBehavior "interrupt" (it stops the turn and starts a new one). This agent\'s provider cannot steer, so "steer" also waits until the current turn ends. This queued message stays in the queue.',
   },
   {
     behavior: "steer",
@@ -1439,7 +1475,7 @@ test.each([
     canSteer: false,
     expectedBehavior: "queue",
     guidance:
-      'Queued, not delivered yet. The agent is working and reads your message when its current turn ends. If the message cannot wait, send a short follow-up with activeTurnBehavior "interrupt" (it stops the turn and starts a new one). This agent\'s provider cannot steer, so "steer" also waits until the current turn ends. The follow-up carries this message ahead of it, so do not send this message again.',
+      'Queued, not delivered yet. The agent is working and reads your message when its current turn ends. If you need to send something now, use a separate message with activeTurnBehavior "interrupt" (it stops the turn and starts a new one). This agent\'s provider cannot steer, so "steer" also waits until the current turn ends. This queued message stays in the queue.',
   },
   {
     behavior: "interrupt",
@@ -1491,10 +1527,8 @@ test("an interrupt is dispatched at admission while other messages keep arriving
   }
   recipient.send("interrupt", "pause-again");
   await recipient.settle();
-  expect(recipient.sent.at(-1)).toMatchObject({
-    ids: ["report-0", "report-1", "report-2", "report-3", "report-4", "pause-again"],
-    behavior: "interrupt",
-  });
+  // YPaseo fork: see YPASEO.md (queue-own-turn). The interrupt goes alone.
+  expect(recipient.sent.at(-1)).toMatchObject({ ids: ["pause-again"], behavior: "interrupt" });
   await recipient.delivery.close();
 });
 
@@ -1511,12 +1545,15 @@ test("steady arrivals cannot keep an idle recipient's quiet window open past ten
   await recipient.delivery.close();
 });
 
-test("the provider receives every queued message in admission order while direct prompts run alone", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn). A steer or interrupt goes ahead of the messages
+// waiting for the turn to end, so the order holds among the queued messages.
+test("the provider receives queued messages in admission order and direct prompts alone", async () => {
   const actions = ["queue", "steer", "interrupt", "person", "stop", "end-turn", "tick"] as const;
   const length = 5;
   for (let scenario = 0; scenario < actions.length ** length; scenario++) {
     const recipient = createRecipient();
     const queuedAdmitted: string[] = [];
+    const urgentAdmitted = new Set<string>();
     const personPrompts: string[] = [];
     const script: string[] = [];
     let rest = scenario;
@@ -1530,7 +1567,11 @@ test("the provider receives every queued message in admission order while direct
       else if (action === "person") {
         personPrompts.push(`person-${step}`);
         await recipient.person(`person-${step}`, `person-${step}`);
-      } else queuedAdmitted.push(recipient.send(action));
+      } else {
+        const id = recipient.send(action);
+        queuedAdmitted.push(id);
+        if (action !== "queue") urgentAdmitted.add(id);
+      }
       await recipient.settle();
     }
     // Let every remaining message out: windows close, turns end, and a last prompt releases
@@ -1540,13 +1581,18 @@ test("the provider receives every queued message in admission order while direct
       await recipient.endTurn();
     }
     await recipient.person("last", "last");
-    await recipient.endTurn();
-    await recipient.tick();
+    // YPaseo fork: each held message may need a turn of its own.
+    for (let i = 0; i < 5; i++) {
+      await recipient.endTurn();
+      await recipient.tick();
+    }
     const personSet = new Set([...personPrompts, "last"]);
-    expect(
-      recipient.received.filter((id) => !personSet.has(id)),
-      script.join(" → "),
-    ).toEqual(queuedAdmitted);
+    expectOwnTurnOrder({
+      arrived: recipient.received.filter((id) => !personSet.has(id)),
+      admitted: queuedAdmitted,
+      urgent: urgentAdmitted,
+      label: script.join(" → "),
+    });
     expect(
       recipient.received.filter((id) => personSet.has(id)),
       script.join(" → "),
@@ -1556,6 +1602,23 @@ test("the provider receives every queued message in admission order while direct
   }
 });
 
+/**
+ * YPaseo fork: see YPASEO.md (queue-own-turn). Every message arrives once, and plain queued
+ * messages keep admission order among themselves. A steer or interrupt may go ahead of them, and
+ * one a Stop held waits like a queued message, so a later one may pass it.
+ */
+function expectOwnTurnOrder(input: {
+  arrived: string[];
+  admitted: string[];
+  urgent: ReadonlySet<string>;
+  label: string;
+}): void {
+  const { arrived, admitted, urgent, label } = input;
+  expect([...arrived].sort(), label).toEqual([...admitted].sort());
+  const queuedOnly = (ids: string[]) => ids.filter((id) => !urgent.has(id));
+  expect(queuedOnly(arrived), label).toEqual(queuedOnly(admitted));
+}
+
 test("order and Stop hold for every short interleaving while the provider is slow to answer", async () => {
   const actions = ["queue", "interrupt", "person", "stop", "tick", "hold", "answer"] as const;
   const length = 5;
@@ -1564,6 +1627,7 @@ test("order and Stop hold for every short interleaving while the provider is slo
     // steps behind a dispatch the provider has not answered yet.
     const recipient = createRecipient({ outOfBand: () => false });
     const queuedAdmitted: string[] = [];
+    const urgentAdmitted = new Set<string>();
     const personPrompts: string[] = [];
     const admittedAt = new Map<string, number>();
     const script: string[] = [];
@@ -1578,7 +1642,11 @@ test("order and Stop hold for every short interleaving while the provider is slo
       provider = undefined;
       stoppedWhileHeld = false;
     };
-    /** After a Stop, no queue dispatch carries only messages from before it unless reopened. */
+    /**
+     * After a Stop, no queue dispatch carries only messages from before it unless reopened.
+     * YPaseo fork: see YPASEO.md (queue-own-turn). A message admitted after the Stop reopens the
+     * queue, which then goes in admission order, each message in its own turn.
+     */
     const checkStop = () => {
       for (const dispatch of recipient.sent.slice(checked)) {
         const newest = Math.max(...dispatch.ids.map((id) => admittedAt.get(id) ?? -1));
@@ -1608,7 +1676,10 @@ test("order and Stop hold for every short interleaving while the provider is slo
       } else {
         const id = recipient.send(action);
         queuedAdmitted.push(id);
+        if (action !== "queue") urgentAdmitted.add(id);
         admittedAt.set(id, step);
+        // YPaseo fork: an admission after a Stop reopens the queue in admission order.
+        lastStop = -1;
       }
       await recipient.settle();
       checkStop();
@@ -1622,17 +1693,22 @@ test("order and Stop hold for every short interleaving while the provider is slo
       await recipient.endTurn();
     }
     await recipient.person("last", "last");
-    await recipient.endTurn();
-    await recipient.tick();
+    // YPaseo fork: each held message may need a turn of its own.
+    for (let i = 0; i < 5; i++) {
+      await recipient.endTurn();
+      await recipient.tick();
+    }
     // A turn the provider refused is sent again, so each prompt counts where it last arrived.
     const arrived = recipient.received.filter(
       (id, index) => recipient.received.lastIndexOf(id) === index,
     );
     const personSet = new Set([...personPrompts, "last"]);
-    expect(
-      arrived.filter((id) => !personSet.has(id)),
-      script.join(" → "),
-    ).toEqual(queuedAdmitted);
+    expectOwnTurnOrder({
+      arrived: arrived.filter((id) => !personSet.has(id)),
+      admitted: queuedAdmitted,
+      urgent: urgentAdmitted,
+      label: script.join(" → "),
+    });
     expect(
       arrived.filter((id) => personSet.has(id)),
       script.join(" → "),
@@ -1751,7 +1827,8 @@ test("a person's direct prompt leaves older queued messages intact while preserv
   await recipient.delivery.close();
 });
 
-test("an interrupt sent after a person's prompt carries queued messages ahead of it", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+test("an interrupt sent batchable after a person's prompt carries queued messages ahead of it", async () => {
   const recipient = createRecipient();
   const provider = recipient.holdProviderAnswer();
   recipient.send("interrupt", "first");
@@ -1759,7 +1836,7 @@ test("an interrupt sent after a person's prompt carries queued messages ahead of
 
   recipient.send("queue", "older");
   const person = recipient.person("stop and wait", "person-1");
-  recipient.send("interrupt", "newer");
+  recipient.send("interrupt", "newer", "sender", true);
   await provider.accept();
 
   expect((await person).prompt).toBe("stop and wait");
@@ -1769,6 +1846,7 @@ test("an interrupt sent after a person's prompt carries queued messages ahead of
   await recipient.delivery.close();
 });
 
+// YPaseo fork: see YPASEO.md (queue-own-turn). Sent batchable, so it carries "older".
 test("a queue step already in line picks up an interrupt sent after a non-sweeping person's prompt", async () => {
   // The provider is offered waiting messages as commands, so a closed window lines up a
   // queue step behind the dispatch in flight.
@@ -1780,7 +1858,7 @@ test("a queue step already in line picks up an interrupt sent after a non-sweepi
   await recipient.tick();
 
   const person = recipient.person("stop and wait", "person-1");
-  recipient.send("interrupt", "newer");
+  recipient.send("interrupt", "newer", "sender", true);
   recipient.send("queue", "newest");
   await provider.accept();
 
@@ -1811,15 +1889,18 @@ test("Stop holds an interrupt that was still waiting for the provider", async ()
   expect(recipient.delivery.hasPending("recipient")).toBe(false);
 
   // Neither message is lost: both remain held while the person's direct prompt runs alone, then
-  // both release once that turn ends.
+  // they release once that turn ends. YPaseo fork: see YPASEO.md (queue-own-turn). Each held
+  // interrupt waits like a queued message that travels alone, so each gets a turn of its own.
   expect((await recipient.person("continue", "person-1")).prompt).toBe("continue");
   await recipient.endTurn();
   expect(recipient.sent.at(-1)).toEqual({
-    ids: ["first", "second"],
+    ids: ["first"],
     behavior: "steer",
     idleOnly: true,
     mode: undefined,
   });
+  await recipient.endTurn();
+  expect(recipient.sent.at(-1)).toMatchObject({ ids: ["second"], idleOnly: true });
   await recipient.delivery.close();
 });
 
@@ -1836,12 +1917,20 @@ test("a held interrupt waits like any other message once a later message release
   await recipient.settle();
   expect(recipient.ids()).toEqual(["first"]);
   await recipient.tick();
+  // YPaseo fork: see YPASEO.md (queue-own-turn). In admission order, each in its own turn.
   expect(recipient.sent.at(-1)).toEqual({
-    ids: ["first", "second", "later"],
+    ids: ["first"],
     behavior: "steer",
     idleOnly: true,
     mode: undefined,
   });
+  await recipient.endTurn();
+  await recipient.endTurn();
+  expect(recipient.sent.map((dispatch) => dispatch.ids).slice(-3)).toEqual([
+    ["first"],
+    ["second"],
+    ["later"],
+  ]);
   await recipient.delivery.close();
 });
 
@@ -1873,10 +1962,13 @@ test("queued messages remain queued when the provider rejects a direct prompt an
     items: [{ id: "report", state: "queued", held: true }],
   });
 
-  // A subsequent interrupt carries the older `report` ahead of it.
+  // YPaseo fork: see YPASEO.md (queue-own-turn). A subsequent interrupt goes alone and reopens
+  // the queue; the older `report` follows once its turn ends.
   recipient.send("interrupt", "pause");
   await recipient.settle();
-  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["report", "pause"]]);
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["pause"]]);
+  await recipient.endTurn();
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["pause"], ["report"]]);
   await expect(report.dispatched).resolves.toBe("turn_started");
   await recipient.delivery.close();
 });
@@ -1922,7 +2014,8 @@ test("an interrupt the provider runs as a command beside the turn takes no queue
   await recipient.endTurn();
   expect(recipient.ids()).toEqual(["report"]);
 
-  // An interrupt the provider declines to run beside the turn replaces it, queue first.
+  // An interrupt the provider declines to run beside the turn replaces it. YPaseo fork: see
+  // YPASEO.md (queue-own-turn). It goes alone, so the queued report keeps waiting.
   recipient.send("queue", "another-report");
   const plain = await recipient.delivery.enqueue({
     recipientId: "recipient",
@@ -1932,10 +2025,8 @@ test("an interrupt the provider runs as a command beside the turn takes no queue
     activeTurnBehavior: "interrupt",
   });
   await expect(plain.dispatched).resolves.toBe("turn_started");
-  expect(recipient.sent.at(-1)).toMatchObject({
-    ids: ["another-report", "pause"],
-    behavior: "interrupt",
-  });
+  expect(recipient.sent.at(-1)).toMatchObject({ ids: ["pause"], behavior: "interrupt" });
+  expect(recipient.delivery.hasPending("recipient")).toBe(true);
   await recipient.delivery.close();
 });
 
@@ -1954,14 +2045,15 @@ test("an interrupt keeps its place ahead of a later person's prompt when a queue
   await provider.accept();
 
   // The interrupt replaces the turn itself; the person's prompt follows it and carries nothing.
+  // YPaseo fork: see YPASEO.md (queue-own-turn). The interrupt goes alone; "older" keeps waiting.
   expect((await person).prompt).toBe("carry on");
   expect(recipient.sent.at(-1)).toEqual({
-    ids: ["older", "pause"],
+    ids: ["pause"],
     behavior: "interrupt",
     idleOnly: false,
     mode: undefined,
   });
-  expect(recipient.received).toEqual(["first", "older", "pause", "person-1"]);
+  expect(recipient.received).toEqual(["first", "pause", "person-1"]);
   await recipient.delivery.close();
 });
 
@@ -1977,11 +2069,14 @@ test("an interrupt that was waiting when Stop arrived stays held when a later me
   await manager.release();
   expect(recipient.sent).toEqual([]);
 
-  // The held interrupt goes with the later message, as a steer.
+  // The held interrupt goes first, as a steer that waited for the turn to end. YPaseo fork: see
+  // YPASEO.md (queue-own-turn). It travels alone, and the later message gets the next turn.
   await recipient.tick();
   expect(recipient.sent).toEqual([
-    { ids: ["pause", "later"], behavior: "steer", idleOnly: true, mode: undefined },
+    { ids: ["pause"], behavior: "steer", idleOnly: true, mode: undefined },
   ]);
+  await recipient.endTurn();
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([["pause"], ["later"]]);
   await recipient.delivery.close();
 });
 
@@ -2058,9 +2153,17 @@ test("a queue step reserved before Stop releases nothing once the queue reopens"
   await provider.refuse(new Error("run was canceled before its turn started"));
   await recipient.settle();
 
-  // One turn after the Stop: the held messages, then the interrupt that follows them.
+  // YPaseo fork: see YPASEO.md (queue-own-turn). The interrupt admitted after the Stop goes
+  // first, alone, and reopens the queue; the held messages follow in admission order.
   expect(recipient.sent.slice(1)).toEqual([
-    { ids: ["first", "older", "newer"], behavior: "interrupt", idleOnly: false, mode: undefined },
+    { ids: ["newer"], behavior: "interrupt", idleOnly: false, mode: undefined },
+  ]);
+  await recipient.endTurn();
+  await recipient.endTurn();
+  expect(recipient.sent.slice(1).map((dispatch) => dispatch.ids)).toEqual([
+    ["newer"],
+    ["first"],
+    ["older"],
   ]);
   await recipient.delivery.close();
 });
@@ -2240,16 +2343,15 @@ test("multiple queued non-agent and agent messages preserve FIFO order and user 
   expect(delivery.withdrawPending("agent-1", () => true)).toBe(1);
   await expect(second.dispatched).rejects.toMatchObject({ name: "AbortError" });
 
+  // YPaseo fork: see YPASEO.md (queue-own-turn). Each queued person message starts a turn of its
+  // own, sent unwrapped, in admission order.
   running = false;
   for (const listener of listeners) listener("agent-1");
-  await Promise.all([first.dispatched, third.dispatched]);
+  await first.dispatched;
+  for (const listener of listeners) listener("agent-1");
+  await third.dispatched;
 
-  expect(sent).toHaveLength(1);
-  expect(String(sent[0])).not.toContain('kind="agent-message"');
-  expect(parseAgentMessages(String(sent[0]))).toEqual([
-    { id: "user-1", source: null, text: "First user decision" },
-    { id: "user-2", source: null, text: "Second user decision" },
-  ]);
+  expect(sent).toEqual(["First user decision", "Second user decision"]);
   await delivery.close();
 });
 
@@ -2489,8 +2591,10 @@ test("an agent's steer behind a queued switch does not cut the running turn to s
   await recipient.tick();
   expect(recipient.sent).toEqual([]);
 
+  // YPaseo fork: see YPASEO.md (queue-own-turn). The steer then joins the turn the switch
+  // started, on the target provider.
   await recipient.endTurn();
-  expect(recipient.sent.map(({ ids }) => ids)).toEqual([["switch"]]);
+  expect(recipient.sent.map(({ ids }) => ids)).toEqual([["switch"], ["nudge"]]);
   await recipient.delivery.close();
 });
 
@@ -2725,32 +2829,34 @@ test("an agent urgent interrupt with a conflicting mode does not merge a queued 
     sessionMode: "bypassPermissions",
     activeTurnBehavior: "interrupt",
   });
-  await expect(planned.dispatched).resolves.toBe("turn_started");
+  // YPaseo fork: see YPASEO.md (queue-own-turn). The interrupt goes alone, in its own mode, and
+  // the plan-mode message waits for the replacement turn to end.
+  await expect(urgent.dispatched).resolves.toBe("turn_started");
   await recipient.settle();
 
   expect(recipient.sent).toEqual([
     {
-      ids: ["plan-1"],
+      ids: ["urgent-broad"],
       behavior: "interrupt",
       idleOnly: false,
-      mode: "plan",
+      mode: "bypassPermissions",
     },
   ]);
 
   await recipient.endTurn();
-  await expect(urgent.dispatched).resolves.toBe("turn_started");
+  await expect(planned.dispatched).resolves.toBe("turn_started");
   expect(recipient.sent).toEqual([
     {
-      ids: ["plan-1"],
+      ids: ["urgent-broad"],
       behavior: "interrupt",
       idleOnly: false,
-      mode: "plan",
+      mode: "bypassPermissions",
     },
     {
-      ids: ["urgent-broad"],
+      ids: ["plan-1"],
       behavior: "steer",
       idleOnly: true,
-      mode: "bypassPermissions",
+      mode: "plan",
     },
   ]);
   await recipient.delivery.close();
@@ -3304,19 +3410,17 @@ test.each(["steer", "interrupt"] as const)(
       ],
     });
 
-    // After the turn settles, the queued items dispatch normally in FIFO order.
+    // After the turn settles, the queued items dispatch normally in FIFO order. YPaseo fork:
+    // see YPASEO.md (queue-own-turn). The person's queued message gets a turn of its own.
+    await recipient.endTurn();
     await recipient.endTurn();
     await expect(Promise.all([finishNotice.dispatched, userQueued.dispatched])).resolves.toEqual([
       "turn_started",
       "turn_started",
     ]);
     expect(recipient.sent).toEqual([
-      {
-        ids: ["notif-1", "user-q1"],
-        behavior: "steer",
-        idleOnly: true,
-        mode: undefined,
-      },
+      { ids: ["notif-1"], behavior: "steer", idleOnly: true, mode: undefined },
+      { ids: ["user-q1"], behavior: "steer", idleOnly: true, mode: undefined },
     ]);
     expect(await recipient.delivery.list("recipient")).toEqual({ held: false, items: [] });
     await recipient.delivery.close();
@@ -3406,7 +3510,9 @@ test("a direct prompt while idle with a Stop-held queue runs alone, unpauses the
   await recipient.delivery.close();
 });
 
-test("parallel finish notifications with activeTurnBehavior steer batch within the 2-second quiet window into one steer", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn). A steer travels alone, so each notice
+// steers on its own once the quiet window closes; queued notices share the turn after it ends.
+test("parallel finish notifications with activeTurnBehavior steer wait out the 2-second quiet window, then steer one by one", async () => {
   const recipient = createRecipient();
   const child1 = await recipient.delivery.enqueue({
     recipientId: "recipient",
@@ -3434,12 +3540,41 @@ test("parallel finish notifications with activeTurnBehavior steer batch within t
     expect(child2.dispatched).resolves.toBe("turn_started"),
   ]);
   expect(recipient.sent).toEqual([
-    { ids: ["finish-1", "finish-2"], behavior: "steer", idleOnly: false, mode: undefined },
+    { ids: ["finish-1"], behavior: "steer", idleOnly: false, mode: undefined },
+    { ids: ["finish-2"], behavior: "steer", idleOnly: false, mode: undefined },
   ]);
   await recipient.delivery.close();
 });
 
-test("agent and finish steers never sweep human-queued items ahead of them while still carrying earlier agent-queued items", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+test("parallel queued finish notifications share the turn after the running one ends", async () => {
+  const recipient = createRecipient();
+  const notices = [];
+  for (const id of ["finish-1", "finish-2"]) {
+    notices.push(
+      await recipient.delivery.enqueue({
+        recipientId: "recipient",
+        messageId: id,
+        source: { kind: "agent-notification", agentId: id, title: id, event: "finished" },
+        text: `${id} done`,
+        activeTurnBehavior: "queue",
+      }),
+    );
+  }
+  await recipient.tick();
+  expect(recipient.sent).toEqual([]);
+
+  await recipient.endTurn();
+  await Promise.all(notices.map((notice) => notice.dispatched));
+  expect(recipient.sent).toEqual([
+    { ids: ["finish-1", "finish-2"], behavior: "steer", idleOnly: true, mode: undefined },
+  ]);
+  await recipient.delivery.close();
+});
+
+// YPaseo fork: see YPASEO.md (queue-own-turn). A finish steer goes alone; the queued
+// messages behind the running turn each get the turn their kind allows after it ends.
+test("agent and finish steers never sweep human-queued items ahead of them, nor agent-queued items", async () => {
   const recipient = createRecipient();
   const humanQueued = await recipient.delivery.enqueue({
     recipientId: "recipient",
@@ -3463,17 +3598,17 @@ test("agent and finish steers never sweep human-queued items ahead of them while
   });
 
   await recipient.tick(2000);
-  await Promise.all([
-    expect(agentQueued.dispatched).resolves.toBe("turn_started"),
-    expect(finishSteer.dispatched).resolves.toBe("turn_started"),
-  ]);
-  // Human-queued item stayed intact while the agent/finish batch steered.
+  await expect(finishSteer.dispatched).resolves.toBe("turn_started");
+  // Both queued items stayed intact while the finish notice steered.
   expect(recipient.sent).toEqual([
-    { ids: ["agent-q1", "finish-1"], behavior: "steer", idleOnly: false, mode: undefined },
+    { ids: ["finish-1"], behavior: "steer", idleOnly: false, mode: undefined },
   ]);
   expect(await recipient.delivery.list("recipient")).toMatchObject({
     held: false,
-    items: [{ id: "human-q1", state: "queued" }],
+    items: [
+      { id: "human-q1", state: "queued" },
+      { id: "agent-q1", state: "queued" },
+    ],
   });
 
   await recipient.endTurn();
@@ -3484,6 +3619,9 @@ test("agent and finish steers never sweep human-queued items ahead of them while
     idleOnly: true,
     mode: undefined,
   });
+  await recipient.endTurn();
+  await expect(agentQueued.dispatched).resolves.toBe("turn_started");
+  expect(recipient.sent[2]).toMatchObject({ ids: ["agent-q1"], idleOnly: true });
   await recipient.delivery.close();
 });
 
@@ -3731,10 +3869,11 @@ test("finish notice after waiting human message does not demote phase to collect
   await expect(humanQueued.dispatched).resolves.toBe("turn_started");
   expect(sent[0]).toEqual({ ids: ["human-q1"], idleOnly: true });
 
-  // finish-1 follows after human-q1 settles (not ahead of it).
+  // finish-1 follows after human-q1 settles (not ahead of it). YPaseo fork: see YPASEO.md
+  // (queue-own-turn). It is still a steer, released on its own rather than with an idle batch.
   notifyTurnEnd?.("parent");
   await expect(finishNotice.dispatched).resolves.toBe("turn_started");
-  expect(sent[1]).toEqual({ ids: ["finish-1"], idleOnly: true });
+  expect(sent[1]).toEqual({ ids: ["finish-1"], idleOnly: false });
 
   await delivery.close();
 });
@@ -3849,14 +3988,49 @@ test("finish notices under a waiting human message still honor the 10-second col
   }
   await new Promise<void>((resolve) => setImmediate(resolve));
 
-  expect(sent).toEqual([
-    {
-      ids: finishIds,
+  // YPaseo fork: see YPASEO.md (queue-own-turn). Each steer goes on its own.
+  expect(sent).toEqual(
+    finishIds.map((id) => ({
+      ids: [id],
       behavior: "steer",
       idleOnly: false,
-    },
-  ]);
+    })),
+  );
   expect((await delivery.list("parent")).items.map((item) => item.id)).toEqual(["human-q1"]);
 
   await delivery.close();
+});
+
+// YPaseo fork: see YPASEO.md (queue-own-turn).
+test("adjacent batchable messages share a turn, and anything else starts a turn of its own", async () => {
+  const recipient = createRecipient();
+  const person = (messageId: string, batchable?: boolean) =>
+    void recipient.delivery.enqueue({
+      recipientId: "recipient",
+      messageId,
+      text: messageId,
+      activeTurnBehavior: "queue",
+      batchable,
+    });
+  recipient.send("queue", "a1");
+  recipient.send("queue", "a2");
+  person("p1");
+  recipient.send("queue", "a3");
+  recipient.send("queue", "a4", "sender", false);
+  recipient.send("queue", "a5");
+  person("p2", true);
+  recipient.send("queue", "a6");
+  await recipient.tick();
+  expect(recipient.sent).toEqual([]);
+
+  for (let turn = 0; turn < 6; turn++) await recipient.endTurn();
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([
+    ["a1", "a2"],
+    ["p1"],
+    ["a3"],
+    ["a4"],
+    ["a5", "p2", "a6"],
+  ]);
+  expect(recipient.delivery.hasPending("recipient")).toBe(false);
+  await recipient.delivery.close();
 });

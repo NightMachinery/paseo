@@ -14,8 +14,9 @@ interface Admission {
   immediateWhenIdle?: boolean;
 }
 
-const DO_NOT_REPEAT =
-  "The follow-up carries this message ahead of it, so do not send this message again.";
+// YPaseo fork: see YPASEO.md (queue-own-turn). A steer or an interrupt goes on its own, so the
+// queued message keeps its place instead of riding along.
+const STAYS_QUEUED = "This queued message stays in the queue.";
 
 /**
  * Tells the sender, at admission, what happens to its message and how to change it. Built from
@@ -31,9 +32,9 @@ export function describeAgentMessage(admission: Admission): string {
     const waiting =
       "Queued, not delivered yet. The agent is working and reads your message when its current turn ends.";
     const followUp = canSteer
-      ? 'If the message cannot wait, send a short follow-up with activeTurnBehavior "steer" (it joins the running turn) or "interrupt" (it stops the turn and starts a new one).'
-      : 'If the message cannot wait, send a short follow-up with activeTurnBehavior "interrupt" (it stops the turn and starts a new one). This agent\'s provider cannot steer, so "steer" also waits until the current turn ends.';
-    return `${waiting} ${followUp} ${DO_NOT_REPEAT}`;
+      ? 'If you need to send something now, use a separate message with activeTurnBehavior "steer" (it joins the running turn) or "interrupt" (it stops the turn and starts a new one).'
+      : 'If you need to send something now, use a separate message with activeTurnBehavior "interrupt" (it stops the turn and starts a new one). This agent\'s provider cannot steer, so "steer" also waits until the current turn ends.';
+    return `${waiting} ${followUp} ${STAYS_QUEUED}`;
   }
   if (!running) return "The agent is idle, so your message starts a turn now.";
   if (activeTurnBehavior === "interrupt")

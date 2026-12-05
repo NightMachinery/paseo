@@ -4089,7 +4089,8 @@ describe("send_agent_prompt MCP tool", () => {
       steering: "accepted",
       applied: "queue",
       outcome: "queued",
-      guidance: 'or "interrupt" (it stops the turn and starts a new one). The follow-up carries',
+      guidance:
+        'or "interrupt" (it stops the turn and starts a new one). This queued message stays',
     },
     {
       agentScoped: true,
@@ -4807,15 +4808,23 @@ describe("send_agent_prompt MCP tool", () => {
             items: [{ text: "Replacement task", state: "queued" }],
           });
           expect(parentClient.sessions[0]!.prompts).toHaveLength(0);
-          // The next message carries the held one, so its sender hears about that turn.
-          await invokeToolWithParsedInput(tool, {
-            agentId: child.id,
-            prompt: "Recovery",
-            notifyOnFinish: false,
-          });
-          expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Replacement task");
+          // YPaseo fork: see YPASEO.md (queue-own-turn). The next message reopens the queue and
+          // goes alone; the held one follows in a turn of its own, and its sender hears about it.
+          await invokeToolWithParsedInput(
+            tool,
+            { agentId: child.id, prompt: "Recovery", notifyOnFinish: false },
+            false,
+          );
+          await vi.waitFor(() =>
+            expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Recovery"),
+          );
           expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Recovery");
+          expect(String(childClient.sessions[0]!.prompts.at(-1))).not.toContain("Replacement task");
           childClient.sessions[0]!.finishTurn("Recovered");
+          await vi.waitFor(() =>
+            expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Replacement task"),
+          );
+          childClient.sessions[0]!.finishTurn("Replaced");
           await vi.waitFor(() => expect(parentClient.sessions[0]!.prompts).toHaveLength(1));
         }
       } finally {
@@ -5206,46 +5215,57 @@ describe("message order for one recipient", () => {
     };
   }
 
-  it("an interrupt delivers the message queued before it first, in the same turn", async () => {
+  // YPaseo fork: see YPASEO.md (queue-own-turn).
+  it("an interrupt goes alone, and the message queued before it gets the next turn", async () => {
     const recipient = await setupRecipient();
     try {
       await recipient.agentSends("Go ahead and cut the release");
       recipient.advance(10 * 60_000);
       expect(recipient.session.prompts).toHaveLength(1);
 
-      await recipient.agentSends("Pause the release", "interrupt");
+      // The queued message stays, so wait for the interrupt itself rather than the whole queue.
+      await recipient.agentSends("Pause the release", "interrupt", false);
+      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(2));
 
       expect(recipient.prompt(1)).toEqual([
-        { from: recipient.senderId, text: "Go ahead and cut the release" },
         { from: recipient.senderId, text: "Pause the release" },
       ]);
-      // The older steer is spent: the pause turn ending starts nothing.
       recipient.session.finishTurn();
       recipient.advance(10 * 60_000);
+      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(3));
+      recipient.session.finishTurn();
       await recipient.settled();
-      expect(recipient.session.prompts).toHaveLength(2);
-      expect(recipient.agentManager.getAgent(recipient.recipientId)?.lifecycle).toBe("idle");
+      expect(recipient.session.prompts).toHaveLength(3);
+      expect(recipient.prompt(2)).toEqual([
+        { from: recipient.senderId, text: "Go ahead and cut the release" },
+      ]);
     } finally {
       await recipient.cleanup();
     }
   });
 
-  it("a steer carries the message queued before it into the running turn", async () => {
+  // YPaseo fork: see YPASEO.md (queue-own-turn).
+  it("a steer joins the running turn alone, and the message queued before it waits for the turn to end", async () => {
     const recipient = await setupRecipient({ steerResult: "accepted" });
     try {
       await recipient.agentSends("Report the test results");
-      await recipient.agentSends("Use the staging database", "steer");
+      await recipient.agentSends("Use the staging database", "steer", false);
+      await vi.waitFor(() => expect(recipient.session.steeredPrompts).toHaveLength(1));
 
       expect(recipient.session.prompts).toHaveLength(1);
       expect(
         parseAgentMessages(String(recipient.session.steeredPrompts[0]))?.map(
           (message) => message.text,
         ),
-      ).toEqual(["Report the test results", "Use the staging database"]);
+      ).toEqual(["Use the staging database"]);
       recipient.session.finishTurn();
       recipient.advance(10 * 60_000);
+      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(2));
+      recipient.session.finishTurn();
       await recipient.settled();
-      expect(recipient.session.prompts).toHaveLength(1);
+      expect(recipient.prompt(1)).toEqual([
+        { from: recipient.senderId, text: "Report the test results" },
+      ]);
     } finally {
       await recipient.cleanup();
     }
@@ -5401,12 +5421,16 @@ describe("message order for one recipient", () => {
       await person;
       expect(recipient.session.prompts).toHaveLength(2);
 
-      // The interrupt from before the Stop waits for the later steer's quiet window.
+      // The interrupt from before the Stop waits for the later message's quiet window.
+      // YPaseo fork: see YPASEO.md (queue-own-turn). Then each goes in a turn of its own.
+      recipient.advance(2000);
+      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(3));
+      expect(recipient.prompt(2)).toEqual([{ from: recipient.senderId, text: "Skip the backup" }]);
+      recipient.session.finishTurn();
       recipient.advance(2000);
       await recipient.settled();
-      expect(recipient.session.prompts).toHaveLength(3);
-      expect(recipient.prompt(2)).toEqual([
-        { from: recipient.senderId, text: "Skip the backup" },
+      expect(recipient.session.prompts).toHaveLength(4);
+      expect(recipient.prompt(3)).toEqual([
         { from: recipient.senderId, text: "Use the staging database" },
       ]);
     } finally {
@@ -5414,7 +5438,8 @@ describe("message order for one recipient", () => {
     }
   });
 
-  it("the first interrupt after Stop takes the held messages along in one turn", async () => {
+  // YPaseo fork: see YPASEO.md (queue-own-turn).
+  it("the first interrupt after Stop goes alone, and the held messages follow in turns of their own", async () => {
     const recipient = await setupRecipient();
     try {
       recipient.session.holdTurnStart();
@@ -5432,13 +5457,20 @@ describe("message order for one recipient", () => {
       providerStops();
       await stopping;
       await person;
-      await recipient.settled();
-
-      expect(recipient.session.prompts).toHaveLength(3);
+      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(3));
       expect(recipient.prompt(2)).toEqual([
-        { from: recipient.senderId, text: "Skip the backup" },
-        { from: recipient.senderId, text: "Use the staging database" },
         { from: recipient.senderId, text: "Stop after the schema step" },
+      ]);
+      recipient.session.finishTurn();
+      recipient.advance(2000);
+      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(4));
+      recipient.session.finishTurn();
+      recipient.advance(2000);
+      await recipient.settled();
+      expect(recipient.session.prompts).toHaveLength(5);
+      expect([recipient.prompt(3), recipient.prompt(4)]).toEqual([
+        [{ from: recipient.senderId, text: "Skip the backup" }],
+        [{ from: recipient.senderId, text: "Use the staging database" }],
       ]);
     } finally {
       await recipient.cleanup();
