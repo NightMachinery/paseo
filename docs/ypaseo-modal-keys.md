@@ -118,7 +118,8 @@ useful keys:
 - `SPC 1` to `SPC 9`: the workspace in that place in the sidebar.
 - `SPC SPC`: find anything. One list of every workspace, the open workspace's tabs, the agents
   of other workspaces, and every command `M-x` runs, each row tagged with its kind. With nothing
-  typed, what you picked here recently comes first, then the workspaces in sidebar order.
+  typed, the workspaces you visited most recently come first, then what you picked here recently,
+  then the other workspaces. The workspaces always stand in the order `SPC RET` shows them.
 - `SPC RET` (and `SPC s w`): switch workspace. The workspaces you visited most recently come
   first (the order `Cmd+N` walks), then the ones you picked here, then the sidebar's order; the
   one you are in is listed but never first. Each row shows its project, branch and, when it has

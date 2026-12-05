@@ -21,7 +21,7 @@ import { deriveEffectiveWorkspaceStatus } from "@/workspace-status";
 import { getEvilAppState } from "../engine/app-state";
 import { focusedTabIn, isVisible, shownWorkspaceTabs } from "../engine/focus.web";
 import { useEvilUiStore } from "../engine/store";
-import type { PlaceEntry } from "./picker-order";
+import { WORKSPACE_KEY, type PlaceEntry } from "./picker-order";
 import { recentPlaces } from "./recent-places.web";
 
 export const PLACE_TEXT = {
@@ -127,7 +127,7 @@ export function workspacePlaces(): PlaceEntry[] {
       {
         kind: "place",
         place: "workspace",
-        key: `workspace:${key}`,
+        key: `${WORKSPACE_KEY}${key}`,
         id: key,
         label: workspace.title ?? workspace.name,
         aliases: [workspace.name, projectName(workspace), branch].filter((alias): alias is string =>
@@ -157,7 +157,9 @@ export function workspacePlaces(): PlaceEntry[] {
 export function visitedWorkspaces(): string[] {
   return [
     ...new Set(
-      recentPlaces().map((place) => `workspace:${workspaceKey(place.serverId, place.workspaceId)}`),
+      recentPlaces().map(
+        (place) => `${WORKSPACE_KEY}${workspaceKey(place.serverId, place.workspaceId)}`,
+      ),
     ),
   ];
 }

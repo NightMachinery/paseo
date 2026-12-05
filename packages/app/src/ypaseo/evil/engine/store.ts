@@ -51,7 +51,10 @@ export interface EvilPaletteState {
   stock: readonly CommandCenterContribution[];
   /** The places a picker lists, as they were when it opened. */
   places: readonly PlaceEntry[];
-  /** The keys of the places visited, most recent first, which lead the picker's order. */
+  /**
+   * The keys of the places visited, most recent first, which lead the picker's order. In the
+   * finder: the workspace picker's visits and picks, which rank its workspaces as SPC RET does.
+   */
   visited: readonly string[];
   /** The mode it was opened from, which a place picked in it keeps (engine/keep-normal.web.ts). */
   opened: "normal" | "insert";

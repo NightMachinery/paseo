@@ -23,6 +23,7 @@ import {
 } from "../commands/mx";
 import {
   commandOrder,
+  orderFinder,
   orderPicker,
   withVisits,
   PICKER_HISTORY_KEYS,
@@ -243,15 +244,24 @@ function toRow(input: {
   return { entry, highlights, keys, need };
 }
 
+/** A picker's entries in its order; null for M-x and describe, which order as amx does. */
+function pickerMatches(state: EvilPaletteState, entries: readonly PaletteEntry[]) {
+  if (state.purpose === "find") {
+    return orderFinder(entries, state.query, state.history, state.visited);
+  }
+  if (state.purpose === "workspace" || state.purpose === "tab") {
+    return orderPicker(entries, state.query, withVisits(state.history, state.visited));
+  }
+  return null;
+}
+
 /**
  * The rows for the palette's query: the ones that can run here first, each part in amx order. Keys
  * come from the keymap given, so a view passes the one in force (ui/keymap-in-force.web.ts).
  */
 export function paletteRows(state: EvilPaletteState, keymap: Keymap): PaletteRow[] {
   const entries = paletteEntries(state);
-  const matches = pickerOf(state.purpose)
-    ? orderPicker(entries, state.query, withVisits(state.history, state.visited))
-    : orderMx(entries, state.query, state.history);
+  const matches = pickerMatches(state, entries) ?? orderMx(entries, state.query, state.history);
   const rows = matches.map((match) =>
     toRow({ entry: match.item, highlights: match.highlights, purpose: state.purpose, keymap }),
   );
@@ -372,6 +382,18 @@ function historyKey(purpose: EvilPalettePurpose): string | undefined {
 }
 
 /**
+ * The keys that rank a picker's places. The finder ranks its workspaces as the workspace picker
+ * does, so it gets that picker's picks behind the visits; the others add their own history when
+ * they order (paletteRows).
+ */
+function rankingKeys(purpose: EvilPalettePurpose, visited: readonly string[]): readonly string[] {
+  if (purpose !== "find") {
+    return visited;
+  }
+  return withVisits(loadMxHistory(storage(), PICKER_HISTORY_KEYS.workspace), visited).recent;
+}
+
+/**
  * Opens M-x (run), the command picker of SPC h f (describe), or a picker over `places` (find,
  * workspace, tab). count: typed before M-x.
  */
@@ -396,7 +418,7 @@ export function openPalette(input: {
       history: loadMxHistory(storage(), historyKey(input.purpose)),
       stock: listsCommands ? liveStockContributions() : [],
       places: input.places ?? [],
-      visited: input.visited ?? [],
+      visited: rankingKeys(input.purpose, input.visited ?? []),
       opened,
       serial: ++openings,
     },

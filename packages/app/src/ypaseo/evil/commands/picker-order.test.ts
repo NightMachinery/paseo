@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { freshMxHistory, loadMxHistory, recordMx, saveMxHistory, type MxStorage } from "./mx";
 import {
   commandOrder,
+  orderFinder,
   orderPicker,
   PICKER_HISTORY_KEYS,
   withVisits,
@@ -148,5 +149,77 @@ describe("picker histories", () => {
     for (const key of Object.values(PICKER_HISTORY_KEYS)) {
       expect(key.startsWith("ypaseo.evil.")).toBe(true);
     }
+  });
+});
+
+describe("orderFinder", () => {
+  /** The finder's list: the workspaces, a tab, an agent, then two commands. */
+  const FOUND: readonly PickerItem[] = [
+    ...WORKSPACES,
+    place("tab:one", "Login notes", 4),
+    place("agent:host:a", "Review the login flow", 5),
+    place("settings-open", "Open settings", 6),
+    place("theme-cycle", "Cycle the theme", 7),
+  ];
+  /** The workspace picker's recency: delta and alpha visited, then gamma picked there. */
+  const RANKED = ["workspace:delta", "workspace:alpha", "workspace:gamma"];
+
+  function workspacesOf(matches: readonly { item: PickerItem }[]): string[] {
+    return keysOf(matches).filter((key) => key.startsWith("workspace:"));
+  }
+
+  it("lists the recent workspaces first, then what was chosen here, then the source order", () => {
+    const history = recordMx(freshMxHistory(), "theme-cycle", "");
+    expect(keysOf(orderFinder(FOUND, "", history, RANKED))).toEqual([
+      "workspace:delta",
+      "workspace:alpha",
+      "workspace:gamma",
+      "theme-cycle",
+      "workspace:beta",
+      "tab:one",
+      "agent:host:a",
+      "settings-open",
+    ]);
+  });
+
+  it("keeps the workspaces in the workspace picker's order, with and without words", () => {
+    const visits = ["workspace:delta", "workspace:alpha"];
+    let picks = recordMx(freshMxHistory(), "workspace:gamma", "");
+    picks = recordMx(picks, "workspace:alpha", "");
+    const ranked = withVisits(picks, visits);
+    const finder = recordMx(recordMx(freshMxHistory(), "workspace:beta", ""), "tab:one", "");
+    for (const query of ["", "login", "a"]) {
+      expect(workspacesOf(orderFinder(FOUND, query, finder, ranked.recent))).toEqual(
+        keysOf(orderPicker(WORKSPACES, query, ranked)),
+      );
+    }
+  });
+
+  it("does not let a workspace chosen in the finder jump the workspace picker's order", () => {
+    const finder = recordMx(freshMxHistory(), "workspace:gamma", "");
+    expect(workspacesOf(orderFinder(FOUND, "", finder, ["workspace:delta"]))).toEqual([
+      "workspace:delta",
+      "workspace:alpha",
+      "workspace:beta",
+      "workspace:gamma",
+    ]);
+  });
+
+  it("never lists the current workspace first among the workspaces", () => {
+    const shownFirst = [
+      place("workspace:a", "A", 0, true),
+      place("workspace:b", "B", 1),
+      place("settings-open", "Open settings", 2),
+    ];
+    const history = recordMx(freshMxHistory(), "settings-open", "");
+    expect(keysOf(orderFinder(shownFirst, "", history, []))).toEqual([
+      "settings-open",
+      "workspace:b",
+      "workspace:a",
+    ]);
+    expect(keysOf(orderPicker(shownFirst.slice(0, 2), "", freshMxHistory()))).toEqual([
+      "workspace:b",
+      "workspace:a",
+    ]);
   });
 });

@@ -255,6 +255,14 @@ test("evil pickers: SPC SPC, SPC RET and SPC , from Normal and from the composer
     const order = await rowKeys(page);
     expect(order).toEqual([workspaceKey(gammaId), workspaceKey(alphaId), workspaceKey(betaId)]);
     await page.keyboard.press("Escape");
+    await expect(palette(page)).toHaveCount(0);
+
+    // SPC SPC lists its workspaces in that same order.
+    await openFromNormal(page, "SPC SPC", "find");
+    const found = (await rowKeys(page)).filter((key) => key.startsWith("workspace:"));
+    expect(found).toEqual(order);
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toHaveCount(0);
     await waitForTabBar(page);
     if ((await shownComposer(page).count()) === 0) {
       await clickNewChat(page);
