@@ -338,16 +338,20 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   PR #10140 (branch `unloaded-agent-requests`), part of issue #8314.
   Upstream #10369 in v0.17.2 replaces the fork's transcript reader with
   buffered, time-sliced reads. YPaseo still slices timeline ingestion by
-  elapsed time in `providers/claude/agent.ts`. A user send with a `messageId` to
-  an agent that is not loaded is saved beside its receipt (`message-receipts/index.ts`, under
-  `$PASEO_HOME/agent-requests/accepted/`), answered with `deliveryStatus: "queued"` and
-  `revived: true`, then delivered after the load by `agent/user-message-delivery.ts`; a failed
-  load reports the undelivered text on the agent, and the next start delivers what a stopped
-  daemon left. Command lists for an unloaded agent come from its stored config, and the
-  provider subagent list loads for history only (`session.ts`). Fork-only part: the queue
-  behavior of #10026 goes through `deliverUserMessage` too, so a `queue` send to an unloaded
-  agent is answered before the load and has no `disposition`. Daemon code. Tests
-  `daemon-e2e/unloaded-agent-requests.test.ts`, `message-receipts/index.test.ts`,
+  elapsed time in `providers/claude/agent.ts`. Since v0.19.2 the send rides on
+  upstream's durable queue: a person's send to an agent that is not loaded is saved in
+  the agent's message queue and answered at once (`deliveryStatus: "queued"`), and the
+  queue loads the agent when it delivers it (`ypaseo/unloaded-agent-send.ts`, routed from
+  `handleSendAgentMessageRequest` in `session.ts`). A steer or interrupt stays one, so it
+  still starts a turn ahead of messages a Stop held; a retry of a message the queue holds
+  stays with the queue. After the answer the daemon loads the agent and gives an untitled
+  agent its provisional title; a failed load is reported on the agent with
+  `reportUndeliveredMessage`, and the queue drops a steer or interrupt it could not deliver
+  (a `queue` send is held). A daemon stopped before delivery delivers the message on its next
+  start. Command lists for an unloaded agent come from its stored config, and the provider
+  subagent list loads for history only (`session.ts`). Agent senders need nothing: upstream
+  already answers them before the load. Daemon code. Tests
+  `daemon-e2e/unloaded-agent-requests.test.ts`, `ypaseo/unloaded-agent-send.test.ts`,
   `providers/claude/agent.history-load.test.ts`. Drop these parts when upstream
   ships equivalent send and history-load behavior.
 - **Cmd+Shift+O opens the focused agent's transcript (desktop, local or registered host).**

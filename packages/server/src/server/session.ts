@@ -38,6 +38,11 @@ import type {
   AgentCreateRequest,
 } from "@getpaseo/protocol/messages";
 import { fingerprintRequest, type MessageReceipts } from "./message-receipts/index.js";
+import {
+  beforeLoadBehavior,
+  loadAfterAnswer,
+  sendsBeforeLoad,
+} from "./ypaseo/unloaded-agent-send.js";
 import { startProviderSwitchTurn } from "./agent/provider-switch-turn.js";
 import { writeUploadedImage } from "./file-upload/index.js";
 import {
@@ -10077,6 +10082,34 @@ export class Session {
     }
   }
 
+  /** YPaseo fork: see YPASEO.md (unloaded agent). */
+  private ypaseoSendsBeforeLoad(
+    agentId: string,
+    msg: Pick<
+      Extract<SessionInboundMessage, { type: "send_agent_message_request" }>,
+      "sourceAgentId" | "messageId"
+    >,
+  ): boolean {
+    return sendsBeforeLoad({
+      fromAgent: Boolean(msg.sourceAgentId),
+      loaded: Boolean(this.agentManager.getAgent(agentId)),
+      alreadyQueued: Boolean(
+        msg.messageId && this.agentMessages.dispatchOf(agentId, msg.messageId),
+      ),
+    });
+  }
+
+  /** YPaseo fork: see YPASEO.md (unloaded agent). */
+  private ypaseoLoadAfterAnswer(agentId: string, text: string): void {
+    loadAfterAnswer({
+      agentId,
+      text,
+      load: () => this.prepareAgentMessage(agentId, text),
+      report: (id, error) => this.agentManager.reportUndeliveredMessage(id, error),
+      logger: this.sessionLogger,
+    });
+  }
+
   private async prepareAgentMessage(agentId: string, text: string): Promise<void> {
     await ensureAgentLoaded(agentId, {
       agentManager: this.agentManager,
@@ -10395,11 +10428,14 @@ export class Session {
       const personQueueBehavior: AgentMessageBehavior = urgentBatch
         ? (requested ?? "interrupt")
         : "queue";
+      // YPaseo fork: see YPASEO.md (unloaded agent). A person's send to an agent that is not
+      // loaded is answered once the queue holds it; the queue loads the agent to deliver it.
+      const beforeLoad = this.ypaseoSendsBeforeLoad(agentId, msg);
       let queuedReceipt:
         | { messageId: string; activeTurnBehavior: AgentMessageBehavior; guidance: string }
         | undefined;
       const enqueue = async () => {
-        if (!msg.sourceAgentId) await this.prepareAgentMessage(agentId, msg.text);
+        if (!msg.sourceAgentId && !beforeLoad) await this.prepareAgentMessage(agentId, msg.text);
         const receipt = await this.agentMessages.enqueue({
           recipientId: agentId,
           messageId: msg.messageId,
@@ -10420,7 +10456,7 @@ export class Session {
             : {}),
           activeTurnBehavior: msg.sourceAgentId
             ? this.agentSenderBehavior(requested)
-            : personQueueBehavior,
+            : (beforeLoadBehavior(beforeLoad, requested) ?? personQueueBehavior),
           batchable: msg.batchable,
           sessionMode: msg.sessionMode,
           clearPendingPermissions: false,
@@ -10430,8 +10466,14 @@ export class Session {
           if (error instanceof Error && error.name === "AbortError") return;
           this.handleAgentRunError(agentId, error, "Failed to dispatch queued agent message");
         });
+        if (beforeLoad) this.ypaseoLoadAfterAnswer(agentId, msg.text);
       };
       const send = async (beforeDispatch: () => Promise<void>): Promise<"queued" | void> => {
+        if (beforeLoad) {
+          await enqueue();
+          await this.agentQueue.flush({ agentId });
+          return "queued";
+        }
         if (!msg.sourceAgentId) await this.prepareAgentMessage(agentId, msg.text);
         const result = await sendPromptToAgent({
           agentMessages: this.agentMessages,
