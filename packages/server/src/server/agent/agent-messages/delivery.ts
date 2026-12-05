@@ -240,6 +240,8 @@ export interface AgentMessageDelivery {
     messageId: string,
     urgency: QueuedMessageUrgency,
   ): Promise<"promoted" | "not_found" | "already_dispatching">;
+  /** Release a held queue for normal dispatch when the recipient is idle. */
+  resume(recipientId: string): Promise<boolean>;
   /** Drop the recipient's queue because the recipient is archived or deleted. */
   clearRecipient(recipientId: string): Promise<void>;
   /** Remove matching messages that the queue still owns before dispatcher handoff. */
@@ -1551,6 +1553,27 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       inbox.phase = "waiting";
       lineUp(recipientId, inbox);
       return "promoted";
+    },
+    // YPaseo fork: see YPASEO.md (queue-cli-view).
+    async resume(recipientId) {
+      if (closed) throw new Error("Agent message delivery is closed");
+      const inbox = inboxes.get(recipientId);
+      if (!inbox || inbox.phase !== "held") return false;
+      const stopped = watchForStop(inbox);
+      const resumed = inbox.messages.filter((message) => message.held);
+      if (!resumed.length) return false;
+      // The release is saved before delivery resumes, so a restart does not hold it again.
+      await write(store.clearHeld(recipientId), recipientId);
+      // A newer Stop writes its hold after this release and wins in memory as well.
+      if (inboxes.get(recipientId) === inbox && !stopped()) {
+        for (const message of resumed) message.held = false;
+        if (inbox.phase === "held") {
+          inbox.phase = "waiting";
+          attempt(recipientId);
+        }
+      }
+      changed(recipientId);
+      return true;
     },
     async clearRecipient(recipientId) {
       // A copy: withdrawing takes the message out of the inbox.
