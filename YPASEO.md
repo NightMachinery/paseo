@@ -45,11 +45,58 @@ is for. Read it before changing anything on this branch.
   reapply the local change on top of it. If a conflict needs a decision about
   behaviour (upstream redesigned the code a local change hooks into, or now
   does the same thing differently), stop and report it rather than guess.
+- Before asking, read **Settled decisions** below. Apply what it settles and
+  never ask it again. Keeping a ledger entry whose drop condition is not met
+  is not a decision either: reapply it on upstream's new code. Ask only when
+  upstream's new behaviour and ours cannot both hold and nothing below says
+  which wins. Write every new answer into that section, in the merge's commits.
 - Check the ledger after every merge: a change whose drop condition is met is
   removed in its own commit after the merge.
 - Before declaring a merge done: `npm ci`, `npm run build:app-deps:clean`,
   then typecheck `packages/app` and `packages/desktop`, and run the tests of
   every package a local change touches.
+
+## Settled decisions
+
+Behaviour the owner has already decided. A merge applies these and does not
+ask about them again.
+
+### Message queue and delivery (decided 2026-12-01)
+
+Upstream moved queueing to one durable daemon queue (#11424, SQLite since
+#11740). The fork builds on that queue and changes only the points below.
+
+- **Queue store:** upstream's. The fork's own queue
+  (`agent-message-queue.ts`, `$PASEO_HOME/agent-message-queue/`) is deleted,
+  not ported, and its entries are not imported: the new daemon is activated
+  only once the old stores are empty.
+- **Own turn:** a message someone queues on purpose (the composer, CLI or MCP
+  `queue`) runs in a turn of its own. Every message carries `batchable`: off
+  for those, on for agent notices (finish reports, change-request updates, an
+  agent's default send), settable with `paseo send --batchable/--no-batchable`
+  and the MCP parameter. Consecutive batchable messages share one turn.
+  Upstream PR #11630.
+- **No riders:** a steer or an interrupt goes alone and leaves queued messages
+  queued. Only a steer sent as `batchable` takes the batchable messages at the
+  head of the queue, in order, and stops at the first one that is not. #11630.
+- **Stop holds the queue** (upstream's behaviour). `paseo stop` and MCP
+  `cancel_agent` print the held messages and the resume command, and the held
+  state shows in `paseo inspect` and `get_agent_status`. Upstream PR #11616.
+- **Agent to agent:** an agent's send without a behaviour is queued and runs
+  after the recipient's turn. An explicit `steer` (flag,
+  `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior`) joins the running turn
+  now, an explicit `interrupt` replaces it. A client without the capability
+  keeps upstream's rule: its steer is queued.
+- **A person's send:** `paseo send` steers by default or follows
+  `$PASEO_SEND_BEHAVIOR`; the app follows its Sending setting.
+- **Automatic notices** (finish notifications, change-request updates) wait
+  for the recipient's turn to end. They never enter a running turn.
+- **Session mode:** a prompt's mode change and its turn start are one step,
+  and a steer that carries a different mode is rejected. Upstream PR #11638.
+- **Editing:** plain Up in an empty composer edits the newest queued message,
+  through upstream's Edit action. No time bound on waiting.
+- **Unloaded agent:** a send is acknowledged once it is saved, before the
+  agent loads; a later load failure is reported on the agent.
 
 ## Building
 
