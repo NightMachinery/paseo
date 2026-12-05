@@ -1,8 +1,8 @@
 import { type Command, Option } from "commander";
-import type { AgentActiveTurnBehavior, SendDisposition } from "@getpaseo/protocol/messages";
+import type { AgentActiveTurnBehavior } from "@getpaseo/protocol/messages";
 import { collectMultiple } from "../../utils/command-options.js";
 import { connectToDaemon } from "../../utils/client.js";
-import type { SendMessageReceipt } from "@getpaseo/client/internal/daemon-client";
+import type { AgentMessageReceipt } from "@getpaseo/client/internal/daemon-client";
 import type {
   CommandOptions,
   SingleResult,
@@ -19,12 +19,6 @@ export interface AgentSendResult {
   /** What the host applied to an agent's message with a running turn. */
   activeTurnBehavior?: AgentActiveTurnBehavior;
   message: string;
-  /** What the daemon did with the message. Absent for agent sends in the batched window. */
-  disposition?: SendDisposition;
-  /** 1-based position among the agent's queued messages. */
-  queuePosition?: number;
-  /** The send unarchived the agent or loaded it from storage first. */
-  revived?: boolean;
 }
 
 /** Schema for agent send output */
@@ -51,18 +45,18 @@ const SEND_BEHAVIORS = ["interrupt", "steer", "queue"] as const satisfies AgentA
 export const SEND_BEHAVIOR_ENV = "PASEO_SEND_BEHAVIOR";
 
 /**
- * YPaseo: `--behavior`, else `$PASEO_SEND_BEHAVIOR`, else `steer` for every caller. Upstream
- * defaults to `interrupt` for non-agent callers; an interrupt that lands during a Claude tool
- * call makes Claude Code tell the agent its tool call was rejected and to stop. An empty
- * variable counts as unset.
+ * YPaseo: `--behavior`, else `$PASEO_SEND_BEHAVIOR`, else `steer` for a person and nothing for an
+ * agent (the daemon queues an agent's message behind the running turn). Upstream defaults to
+ * `interrupt` for a person; an interrupt that lands during a Claude tool call makes Claude Code
+ * tell the agent its tool call was rejected and to stop. An empty variable counts as unset.
  */
 export function resolveSendBehavior(
   explicit: AgentActiveTurnBehavior | undefined,
   env: NodeJS.ProcessEnv = process.env,
-): AgentActiveTurnBehavior {
+): AgentActiveTurnBehavior | undefined {
   if (explicit) return explicit;
   const fromEnv = env[SEND_BEHAVIOR_ENV]?.trim();
-  if (!fromEnv) return "steer";
+  if (!fromEnv) return env.PASEO_AGENT_ID?.trim() ? undefined : "steer";
   if ((SEND_BEHAVIORS as readonly string[]).includes(fromEnv)) {
     return fromEnv as AgentActiveTurnBehavior;
   }
@@ -85,7 +79,7 @@ export function addSendOptions(cmd: Command): Command {
     .addOption(
       new Option(
         "--behavior <behavior>",
-        `Active-turn behavior (default: $${SEND_BEHAVIOR_ENV} if set, else steer; an agent's steer waits for turn end). queue: hold the message until the running turn and earlier queued messages end, then run it as its own turn`,
+        `Queue by default; use steer for something the recipient must see now. Default: $${SEND_BEHAVIOR_ENV} if set, else queue from an agent (PASEO_AGENT_ID set) and steer from a person. queue: run after the running turn and earlier queued messages. steer: join the running turn now. interrupt: replace it`,
       ).choices([...SEND_BEHAVIORS]),
     )
     .option("--no-wait", "Return immediately without waiting for completion");
@@ -208,31 +202,16 @@ function buildSendResult(agentIdArg: string, state: SendWaitState): AgentSendRes
   return { agentId, status: "completed", message: "Agent completed processing the message" };
 }
 
-export function buildNoWaitResult(agentId: string, receipt: SendMessageReceipt): AgentSendResult {
+export function buildNoWaitResult(agentId: string, receipt: AgentMessageReceipt): AgentSendResult {
   return {
     agentId,
-    status: receipt.deliveryStatus ?? (receipt.disposition === "queued" ? "queued" : "sent"),
+    status: receipt.deliveryStatus ?? "sent",
     ...(receipt.activeTurnBehavior ? { activeTurnBehavior: receipt.activeTurnBehavior } : {}),
-    ...sendReceiptFields(receipt),
     message: sendReceiptMessage(receipt),
   };
 }
 
-function sendReceiptFields(receipt: SendMessageReceipt) {
-  return {
-    ...(receipt.disposition ? { disposition: receipt.disposition } : {}),
-    ...(receipt.queuePosition ? { queuePosition: receipt.queuePosition } : {}),
-    ...(receipt.revived !== undefined ? { revived: receipt.revived } : {}),
-  };
-}
-
-function sendReceiptMessage(receipt: SendMessageReceipt): string {
-  if (receipt.revived && receipt.deliveryStatus === "queued") {
-    return "Message saved; the agent is loading and receives it once loaded, not waiting for completion";
-  }
-  if (receipt.disposition === "queued") {
-    return `Message queued at position ${receipt.queuePosition ?? "?"}; it runs as its own turn after the running turn and earlier queued messages end`;
-  }
+function sendReceiptMessage(receipt: AgentMessageReceipt): string {
   if (receipt.deliveryStatus !== "queued") return "Message sent, not waiting for completion";
   // COMPAT(agentActiveTurnBehaviors): added in v0.17.2, remove after 2027-05-22 once daemon
   // floor >= v0.17.2. Older hosts return no guidance.
@@ -260,6 +239,7 @@ export async function runSendCommand(
     promptOption: options.prompt,
     promptFile: options.promptFile,
   });
+
   // Before connecting: an invalid $PASEO_SEND_BEHAVIOR sends nothing.
   const activeTurnBehavior = resolveSendBehavior(options.behavior);
 
@@ -289,13 +269,12 @@ export async function runSendCommand(
       };
     }
 
-    // The daemon's wait covers queued messages: it returns after the last one finishes.
     const state = await client.waitForFinish(agentIdArg, 600000); // 10 minute timeout
     await client.close();
 
     return {
       type: "single",
-      data: { ...buildSendResult(agentIdArg, state), ...sendReceiptFields(receipt) },
+      data: buildSendResult(agentIdArg, state),
       schema: agentSendSchema,
     };
   } catch (err) {

@@ -217,14 +217,7 @@ test("ordinary Hub create and message retries do not duplicate agents or prompts
   };
   expect(await hub.requestOrdinary({ ...message, requestId: "message-first" })).toEqual({
     type: "send_agent_message_response",
-    payload: {
-      requestId: "message-first",
-      agentId,
-      accepted: true,
-      error: null,
-      disposition: "turn_started",
-      revived: false,
-    },
+    payload: { requestId: "message-first", agentId, accepted: true, error: null },
   });
   expect(await hub.requestOrdinary({ ...message, requestId: "message-duplicate" })).toEqual({
     type: "send_agent_message_response",
@@ -346,10 +339,7 @@ test("ordinary Hub requests survive daemon restart and restore an archived works
       requestId: "after-restore-send",
     }),
   ).toMatchObject({ payload: { agentId, accepted: true } });
-  // The restored agent is not loaded yet: the send is answered first and delivered after the load.
-  await expect
-    .poll(() => hub.providerPromptTexts().filter((text) => text === "follow up"))
-    .toHaveLength(1);
+  expect(hub.providerPromptTexts().filter((text) => text === "follow up")).toHaveLength(1);
 });
 
 test("Hub completes the standard hello before rejecting a second hello", async () => {

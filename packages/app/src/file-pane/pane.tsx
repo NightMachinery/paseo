@@ -14,9 +14,9 @@ import { resolveFilePreviewReadTarget } from "@/file-explorer/preview-target";
 import { useFileDownload } from "@/hooks/use-file-download";
 import { useAppActivelyVisible } from "@/hooks/use-app-visible";
 import { usePublishPanelInstanceAttributes } from "@/panels/panel-instance-attributes";
+import { useHostRuntimeConnectionStatus } from "@/runtime/host-runtime";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
-import { useSessionStore } from "@/stores/session-store";
 import { buildAbsoluteExplorerPath } from "@/utils/explorer-paths";
 import { formatFileSize } from "@/utils/format-file-size";
 import type { WorkspaceFileLocation } from "@/workspace/file-open";
@@ -40,7 +40,8 @@ export function FilePane({
   navigationRevision: number;
 }) {
   const { t } = useTranslation();
-  const connected = useSessionStore((state) => Boolean(state.sessions[serverId]?.client));
+  const connectionStatus = useHostRuntimeConnectionStatus(serverId);
+  const isHostUnavailable = connectionStatus === "offline" || connectionStatus === "error";
   const root = workspaceRoot.trim();
   const path = location.path.trim();
   const target = useMemo(
@@ -92,7 +93,7 @@ export function FilePane({
   );
 
   let body;
-  if (!connected && target) {
+  if (isHostUnavailable && snapshot.status !== "ready" && target) {
     body = <Text style={styles.errorText}>{t("workspace.terminal.hostDisconnected")}</Text>;
   } else if (!handle || snapshot.status === "loading") {
     return (
@@ -158,6 +159,8 @@ function MountedFilePanel({
   onModifiedChange: (modified: boolean) => void;
 }) {
   const { serverId, workspaceId, tabId, state, setCurrentTabState } = usePaneContext();
+  // YPaseo fork: see YPASEO.md (workspace tabs follow the host). A file another client closed
+  // stays open while it has unsaved changes; saving them closes it here too.
   const wasModified = useRef(false);
   const setModified = useCallback(
     (modified: boolean) => {
@@ -174,11 +177,12 @@ function MountedFilePanel({
   );
   const tab = useMemo<PluginTab>(
     () => ({
+      id: tabId,
       setModified,
       state,
       setState: setCurrentTabState,
     }),
-    [setModified, state, setCurrentTabState],
+    [tabId, setModified, state, setCurrentTabState],
   );
   useEffect(() => () => onModifiedChange(false), [onModifiedChange]);
   return <FilePanelView panel={panel} file={file} tab={tab} params={params} revision={revision} />;

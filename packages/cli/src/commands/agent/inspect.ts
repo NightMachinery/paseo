@@ -3,6 +3,7 @@ import { PARENT_AGENT_ID_LABEL } from "@getpaseo/protocol/agent-labels";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import { connectToDaemon } from "../../utils/client.js";
 import type { CommandOptions, ListResult, OutputSchema, CommandError } from "../../output/index.js";
+import { resolveDisplayModel } from "./display-model.js";
 
 export function addInspectOptions(cmd: Command): Command {
   return cmd
@@ -43,11 +44,6 @@ interface AgentInspect {
   PendingPermissions: Array<{
     id: string;
     tool: string;
-  }>;
-  QueuedMessages: Array<{
-    id: string;
-    preview: string;
-    queuedAt: string;
   }>;
   Worktree: string | null;
   ParentAgentId: string | null;
@@ -99,17 +95,6 @@ function formatCost(costUsd: number): string {
   return `$${costUsd.toFixed(2)}`;
 }
 
-function normalizeModelId(value: string | null | undefined): string | null {
-  if (typeof value !== "string") return null;
-  const normalized = value.trim();
-  if (!normalized || normalized.toLowerCase() === "default") return null;
-  return normalized;
-}
-
-function resolveModel(snapshot: AgentSnapshotPayload): string | null {
-  return normalizeModelId(snapshot.runtimeInfo?.model) ?? normalizeModelId(snapshot.model);
-}
-
 function buildLastUsage(snapshot: AgentSnapshotPayload): AgentInspect["LastUsage"] {
   if (!snapshot.lastUsage) return null;
   return {
@@ -136,7 +121,7 @@ function toInspectData(snapshot: AgentSnapshotPayload): AgentInspect {
     Id: snapshot.id,
     Name: snapshot.title ?? "-",
     Provider: snapshot.provider,
-    Model: resolveModel(snapshot) ?? "-",
+    Model: resolveDisplayModel(snapshot) ?? "-",
     Thinking: snapshot.effectiveThinkingOptionId ?? "auto",
     Status: snapshot.status,
     Archived: snapshot.archivedAt != null,
@@ -153,11 +138,6 @@ function toInspectData(snapshot: AgentSnapshotPayload): AgentInspect {
     PendingPermissions: (snapshot.pendingPermissions ?? []).map((p) => ({
       id: p.id,
       tool: p.name ?? "unknown",
-    })),
-    QueuedMessages: (snapshot.queuedMessages ?? []).map((m) => ({
-      id: m.id,
-      preview: m.preview,
-      queuedAt: m.queuedAt,
     })),
     Worktree: snapshot.labels?.["paseo.worktree"] ?? null,
     ParentAgentId: snapshot.labels?.[PARENT_AGENT_ID_LABEL] ?? null,
@@ -207,14 +187,6 @@ function toInspectRows(agent: AgentInspect): InspectRow[] {
     value:
       agent.PendingPermissions.length > 0
         ? agent.PendingPermissions.map((p) => `${p.id} (${p.tool})`).join(", ")
-        : "[]",
-  });
-
-  rows.push({
-    key: "QueuedMessages",
-    value:
-      agent.QueuedMessages.length > 0
-        ? agent.QueuedMessages.map((m, index) => `${index + 1}. ${m.preview}`).join(", ")
         : "[]",
   });
 

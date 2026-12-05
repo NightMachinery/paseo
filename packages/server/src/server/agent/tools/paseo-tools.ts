@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import type { ChangeRequestWatches } from "../change-request-watches/index.js";
 import { changeRequestStatusSchema } from "../../../services/change-request-source.js";
 import { registerPluginTools } from "./plugin-tools.js";
 import type { FinishSubscriptions, FinishRegistration } from "../finish-subscriptions/index.js";
 import type { AgentMessageDelivery } from "../agent-messages/index.js";
-import type { AgentMessageQueue } from "../agent-message-queue.js";
+import type { AgentMessageReceipt } from "../agent-messages/delivery.js";
 import {
   createHostResolver,
   HostOperationRejectedError,
@@ -13,6 +12,7 @@ import {
   type ToolHosts,
 } from "../host-operations/index.js";
 import { AgentDirectory } from "../directory.js";
+import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { z } from "zod";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
@@ -26,8 +26,16 @@ import {
   ActiveTurnBehaviorSchema,
   AgentActiveTurnBehaviorSchema,
   AgentProfileSchema,
+  type DaemonPermission,
 } from "@getpaseo/protocol/messages";
 import type { DaemonConfigStore } from "../../daemon-config-store.js";
+import { normalizeDaemonToolGroups, type ResolvedDaemonToolsConfig } from "../../tools-config.js";
+import {
+  BUILTIN_TOOL_METADATA,
+  isBuiltInToolGroup,
+  isToolAllowedInScope,
+  type BuiltInToolName,
+} from "./tool-metadata.js";
 import { featuresFromControls } from "@getpaseo/protocol/option-controls";
 import {
   AgentFeatureSchema,
@@ -44,7 +52,7 @@ import {
 } from "../agent-projections.js";
 import { summarizeAgentActivity } from "../activity-curator.js";
 import type { AgentStorage, StoredAgentRecord } from "../agent-storage.js";
-import { AgentNotFoundError, ensureAgentLoaded } from "../agent-loading.js";
+import { AgentNotFoundError, loadAgentHistory } from "../agent-loading.js";
 import { isStoredAgentProviderAvailable } from "../../persistence-hooks.js";
 import {
   archiveByScope,
@@ -64,6 +72,7 @@ import { TerminalInputModeTracker } from "@getpaseo/protocol/terminal-input-mode
 import type { CreatePaseoWorktreeWorkflowFn } from "../../worktree-session.js";
 import { computeNextRunAt, validateScheduleCadence } from "../../schedule/cron.js";
 import {
+  InvalidScheduleIdError,
   ScheduleNotFoundError,
   ScheduleStateConflictError,
   type ScheduleService,
@@ -89,7 +98,6 @@ import {
   toScheduleSummary,
 } from "../mcp-shared.js";
 import {
-  preparePromptForDispatch,
   type PromptDispatchDisposition,
   sendPromptToAgent,
   waitForAgentRunStartWithTimeout,
@@ -131,7 +139,6 @@ import { isPaseoToolEnabled } from "../paseo-tool-policy.js";
 
 export interface PaseoToolHostDependencies {
   agentMessages?: () => AgentMessageDelivery;
-  messageQueue?: () => AgentMessageQueue;
   changeRequestWatches?: ChangeRequestWatches;
   finishSubscriptions?: () => FinishSubscriptions;
   serverId?: string;
@@ -179,6 +186,9 @@ export interface PaseoToolHostDependencies {
     firstAgentContext?: FirstAgentContext,
     context?: { background?: boolean; callerWorkspaceId?: string },
   ) => Promise<string>;
+  toolsConfig?: ResolvedDaemonToolsConfig;
+  allowedPermissions?: ReadonlySet<DaemonPermission>;
+  // COMPAT(legacyBrowserToolsOption): added in v0.18.2, prefer toolsConfig.groups.browser.
   browserToolsEnabled?: boolean;
   browserToolsBroker?: BrowserToolsBroker | null;
   paseoToolPolicy?: ProviderPaseoToolsPolicy;
@@ -675,52 +685,6 @@ export function createPaseoAgentToolManifest(
   return { tools: createToolCatalog(options, "agent").tools };
 }
 
-function createSendAgentPromptInputSchema(scope: "agent" | "top-level", hasDurableQueue: boolean) {
-  const commonSendAgentPromptInputSchema = {
-    agentId: z.string(),
-    prompt: z.string(),
-    sessionMode: z.string().optional().describe("Optional mode to set before running the prompt."),
-  };
-  const agentToAgentSendAgentPromptInputSchema = {
-    ...commonSendAgentPromptInputSchema,
-    activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
-      hasDurableQueue
-        ? 'Default "steer" waits for the running turn to end. "interrupt" replaces the running turn. "queue" stores the message and runs it as its own turn after the running turn and earlier queued messages finish.'
-        : 'Default "queue" waits for the running turn to end. "steer" joins the running turn, or replaces it if the provider cannot steer. "interrupt" replaces the running turn.',
-    ),
-    notifyOnFinish: z
-      .boolean()
-      .optional()
-      .default(true)
-      .describe(
-        "Get notified when the prompted agent finishes, errors, or needs permission. Set false for explicit reporting or no completion callback.",
-      ),
-  };
-  const topLevelSendAgentPromptInputSchema = {
-    ...commonSendAgentPromptInputSchema,
-    activeTurnBehavior: (hasDurableQueue
-      ? ActiveTurnBehaviorSchema
-      : ActiveTurnBehaviorSchema.exclude(["queue"])
-    )
-      .optional()
-      .describe(
-        hasDurableQueue
-          ? 'Default "interrupt" replaces the running turn. "steer" joins a steerable running turn. "queue" stores the message and runs it as its own turn.'
-          : 'Default "interrupt" replaces the running turn. "steer" joins a steerable running turn.',
-      ),
-    notifyOnFinish: z
-      .boolean()
-      .optional()
-      .default(false)
-      .describe(
-        "Agent-scoped only: get notified when the prompted agent finishes, errors, or needs permission.",
-      ),
-  };
-  return scope === "agent"
-    ? agentToAgentSendAgentPromptInputSchema
-    : topLevelSendAgentPromptInputSchema;
-}
-
 function createToolCatalog(
   options: PaseoToolHostDependencies,
   scope: "agent" | "top-level",
@@ -762,15 +726,6 @@ function createToolCatalog(
   function agentMessages(): AgentMessageDelivery {
     if (!options.agentMessages) throw new Error("Agent message delivery is not configured");
     return options.agentMessages();
-  }
-  function messageQueue(): AgentMessageQueue {
-    if (!options.messageQueue) throw new Error("The message queue is not configured");
-    return options.messageQueue();
-  }
-
-  function withQueuedMessages<T extends { id: string }>(snapshot: T): T {
-    const queued = options.messageQueue?.().list(snapshot.id) ?? [];
-    return queued.length ? { ...snapshot, queuedMessages: queued } : snapshot;
   }
   function finishSubscriptions(): FinishSubscriptions {
     if (!options.finishSubscriptions) throw new Error("Finish subscriptions are not configured");
@@ -850,13 +805,31 @@ function createToolCatalog(
       listAgents: (args, context) => localHostOperations.get("list_agents")!(args, context),
     },
   });
+  const toolsConfig: ResolvedDaemonToolsConfig = options.toolsConfig ?? {
+    enabled: true,
+    groups: normalizeDaemonToolGroups(undefined, options.browserToolsEnabled),
+  };
   const registerTool = (
-    name: string,
+    name: BuiltInToolName,
     config: PaseoToolConfig,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Tool handlers are schema-validated at registration boundaries.
     handler: (input: any, context: PaseoToolExecutionContext) => Promise<PaseoToolResult>,
   ) => {
     builtinNames.add(name);
+    const metadata = BUILTIN_TOOL_METADATA[name];
+    if (!isToolAllowedInScope(metadata.scope, scope)) {
+      return;
+    }
+    // Voice mode delivers `speak` on its own, whether or not agent tools are enabled.
+    if (scope === "agent" && !toolsConfig.enabled && metadata.group !== "voice") {
+      return;
+    }
+    if (isBuiltInToolGroup(metadata.group) && !toolsConfig.groups[metadata.group]) {
+      return;
+    }
+    if (options.allowedPermissions && !options.allowedPermissions.has(metadata.permission)) {
+      return;
+    }
     if (!isPaseoToolEnabled(options.paseoToolPolicy, name)) {
       return;
     }
@@ -920,6 +893,9 @@ function createToolCatalog(
       name,
       title: config.title,
       description: config.description ?? name,
+      group: metadata.group,
+      scope: metadata.scope,
+      permission: metadata.permission,
       inputSchema: config.inputSchema,
       outputSchema: config.outputSchema,
       handler: handler as PaseoToolDefinition["handler"],
@@ -1162,7 +1138,7 @@ function createToolCatalog(
     try {
       schedule = await scheduleService.inspect(id);
     } catch (error) {
-      if (error instanceof ScheduleNotFoundError) {
+      if (error instanceof ScheduleNotFoundError || error instanceof InvalidScheduleIdError) {
         throw new PaseoToolInputError(error.message);
       }
       throw error;
@@ -1179,7 +1155,7 @@ function createToolCatalog(
     try {
       return await action();
     } catch (error) {
-      if (error instanceof ScheduleStateConflictError) {
+      if (error instanceof ScheduleStateConflictError || error instanceof InvalidScheduleIdError) {
         throw new PaseoToolInputError(error.message);
       }
       throw error;
@@ -1414,10 +1390,39 @@ function createToolCatalog(
   const legacyTopLevelCreateAgentArgsSchema = z
     .object(legacyTopLevelCreateAgentInputSchema)
     .strict();
-  const sendAgentPromptInputSchema = createSendAgentPromptInputSchema(
-    scope,
-    Boolean(options.messageQueue),
-  );
+  const commonSendAgentPromptInputSchema = {
+    agentId: z.string(),
+    prompt: z.string(),
+    sessionMode: z.string().optional().describe("Optional mode to set before running the prompt."),
+  };
+  const agentToAgentSendAgentPromptInputSchema = {
+    ...commonSendAgentPromptInputSchema,
+    activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
+      'Default "steer": the message joins the running turn, or waits until the turn ends if the provider cannot steer. "queue": the message waits until the running turn ends. "interrupt": the running turn stops and a new turn starts with the message. A steer or interrupt carries earlier agent-queued messages ahead of it (never human-queued items), in order.',
+    ),
+    notifyOnFinish: z
+      .boolean()
+      .optional()
+      .default(true)
+      .describe(
+        "Get notified when the prompted agent finishes, errors, or needs permission. Set false for explicit reporting or no completion callback.",
+      ),
+  };
+  const topLevelSendAgentPromptInputSchema = {
+    ...commonSendAgentPromptInputSchema,
+    activeTurnBehavior: ActiveTurnBehaviorSchema.optional().describe(
+      'Default "interrupt": the running turn stops and a new turn starts with the prompt. "steer": the prompt joins the running turn; a provider that cannot steer interrupts the turn instead.',
+    ),
+    notifyOnFinish: z
+      .boolean()
+      .optional()
+      .default(false)
+      .describe(
+        "Agent-scoped only: get notified when the prompted agent finishes, errors, or needs permission.",
+      ),
+  };
+  const sendAgentPromptInputSchema =
+    scope === "agent" ? agentToAgentSendAgentPromptInputSchema : topLevelSendAgentPromptInputSchema;
   const inspectProviderInputSchema = {
     provider: ProviderOrProviderModelInputSchema.describe(
       "Provider ID, optionally with a model ID (for example codex or codex/gpt-5.4).",
@@ -1480,7 +1485,7 @@ function createToolCatalog(
     return toCatalog();
   }
 
-  if (options.browserToolsEnabled && options.browserToolsBroker) {
+  if (options.browserToolsBroker) {
     registerBrowserTools({
       registerTool,
       broker: options.browserToolsBroker,
@@ -1682,15 +1687,17 @@ function createToolCatalog(
     "archive_workspace",
     {
       title: "Archive workspace",
-      description: "Archive a workspace and everything it owns.",
-      inputSchema: { workspaceId: z.string().min(1) },
+      description:
+        "Archive a workspace. Keep worktrees with uncommitted changes unless force is true.",
+      inputSchema: { workspaceId: z.string().min(1), force: z.boolean().optional() },
       outputSchema: {
         workspaceId: z.string(),
         archivedAgentIds: z.array(z.string()),
         removedDirectory: z.boolean(),
+        directoryLeftBehind: z.object({ path: z.string(), reason: z.string() }).optional(),
       },
     },
-    async ({ workspaceId }) => {
+    async ({ workspaceId, force }) => {
       if (!options.listActiveWorkspaces) {
         throw new Error("Active workspace lister is required to archive workspaces");
       }
@@ -1707,6 +1714,7 @@ function createToolCatalog(
         }),
         {
           requestId: "mcp:archive_workspace",
+          force,
           scope: { kind: "workspace", workspaceId: workspace.workspaceId },
         },
       );
@@ -1716,6 +1724,9 @@ function createToolCatalog(
           workspaceId,
           archivedAgentIds: result.archivedAgentIds,
           removedDirectory: result.removedDirectory,
+          ...(result.directoryLeftBehind
+            ? { directoryLeftBehind: result.directoryLeftBehind }
+            : {}),
         }),
       };
     },
@@ -2085,73 +2096,18 @@ function createToolCatalog(
   const PROMPTED_AGENT_NOTIFICATION_GUIDANCE =
     "You will get notified when the prompted agent finishes, errors, or needs permission. Do not poll for status; continue with other work until the notification arrives.";
 
-  /** `queue` sends from any caller go to the daemon's message queue, never the batched window. */
-  async function sendQueuedAgentPrompt(input: {
-    agentId: string;
-    prompt: string;
-    sessionMode?: string;
-    notifying: boolean;
-    onDispatch: (disposition: PromptDispatchDisposition) => void;
-    onDrop: () => void;
-  }) {
-    const { agentId } = input;
-    const wasLive = Boolean(agentManager.getAgent(agentId));
-    const prepared = await preparePromptForDispatch({
-      agentManager,
-      agentStorage,
-      prompt: input.prompt,
-      source: callerAgentId
-        ? {
-            kind: "agent-message",
-            agentId: callerAgentId,
-            title: resolveCallerAgent()?.config.title ?? undefined,
-          }
-        : undefined,
-    });
-    const messageId = prepared.messageId ?? randomUUID();
-    const outcome = await messageQueue().submit({
-      agentId,
-      messageId,
-      prompt: prepared.prompt,
-      text: input.prompt,
-      sessionMode: input.sessionMode,
-      onDispatch: input.onDispatch,
-      onDrop: input.onDrop,
-    });
-    const queued = outcome.disposition === "queued";
-    return ensureValidJson({
-      success: true,
-      disposition: outcome.disposition,
-      ...("queuePosition" in outcome ? { queuePosition: outcome.queuePosition } : {}),
-      revived: !wasLive && !queued,
-      messageId,
-      status: agentManager.getAgent(agentId)?.lifecycle ?? "idle",
-      guidance: [
-        queued
-          ? "Queued. It starts as its own turn after the current turn and any earlier queued prompts end."
-          : "Dispatch acknowledged.",
-        input.notifying
-          ? PROMPTED_AGENT_NOTIFICATION_GUIDANCE
-          : "Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.",
-      ].join(" "),
-    });
-  }
-
   registerTool(
     "send_agent_prompt",
     {
       title: "Send agent prompt",
-      description: options.messageQueue
-        ? 'Send a task. Agent callers get an immediate receipt and the message waits for the current turn to end unless interrupt is requested. Explicit "queue" persists the message to run as its own turn. Completion reports include the target’s last response by default. Paseo supplies caller identity.'
-        : "Send a prompt to an agent. The response describes how the daemon admitted or dispatched the prompt.",
+      description:
+        scope === "agent"
+          ? "Send a message to another agent. The response returns at once. Its guidance says whether the message steers the running turn, waits for it to end, or interrupts it, and how to deliver a waiting message now. By default activeTurnBehavior is steer (or queue if the provider cannot steer); pass queue to wait for turn end. The recipient reads your messages in the order you sent them. A steer the recipient has not read is lost if its turn stops or is interrupted, along with the agent-queued messages it carried. Completion reports include the target’s last response by default. Paseo supplies caller identity."
+          : "Send a prompt to an agent. A running turn is interrupted unless activeTurnBehavior is steer.",
       inputSchema: sendAgentPromptInputSchema,
       outputSchema: {
         success: z.boolean(),
-        disposition: z
-          .enum(["turn_started", "steered", "interrupted", "queued", "out_of_band"])
-          .optional(),
-        queuePosition: z.number().int().positive().optional(),
-        revived: z.boolean().optional(),
+        disposition: z.enum(["turn_started", "out_of_band", "steered"]).optional(),
         deliveryStatus: z.literal("queued").optional(),
         messageId: z.string().optional(),
         activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional(),
@@ -2170,6 +2126,8 @@ function createToolCatalog(
         throw new PaseoToolInputError(`Agent ${agentId} not found`);
       }
       const notifying = Boolean(callerAgentId && notifyOnFinish);
+      // Named before it is queued, so the subscription can follow this message across restarts.
+      const messageId = callerAgentId ? randomUUID() : undefined;
       const notification =
         notifying && callerAgentId
           ? await (() => {
@@ -2177,7 +2135,7 @@ function createToolCatalog(
                 throw new Error("Finish subscriptions are not configured");
               return options
                 .finishSubscriptions()
-                .register({ childAgentId: agentId, callerAgentId }, true);
+                .register({ childAgentId: agentId, callerAgentId, messageId }, true);
             })()
           : undefined;
       function confirmDispatch(_disposition: PromptDispatchDisposition): void {
@@ -2193,47 +2151,7 @@ function createToolCatalog(
             ),
           );
       }
-
-      if (activeTurnBehavior === "queue" && options.messageQueue) {
-        const structuredContent = await sendQueuedAgentPrompt({
-          agentId,
-          prompt,
-          sessionMode,
-          notifying,
-          onDispatch: confirmDispatch,
-          onDrop: rejectNotification,
-        }).catch((error) => {
-          rejectNotification();
-          if (error instanceof AgentNotFoundError) throw new PaseoToolInputError(error.message);
-          throw error;
-        });
-        return { content: [], structuredContent };
-      }
-
-      if (callerAgentId) {
-        const receipt = (() => {
-          try {
-            return agentMessages().enqueue({
-              recipientId: agentId,
-              prompt,
-              source: {
-                kind: "agent-message",
-                agentId: callerAgentId,
-                title: resolveCallerAgent()?.config.title ?? undefined,
-              },
-              sessionMode,
-              activeTurnBehavior:
-                options.messageQueue && activeTurnBehavior !== "interrupt"
-                  ? "queue"
-                  : activeTurnBehavior,
-              waitForIdle: Boolean(options.messageQueue && activeTurnBehavior !== "interrupt"),
-              onDispatch: confirmDispatch,
-            });
-          } catch (error) {
-            rejectNotification();
-            throw error;
-          }
-        })();
+      function formatQueuedResponse(receipt: AgentMessageReceipt) {
         void receipt.dispatched.catch(() => {
           rejectNotification();
         });
@@ -2252,16 +2170,35 @@ function createToolCatalog(
         };
       }
 
-      if (activeTurnBehavior === "queue")
-        throw new PaseoToolInputError("Queue needs an agent sender");
-      const wasLive = Boolean(agentManager.getAgent(agentId));
+      if (callerAgentId) {
+        const receipt = await agentMessages()
+          .enqueue({
+            recipientId: agentId,
+            messageId,
+            text: prompt,
+            source: {
+              kind: "agent-message",
+              agentId: callerAgentId,
+              title: resolveCallerAgent()?.config.title ?? undefined,
+            },
+            sessionMode,
+            activeTurnBehavior: activeTurnBehavior ?? "steer",
+            onDispatch: confirmDispatch,
+          })
+          .catch((error) => {
+            rejectNotification();
+            throw error;
+          });
+        return formatQueuedResponse(receipt);
+      }
+
       const dispatch = await sendPromptToAgent({
         agentMessages: agentMessages(),
         agentManager,
         agentStorage,
         agentId,
         prompt,
-        source: callerAgentId ? { kind: "agent-message", agentId: callerAgentId } : undefined,
+        source: undefined,
         sessionMode,
         activeTurnBehavior,
         onDispatch: confirmDispatch,
@@ -2275,8 +2212,11 @@ function createToolCatalog(
       });
 
       // Return once the provider has accepted the turn, so the status reports it running.
+      if (dispatch.disposition === "queued") {
+        return formatQueuedResponse(dispatch.receipt);
+      }
       const { disposition } = dispatch;
-      if ("started" in dispatch) {
+      if (dispatch.disposition === "turn_started") {
         await waitForAgentRunStartWithTimeout(agentManager, agentId, dispatch.started).catch(
           (error) => {
             rejectNotification();
@@ -2289,7 +2229,6 @@ function createToolCatalog(
       const responseData = {
         success: true,
         disposition,
-        revived: !wasLive,
         status: currentSnapshot?.lifecycle ?? "idle",
         guidance: notifying
           ? PROMPTED_AGENT_NOTIFICATION_GUIDANCE
@@ -2326,7 +2265,7 @@ function createToolCatalog(
     {
       title: "Get agent status",
       description:
-        "Return the latest snapshot for an agent, including lifecycle state, capabilities, pending permissions, and messages queued behind the running turn.",
+        "Return the latest snapshot for an agent, including lifecycle state, capabilities, and pending permissions.",
       inputSchema: {
         agentId: z.string(),
       },
@@ -2343,7 +2282,7 @@ function createToolCatalog(
           content: [],
           structuredContent: ensureValidJson({
             status: snapshot.lifecycle,
-            snapshot: withQueuedMessages(structuredSnapshot),
+            snapshot: structuredSnapshot,
           }),
         };
       }
@@ -2358,7 +2297,7 @@ function createToolCatalog(
         content: [],
         structuredContent: ensureValidJson({
           status: structuredSnapshot.status,
-          snapshot: withQueuedMessages(structuredSnapshot),
+          snapshot: structuredSnapshot,
         }),
       };
     },
@@ -2465,7 +2404,6 @@ function createToolCatalog(
         {
           agentManager,
           agentStorage,
-          messageQueue: options.messageQueue?.(),
           logger: childLogger,
         },
         agentId,
@@ -2673,7 +2611,7 @@ function createToolCatalog(
     {
       title: "List workspace scripts",
       description:
-        "List configured workspace scripts and their lifecycle, service port, proxy URL, health, and terminal ID.",
+        "List configured workspace scripts and their lifecycle, service port, active tunnel, health, and terminal ID.",
       inputSchema: {
         workspaceId: z.string().describe("Workspace ID whose configured scripts to list."),
       },
@@ -3556,20 +3494,23 @@ function createToolCatalog(
       },
     },
     async ({ agentId, limit }) => {
-      await ensureAgentLoaded(agentId, {
+      const source = await loadAgentHistory(agentId, {
         agentManager,
         agentStorage,
         logger: childLogger,
       });
-      const timeline = agentManager.getTimeline(agentId);
-      const snapshot = agentManager.getAgent(agentId);
+      const timeline = await agentManager.getTimeline(agentId);
+      const currentModeId =
+        source.kind === "live"
+          ? (agentManager.getAgent(agentId) ?? source.agent).currentModeId
+          : (source.record.lastModeId ?? null);
 
       return {
         content: [],
         structuredContent: ensureValidJson({
           agentId,
           ...summarizeAgentActivity(timeline, limit),
-          currentModeId: snapshot?.currentModeId ?? null,
+          currentModeId: currentModeId ?? null,
         }),
       };
     },
@@ -3667,6 +3608,8 @@ function createToolCatalog(
     agentManager,
     callerAgentId,
     scope,
+    toolsEnabled: toolsConfig.enabled,
+    allowedPermissions: options.allowedPermissions,
     tools,
     builtinNames,
     policy: options.paseoToolPolicy,

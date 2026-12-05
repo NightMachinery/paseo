@@ -60,11 +60,14 @@ const EMPTY_TARGETS: WorkspaceTabTarget[] = [];
 export function WorkspaceActivityMenu({
   serverId,
   workspaceId,
+  visible = true,
 }: {
   serverId: string;
   workspaceId: string;
+  /** Main panes only; the caller passes its host check here to keep its own branches flat. */
+  visible?: boolean;
 }): ReactElement | null {
-  if (!serverId || !workspaceId) return null;
+  if (!visible || !serverId || !workspaceId) return null;
   return (
     <ToolbarControls>
       <DropdownMenu>

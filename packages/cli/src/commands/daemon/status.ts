@@ -1,5 +1,4 @@
 import { Command } from "commander";
-import type { ServerInfoStatusPayload } from "@getpaseo/protocol/messages";
 import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client-core";
 import {
   readDaemonInstance,
@@ -43,8 +42,7 @@ export async function runStatusCommand(options: CommandOptions, _command: Comman
       columns: [],
       renderHuman: () =>
         Object.entries(data)
-          // The capability flags are for scripts (`--json`); listed here they drown the status.
-          .filter(([key, value]) => value !== undefined && key !== "features")
+          .filter(([, value]) => value !== undefined)
           .map(
             ([key, value]) =>
               `${key}: ${typeof value === "object" ? JSON.stringify(value) : value}`,
@@ -87,7 +85,8 @@ async function probeDaemonStatus(
         "DAEMON_REPLACED",
         "Supervisor exited or was replaced during status observation.",
       );
-    live = serverInfoFields(client.getLastServerInfoMessage());
+    const info = client.getLastServerInfoMessage();
+    live = { serverId: info?.serverId, daemonVersion: info?.version };
     connectedDaemon = client.isConnected ? "reachable" : "unreachable";
     if (!status) {
       const failure = toCommandError(requestError);
@@ -111,17 +110,13 @@ async function probeDaemonStatus(
         tailscale: status.tailscale,
         extraListeners: status.extraListeners,
         ...(status.terminalsUnavailable ? { terminals: status.terminalsUnavailable } : {}),
+        terminalCleanupUnconfirmed: status.terminalCleanupUnconfirmed,
       };
     }
   } finally {
     await client.close();
   }
   return { ...live, connectedDaemon, note };
-}
-
-/** Scripts read capability flags from `features`, e.g. `features.agentMessageQueue`. */
-function serverInfoFields(info: ServerInfoStatusPayload | null) {
-  return { serverId: info?.serverId, daemonVersion: info?.version, features: info?.features };
 }
 
 function localStatus(home: string, instance: Awaited<ReturnType<typeof readDaemonInstance>>) {

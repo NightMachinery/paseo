@@ -16,65 +16,12 @@ vi.mock("../../utils/client.js", () => ({
 import { connectToDaemon } from "../../utils/client.js";
 import { addSendOptions, buildNoWaitResult, runSendCommand } from "./send.js";
 
-describe("paseo send --behavior queue", () => {
-  beforeEach(() => {
-    sendAgentMessage.mockReset();
-    waitForFinish.mockReset();
-  });
-
-  it("lists queue among the --behavior choices", () => {
-    expect(addSendOptions(new Command("send")).helpInformation()).toContain(
-      '"interrupt", "steer", "queue"',
-    );
-  });
-
-  it("sends the queue behavior and returns the queue receipt without waiting", async () => {
-    sendAgentMessage.mockResolvedValue({ disposition: "queued", queuePosition: 2, revived: false });
-
-    const result = await runSendCommand(
-      agentId,
-      "after this turn",
-      { daemonTarget, behavior: "queue", wait: false },
-      {} as never,
-    );
-
-    expect(sendAgentMessage).toHaveBeenCalledWith(
-      agentId,
-      "after this turn",
-      expect.objectContaining({ activeTurnBehavior: "queue" }),
-    );
-    expect(waitForFinish).not.toHaveBeenCalled();
-    expect(result.data).toEqual({
-      agentId,
-      status: "queued",
-      message: expect.stringContaining("position 2"),
-      disposition: "queued",
-      queuePosition: 2,
-      revived: false,
-    });
-  });
-
-  it("reports an older daemon's missing capability as a send failure", async () => {
-    sendAgentMessage.mockRejectedValue(
-      new Error("Update the Paseo host to queue messages until the running turn ends."),
-    );
-
-    await expect(
-      runSendCommand(agentId, "later", { daemonTarget, behavior: "queue" }, {} as never),
-    ).rejects.toMatchObject({
-      code: "SEND_FAILED",
-      message: expect.stringContaining("Update the Paseo host to queue messages"),
-    });
-    expect(waitForFinish).not.toHaveBeenCalled();
-  });
-});
-
 describe("YPaseo: paseo send's default behavior", () => {
   beforeEach(() => {
     sendAgentMessage.mockReset();
     waitForFinish.mockReset();
     vi.mocked(connectToDaemon).mockClear();
-    sendAgentMessage.mockResolvedValue({ disposition: "steered", revived: false });
+    sendAgentMessage.mockResolvedValue({});
     vi.stubEnv("PASEO_AGENT_ID", "");
     vi.stubEnv("PASEO_SEND_BEHAVIOR", "");
   });
@@ -92,20 +39,24 @@ describe("YPaseo: paseo send's default behavior", () => {
     expect(await sentBehavior()).toBe("steer");
   });
 
-  it("steers by default for an agent caller", async () => {
+  it("leaves an agent caller's default to the daemon, which queues it", async () => {
     vi.stubEnv("PASEO_AGENT_ID", "22222222-2222-4222-8222-222222222222");
+    expect(await sentBehavior()).toBeUndefined();
+  });
+
+  it("uses PASEO_SEND_BEHAVIOR for an agent caller too", async () => {
+    vi.stubEnv("PASEO_AGENT_ID", "22222222-2222-4222-8222-222222222222");
+    vi.stubEnv("PASEO_SEND_BEHAVIOR", "steer");
     expect(await sentBehavior()).toBe("steer");
   });
 
   it("uses PASEO_SEND_BEHAVIOR when --behavior is absent", async () => {
     vi.stubEnv("PASEO_SEND_BEHAVIOR", "queue");
-    sendAgentMessage.mockResolvedValue({ disposition: "queued", queuePosition: 1, revived: false });
     expect(await sentBehavior()).toBe("queue");
   });
 
   it("lets --behavior override PASEO_SEND_BEHAVIOR", async () => {
     vi.stubEnv("PASEO_SEND_BEHAVIOR", "interrupt");
-    sendAgentMessage.mockResolvedValue({ disposition: "queued", queuePosition: 1, revived: false });
     expect(await sentBehavior({ behavior: "queue" })).toBe("queue");
   });
 
