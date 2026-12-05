@@ -49,6 +49,8 @@ interface DaemonOptions {
   refuseStart?: () => boolean;
   history?: Record<string, AgentTimelineItem[]>;
   status?: Record<string, "active" | "archived" | "deleted">;
+  /** The provider's out-of-band offer, for instance one that cannot load the recipient. */
+  outOfBand?: () => Promise<boolean>;
 }
 
 /** The real store, with a way to wait until every write the delivery asked for has finished. */
@@ -86,6 +88,8 @@ function openDaemon(paseoHome: string, options: DaemonOptions = {}) {
   const sent: Array<{ ids: readonly string[]; behavior: string; prompt: AgentPromptInput }> = [];
   const withdrawn: string[] = [];
   const errors: unknown[] = [];
+  const heldReports: Array<{ ids: string[]; error: unknown }> = [];
+  let offers = 0;
   const timers = new Set<() => void>();
   const settleListeners = new Set<(recipientId: string) => void>();
   const stopListeners = new Set<(recipientId: string) => void>();
@@ -120,8 +124,19 @@ function openDaemon(paseoHome: string, options: DaemonOptions = {}) {
       running = true;
       return "turn_started";
     },
+    ...(options.outOfBand
+      ? {
+          tryRunOutOfBand: async () => {
+            offers++;
+            return options.outOfBand!();
+          },
+        }
+      : {}),
     onError: (error) => {
       errors.push(error);
+    },
+    onHeld: (_recipientId, messages, error) => {
+      heldReports.push({ ids: messages.map((message) => message.id), error });
     },
   });
   delivery.onWithdrawn(({ id }) => {
@@ -131,6 +146,8 @@ function openDaemon(paseoHome: string, options: DaemonOptions = {}) {
     delivery,
     store,
     errors,
+    heldReports,
+    offers: () => offers,
     sent,
     withdrawn,
     settle,
@@ -467,6 +484,92 @@ test("a provider that refuses to start the turn leaves the queue held, not retri
   refuse = false;
   await daemon.delivery.promote("parent", "report", "steer");
   await expect(receipt.dispatched).resolves.toBe("turn_started");
+  await daemon.delivery.close();
+});
+
+// YPaseo fork: see YPASEO.md (unloaded agents).
+const cannotLoad = async (): Promise<boolean> => {
+  throw new Error("The agent could not be loaded");
+};
+
+test("a person's message is held, not dropped, when the agent cannot be loaded for it", async () => {
+  const daemon = openDaemon(await createHome(), { outOfBand: cannotLoad });
+  const receipt = await queue(daemon.delivery, "note", {
+    source: undefined,
+    activeTurnBehavior: "interrupt",
+  });
+  let settled = false;
+  void receipt.dispatched.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await daemon.settle();
+  await daemon.tick();
+  await daemon.endTurn();
+
+  expect(await daemon.saved("parent")).toEqual([{ id: "note", state: "queued", held: true }]);
+  expect(await daemon.delivery.list("parent")).toMatchObject({ held: true });
+  expect(daemon.heldReports).toMatchObject([{ ids: ["note"] }]);
+  // The hold cleared its urgency: it is not offered again.
+  expect(daemon.offers()).toBe(1);
+  expect(daemon.ids()).toEqual([]);
+  expect(settled).toBe(false);
+
+  await expect(daemon.delivery.resume("parent")).resolves.toBe(true);
+  await daemon.settle();
+  await expect(receipt.dispatched).resolves.toBe("turn_started");
+  expect(daemon.ids()).toEqual([["note"]]);
+  expect(daemon.offers()).toBe(1);
+  expect(daemon.heldReports).toHaveLength(1);
+  await daemon.delivery.close();
+});
+
+test("a person's urgent message restored after a restart is held when the agent cannot be loaded", async () => {
+  const home = await createHome();
+  const first = openDaemon(home);
+  await first.store.enqueue({
+    id: "note",
+    recipientId: "parent",
+    enqueuedAt: new Date().toISOString(),
+    text: "note",
+    attachments: [],
+    source: null,
+    batchable: false,
+    unarchive: false,
+    clearPendingPermissions: false,
+    urgency: "interrupt",
+    held: false,
+  });
+  await first.delivery.close();
+
+  let loads = false;
+  const second = openDaemon(home, { outOfBand: async () => (loads ? false : cannotLoad()) });
+  await second.delivery.start();
+  await second.settle();
+  await second.tick();
+
+  expect(second.offers()).toBe(1);
+  expect(await second.saved("parent")).toEqual([{ id: "note", state: "queued", held: true }]);
+  expect(second.heldReports).toMatchObject([{ ids: ["note"] }]);
+  expect(second.ids()).toEqual([]);
+
+  // Send now tries once more; the agent loads this time and the message runs.
+  loads = true;
+  await second.delivery.promote("parent", "note", "steer");
+  await second.settle();
+  expect(second.ids()).toEqual([["note"]]);
+  expect(second.offers()).toBe(2);
+  await second.delivery.close();
+});
+
+test("an agent's message is still discarded, with a rejected receipt, when the agent cannot be loaded", async () => {
+  const daemon = openDaemon(await createHome(), { outOfBand: cannotLoad });
+  const receipt = await queue(daemon.delivery, "report", { activeTurnBehavior: "interrupt" });
+  await expect(receipt.dispatched).rejects.toThrow("could not be loaded");
+  await daemon.settle();
+  expect(await daemon.saved("parent")).toEqual([]);
+  expect(daemon.heldReports).toEqual([]);
+  expect(daemon.ids()).toEqual([]);
   await daemon.delivery.close();
 });
 

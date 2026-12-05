@@ -96,7 +96,8 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
 - **Editing:** plain Up in an empty composer edits the newest queued message,
   through upstream's Edit action. No time bound on waiting.
 - **Unloaded agent:** a send is acknowledged once it is saved, before the
-  agent loads; a later load failure is reported on the agent.
+  agent loads; a later load failure is reported on the agent, and the message
+  stays held in the queue.
 
 ## Building
 
@@ -368,10 +369,15 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `handleSendAgentMessageRequest` in `session.ts`). A steer or interrupt stays one, so it
   still starts a turn ahead of messages a Stop held; a retry of a message the queue holds
   stays with the queue. After the answer the daemon loads the agent and gives an untitled
-  agent its provisional title; a failed load is reported on the agent with
-  `reportUndeliveredMessage`, and the queue drops a steer or interrupt it could not deliver
-  (a `queue` send is held). A daemon stopped before delivery delivers the message on its next
-  start. Command lists for an unloaded agent come from its stored config, and the provider
+  agent its provisional title. A failed load leaves a person's message held in the queue, also
+  after a daemon restart: the fork's one change to upstream's `offerOutOfBand` (`delivery.ts`)
+  holds a person's message the recipient never took instead of discarding it (an agent's message
+  is still discarded and its sender gets the rejection), through the same `holdAfterFailure` the
+  dispatch catch-all uses. The queue reports each such hold, and each catch-all hold (upstream only logged those), once
+  on the agent through its `onHeld`
+  dependency (`websocket-server.ts`, `reportUndeliveredMessage` with `describeHeldMessages`),
+  naming `paseo agent queue resume`, Send now and the next prompt, which release it. A daemon
+  stopped before delivery delivers the message on its next start. Command lists for an unloaded agent come from its stored config, and the provider
   subagent list loads for history only (`session.ts`). Agent senders need nothing: upstream
   already answers them before the load. Daemon code. Tests
   `daemon-e2e/unloaded-agent-requests.test.ts`, `ypaseo/unloaded-agent-send.test.ts`,

@@ -3,6 +3,7 @@ import {
   ChunkedTransportProtocolError,
 } from "@getpaseo/protocol/chunked-transport";
 import { ypaseoPushEligible } from "./ypaseo/scheduled-push.js";
+import { describeHeldMessages } from "./ypaseo/unloaded-agent-send.js";
 import { type WorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import {
   createAgentMessageDelivery,
@@ -899,6 +900,13 @@ export class VoiceAssistantWebSocketServer {
           { err, agentId: batch.recipientId, messageIds: batch.messageIds },
           "Agent message delivery failed",
         ),
+      // YPaseo fork: see YPASEO.md (unloaded agents).
+      onHeld: (agentId, messages, error) =>
+        void agentManager
+          .reportUndeliveredMessage(agentId, describeHeldMessages(messages, error))
+          .catch((err: unknown) =>
+            this.logger.error({ err, agentId }, "Failed to report held agent messages"),
+          ),
     });
     this.agentQueue = createAgentQueueBackend({
       agentMessages: this.agentMessages,

@@ -32,31 +32,36 @@ export function beforeLoadBehavior(
   return requested === "steer" ? "steer" : "interrupt";
 }
 
-/** The agent's error when loading it for a message it was sent failed. */
-export function describeUnloadedSendFailure(text: string, error: unknown): string {
+/**
+ * The agent's error when a failed start held messages in its queue (the agent could not be loaded,
+ * or its turn could not start). The messages stay queued, so a preview is enough.
+ */
+export function describeHeldMessages(
+  messages: readonly { text: string }[],
+  error: unknown,
+): string {
+  const text = messages[0]?.text ?? "";
   const preview = text.length > 80 ? `${text.slice(0, 80)}…` : text;
+  const more = messages.length > 1 ? ` and ${messages.length - 1} more` : "";
   const reason = error instanceof Error ? error.message : String(error);
-  return `Message not delivered: "${preview}". The agent could not be loaded: ${reason}`;
+  return (
+    `Message held in the agent's queue: "${preview}"${more}. It could not be delivered: ${reason}. ` +
+    "Run `paseo agent queue resume`, use Send now, or send the next prompt to release it."
+  );
 }
 
 /**
  * After the answer: load the agent (and give an untitled agent its provisional title). A failed
- * load is reported on the agent, so the person learns of it wherever they look at the agent.
+ * load is only logged here: the queue holds the message and reports it on the agent, also when the
+ * failure comes after a daemon restart.
  */
 export function loadAfterAnswer(input: {
   agentId: string;
-  text: string;
   load: () => Promise<void>;
-  report: (agentId: string, error: string) => Promise<void>;
   logger: Logger;
 }): void {
-  const { agentId, text, load, report, logger } = input;
+  const { agentId, load, logger } = input;
   void load().catch((error: unknown) =>
-    report(agentId, describeUnloadedSendFailure(text, error)).catch((reportError: unknown) =>
-      logger.error(
-        { err: reportError, agentId },
-        "Failed to report an agent that could not be loaded",
-      ),
-    ),
+    logger.warn({ err: error, agentId }, "An agent sent a message could not be loaded"),
   );
 }

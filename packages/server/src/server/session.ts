@@ -10103,9 +10103,7 @@ export class Session {
   private ypaseoLoadAfterAnswer(agentId: string, text: string): void {
     loadAfterAnswer({
       agentId,
-      text,
       load: () => this.prepareAgentMessage(agentId, text),
-      report: (id, error) => this.agentManager.reportUndeliveredMessage(id, error),
       logger: this.sessionLogger,
     });
   }

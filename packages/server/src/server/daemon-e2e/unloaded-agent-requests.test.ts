@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import type { AgentPromptInput } from "../agent/agent-sdk-types.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
@@ -198,23 +198,25 @@ test("listing commands for an unloaded agent does not wait for its load", async 
   expect(daemon.daemon.agentManager.getAgent(AGENT_ID)).toBeNull();
 });
 
-test("a failed background load reports the undelivered message on the agent", async () => {
+test("a failed load holds the message in the queue and reports it once on the agent", async () => {
   const { paseoHomeRoot, cwd } = fixtureDirs();
-  const resume = gate();
   const turns: string[] = [];
-  const { daemon, client } = await startDaemon({ paseoHomeRoot, cwd, resume, turns });
+  const options = { paseoHomeRoot, cwd, resume: gate() as Gate | null, turns };
+  const failed = options.resume!;
+  const { daemon, client } = await startDaemon(options);
   cleanups.push(async () => {
     await client.close().catch(() => undefined);
     await daemon.close().catch(() => undefined);
   });
   await seedUnloadedAgent(daemon, cwd);
+  const reports = vi.spyOn(daemon.daemon.agentManager, "reportUndeliveredMessage");
 
   const receipt = await settlesWithin(
     client.sendAgentMessage(AGENT_ID, "please run the migration", { messageId: "message-3" }),
     PROMPT_WINDOW_MS,
   );
   expect(receipt.deliveryStatus).toBe("queued");
-  resume.fail(new Error("provider session is gone"));
+  failed.fail(new Error("provider session is gone"));
 
   await eventually(async () => {
     const record = await daemon.daemon.agentStorage.get(AGENT_ID);
@@ -223,11 +225,27 @@ test("a failed background load reports the undelivered message on the agent", as
   const record = await daemon.daemon.agentStorage.get(AGENT_ID);
   expect(record?.lastError).toContain("please run the migration");
   expect(record?.lastError).toContain("provider session is gone");
+  expect(record?.lastError).toContain("held in the agent's queue");
+  expect(record?.lastError).toContain("paseo agent queue resume");
   expect(record?.requiresAttention).toBe(true);
   expect(record?.attentionReason).toBe("error");
+
+  // The message stays held and visible; nothing delivers it behind the person's back.
+  options.resume = null;
+  await new Promise((resolve) => setTimeout(resolve, 300));
   expect(turns).toEqual([]);
-  // The failure was reported, so a later start does not deliver the message behind the user.
-  expect((await client.listAgentQueue(AGENT_ID)).items).toEqual([]);
+  expect(reports).toHaveBeenCalledTimes(1);
+  expect(await client.listAgentQueue(AGENT_ID)).toMatchObject({
+    held: true,
+    items: [{ id: "message-3", text: "please run the migration" }],
+  });
+
+  // A resume releases it.
+  await client.resumeAgentQueue(AGENT_ID);
+  await eventually(() => turns.length > 0);
+  expect(turns).toHaveLength(1);
+  expect(turns[0]).toContain("please run the migration");
+  await eventually(async () => (await client.listAgentQueue(AGENT_ID)).items.length === 0);
 });
 
 test("a message accepted before a restart is delivered by the next daemon", async () => {

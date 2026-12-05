@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   beforeLoadBehavior,
-  describeUnloadedSendFailure,
+  describeHeldMessages,
   loadAfterAnswer,
   sendsBeforeLoad,
 } from "./unloaded-agent-send.js";
@@ -28,43 +28,39 @@ describe("beforeLoadBehavior", () => {
   });
 });
 
+describe("describeHeldMessages", () => {
+  it("previews the message, gives the reason and names the ways to release it", () => {
+    const text = describeHeldMessages(
+      [{ text: "please run the migration" }],
+      new Error("provider session is gone"),
+    );
+    expect(text).toContain("held in the agent's queue");
+    expect(text).toContain('"please run the migration"');
+    expect(text).toContain("provider session is gone");
+    expect(text).toContain("paseo agent queue resume");
+    expect(text).toContain("Send now");
+  });
+
+  it("cuts a long message to 80 characters and counts the others", () => {
+    const text = describeHeldMessages(
+      [{ text: "x".repeat(100) }, { text: "second" }],
+      new Error("no provider"),
+    );
+    expect(text).toContain(`"${"x".repeat(80)}…" and 1 more`);
+    expect(text).not.toContain("second");
+  });
+});
+
 describe("loadAfterAnswer", () => {
-  it("reports a failed load on the agent with the message and the reason", async () => {
-    const report = vi.fn(async () => undefined);
+  it("only logs a failed load: the queue reports the held message", async () => {
+    const logger = { warn: vi.fn() };
     loadAfterAnswer({
       agentId: "agent-1",
-      text: "please run the migration",
       load: async () => {
         throw new Error("provider session is gone");
       },
-      report,
-      logger: { error: vi.fn() } as never,
+      logger: logger as never,
     });
-    await vi.waitFor(() =>
-      expect(report).toHaveBeenCalledWith(
-        "agent-1",
-        describeUnloadedSendFailure(
-          "please run the migration",
-          new Error("provider session is gone"),
-        ),
-      ),
-    );
-    expect(report.mock.calls[0]![1]).toContain("provider session is gone");
-    expect(report.mock.calls[0]![1]).toContain("please run the migration");
-  });
-
-  it("reports nothing when the load succeeds", async () => {
-    const report = vi.fn(async () => undefined);
-    const loaded = Promise.withResolvers<void>();
-    loadAfterAnswer({
-      agentId: "agent-1",
-      text: "hello",
-      load: async () => loaded.resolve(),
-      report,
-      logger: { error: vi.fn() } as never,
-    });
-    await loaded.promise;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(report).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledTimes(1));
   });
 });

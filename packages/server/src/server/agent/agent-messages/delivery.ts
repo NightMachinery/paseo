@@ -207,6 +207,15 @@ interface Dependencies {
   /** Bound the wait for the provider to admit a direct prompt. Unbounded when absent. */
   awaitStart?(recipientId: string, started: Promise<void>): Promise<void>;
   onError(error: unknown, context: ErrorContext): void;
+  /**
+   * YPaseo fork: see YPASEO.md (unloaded agents). A failed start held these messages in the queue;
+   * tell the person, who releases them with a resume, a Send now or the next prompt.
+   */
+  onHeld?(
+    recipientId: string,
+    messages: readonly { id: string; text: string }[],
+    error: unknown,
+  ): void;
   /** Return a cancellation function. Production uses the daemon's event loop. */
   schedule?: (delayMs: number, callback: () => void) => () => void;
 }
@@ -829,11 +838,25 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     }
     // Transient timeouts, non-fatal RPC failures, and rejected turn starts stay queued
     // and hold until the next user prompt instead of dropping batches.
+    await holdAfterFailure(recipientId, messages, error);
+    return "done";
+  }
+
+  /** The messages stay queued and the queue holds until the next user prompt. */
+  async function holdAfterFailure(
+    recipientId: string,
+    messages: Admitted[],
+    error: unknown,
+  ): Promise<void> {
     await handBack(recipientId, messages);
     const inbox = inboxes.get(recipientId);
     if (inbox) hold(recipientId, inbox);
-    report(error, recipientId, request.messageIds);
-    return "done";
+    report(error, recipientId, idsOf(messages));
+    try {
+      dependencies.onHeld?.(recipientId, messages, error);
+    } catch (reportError) {
+      report(reportError, recipientId, idsOf(messages));
+    }
   }
 
   /** Dispatch one batch. A batch that finds the recipient stopped, or busy when idle-only, stays queued. */
@@ -917,6 +940,10 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       } catch (error) {
         if (isWithdrawn(message) || (stopped() && isQueued(message)))
           await handBack(recipientId, [message]);
+        // YPaseo fork: see YPASEO.md (unloaded agents). The recipient never took a person's
+        // message (it could not be loaded): it is held, not dropped.
+        else if (message.source === null && isQueued(message))
+          await holdAfterFailure(recipientId, [message], error);
         else await discard(recipientId, [message], error);
       }
     }
