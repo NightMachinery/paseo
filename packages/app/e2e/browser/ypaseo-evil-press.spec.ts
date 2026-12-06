@@ -42,8 +42,13 @@ async function toNormal(page: Page): Promise<void> {
   await expect(modeBadge(page)).toHaveText("NORMAL");
 }
 
-/** Presses like a hand: move, down, hold about 80 ms, up. */
-async function handPress(page: Page, target: Locator): Promise<void> {
+/** Presses like a hand: move, down, hold about 80 ms, up. `whileHeld` runs after the hold,
+ * before the release. */
+async function handPress(
+  page: Page,
+  target: Locator,
+  whileHeld?: () => Promise<void>,
+): Promise<void> {
   const box = await target.boundingBox();
   if (!box) {
     throw new Error("press target is not visible");
@@ -51,6 +56,7 @@ async function handPress(page: Page, target: Locator): Promise<void> {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(80);
+  await whileHeld?.();
   await page.mouse.up();
 }
 
@@ -152,22 +158,22 @@ for (const evil of [true, false]) {
 
       const target = page.getByTestId(`${ROW_PREFIX()}${targetId}`).filter({ visible: true });
       const before = await target.boundingBox();
-      await handPress(page, target);
+      let ringOnRow = !evil;
+      await handPress(page, target, async () => {
+        if (!evil) return;
+        // Held: the sidebar has its region, the cursor sits on the pressed row (so j and k go on
+        // from there), and nothing has scrolled. What the opened workspace does with the region
+        // afterwards is not this press's business.
+        await expect(page.getByTestId("ypaseo-evil-region")).toHaveText("sidebar");
+        const ringBox = await ring(page).boundingBox();
+        const rowBox = await target.boundingBox();
+        ringOnRow = ringBox !== null && rowBox !== null && Math.abs(ringBox.y - rowBox.y) < 4;
+      });
+      expect(ringOnRow).toBe(true);
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(route);
       // The pressed row did not move.
       const after = await target.boundingBox();
       expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
-      if (evil) {
-        // The cursor sits on the pressed row, so j and k go on from there.
-        await expect(page.getByTestId("ypaseo-evil-region")).toHaveText("sidebar");
-        await expect
-          .poll(async () => {
-            const ringBox = await ring(page).boundingBox();
-            const rowBox = await target.boundingBox();
-            return ringBox !== null && rowBox !== null && Math.abs(ringBox.y - rowBox.y) < 4;
-          })
-          .toBe(true);
-      }
     } finally {
       await workspace.cleanup();
     }
