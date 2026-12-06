@@ -6,6 +6,14 @@ internal fun isBluetoothMicrophone(type: Int): Boolean =
 internal fun isBluetoothCommunicationSink(type: Int, isSink: Boolean): Boolean =
     isSink && isBluetoothMicrophone(type)
 
+/**
+ * Dictation on a headset microphone plays silence on the call route for the whole capture: on
+ * some phones the headset sends only zeros while nothing plays (mic test: M0 silent, M1 heard).
+ * Voice mode already plays its own audio; the built-in microphone needs no playback.
+ */
+internal fun wantsSilentPlayback(dictation: Boolean, usingDeviceMicrophone: Boolean, headsetInput: Boolean): Boolean =
+    dictation && !usingDeviceMicrophone && headsetInput
+
 internal class BluetoothRouteWait(
     private val deviceId: Int? = null,
     val accepted: Boolean = true,

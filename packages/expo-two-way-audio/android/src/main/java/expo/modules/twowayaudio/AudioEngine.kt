@@ -61,6 +61,7 @@ class AudioEngine (private val context: Context) {
     private var headsetSilenceWatch: HeadsetSilenceWatch? = null
     private var headsetSilenceTimer: Runnable? = null
     private val silentHeadsets = HeadsetFallbackMemory()
+    private var silentPlayback: SilentVoicePlayback? = null
     @Volatile private var micTestRunning = false
     private val micTestExecutor = Executors.newSingleThreadExecutor()
 
@@ -176,26 +177,7 @@ class AudioEngine (private val context: Context) {
             scoConnected = scoState(sticky) == AudioManager.SCO_AUDIO_STATE_CONNECTED
         }
 
-        val bufferSize = AudioTrack.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AUDIO_FORMAT
-        )
-
-        audioTrack = AudioTrack(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build(),
-            AudioFormat.Builder()
-                .setEncoding(AUDIO_FORMAT)
-                .setSampleRate(SAMPLE_RATE)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .build(),
-            bufferSize,
-            AudioTrack.MODE_STREAM,
-            audioManager.generateAudioSessionId()
-        )
+        audioTrack = createVoiceCommunicationTrack(audioManager, SAMPLE_RATE)
     }
 
     private fun AudioDeviceInfo?.description(): String =
@@ -478,14 +460,21 @@ class AudioEngine (private val context: Context) {
     @SuppressLint("MissingPermission")
     private fun openRecorder() {
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        audioRecord = AudioRecord(
-            if (usingDeviceMicrophone) MediaRecorder.AudioSource.VOICE_RECOGNITION
-            else MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            SAMPLE_RATE,
-            CHANNEL_CONFIG,
-            AUDIO_FORMAT,
-            bufferSize
-        )
+        // Before the recorder, in the order the mic test's M1 method used.
+        startSilentPlaybackIfWanted()
+        audioRecord = try {
+            AudioRecord(
+                if (usingDeviceMicrophone) MediaRecorder.AudioSource.VOICE_RECOGNITION
+                else MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                SAMPLE_RATE,
+                CHANNEL_CONFIG,
+                AUDIO_FORMAT,
+                bufferSize
+            )
+        } catch (error: Exception) {
+            stopSilentPlayback()
+            throw error
+        }
 
         try {
             check(audioRecord.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord could not initialize" }
@@ -719,14 +708,35 @@ class AudioEngine (private val context: Context) {
         if (!isRecording) return
         isRecording = false
         releaseRecorder()
+        // The next capture decides on its own route, not on this one's last input.
+        routedInputIsHeadset = null
         captureRequestedAtMs = 0L
         captureStartedAtMs = 0L
         setCaptureSilenced(false)
         onInputVolumeCallback?.invoke(0.0F)
     }
 
+    private fun startSilentPlaybackIfWanted() {
+        stopSilentPlayback()
+        val headset = routedInputIsHeadset ?: expectedHeadset
+        if (!wantsSilentPlayback(captureMode == CaptureMode.DICTATION, usingDeviceMicrophone, headset)) return
+        silentPlayback = try {
+            SilentVoicePlayback.start(audioManager)
+        } catch (error: Exception) {
+            Log.w("AudioEngine", "Could not start silent playback for the headset microphone", error)
+            return
+        }
+        Log.i("AudioEngine", "dictation silent playback started on the headset route ${captureTiming()}")
+    }
+
+    private fun stopSilentPlayback() {
+        silentPlayback?.stop()
+        silentPlayback = null
+    }
+
     private fun releaseRecorder(inBackground: Boolean = false) {
         cancelHeadsetSilenceTimer()
+        stopSilentPlayback()
         val recorder = audioRecord
         val effects = listOfNotNull(echoCanceler, noiseSuppressor)
         echoCanceler = null

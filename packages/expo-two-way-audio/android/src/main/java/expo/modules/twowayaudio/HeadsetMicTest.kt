@@ -3,12 +3,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
-import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
@@ -221,7 +219,7 @@ internal class HeadsetMicTest(private val context: Context, private val audioMan
         var error: String? = null
         var stopMs = 0L
         var recorder: AudioRecord? = null
-        var track: AudioTrack? = null
+        var playback: SilentVoicePlayback? = null
         var scoReceiver: BroadcastReceiver? = null
         val effects = mutableListOf<AudioEffect>()
         try {
@@ -249,7 +247,7 @@ internal class HeadsetMicTest(private val context: Context, private val audioMan
             }
             routeMs = SystemClock.elapsedRealtime() - routeStarted
 
-            if (method.playback) track = startSilentPlayback()
+            if (method.playback) playback = SilentVoicePlayback.start(audioManager)
             val bufferSize = max(
                 AudioRecord.getMinBufferSize(method.sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT),
                 method.sampleRate / 5,
@@ -269,7 +267,7 @@ internal class HeadsetMicTest(private val context: Context, private val audioMan
             }
             record.startRecording()
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "AudioRecord could not start" }
-            capture(record, track, stats)
+            capture(record, stats)
             // Read after capturing: Android can move a recording after it starts.
             record.routedDevice?.let { inputType = it.type; inputId = it.id }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -284,7 +282,7 @@ internal class HeadsetMicTest(private val context: Context, private val audioMan
             runCatching { recorder?.release() }
             stopMs = SystemClock.elapsedRealtime() - stopStarted
             effects.forEach { runCatching { it.release() } }
-            track?.let { runCatching { it.stop() }; runCatching { it.release() } }
+            playback?.stop()
             if (method.route == MicTestMethod.Route.COMMUNICATION_DEVICE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 runCatching { audioManager.clearCommunicationDevice() }
             }
@@ -332,36 +330,13 @@ internal class HeadsetMicTest(private val context: Context, private val audioMan
         return audioManager.communicationDevice?.id == selected.id
     }
 
-    /** The engine's playback track parameters, playing zeros. */
-    private fun startSilentPlayback(): AudioTrack {
-        val bufferSize = AudioTrack.getMinBufferSize(16_000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val track = AudioTrack(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build(),
-            AudioFormat.Builder()
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(16_000)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .build(),
-            bufferSize,
-            AudioTrack.MODE_STREAM,
-            audioManager.generateAudioSessionId(),
-        )
-        track.play()
-        return track
-    }
-
     /** Non-blocking reads, so a stalled route cannot hold the test past [CAPTURE_MS]. */
-    private fun capture(record: AudioRecord, track: AudioTrack?, stats: MicTestStats) {
+    private fun capture(record: AudioRecord, stats: MicTestStats) {
         val buffer = ByteArray(1024)
-        val silence = ByteArray(640)
         val started = SystemClock.elapsedRealtime()
         while (true) {
             val elapsed = SystemClock.elapsedRealtime() - started
             if (elapsed >= CAPTURE_MS) break
-            track?.write(silence, 0, silence.size, AudioTrack.WRITE_NON_BLOCKING)
             val read = record.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
             if (read < 0) throw IllegalStateException("AudioRecord read failed: $read")
             if (read > 0) stats.add(buffer, read, elapsed) else SystemClock.sleep(POLL_MS)

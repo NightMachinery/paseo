@@ -7,6 +7,7 @@ import HeadsetSilenceWatch
 import android.media.AudioDeviceInfo
 import isBluetoothCommunicationSink
 import org.junit.Assert.assertEquals
+import wantsSilentPlayback
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,6 +97,14 @@ class BluetoothDictationRouteTest {
         assertTrue(memory.contains(headset))
         assertTrue(memory.forget(listOf(headset)))
         assertFalse(memory.contains(headset))
+    }
+
+    @Test
+    fun onlyHeadsetDictationPlaysSilence() {
+        assertTrue(wantsSilentPlayback(dictation = true, usingDeviceMicrophone = false, headsetInput = true))
+        assertFalse(wantsSilentPlayback(dictation = false, usingDeviceMicrophone = false, headsetInput = true))
+        assertFalse(wantsSilentPlayback(dictation = true, usingDeviceMicrophone = true, headsetInput = true))
+        assertFalse(wantsSilentPlayback(dictation = true, usingDeviceMicrophone = false, headsetInput = false))
     }
 
     @Test
