@@ -155,6 +155,7 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
   marks a row. `j`/`k` move it without opening anything; `g g`/`G` go to the ends, `{`/`}` to
   the next section, `C-d`/`C-u` half a page. `RET`, `o` or `l` opens the row, `m` opens its menu.
   In the file tree, `l` opens a folder and `h` closes it or goes to its parent.
+  A click on a row puts the cursor there; a list never scrolls under a click.
 - A count before a motion repeats it: `5j`. Counts stop at 999.
 
 ### Recent places

@@ -18,7 +18,13 @@ import {
 } from "../engine/focus.web";
 import { useEvilNavStore, type EvilListCursor, type EvilListId } from "../engine/nav-store";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
-import { moveCursor, resolveCursor, type ListMotion, type ListSnapshot } from "./list-motion";
+import {
+  cursorStart,
+  moveCursor,
+  resolveCursor,
+  type ListMotion,
+  type ListSnapshot,
+} from "./list-motion";
 import type { EvilCommandDefinition } from "./registry";
 
 export interface EvilListAdapter {
@@ -220,14 +226,16 @@ export function cursorRow(): { row: HTMLElement; view: ListView; index: number }
   return index >= 0 ? { row: view.items[index], view, index } : null;
 }
 
-function placeCursor(view: ListView, index: number): void {
+function placeCursor(view: ListView, index: number, scroll = true): void {
   const key = view.snapshot.keys[index];
   if (key === undefined) {
     return;
   }
   useEvilNavStore.setState({ cursor: { list: view.adapter.id, key, index } });
   useEvilUiStore.setState({ listPosition: { index, total: view.items.length } });
-  view.items[index]?.scrollIntoView({ block: "nearest" });
+  if (scroll) {
+    view.items[index]?.scrollIntoView({ block: "nearest" });
+  }
 }
 
 /** Clears the cursor; true when there was one (a rung of the escape ladder). */
@@ -240,13 +248,29 @@ export function clearListCursor(): boolean {
   return true;
 }
 
-/** Puts the cursor on the list's active row (else its first row), as a region gaining focus does. */
-export function startCursor(id: EvilListId): boolean {
+/**
+ * Puts the cursor where a list gaining its region puts it: on the active row (else its first row),
+ * scrolled into view. When a pointer press gave the list its region, `pressed` is what the press
+ * landed on: the cursor goes to the pressed row (else the active row) and the list does not scroll,
+ * so the row stays under the pointer until the release and the click lands (list-motion.ts
+ * cursorStart).
+ */
+export function startCursor(id: EvilListId, pressed?: Element | null): boolean {
   const view = viewOf(id);
   if (view.items.length === 0) {
     return false;
   }
-  placeCursor(view, Math.max(0, view.adapter.active(view.items)));
+  const active = view.adapter.active(view.items);
+  const start = cursorStart(
+    active,
+    pressed === undefined
+      ? { kind: "key" }
+      : {
+          kind: "press",
+          pressed: pressed ? view.items.findIndex((item) => item.contains(pressed)) : -1,
+        },
+  );
+  placeCursor(view, start.index, start.scroll);
   return true;
 }
 

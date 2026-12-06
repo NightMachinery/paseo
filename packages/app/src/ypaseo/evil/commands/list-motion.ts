@@ -110,3 +110,23 @@ export function moveCursor(input: MoveInput): number {
 export function positionText(index: number, total: number): string {
   return `${index + 1}/${total}`;
 }
+
+/** How a list gained its region: by a key (M-1, SPC w 1, ...) or by a pointer press, with the
+ * index of the pressed row (-1 when the press was not on a row). */
+export type CursorStartCause = { kind: "key" } | { kind: "press"; pressed: number };
+
+/**
+ * Where the cursor starts when a list gains its region, and whether the list scrolls to it. A key
+ * puts it on the active row (else the first) and scrolls there. A pointer press never scrolls,
+ * because a scroll between press and release moves the row out from under the pointer and the
+ * click is lost: the cursor goes to the pressed row, else to the active row where it is.
+ */
+export function cursorStart(
+  active: number,
+  cause: CursorStartCause,
+): { index: number; scroll: boolean } {
+  if (cause.kind === "press") {
+    return { index: cause.pressed >= 0 ? cause.pressed : Math.max(0, active), scroll: false };
+  }
+  return { index: Math.max(0, active), scroll: true };
+}

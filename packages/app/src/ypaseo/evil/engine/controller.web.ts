@@ -349,12 +349,31 @@ function onFocusOut() {
   queueMicrotask(syncEvilState);
 }
 
+/** What the pointer is pressing, from its pointerdown until the task after its release. A region
+ * change while it is set came from the press, and must not scroll a list (nav-watch.web.ts). */
+let pressTarget: Element | null = null;
+let pressClear = 0;
+
+/** The element under a pointer press in progress, or null. */
+export function pointerPressTarget(): Element | null {
+  return pressTarget;
+}
+
 function onPointerDown(event: PointerEvent) {
+  window.clearTimeout(pressClear);
+  pressTarget = event.target instanceof Element ? event.target : null;
   const region = regionOf(event.target);
   if (region) {
     useEvilUiStore.setState({ region });
   }
   cancelPending(event.target);
+}
+
+function onPointerUp() {
+  window.clearTimeout(pressClear);
+  pressClear = window.setTimeout(() => {
+    pressTarget = null;
+  }, 0);
 }
 
 /** Switching to another app cancels a half-typed sequence, and a capture unless it survives. */
@@ -371,6 +390,8 @@ export function attachEvilController(): () => void {
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("pointerdown", onPointerDown, true);
+  document.addEventListener("pointerup", onPointerUp, true);
+  document.addEventListener("pointercancel", onPointerUp, true);
   window.addEventListener("blur", onWindowBlur);
   let focusedTab = focusedTabSignature();
   const unsubscribeLayout = useWorkspaceLayoutStore.subscribe(() => {
@@ -406,6 +427,10 @@ export function attachEvilController(): () => void {
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("pointerdown", onPointerDown, true);
+    document.removeEventListener("pointerup", onPointerUp, true);
+    document.removeEventListener("pointercancel", onPointerUp, true);
+    window.clearTimeout(pressClear);
+    pressTarget = null;
     window.removeEventListener("blur", onWindowBlur);
     unsubscribeLayout();
     unsubscribeOverlays();

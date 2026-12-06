@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md. Keeps evil's navigation state in step with the app:
-// - a list region gaining focus (M-1, SPC w 3, a click) puts the cursor on its active row, and
-//   leaving it drops the cursor;
+// - a list region gaining focus by a key (M-1, SPC w 3) puts the cursor on its active row and
+//   scrolls to it; gaining it by a pointer press puts the cursor on the pressed row (else the
+//   active row) and never scrolls, so the click lands; leaving it drops the cursor;
 // - a permission or question arriving for the focused agent, or the cursor moving onto or off a
 //   row, refreshes the localleader contexts (and the status line's context pill);
 // - the keep-Normal guard (keep-normal.web.ts) listens while evil is on.
@@ -8,7 +9,7 @@
 import { useSessionStore } from "@/stores/session-store";
 import { clearListCursor, startCursor } from "../commands/list-adapters.web";
 import { getEvilAppState } from "./app-state";
-import { syncEvilState } from "./controller.web";
+import { pointerPressTarget, syncEvilState } from "./controller.web";
 import { listIdFor } from "./focus.web";
 import { attachKeepNormal } from "./keep-normal.web";
 import { useEvilNavStore } from "./nav-store";
@@ -34,11 +35,13 @@ export function attachEvilNav(): () => void {
     list = next;
     clearListCursor();
     if (frame) cancelAnimationFrame(frame);
+    // Read now: by the next frame the press may be over, but it still caused this change.
+    const pressed = pointerPressTarget() ?? undefined;
     // The list renders a frame after its tab is chosen.
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (list && list === listOfUi()) {
-        startCursor(list);
+        startCursor(list, pressed);
       }
     });
   });

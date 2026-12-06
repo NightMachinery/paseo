@@ -491,6 +491,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Normal, Insert and Raw modes, the `SPC` leader and `,` localleader with which-key, counts,
   `M-x`, help views, link hints, list cursors, a status line row and a user keymap file
   (`~/.config/ypaseo/keys.edn`). How to use it: [docs/ypaseo-modal-keys.md](docs/ypaseo-modal-keys.md).
+  A pointer press never scrolls a list: a list that gains its region by a press puts the cursor
+  on the pressed row and stays where it is, so the click lands.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
   `packages/desktop/src/ypaseo-evil-keymap-file.ts` (Electron main). Off by default; on with
   Settings > Chat and panes > Modal keys, `SPC t k`, or the command center's "Toggle modal

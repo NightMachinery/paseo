@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { moveCursor, positionText, resolveCursor, type ListSnapshot } from "./list-motion";
+import {
+  cursorStart,
+  moveCursor,
+  positionText,
+  resolveCursor,
+  type ListSnapshot,
+} from "./list-motion";
 
 // Three sections: a (rows 0-2), b (3-4), c (5-7).
 const LIST: ListSnapshot = {
@@ -89,5 +95,22 @@ describe("the cursor kept by key", () => {
 
   it("shows a one-based position", () => {
     expect(positionText(2, 17)).toBe("3/17");
+  });
+});
+
+describe("where the cursor starts when a list gains its region", () => {
+  it("a key goes to the active row and scrolls to it", () => {
+    expect(cursorStart(4, { kind: "key" })).toEqual({ index: 4, scroll: true });
+    expect(cursorStart(-1, { kind: "key" })).toEqual({ index: 0, scroll: true });
+  });
+
+  it("a press goes to the pressed row and never scrolls", () => {
+    expect(cursorStart(4, { kind: "press", pressed: 1 })).toEqual({ index: 1, scroll: false });
+    expect(cursorStart(4, { kind: "press", pressed: 4 })).toEqual({ index: 4, scroll: false });
+  });
+
+  it("a press off the rows goes to the active row without scrolling", () => {
+    expect(cursorStart(4, { kind: "press", pressed: -1 })).toEqual({ index: 4, scroll: false });
+    expect(cursorStart(-1, { kind: "press", pressed: -1 })).toEqual({ index: 0, scroll: false });
   });
 });
