@@ -37,13 +37,14 @@ export function ypaseoMinimizeMenuItem(): Electron.MenuItemConstructorOptions {
 
 /**
  * Called once by features/menu.ts with its menu rebuild. A modal-key change then rebuilds the
- * menu, and a main window that starts loading (a reload, Cmd+R) counts as modal keys off until
+ * menu, and a main window that navigates to a new document (a reload, Cmd+R; not an iframe load
+ * or an in-page route change) counts as modal keys off until
  * its renderer says otherwise, so a reload with modal keys turned off gives Cmd+M back.
  */
 export function attachEvilMenu(rebuild: () => void): void {
   rebuildMenu = rebuild;
   app.on("browser-window-created", (_event, win) => {
-    win.webContents.on("did-start-loading", () => setEvilMenuKeys(false));
+    win.webContents.on("did-navigate", () => setEvilMenuKeys(false));
   });
 }
 

@@ -90,7 +90,7 @@ describe("ypaseo evil menu", () => {
     }
     setModalKeys({ on: true });
     rebuild.mockClear();
-    listeners.get("did-start-loading")?.();
+    listeners.get("did-navigate")?.();
     expect(isEvilMenuKeysOn()).toBe(false);
     expect(rebuild).toHaveBeenCalledTimes(1);
     expect(ypaseoMinimizeMenuItem().accelerator).toBe("CmdOrCtrl+M");
