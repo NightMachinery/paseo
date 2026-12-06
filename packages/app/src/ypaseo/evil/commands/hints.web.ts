@@ -1,21 +1,15 @@
 // YPaseo fork: see YPASEO.md. Link hints (Avy): `f` and `SPC j` click a visible target, `F`
 // opens its context menu, `y f` copies its text. Targets are what a mouse could click right now:
 // visible, enabled, not covered, inside the viewport (hint-visibility.ts has the exact rule), and
-// inside the open stock dialog or menu when one is open, or the focused side region (hintScope).
+// inside the open stock dialog or menu when one is open (hintScope). The focused region's targets
+// get the shorter labels.
 // Labels come from hint-labels.ts; the tags are ui/hints.web.tsx. While hints are open they are a
 // key capture (engine/capture.ts) with the HINTS badge. `hints-diagnose` copies what was considered
 // and why, for a report from the installed app.
 
 import { copyToClipboard } from "@/utils/copy-to-clipboard";
 import { beginEvilCapture, endEvilCapture, type EvilCapture } from "../engine/capture";
-import {
-  explorerElement,
-  isTextBox,
-  isVisible,
-  regionElement,
-  sidebarElement,
-  stockDialogElement,
-} from "../engine/focus.web";
+import { isTextBox, isVisible, regionElement, stockDialogElement } from "../engine/focus.web";
 import { noteInsertAsked } from "../engine/keep-normal.web";
 import { useEvilNavStore } from "../engine/nav-store";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
@@ -73,16 +67,11 @@ export function topOverlayElement(): HTMLElement | null {
 /**
  * Never hinted. The chat outline's rail draws one tick per prompt along the transcript's edge;
  * on a long chat that is hundreds of tags on a strip the eye reads as one line, and every other
- * label grows to three letters. `{` and `}` step through the prompts instead. The resize handles
+ * label grows to three letters. `J` and `K` step through the prompts instead. The resize handles
  * (sidebar, explorer, split panes) are dragged, not pressed; the sidebar's sits on its right edge,
  * so its tag landed at the top beside the main header's sidebar button and read as that button's.
  */
 const HINT_SKIP = '[data-testid="chat-outline-rail"], [data-testid$="resize-handle"]';
-
-/** The explorer's lists: their rows are hinted only while the explorer is the focused region
- * (M-3, SPC w 3), as the sidebar's are; the explorer's toolbar buttons always are. */
-const EXPLORER_LISTS =
-  '[data-testid="file-explorer-tree-scroll"], [data-testid="changes-file-tree"]';
 
 /** Where hints look, and what they leave out. */
 export interface HintScope {
@@ -99,10 +88,9 @@ export interface HintScope {
 }
 
 /**
- * The open dialog or menu when there is one. Else the focused side region alone (the sidebar after
- * M-1, the explorer after M-3). Else the whole window without the sidebar and without the explorer's
- * list rows: the sidebar has its own keys (C-j and C-k step through workspaces from anywhere, j and k
- * move its cursor), and hinting its rows from the main pane pushed every label to two letters.
+ * The open dialog or menu when there is one. Else the whole window, the sidebar and the explorer's
+ * lists included; targets in the focused region get the shorter labels. Only HINT_SKIP (the chat
+ * outline rail, resize handles) and what is not on screen are left out.
  */
 export function hintScope(): HintScope {
   const overlay = topOverlayElement();
@@ -110,20 +98,12 @@ export function hintScope(): HintScope {
     return { root: overlay, overlay, preferred: overlay, skip: () => false, name: "dialog" };
   }
   const region = useEvilUiStore.getState().region;
-  const side = region === "main" ? null : regionElement(region);
-  if (side) {
-    return { root: side, overlay: null, preferred: side, skip: () => false, name: region };
-  }
-  const sidebar = sidebarElement();
-  const explorer = explorerElement();
   return {
     root: document.body,
     overlay: null,
     preferred: regionElement(region),
-    skip: (element) =>
-      (sidebar?.contains(element) ?? false) ||
-      ((explorer?.contains(element) ?? false) && element.closest(EXPLORER_LISTS) !== null),
-    name: "main",
+    skip: () => false,
+    name: region,
   };
 }
 

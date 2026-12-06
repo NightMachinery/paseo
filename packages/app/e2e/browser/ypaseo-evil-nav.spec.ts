@@ -219,40 +219,54 @@ for (const theme of ["light", "dark"] as const) {
     await seedStorage(page, theme);
     const { workspace, otherId } = await seedTwoWorkspaces(page, `evil-nav-hints-${theme}-`);
     try {
-      // f labels what can be clicked, outside the sidebar: it has its own keys.
+      // f labels what can be clicked in the whole window, the sidebar included.
       await page.keyboard.press("f");
       await expect(modeBadge(page)).toHaveText("HINTS");
       await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
       await shoot(page, testInfo, `${theme}-hints`);
-      expect(await tagsInside(page, "sidebar-footer")).toEqual({
-        inside: 0,
-        outside: expect.any(Number),
-      });
-      // The main header's sidebar button is the main region's.
+      const mainTags = await tagsInside(page, "sidebar-footer");
+      expect(mainTags.inside).toBeGreaterThan(2);
+      expect(mainTags.outside).toBeGreaterThan(0);
+      // The main header's sidebar button has one too.
       await hintLabelFor(page, page.getByTestId("menu-button").filter({ visible: true }).first());
-      await page.keyboard.press("Escape");
-
-      // With the sidebar focused (M-1), f labels the sidebar alone; a label clicks a row.
-      await page.keyboard.press("Alt+1");
-      await page.keyboard.press("f");
-      await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
-      const sidebarTags = await tagsInside(page, "sidebar-footer");
-      expect(sidebarTags.outside).toBe(0);
-      expect(sidebarTags.inside).toBeGreaterThan(2);
-      // Nothing on the sidebar's edge: its resize handle is not a target, and the main header's
-      // sidebar button beside it belongs to the main region.
+      // Nothing on the sidebar's edge: its resize handle is not a target.
       const sidebarRight = await page.evaluate(
         () =>
           document
             .querySelector('[data-testid="sidebar-footer"]')
             ?.parentElement?.getBoundingClientRect().right ?? 0,
       );
-      expect((await tagBoxes(page)).filter((tag) => tag.right > sidebarRight)).toEqual([]);
-      await shoot(page, testInfo, `${theme}-hints-sidebar`);
+      const onEdge = await page.evaluate(
+        (right) =>
+          [...document.querySelectorAll<HTMLElement>(".ev-hint")].filter((tag) => {
+            const x = Number(tag.dataset.targetX);
+            return x >= right - 8 && x < right;
+          }).length,
+        sidebarRight,
+      );
+      expect(onEdge).toBe(0);
+      // A workspace row's tag, chosen from the main area, opens it and stays in Normal.
       await typeLabel(page, await hintLabelFor(page, sidebarRow(page, otherId)));
       await expect(page.getByTestId("ypaseo-evil-hints")).toHaveCount(0);
       const otherRoute = buildHostWorkspaceRoute(getServerId(), otherId);
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(otherRoute);
+      await page.waitForTimeout(400);
+      await expect(modeBadge(page)).toHaveText("NORMAL");
+
+      // With the sidebar focused (M-1), f still labels the whole window, sidebar first; a label
+      // clicks a row.
+      await toNormal(page);
+      await page.keyboard.press("Alt+1");
+      await page.keyboard.press("f");
+      await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
+      const sidebarTags = await tagsInside(page, "sidebar-footer");
+      expect(sidebarTags.inside).toBeGreaterThan(2);
+      expect(sidebarTags.outside).toBeGreaterThan(0);
+      await shoot(page, testInfo, `${theme}-hints-sidebar`);
+      await typeLabel(page, await hintLabelFor(page, sidebarRow(page, workspace.workspaceId)));
+      await expect(page.getByTestId("ypaseo-evil-hints")).toHaveCount(0);
+      const firstRoute = buildHostWorkspaceRoute(getServerId(), workspace.workspaceId);
+      await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(firstRoute);
 
       // ...and a toolbar button, back in the main region.
       await toNormal(page);
@@ -400,8 +414,8 @@ for (const theme of ["light", "dark"] as const) {
       await expect(tree.getByText("alpha", { exact: true })).toBeVisible({ timeout: 30_000 });
       await toNormal(page);
 
-      // From the main region, f labels the explorer's toolbar but not its rows; with the explorer
-      // focused (M-3), it labels the explorer alone, rows included.
+      // From the main region and with the explorer focused (M-3) alike, f labels the explorer's
+      // toolbar and its rows, and the rest of the window.
       await page.keyboard.press("f");
       await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
       const fromMain = await tagsIn(
@@ -409,7 +423,7 @@ for (const theme of ["light", "dark"] as const) {
         "file-explorer-tree-scroll",
         "workspace-explorer-sidebar",
       );
-      expect(fromMain.rows).toBe(0);
+      expect(fromMain.rows).toBeGreaterThan(2);
       expect(fromMain.region).toBeGreaterThan(0);
       expect(fromMain.elsewhere).toBeGreaterThan(0);
       await page.keyboard.press("Escape");
@@ -422,7 +436,7 @@ for (const theme of ["light", "dark"] as const) {
         "workspace-explorer-sidebar",
       );
       expect(fromExplorer.rows).toBeGreaterThan(2);
-      expect(fromExplorer.elsewhere).toBe(0);
+      expect(fromExplorer.elsewhere).toBeGreaterThan(0);
       await shoot(page, testInfo, `${theme}-hints-explorer`);
       await page.keyboard.press("Escape");
       await toNormal(page);

@@ -496,6 +496,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   A pointer press never scrolls a list: a list that gains its region by a press puts the cursor
   on the pressed row and stays where it is, so the click lands. `J`/`K` step through the
   prompts you sent in the focused chat (from any region); `C-j`/`C-k` step through workspaces.
+  `f` tags everything clickable in the window from any region, the sidebar included, except
+  the chat outline rail and resize handles.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
   `packages/desktop/src/ypaseo-evil-keymap-file.ts` (Electron main). Off by default; on with
   Settings > Chat and panes > Modal keys, `SPC t k`, or the command center's "Toggle modal

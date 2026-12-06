@@ -230,11 +230,9 @@ Where tags go:
   and `K` (or `}` and `{` in a chat) step through the prompts. Not on resize handles, which you drag.
 - Never on top of each other and never past the window's edge. Where targets sit close together
   (the small buttons under a reply), tags move along the row, or to the line above or below.
-- Not in the sidebar, and not on the rows of the explorer's file tree and changed files. The
-  sidebar has its own keys: `C-j`/`C-k` step through its workspaces from anywhere, `M-1` and then
-  `j`/`k` move its cursor, and each of its buttons has a key (see the groups above). With the
-  sidebar focused (`M-1`), `f` tags the sidebar alone; with the explorer focused (`M-3`), the
-  explorer alone, rows included. The explorer's toolbar buttons get tags from the main area too.
+- Everywhere else in the window, from any region: the sidebar's workspace rows, project rows and
+  buttons, the explorer's toolbar and its file tree and changed files rows. Targets in the
+  focused region get the shorter tags. A workspace row's tag opens it and keeps the mode.
 
 If tags land on nothing you can see, run "Copy hint diagnostics" from `M-x` (no key on purpose)
 where it happens and paste the result into a bug report: it lists every clickable element the
