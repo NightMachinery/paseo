@@ -152,9 +152,11 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
 
 - In a chat, `j`/`k` scroll, `C-d`/`C-u` half a page, `C-f`/`C-b` a page, `g g`/`G` top and
   bottom, `{`/`}` (or `K`/`J` from anywhere) the previous and next prompt you sent, `h`/`l` the pane to the left or right.
-  A count on `G` or `g g` goes to that prompt of yours instead, counted from the chat's start as
-  Vim counts lines: `5G` (or `5gg`) is your fifth prompt. The count covers the whole chat, history
-  not loaded yet included; past the end it goes to the last prompt and says how many there are.
+  A count on `g g` goes to that prompt of yours instead, counted from the chat's start as Vim
+  counts lines: `5gg` is your fifth prompt. A count on `G` counts from your newest prompt: `1G` is
+  the latest, `3G` the third-latest. The count covers the whole chat, history not loaded yet
+  included; past the far end it goes to the last (or, for `G`, the first) prompt and says how many
+  there are.
   Plain `g g` is `1gg` in a chat: your first prompt, loading older history if needed, or the very
   top when the chat's start is already loaded; in a chat without your prompts, or off a chat, it
   scrolls to the top.

@@ -89,10 +89,11 @@ export function usePromptNavigationKeys(
       if (event.defaultPrevented || !(event instanceof CustomEvent)) {
         return;
       }
-      const { n, plain } = event.detail as PromptGotoRequest;
+      const { n, from, plain } = event.detail as PromptGotoRequest;
       const target = promptGotoTarget(
         prompts.map((prompt) => prompt.seq),
         n,
+        from,
       );
       event.preventDefault();
       if (plain && plainGotoScrollsTop(prompts.length, hasOlderHistory)) {

@@ -495,9 +495,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   (`~/.config/ypaseo/keys.edn`). How to use it: [docs/ypaseo-modal-keys.md](docs/ypaseo-modal-keys.md).
   A pointer press never scrolls a list: a list that gains its region by a press puts the cursor
   on the pressed row and stays where it is, so the click lands. `J`/`K` step through the
-  prompts you sent in the focused chat (from any region), and a count on `G` or `gg` goes to
-  that prompt (`5G`, the fifth, counted from the chat's start; the count reaches the command as
-  `takesCount`, 0 when none was typed); plain `gg` is `1gg` in a chat (the transcript scrolls
+  prompts you sent in the focused chat (from any region), and a count on `gg` goes to that
+  prompt counted from the chat's start (`5gg`, the fifth), on `G` counted from the newest (`1G`,
+  the latest; the count reaches the command as `takesCount`, 0 when none was typed); plain `gg` is `1gg` in a chat (the transcript scrolls
   to its top instead when no older history is left, so rows above the first prompt show), and
   the top elsewhere; `C-j`/`C-k` step through workspaces.
   `f` tags everything clickable in the window from any region, the sidebar included, except

@@ -1,12 +1,13 @@
 // YPaseo fork: see YPASEO.md. Scrolling the chat and other pages from Normal mode. The transcript
 // is virtualized, so chat keys scroll it rather than move a row cursor; `J`/`K` (and `}`/`{` in a
 // chat) reuse the fork's prompt navigation (ypaseo/prompt-navigation-keys.web.ts) by sending it
-// its own key, which the focused pane's transcript answers from any region. A count on `G` or
-// `gg` goes to that prompt of yours, counted from the chat's start (`3G`: the third), as Vim's
-// count goes to that line. Plain `gg` is `1gg` in a chat: the first prompt, loading history if
+// its own key, which the focused pane's transcript answers from any region. A count on `gg` goes
+// to that prompt of yours counted from the chat's start (`3gg`: the third), as Vim's count goes to
+// that line; a count on `G` counts from your newest prompt instead (`1G`: the latest). Plain `gg` is `1gg` in a chat: the first prompt, loading history if
 // needed, or the very top when the start is already there; elsewhere, and in a chat without a
 // prompt of yours, it scrolls to the top. Plain `G` scrolls to the bottom.
 import {
+  type PromptGotoFrom,
   promptGotoFeedback,
   promptNavigationOutcome,
   requestPromptGoto,
@@ -60,9 +61,9 @@ function scrollBy(id: string, label: string, amount: ScrollAmount): EvilCommandD
   };
 }
 
-/** A counted `G` or `gg`: go to the nth prompt of yours in the focused chat. */
-function gotoPrompt(n: number): boolean {
-  const answer = requestPromptGoto(n);
+/** A counted `G` or `gg`: go to the nth prompt of yours in the focused chat, from that end. */
+function gotoPrompt(n: number, from: PromptGotoFrom): boolean {
+  const answer = requestPromptGoto(n, from);
   if (answer === null) {
     showEvilFeedback("No chat here to count prompts in");
     return true;
@@ -80,7 +81,7 @@ function gotoPrompt(n: number): boolean {
  * chat is already loaded so the top shows it and anything above it).
  */
 function gotoFirstPrompt(): boolean {
-  const answer = requestPromptGoto(1, true);
+  const answer = requestPromptGoto(1, "start", true);
   return answer !== null && answer.scrollTop !== true && answer.target !== null;
 }
 
@@ -88,7 +89,7 @@ function scrollToEnd(id: string, label: string, end: "top" | "bottom"): EvilComm
   const description =
     end === "top"
       ? `${label}; in a chat, your first prompt. With a count, that prompt of yours: 3gg, the third.`
-      : `${label}. With a count, to that prompt of yours from the start: 3G, the third.`;
+      : `${label}. With a count, that prompt of yours from the newest: 1G, the latest.`;
   return {
     id,
     label,
@@ -97,7 +98,7 @@ function scrollToEnd(id: string, label: string, end: "top" | "bottom"): EvilComm
     takesCount: true,
     run: (count) => {
       if (count > 0) {
-        return gotoPrompt(count);
+        return gotoPrompt(count, end === "top" ? "start" : "end");
       }
       if (end === "top" && gotoFirstPrompt()) {
         return true;

@@ -89,35 +89,44 @@ export function promptNavigationOutcome(event: Event): PromptNavigationOutcome |
   return outcomes.get(event) ?? null;
 }
 
-/** Where a counted `G` or `gg` goes: the nth of your prompts, or the last when there are fewer. */
+/**
+ * Which end a counted goto counts from: `Ngg` from the chat's start (the first prompt is 1), `NG`
+ * from its newest prompt (the latest is 1).
+ */
+export type PromptGotoFrom = "start" | "end";
+
+/** Where a counted `G` or `gg` goes: the nth of your prompts, or the farthest when there are fewer. */
 export interface PromptGotoTarget {
   seq: number;
   /** How many prompts the chat has. */
   total: number;
-  /** Whether n was past the end, so the target is the last prompt instead. */
+  /** Whether n was past the far end, so the target is the farthest prompt instead. */
   clamped: boolean;
+  from: PromptGotoFrom;
 }
 
 /**
- * The nth prompt of the chat, counted from 1 at its start as Vim counts lines. The prompt index
- * the outline holds covers the whole timeline, including history not loaded yet, so the count is
- * from the chat's real start. Null when the chat has no prompt of yours.
+ * The nth prompt of the chat, counted from 1 at its start (`from` "start", as Vim counts lines)
+ * or at its newest prompt ("end"). The prompt index the outline holds covers the whole timeline,
+ * including history not loaded yet, so the count is from the chat's real start. Null when the
+ * chat has no prompt of yours.
  */
 export function promptGotoTarget(
   promptSeqs: readonly number[],
   n: number,
+  from: PromptGotoFrom = "start",
 ): PromptGotoTarget | null {
-  const seqs = [...promptSeqs].sort((a, b) => a - b);
-  const last = seqs.at(-1);
-  if (last === undefined) {
+  const seqs = [...promptSeqs].sort((a, b) => (from === "start" ? a - b : b - a));
+  const farthest = seqs.at(-1);
+  if (farthest === undefined) {
     return null;
   }
   const index = Math.max(1, Math.floor(n)) - 1;
   const seq = seqs[index];
   if (seq === undefined) {
-    return { seq: last, total: seqs.length, clamped: true };
+    return { seq: farthest, total: seqs.length, clamped: true, from };
   }
-  return { seq, total: seqs.length, clamped: false };
+  return { seq, total: seqs.length, clamped: false, from };
 }
 
 /** What a counted `G` or `gg` should tell you, or null when it went where you asked. */
@@ -128,9 +137,11 @@ export function promptGotoFeedback(target: PromptGotoTarget | null): string | nu
   if (!target.clamped) {
     return null;
   }
-  return target.total === 1
-    ? "Only 1 prompt: went to it"
-    : `Only ${target.total} prompts: went to the last`;
+  if (target.total === 1) {
+    return "Only 1 prompt: went to it";
+  }
+  const farthest = target.from === "start" ? "last" : "first";
+  return `Only ${target.total} prompts: went to the ${farthest}`;
 }
 
 /**
@@ -141,6 +152,8 @@ export const PROMPT_GOTO_EVENT = "ypaseo:prompt-goto";
 
 export interface PromptGotoRequest {
   n: number;
+  /** The end the count starts at; the start when absent. */
+  from?: PromptGotoFrom;
   /**
    * A plain `gg`: the first prompt, but the sender scrolls to the very top itself when the
    * transcript already holds the chat's start (see plainGotoScrollsTop).
@@ -172,9 +185,13 @@ export function notePromptGotoAnswer(event: Event, answer: PromptGotoAnswer): vo
 }
 
 /** Asks the focused transcript to go to its nth prompt. Null when no transcript answered. */
-export function requestPromptGoto(n: number, plain = false): PromptGotoAnswer | null {
+export function requestPromptGoto(
+  n: number,
+  from: PromptGotoFrom,
+  plain = false,
+): PromptGotoAnswer | null {
   const event = new CustomEvent<PromptGotoRequest>(PROMPT_GOTO_EVENT, {
-    detail: { n, plain },
+    detail: { n, from, plain },
     cancelable: true,
   });
   document.dispatchEvent(event);
