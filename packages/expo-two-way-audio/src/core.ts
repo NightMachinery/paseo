@@ -92,3 +92,49 @@ export function pausePlayback() {
 export function resumePlayback() {
   return ExpoTwoWayAudioModule.resumePlayback();
 }
+
+export type HeadsetMicTestOutcome =
+  | "heard"
+  | "zeros"
+  | "no_data"
+  | "phone_mic"
+  | "failed"
+  | "skipped";
+
+/** One way of opening the headset microphone, measured for 2.5 s. */
+export interface HeadsetMicTestResult {
+  method: string;
+  label: string;
+  outcome: HeadsetMicTestOutcome;
+  routeReady: boolean;
+  routeMs: number;
+  inputType: number | null;
+  inputId: number | null;
+  reads: number;
+  bytes: number;
+  expectedBytes: number;
+  nonZeroSamples: number;
+  peak: number;
+  rms: number;
+  firstNonZeroMs: number | null;
+  scoStart: number | null;
+  scoEnd: number | null;
+  error: string | null;
+}
+
+export interface HeadsetMicTestReport {
+  status: "ok" | "no_headset" | "busy" | "failed" | "unavailable" | "unsupported";
+  results: HeadsetMicTestResult[];
+}
+
+/**
+ * Android diagnostics: measure several ways of opening a Bluetooth headset microphone and log
+ * one line per method. Refused while a capture or playback is active.
+ */
+export async function runHeadsetMicTestAsync(): Promise<HeadsetMicTestReport> {
+  // COMPAT(headsetMicTest): Android only; older binaries and iOS lack it.
+  if (typeof ExpoTwoWayAudioModule.runHeadsetMicTestAsync !== "function") {
+    return { status: "unsupported", results: [] };
+  }
+  return ExpoTwoWayAudioModule.runHeadsetMicTestAsync();
+}

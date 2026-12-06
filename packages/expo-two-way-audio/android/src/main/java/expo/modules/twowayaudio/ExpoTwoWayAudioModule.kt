@@ -60,6 +60,15 @@ class ExpoTwoWayAudioModule : Module() {
              }
          }
 
+         AsyncFunction("runHeadsetMicTestAsync") { promise: Promise ->
+             val engine = audioEngine
+             if (engine == null) {
+                 promise.resolve(mapOf("status" to "unavailable", "results" to emptyList<Any>()))
+                 return@AsyncFunction
+             }
+             engine.runHeadsetMicTest { report -> promise.resolve(report.toMap()) }
+         }
+
          Function("toggleRecording") { value: Boolean ->
              audioEngine?.let { engine ->
                  val isRecording = engine.toggleRecording(value)

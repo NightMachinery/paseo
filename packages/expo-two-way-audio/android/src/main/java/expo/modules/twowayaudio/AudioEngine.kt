@@ -61,6 +61,8 @@ class AudioEngine (private val context: Context) {
     private var headsetSilenceWatch: HeadsetSilenceWatch? = null
     private var headsetSilenceTimer: Runnable? = null
     private val silentHeadsets = HeadsetFallbackMemory()
+    @Volatile private var micTestRunning = false
+    private val micTestExecutor = Executors.newSingleThreadExecutor()
 
     private val scoReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -751,7 +753,7 @@ class AudioEngine (private val context: Context) {
     @RequiresApi(Build.VERSION_CODES.Q)
     fun startDictationAsync(useDeviceMicrophone: Boolean, onComplete: (Boolean?) -> Unit) {
         isRecordingBeforePause = false
-        if (tornDown || pendingDictation != null || isRecording) {
+        if (tornDown || micTestRunning || pendingDictation != null || isRecording) {
             onComplete(isRecording && captureMode == CaptureMode.DICTATION)
             return
         }
@@ -841,7 +843,7 @@ class AudioEngine (private val context: Context) {
     fun startDictation(): Boolean {
         isRecordingBeforePause = false
         if (isRecording) return true
-        if (tornDown || pendingDictation != null) return false
+        if (tornDown || micTestRunning || pendingDictation != null) return false
         captureMode = CaptureMode.DICTATION
         usingDeviceMicrophone = false
         return startRecording()
@@ -851,7 +853,7 @@ class AudioEngine (private val context: Context) {
     @RequiresApi(Build.VERSION_CODES.Q)
     fun toggleRecording(value: Boolean): Boolean {
         isRecordingBeforePause = false
-        if (tornDown || (value && pendingDictation != null)) return false
+        if (tornDown || (value && (micTestRunning || pendingDictation != null))) return false
         if (value == isRecording && pendingDictation == null) return isRecording
 
         if (value) {
@@ -992,6 +994,33 @@ class AudioEngine (private val context: Context) {
         Log.d("AudioEngine", "Playback resumed")
     }
 
+    /**
+     * Diagnostics: measure several ways of opening the headset microphone (see [HeadsetMicTest]).
+     * Refused while anything captures or plays; captures are refused while it runs.
+     */
+    @Synchronized
+    internal fun runHeadsetMicTest(onDone: (MicTestReport) -> Unit) {
+        // An idle engine can still hold the communication route; give it back first.
+        if (!tornDown) releaseAudioSession()
+        if (tornDown || micTestRunning || isRecording || isPlaying || pendingDictation != null ||
+            communicationRouteActive) {
+            onDone(MicTestReport("busy"))
+            return
+        }
+        micTestRunning = true
+        micTestExecutor.execute {
+            val report = try {
+                HeadsetMicTest(context, audioManager).run()
+            } catch (error: Exception) {
+                Log.e("AudioEngine", "mic test failed", error)
+                MicTestReport("failed")
+            } finally {
+                micTestRunning = false
+            }
+            onDone(report)
+        }
+    }
+
     @SuppressLint("NewApi")
     @Synchronized
     fun tearDown() {
@@ -1013,6 +1042,7 @@ class AudioEngine (private val context: Context) {
         audioTrack.release()
         executorServiceMicrophone.shutdownNow()
         recorderReleaseExecutor.shutdown()
+        micTestExecutor.shutdown()
         executorServicePlayback.shutdownNow()
     }
 
