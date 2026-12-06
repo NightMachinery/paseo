@@ -167,6 +167,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   zeros while nothing plays. Settings > About > Diagnostics > Test headset
   microphone (`packages/app/src/ypaseo/headset-mic-test/`, native `HeadsetMicTest.kt`)
   records 2.5 s with each of seven route and source variants and logs what each heard.
+  Evidence and the test results: `docs/ypaseo-android-headset-dictation.md`.
   Settings > Voice > Dictation > Microphone offers a device-local override
   that uses the built-in microphone without taking playback focus.
   Upstream draft on branch `android-bt-dictation`. Drop the recovery and
