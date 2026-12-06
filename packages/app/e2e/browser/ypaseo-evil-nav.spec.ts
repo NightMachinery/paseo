@@ -363,7 +363,19 @@ for (const theme of ["light", "dark"] as const) {
       await expect(modeBadge(page)).toHaveText("LOCAL · WORKSPACE-ROW");
       await page.keyboard.press("Escape");
 
-      // RET opens the row under the cursor.
+      // ESC clears the cursor, and M-1 brings it back.
+      await expect(ring(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(ring(page)).toHaveCount(0);
+      await expect(position).toHaveCount(0);
+      await page.keyboard.press("Alt+1");
+      await expect(ring(page)).toBeVisible();
+      await page.keyboard.press("g");
+      await page.keyboard.press("g");
+      await expect(position).toHaveText(/^1\//);
+
+      // RET opens the row under the cursor. Where the cursor is after the workspace opens is
+      // not checked: the new workspace's tab takes the region, at a time that varies.
       const otherBox = await sidebarRow(page, otherId).boundingBox();
       for (let step = 0; step < 6; step++) {
         const box = await ring(page).boundingBox();
@@ -375,12 +387,6 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("Enter");
       const otherRoute = buildHostWorkspaceRoute(getServerId(), otherId);
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(otherRoute);
-
-      // ESC clears the cursor.
-      await expect(ring(page)).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(ring(page)).toHaveCount(0);
-      await expect(position).toHaveCount(0);
     } finally {
       await workspace.cleanup();
     }
