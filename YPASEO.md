@@ -528,14 +528,16 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     so without this `C-\` never leaves a page. Evil adds the strokes that start a `:raw`
     sequence, and while one is half typed from the page, the strokes that can follow and `C-g`.
     With modal keys off it adds nothing.
-  - `packages/desktop/src/features/menu.ts`: the import and `ypaseoMinimizeMenuItem()` in
-    place of `{ role: "minimize" }` in the Window menu. It is a Minimize item with an id, the
-    same label and Cmd+M, disabled while modal keys are on, so that Cmd+M reaches the page
-    (evil's "newer place") instead of minimizing; macOS skips a disabled item's key equivalent,
-    the way this file frees the zoom keys during shortcut capture. It has a click handler and no
-    role, like those zoom items, because on macOS Electron applies only the label and
-    accelerator of an item with a role and ignores `enabled`. With modal keys off it minimizes
-    as the stock item does.
+  - `packages/desktop/src/features/menu.ts`: the import, `ypaseoMinimizeMenuItem()` in
+    place of `{ role: "minimize" }` in the Window menu, and `attachEvilMenu(rebuildApplicationMenu)`
+    after the first build in `setupApplicationMenu`. The item is a Minimize with an id and the
+    same label; while modal keys are on the menu is rebuilt with no accelerator on it, so the
+    application menu holds no Cmd+M and macOS gives the key to the page (evil's "newer place")
+    instead of minimizing. (A disabled item that kept Cmd+M did not let the key through in the
+    installed app.) With modal keys off it gets CmdOrCtrl+M back and minimizes as the stock item
+    does. It has no role, because on macOS Electron applies only the label and accelerator of an
+    item with a role. A main window that starts loading counts as modal keys off until its
+    renderer reports them on again.
 
   - `packages/app/src/keyboard/keyboard-shortcuts.ts`: the import, then two hooks. At the top
     of `resolveShortcutKeysForAction`, `ypaseoEvilShortcutKeys(...)` returns the keys to show
@@ -574,8 +576,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     react-query (`hooks/use-keyboard-shortcut-overrides.ts`, key
     `["keyboard-shortcut-overrides"]`), update `stock-label-refresh.web.ts`;
     `e2e/browser/ypaseo-evil-labels.spec.ts` shows whether the labels still follow the switch.
-  - `menu.ts`: keep `ypaseoMinimizeMenuItem()` where the Window menu's Minimize is; if
-    upstream gives Minimize another accelerator or drops it, follow it there or drop the line.
+  - `menu.ts`: keep `ypaseoMinimizeMenuItem()` where the Window menu's Minimize is and the
+    `attachEvilMenu` call beside whatever builds the menu first; if upstream gives Minimize
+    another accelerator or drops it, follow it there or drop the line.
   - Theme tokens (`styles/theme.ts`): `ypaseo/evil/ui/evil-css.ts` maps them to `--ev-*`;
     a renamed token fails the typecheck there.
   - Where stock focuses a box by itself (the composer's autofocus, a terminal, an editor):

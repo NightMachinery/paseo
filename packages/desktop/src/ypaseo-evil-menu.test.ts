@@ -1,18 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+type Listener = (...args: unknown[]) => void;
+
 const electron = vi.hoisted(() => {
-  const item = { enabled: true };
   const win = { minimize: vi.fn() };
+  const appListeners = new Map<string, Listener[]>();
   return {
-    item,
     win,
-    getMenuItemById: vi.fn((id: string) => (id === "ypaseo-minimize" ? item : null)),
     focused: { current: win as typeof win | null },
+    appListeners,
+    app: {
+      on: vi.fn((event: string, listener: Listener) => {
+        appListeners.set(event, [...(appListeners.get(event) ?? []), listener]);
+      }),
+    },
   };
 });
 
 vi.mock("electron", () => ({
-  Menu: { getApplicationMenu: () => ({ getMenuItemById: electron.getMenuItemById }) },
+  app: electron.app,
   BrowserWindow: {
     getFocusedWindow: () => electron.focused.current,
     getAllWindows: () => [electron.win],
@@ -20,6 +26,7 @@ vi.mock("electron", () => ({
 }));
 
 import {
+  attachEvilMenu,
   createEvilMenuCommandHandlers,
   EVIL_MENU_KEYS_COMMAND,
   EVIL_MINIMIZE_COMMAND,
@@ -27,23 +34,66 @@ import {
   ypaseoMinimizeMenuItem,
 } from "./ypaseo-evil-menu";
 
+const rebuild = vi.fn();
+attachEvilMenu(rebuild);
+
+function setModalKeys(args?: Record<string, unknown>) {
+  createEvilMenuCommandHandlers()[EVIL_MENU_KEYS_COMMAND](args);
+}
+
 describe("ypaseo evil menu", () => {
   beforeEach(() => {
-    electron.item.enabled = true;
+    setModalKeys({ on: false });
     electron.win.minimize.mockClear();
-    createEvilMenuCommandHandlers()[EVIL_MENU_KEYS_COMMAND]({ on: false });
+    rebuild.mockClear();
   });
 
-  it("keeps Minimize (and its Cmd+M) as stock while modal keys are off", () => {
+  it("keeps Minimize and its Cmd+M as stock while modal keys are off", () => {
     const item = ypaseoMinimizeMenuItem();
     expect(item).toMatchObject({
       id: "ypaseo-minimize",
       label: "Minimize",
       accelerator: "CmdOrCtrl+M",
-      enabled: true,
     });
-    // No role: on macOS Electron ignores `enabled` on an item with a role.
+    expect(item.enabled).not.toBe(false);
+    // No role: on macOS Electron applies only the label and accelerator of an item with a role.
     expect(item.role).toBeUndefined();
+  });
+
+  it("builds Minimize with no accelerator at all while modal keys are on", () => {
+    setModalKeys({ on: true });
+    expect(isEvilMenuKeysOn()).toBe(true);
+    const item = ypaseoMinimizeMenuItem();
+    expect(item.label).toBe("Minimize");
+    expect(item).not.toHaveProperty("accelerator");
+    expect(item.role).toBeUndefined();
+    setModalKeys({ on: false });
+    expect(ypaseoMinimizeMenuItem().accelerator).toBe("CmdOrCtrl+M");
+  });
+
+  it("rebuilds the menu when modal keys turn on or off, and only then", () => {
+    setModalKeys({ on: true });
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    setModalKeys({ on: true });
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    setModalKeys({ on: false });
+    expect(rebuild).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts a main window that starts loading as modal keys off until its renderer says on", () => {
+    const listeners = new Map<string, Listener>();
+    const win = {
+      webContents: { on: (event: string, listener: Listener) => listeners.set(event, listener) },
+    };
+    for (const created of electron.appListeners.get("browser-window-created") ?? []) {
+      created({}, win);
+    }
+    setModalKeys({ on: true });
+    rebuild.mockClear();
+    listeners.get("did-start-loading")?.();
+    expect(isEvilMenuKeysOn()).toBe(false);
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    expect(ypaseoMinimizeMenuItem().accelerator).toBe("CmdOrCtrl+M");
   });
 
   it("minimizes the window the menu names, or the focused one, when clicked", () => {
@@ -55,19 +105,10 @@ describe("ypaseo evil menu", () => {
     expect(electron.win.minimize).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Minimize while modal keys are on, in the live menu and in a rebuilt one", () => {
-    createEvilMenuCommandHandlers()[EVIL_MENU_KEYS_COMMAND]({ on: true });
-    expect(isEvilMenuKeysOn()).toBe(true);
-    expect(electron.item.enabled).toBe(false);
-    expect(ypaseoMinimizeMenuItem().enabled).toBe(false);
-    createEvilMenuCommandHandlers()[EVIL_MENU_KEYS_COMMAND]({ on: false });
-    expect(electron.item.enabled).toBe(true);
-  });
-
   it("reads anything but on: true as off", () => {
-    createEvilMenuCommandHandlers()[EVIL_MENU_KEYS_COMMAND]({ on: "yes" });
+    setModalKeys({ on: "yes" });
     expect(isEvilMenuKeysOn()).toBe(false);
-    createEvilMenuCommandHandlers()[EVIL_MENU_KEYS_COMMAND]();
+    setModalKeys();
     expect(isEvilMenuKeysOn()).toBe(false);
   });
 

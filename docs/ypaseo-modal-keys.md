@@ -182,8 +182,8 @@ in most-recently-used order, the way a browser can walk its recent tabs, and rem
   command center show `⌘K` for a new workspace and no key for the command center, and any other
   Paseo shortcut whose key evil takes shows evil's key for the same action, or none when evil
   has no key for it (your `keys.edn` included).
-- In the desktop app, Window > Minimize is off while modal keys are on, so that `Cmd+M` reaches
-  evil; `SPC w m` minimizes.
+- In the desktop app, Window > Minimize has no `Cmd+M` while modal keys are on, so that `Cmd+M`
+  reaches evil; `SPC w m` (or the menu item) minimizes.
 
 ## The localleader: `,`
 

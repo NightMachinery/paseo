@@ -1,6 +1,6 @@
 import { app, Menu, BrowserWindow, ipcMain } from "electron";
 import { getActivePaseoBrowserWebContentsForHostWindow } from "./browser-webviews/index.js";
-import { ypaseoMinimizeMenuItem } from "../ypaseo-evil-menu.js"; // YPaseo fork: see YPASEO.md.
+import { attachEvilMenu, ypaseoMinimizeMenuItem } from "../ypaseo-evil-menu.js"; // YPaseo fork: see YPASEO.md.
 
 interface ShowContextMenuInput {
   kind?: "terminal";
@@ -172,7 +172,7 @@ function buildApplicationMenuTemplate(
     {
       label: "Window",
       submenu: [
-        ypaseoMinimizeMenuItem(), // YPaseo fork: see YPASEO.md. Off while modal keys take Cmd+M.
+        ypaseoMinimizeMenuItem(), // YPaseo fork: see YPASEO.md. No Cmd+M while modal keys take it.
         { role: "zoom" },
         ...(isMac
           ? [{ type: "separator" as const }, { role: "front" as const }]
@@ -196,6 +196,7 @@ function rebuildApplicationMenu(): void {
 export function setupApplicationMenu(options: ApplicationMenuOptions): void {
   applicationMenuOptions = options;
   rebuildApplicationMenu();
+  attachEvilMenu(rebuildApplicationMenu); // YPaseo fork: see YPASEO.md.
 
   ipcMain.handle("paseo:menu:showContextMenu", (event, input?: ShowContextMenuInput) => {
     const win = BrowserWindow.fromWebContents(event.sender);

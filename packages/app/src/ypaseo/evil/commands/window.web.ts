@@ -1,7 +1,8 @@
 // YPaseo fork: see YPASEO.md. The desktop window's part in evil. While modal keys are on, the
-// desktop app's Window > Minimize item is disabled (packages/desktop/src/ypaseo-evil-menu.ts), so
-// Cmd+M reaches the page, where evil binds it to "newer place"; `SPC w m` minimizes instead. In a
-// plain browser there is no window to minimize and no menu to tell.
+// desktop app's menu holds no Cmd+M (packages/desktop/src/ypaseo-evil-menu.ts rebuilds Window >
+// Minimize without it), so Cmd+M reaches the page, where evil binds it to "newer place"; `SPC w m`
+// minimizes instead. Evil reports on when it starts (also after a reload) and off when it stops.
+// In a plain browser there is no window to minimize and no menu to tell.
 
 import { getDesktopHost } from "@/desktop/host";
 import type { EvilCommandDefinition } from "./registry";
