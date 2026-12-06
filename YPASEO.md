@@ -95,7 +95,7 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   and a steer that carries a different mode is rejected. Upstream PR #11638.
 - **Editing:** plain Up in an empty composer edits the newest queued message,
   through upstream's Edit action. No time bound on waiting.
-- **Send now** (derived 2026-12-05, not yet confirmed by the owner): Send now
+- **Send now** (decided 2026-12-06): Send now
   on a queued message sends that message now, alone. Messages ahead of it stay
   queued, keep their order and their own turns, and held ones stay held. A
   batchable message takes the batchable head of the queue with it, as a
