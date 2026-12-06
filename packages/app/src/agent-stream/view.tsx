@@ -638,7 +638,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       mountedHistoryMessageIds,
       revealLoadedMessage: revealLoadedHistory,
     });
-    usePromptNavigationKeys(chatOutline);
+    usePromptNavigationKeys(chatOutline, { hasOlderHistory: hasOlder });
 
     useImperativeHandle(
       ref,

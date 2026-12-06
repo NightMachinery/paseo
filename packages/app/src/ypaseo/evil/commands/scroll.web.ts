@@ -3,7 +3,9 @@
 // chat) reuse the fork's prompt navigation (ypaseo/prompt-navigation-keys.web.ts) by sending it
 // its own key, which the focused pane's transcript answers from any region. A count on `G` or
 // `gg` goes to that prompt of yours, counted from the chat's start (`3G`: the third), as Vim's
-// count goes to that line; without one they scroll to the bottom and the top.
+// count goes to that line. Plain `gg` is `1gg` in a chat: the first prompt, loading history if
+// needed, or the very top when the start is already there; elsewhere, and in a chat without a
+// prompt of yours, it scrolls to the top. Plain `G` scrolls to the bottom.
 import {
   promptGotoFeedback,
   promptNavigationOutcome,
@@ -72,16 +74,33 @@ function gotoPrompt(n: number): boolean {
   return true;
 }
 
+/**
+ * A plain `gg`: the chat's first prompt when a transcript jumps to it, silently. True when it
+ * jumped; false leaves `gg` to scroll to the top (no chat, no prompt of yours, or the start of the
+ * chat is already loaded so the top shows it and anything above it).
+ */
+function gotoFirstPrompt(): boolean {
+  const answer = requestPromptGoto(1, true);
+  return answer !== null && answer.scrollTop !== true && answer.target !== null;
+}
+
 function scrollToEnd(id: string, label: string, end: "top" | "bottom"): EvilCommandDefinition {
+  const description =
+    end === "top"
+      ? `${label}; in a chat, your first prompt. With a count, that prompt of yours: 3gg, the third.`
+      : `${label}. With a count, to that prompt of yours from the start: 3G, the third.`;
   return {
     id,
     label,
-    description: `${label}. With a count, to that prompt of yours from the start: 3G, the third.`,
+    description,
     need: "something to scroll here",
     takesCount: true,
     run: (count) => {
       if (count > 0) {
         return gotoPrompt(count);
+      }
+      if (end === "top" && gotoFirstPrompt()) {
+        return true;
       }
       const box = scrollTarget();
       if (!box) {

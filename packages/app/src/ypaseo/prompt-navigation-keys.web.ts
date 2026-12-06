@@ -8,6 +8,7 @@ import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
 import {
   notePromptGotoAnswer,
   notePromptNavigationOutcome,
+  plainGotoScrollsTop,
   PROMPT_GOTO_EVENT,
   promptGotoTarget,
   type PromptGotoRequest,
@@ -34,7 +35,15 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return editable.getAttribute("contenteditable")?.toLowerCase() !== "false";
 }
 
-export function usePromptNavigationKeys(outline: ChatOutline): void {
+export interface PromptNavigationKeysOptions {
+  /** Whether the transcript has older history to load or reveal above what it shows. */
+  hasOlderHistory: boolean;
+}
+
+export function usePromptNavigationKeys(
+  outline: ChatOutline,
+  { hasOlderHistory }: PromptNavigationKeysOptions,
+): void {
   const { isInteractive } = usePaneFocus();
   const active = useRetainedPanelActive();
   const { prompts, activePrompt, jumpToPrompt } = outline;
@@ -70,8 +79,8 @@ export function usePromptNavigationKeys(outline: ChatOutline): void {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [active, activePrompt, isInteractive, jumpToPrompt, prompts]);
 
-  // Evil's counted G and gg (scroll.web.ts). Unlike the keys above it answers in a chat without
-  // prompts too, so the sender can say there are none.
+  // Evil's counted G and gg, and plain gg (scroll.web.ts). Unlike the keys above it answers in a
+  // chat without prompts too, so the sender can say there are none.
   useEffect(() => {
     if (!active || !isInteractive) {
       return;
@@ -80,12 +89,16 @@ export function usePromptNavigationKeys(outline: ChatOutline): void {
       if (event.defaultPrevented || !(event instanceof CustomEvent)) {
         return;
       }
-      const { n } = event.detail as PromptGotoRequest;
+      const { n, plain } = event.detail as PromptGotoRequest;
       const target = promptGotoTarget(
         prompts.map((prompt) => prompt.seq),
         n,
       );
       event.preventDefault();
+      if (plain && plainGotoScrollsTop(prompts.length, hasOlderHistory)) {
+        notePromptGotoAnswer(event, { target, scrollTop: true });
+        return;
+      }
       notePromptGotoAnswer(event, { target });
       if (target !== null) {
         lastJump.current = {
@@ -98,5 +111,5 @@ export function usePromptNavigationKeys(outline: ChatOutline): void {
     };
     document.addEventListener(PROMPT_GOTO_EVENT, onGoto);
     return () => document.removeEventListener(PROMPT_GOTO_EVENT, onGoto);
-  }, [active, activePrompt, isInteractive, jumpToPrompt, prompts]);
+  }, [active, activePrompt, hasOlderHistory, isInteractive, jumpToPrompt, prompts]);
 }

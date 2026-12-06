@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   notePromptNavigationOutcome,
+  plainGotoScrollsTop,
   promptGotoFeedback,
   promptGotoTarget,
   PROMPT_JUMP_SETTLE_MS,
@@ -129,5 +130,20 @@ describe("promptGotoFeedback", () => {
       "Only 1 prompt: went to it",
     );
     expect(promptGotoFeedback(null)).toBe("No prompt of yours in this chat");
+  });
+});
+
+describe("plainGotoScrollsTop", () => {
+  it("jumps to the first prompt only when older history is left to load or reveal", () => {
+    expect(plainGotoScrollsTop(4, true)).toBe(false);
+  });
+
+  it("scrolls to the top when the chat's start is loaded, so what sits above the prompt shows", () => {
+    expect(plainGotoScrollsTop(4, false)).toBe(true);
+  });
+
+  it("scrolls to the top in a chat without a prompt of yours", () => {
+    expect(plainGotoScrollsTop(0, true)).toBe(true);
+    expect(plainGotoScrollsTop(0, false)).toBe(true);
   });
 });

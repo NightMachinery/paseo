@@ -153,7 +153,10 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
     entries: [
       row(["scroll-down", "scroll-up"], "Scroll down / up"),
       row(["half-down", "half-up"], "Half a page down / up"),
-      row(["scroll-top", "scroll-bottom"], "Top / bottom (3G: your third prompt)"),
+      row(
+        ["scroll-top", "scroll-bottom"],
+        "Top (in a chat, first prompt) / bottom; 3G: third prompt",
+      ),
       row(["prompt-next", "prompt-prev"], "Next / previous prompt"),
       row(["region-sidebar", "region-main", "region-explorer"], "Sidebar / pane / explorer"),
       row(["home"], "Home"),

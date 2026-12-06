@@ -1,9 +1,12 @@
 // YPaseo fork: see YPASEO.md. Evil's J and K step through the prompts you sent in the focused chat
 // (the chat outline's ticks), from any region, with a count; C-j and C-k step through workspaces.
-// A count on G or gg goes to that prompt, counted from the chat's start.
+// A count on G or gg goes to that prompt, counted from the chat's start; plain gg is 1gg in a chat.
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { expectActiveChatOutlinePrompt } from "../support/helpers/chat-outline";
+import { openFileFromExplorer } from "../support/helpers/file-explorer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { getServerId } from "../support/helpers/server-id";
 import { buildHostWorkspaceRoute } from "../../src/utils/host-routes";
@@ -144,7 +147,21 @@ function distanceFrom(page: Page, end: "top" | "bottom"): Promise<number> {
   }, end);
 }
 
-test("evil prompts: a count on G or gg goes to that prompt; without one they scroll to the ends", async ({
+/** How far the shown Markdown preview is scrolled from its top, in pixels. */
+function previewScrollTop(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const frames = [
+      ...document.querySelectorAll<HTMLElement>('[data-testid="markdown-preview-frame"]'),
+    ];
+    let scroller = frames.find((element) => element.offsetParent !== null) ?? null;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 10)) {
+      scroller = scroller.parentElement;
+    }
+    return scroller ? scroller.scrollTop : Number.NaN;
+  });
+}
+
+test("evil prompts: a count on G or gg goes to that prompt; plain gg is the first one in a chat", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -164,6 +181,9 @@ test("evil prompts: a count on G or gg goes to that prompt; without one they scr
       );
       await agent.client.waitForFinish(agent.agentId, 30_000);
     }
+    // A long file for the page without a chat, where gg keeps scrolling to the top.
+    const notes = Array.from({ length: 120 }, (_, i) => `## Note ${i}\n\nLine ${i}.\n`);
+    await writeFile(path.join(agent.cwd, "long-notes.md"), notes.join("\n"));
     await page.setViewportSize({ width: 1280, height: 600 });
     await openAgentRoute(page, { workspaceId: agent.workspaceId, agentId: agent.agentId });
     await expect(modeBadge(page)).toBeVisible({ timeout: 60_000 });
@@ -187,10 +207,13 @@ test("evil prompts: a count on G or gg goes to that prompt; without one they scr
     await expectActiveChatOutlinePrompt(page, 2);
     await expect(promptBubble(page, "prompt-1")).toBeInViewport();
 
-    // gg without a count: the top of the transcript (its loaded window, which need not start at
-    // the first prompt).
+    // gg without a count is 1gg: the first prompt of the chat, silently, from the bottom too.
+    await page.keyboard.press("Shift+G");
+    await expect.poll(() => distanceFrom(page, "bottom")).toBeLessThan(4);
     await page.keyboard.type("gg");
-    await expect.poll(() => distanceFrom(page, "top")).toBeLessThan(4);
+    await expectActiveChatOutlinePrompt(page, 1);
+    await expect(promptBubble(page, "prompt-0")).toBeInViewport();
+    await expect(page.getByTestId("ypaseo-evil-feedback")).toHaveCount(0);
 
     // 99G: past the end, so the last prompt, and it says how many there are.
     await page.keyboard.type("99G");
@@ -199,6 +222,26 @@ test("evil prompts: a count on G or gg goes to that prompt; without one they scr
     await expect(page.getByTestId("ypaseo-evil-feedback")).toContainText(
       "Only 4 prompts: went to the last",
     );
+
+    // A file tab is no chat: G and gg scroll its view to the bottom and the top, and gg says
+    // nothing about prompts.
+    await toNormal(page);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("f");
+    await page.keyboard.press("t");
+    await expect(
+      page.getByTestId("file-explorer-tree-scroll").filter({ visible: true }),
+    ).toBeVisible({ timeout: 30_000 });
+    await openFileFromExplorer(page, "long-notes.md");
+    await expect(page.getByTestId("ypaseo-evil-region")).toHaveText(/file/, { timeout: 30_000 });
+    await expect.poll(() => previewScrollTop(page), { timeout: 30_000 }).toBe(0);
+    await toNormal(page);
+    await page.keyboard.press("Alt+2");
+    await page.keyboard.press("Shift+G");
+    await expect.poll(() => previewScrollTop(page)).toBeGreaterThan(200);
+    await page.keyboard.type("gg");
+    await expect.poll(() => previewScrollTop(page)).toBe(0);
+    await expect(page.getByTestId("ypaseo-evil-feedback")).toHaveCount(0);
   } finally {
     await agent.cleanup();
   }

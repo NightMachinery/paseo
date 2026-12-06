@@ -141,11 +141,28 @@ export const PROMPT_GOTO_EVENT = "ypaseo:prompt-goto";
 
 export interface PromptGotoRequest {
   n: number;
+  /**
+   * A plain `gg`: the first prompt, but the sender scrolls to the very top itself when the
+   * transcript already holds the chat's start (see plainGotoScrollsTop).
+   */
+  plain?: boolean;
 }
 
 /** The answer to a prompt goto request: the target, or null when the chat has no prompt. */
 export interface PromptGotoAnswer {
   target: PromptGotoTarget | null;
+  /** True when the transcript did not jump and the sender should scroll to its top instead. */
+  scrollTop?: boolean;
+}
+
+/**
+ * Whether a plain `gg` scrolls the transcript to its top rather than jumping to the first prompt.
+ * When no older history is left to load or reveal, the top holds the first prompt and anything
+ * shown above it, which is where `gg` should end. With none of your prompts, `gg` keeps meaning
+ * the top. Otherwise the jump goes to the first prompt and loads the history it needs.
+ */
+export function plainGotoScrollsTop(promptCount: number, hasOlderHistory: boolean): boolean {
+  return promptCount === 0 || !hasOlderHistory;
 }
 
 const gotoAnswers = new WeakMap<Event, PromptGotoAnswer>();
@@ -155,9 +172,9 @@ export function notePromptGotoAnswer(event: Event, answer: PromptGotoAnswer): vo
 }
 
 /** Asks the focused transcript to go to its nth prompt. Null when no transcript answered. */
-export function requestPromptGoto(n: number): PromptGotoAnswer | null {
+export function requestPromptGoto(n: number, plain = false): PromptGotoAnswer | null {
   const event = new CustomEvent<PromptGotoRequest>(PROMPT_GOTO_EVENT, {
-    detail: { n },
+    detail: { n, plain },
     cancelable: true,
   });
   document.dispatchEvent(event);
