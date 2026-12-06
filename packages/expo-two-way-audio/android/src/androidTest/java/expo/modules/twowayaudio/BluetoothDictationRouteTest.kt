@@ -2,7 +2,8 @@ package expo.modules.twowayaudio
 
 import BluetoothRouteWait
 import DictationCaptureStats
-import HeadsetSilenceDetector
+import HeadsetFallbackMemory
+import HeadsetSilenceWatch
 import android.media.AudioDeviceInfo
 import isBluetoothCommunicationSink
 import org.junit.Assert.assertEquals
@@ -52,13 +53,49 @@ class BluetoothDictationRouteTest {
     }
 
     @Test
-    fun headsetFallbackRequiresTwoSecondsOfUninterruptedEligibleSilence() {
-        val silence = HeadsetSilenceDetector(sampleRate = 16_000)
-        assertFalse(silence.add(31_999, true))
-        // Any audible buffer, non-headset route or Android-silenced buffer breaks the run.
-        assertFalse(silence.add(512, false))
-        assertFalse(silence.add(31_999, true))
-        assertTrue(silence.add(1, true))
+    fun silentHeadsetFallsBackOnlyWithoutAnyNonZeroSample() {
+        // No read at all (a stalled SCO link) still falls back.
+        assertEquals(HeadsetSilenceWatch.Verdict.FALL_BACK, HeadsetSilenceWatch().verdict(true, false))
+
+        val zeros = HeadsetSilenceWatch()
+        assertFalse(zeros.onRead(false))
+        assertFalse(zeros.onRead(false))
+        assertEquals(2, zeros.reads)
+        assertEquals(HeadsetSilenceWatch.Verdict.FALL_BACK, zeros.verdict(true, false))
+
+        // One quiet but non-zero chunk is real input: never fall back after it.
+        val quiet = HeadsetSilenceWatch()
+        assertFalse(quiet.onRead(false))
+        assertTrue(quiet.onRead(true))
+        assertFalse(quiet.onRead(true))
+        assertEquals(HeadsetSilenceWatch.Verdict.HEARD, quiet.verdict(true, false))
+    }
+
+    @Test
+    fun silencedCaptureRestartsTheWindowAndOtherInputsNeverFallBack() {
+        assertEquals(HeadsetSilenceWatch.Verdict.RESTART, HeadsetSilenceWatch().verdict(true, true))
+        assertEquals(HeadsetSilenceWatch.Verdict.HEARD, HeadsetSilenceWatch().verdict(false, false))
+    }
+
+    @Test
+    fun fallbackMemoryKeysByAddressElseTypeAndName() {
+        val sco = AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        assertEquals(
+            HeadsetFallbackMemory.key(sco, "00:11:22:33:44:55", "Input"),
+            HeadsetFallbackMemory.key(sco, "00:11:22:33:44:55", "Output"),
+        )
+        assertEquals(HeadsetFallbackMemory.key(sco, "", "Headset"), HeadsetFallbackMemory.key(sco, null, "Headset"))
+        assertFalse(HeadsetFallbackMemory.key(sco, null, "Headset") == HeadsetFallbackMemory.key(sco, null, "Other"))
+
+        val memory = HeadsetFallbackMemory()
+        val headset = HeadsetFallbackMemory.key(sco, "00:11:22:33:44:55", "Headset")
+        assertFalse(memory.contains(headset))
+        memory.remember(headset)
+        assertTrue(memory.contains(headset))
+        assertFalse(memory.forget(listOf(HeadsetFallbackMemory.key(sco, "66:77:88:99:AA:BB", "Headset"))))
+        assertTrue(memory.contains(headset))
+        assertTrue(memory.forget(listOf(headset)))
+        assertFalse(memory.contains(headset))
     }
 
     @Test

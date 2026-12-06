@@ -27,12 +27,63 @@ internal class BluetoothRouteWait(
     }
 }
 
-internal class HeadsetSilenceDetector(sampleRate: Int) {
-    private val fallbackSamples = 2 * sampleRate
-    private var silentSamples = 0
+/**
+ * Decides whether a dictation capture on a headset microphone has produced sound. The read loop
+ * reports each chunk; a timer on the main thread asks for a [verdict] once [TIMEOUT_MS] has passed
+ * since the capture started (or since Android stopped silencing it). Time, not samples, because a
+ * stalled Bluetooth SCO link can deliver almost no samples, or none, while recording "succeeds".
+ */
+internal class HeadsetSilenceWatch {
+    enum class Verdict { HEARD, RESTART, FALL_BACK }
 
-    fun add(samples: Int, headsetSilence: Boolean): Boolean {
-        silentSamples = if (headsetSilence) (silentSamples + samples).coerceAtMost(fallbackSamples) else 0
-        return silentSamples >= fallbackSamples
+    @Volatile var heardSound = false
+        private set
+    @Volatile var reads = 0
+        private set
+
+    /** Called by the read loop only. Returns true for the first chunk with a non-zero sample. */
+    fun onRead(nonZero: Boolean): Boolean {
+        reads++
+        if (!nonZero || heardSound) return false
+        heardSound = true
+        return true
+    }
+
+    /**
+     * [headsetInput]: the capture still records from a headset microphone. [silenced]: Android
+     * silences this client, or the user muted the microphone; that time does not count, so the
+     * window restarts.
+     */
+    fun verdict(headsetInput: Boolean, silenced: Boolean): Verdict = when {
+        heardSound || !headsetInput -> Verdict.HEARD
+        silenced -> Verdict.RESTART
+        else -> Verdict.FALL_BACK
+    }
+
+    companion object {
+        const val TIMEOUT_MS = 2_000L
+    }
+}
+
+/**
+ * Headsets whose microphone produced no sound in an earlier dictation, so the next dictation
+ * goes straight to the built-in microphone. A headset is forgotten when it disconnects.
+ */
+internal class HeadsetFallbackMemory {
+    private val keys = mutableSetOf<String>()
+
+    @Synchronized fun remember(key: String) {
+        keys += key
+    }
+
+    @Synchronized fun contains(key: String): Boolean = key in keys
+
+    /** Returns true if any of [removed] was remembered. */
+    @Synchronized fun forget(removed: Collection<String>): Boolean = keys.removeAll(removed.toSet())
+
+    companion object {
+        /** The address identifies one headset across its input and output entries; else type and name. */
+        fun key(type: Int, address: String?, productName: CharSequence?): String =
+            if (!address.isNullOrEmpty()) "address:$address" else "type:$type name:$productName"
     }
 }

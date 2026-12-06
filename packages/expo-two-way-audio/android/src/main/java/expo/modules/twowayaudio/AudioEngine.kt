@@ -38,7 +38,10 @@ class AudioEngine (private val context: Context) {
     private val audioSampleQueue: Queue<ByteArray> = LinkedList()
     private var echoCanceler: AcousticEchoCanceler? = null
     private var noiseSuppressor: NoiseSuppressor? = null
-    private val executorServiceMicrophone = Executors.newFixedThreadPool(1)
+    // One thread per capture: a read stalled on a dead headset route must not delay the next recorder.
+    private val executorServiceMicrophone = Executors.newCachedThreadPool()
+    // Stopping a recorder on a stalled route can block in a binder call for over a second.
+    private val recorderReleaseExecutor = Executors.newSingleThreadExecutor()
     private val executorServicePlayback = Executors.newFixedThreadPool(1)
     private enum class CaptureMode { CONVERSATION, DICTATION }
     private var captureMode = CaptureMode.CONVERSATION
@@ -55,6 +58,9 @@ class AudioEngine (private val context: Context) {
     private var pendingDictation: ((Boolean?) -> Unit)? = null
     private var tornDown = false
     private var scoConnected = false
+    private var headsetSilenceWatch: HeadsetSilenceWatch? = null
+    private var headsetSilenceTimer: Runnable? = null
+    private val silentHeadsets = HeadsetFallbackMemory()
 
     private val scoReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -96,6 +102,10 @@ class AudioEngine (private val context: Context) {
             refreshCommunicationRoute()
         }
         override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
+            val headsets = devices.filter { it.isHeadsetMicrophone() }
+            if (silentHeadsets.forget(headsets.map { it.fallbackKey() })) {
+                Log.i("AudioEngine", "silent headset disconnected, its microphone gets another try")
+            }
             refreshCommunicationRoute()
         }
     }
@@ -260,6 +270,26 @@ class AudioEngine (private val context: Context) {
     }
 
     private fun AudioDeviceInfo.isHeadsetMicrophone(): Boolean = isBluetoothMicrophone(type)
+
+    private fun AudioDeviceInfo.fallbackKey(): String = HeadsetFallbackMemory.key(
+        type,
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) address else null,
+        productName,
+    )
+
+    /** A connected headset whose microphone was silent in an earlier dictation. */
+    private fun rememberedSilentHeadset(): AudioDeviceInfo? =
+        audioManager.getDevices(AudioManager.GET_DEVICES_ALL)
+            .firstOrNull { it.isHeadsetMicrophone() && silentHeadsets.contains(it.fallbackKey()) }
+
+    @SuppressLint("NewApi")
+    private fun rememberSilentHeadset(recorder: AudioRecord) {
+        val device = recorder.routedDevice?.takeIf { it.isHeadsetMicrophone() }
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                audioManager.communicationDevice?.takeIf { it.isHeadsetMicrophone() }
+            } else null
+        device?.let { silentHeadsets.remember(it.fallbackKey()) }
+    }
 
     @Suppress("DEPRECATION")
     private fun scoState(intent: Intent?): Int =
@@ -530,7 +560,8 @@ class AudioEngine (private val context: Context) {
     @SuppressLint("NewApi")
     private fun replaceDictationRecorder() {
         isRecording = false
-        releaseRecorder()
+        // Runs on the main thread; the old recorder's route may be stalled.
+        releaseRecorder(inBackground = true)
         try {
             openRecorder()
         } catch (error: Exception) {
@@ -550,11 +581,16 @@ class AudioEngine (private val context: Context) {
     }
 
     @Synchronized
-    private fun fallBackFromSilentHeadset(recorder: AudioRecord) {
+    private fun fallBackFromSilentHeadset(recorder: AudioRecord, reads: Int) {
         if (!isRecording || audioRecord !== recorder || usingDeviceMicrophone || captureSilenced) return
         if (!(routedInputIsHeadset ?: expectedHeadset) ||
             audioManager.isMicrophoneMute) return
-        Log.i("AudioEngine", "headset returned only zeros, switching to built-in mic")
+        Log.i(
+            "AudioEngine",
+            "no sound from headset after ${HeadsetSilenceWatch.TIMEOUT_MS} ms (reads=$reads), " +
+                "switching to built-in mic"
+        )
+        rememberSilentHeadset(recorder)
         usingDeviceMicrophone = true
         releaseCaptureRoute()
         replaceDictationRecorder()
@@ -571,17 +607,71 @@ class AudioEngine (private val context: Context) {
     private fun setCaptureSilenced(silenced: Boolean) {
         if (captureSilenced == silenced) return
         captureSilenced = silenced
+        if (!silenced) restartHeadsetSilenceTimer()
         if (silenced) onInputVolumeCallback?.invoke(0.0F)
         onAudioInterruptionCallback?.invoke(if (silenced) "capture_paused" else "capture_resumed")
     }
 
+    /**
+     * In a headset dictation, fall back to the built-in microphone when no non-zero sample has
+     * arrived [HeadsetSilenceWatch.TIMEOUT_MS] after the capture started. A timer, because a
+     * stalled SCO link can block [AudioRecord.read] for seconds or return nothing at all.
+     */
+    private fun armHeadsetSilenceTimer(recorder: AudioRecord, watch: HeadsetSilenceWatch) {
+        cancelHeadsetSilenceTimer()
+        lateinit var timer: Runnable
+        timer = Runnable { onHeadsetSilenceTimer(recorder, watch, timer) }
+        headsetSilenceWatch = watch
+        headsetSilenceTimer = timer
+        mainHandler.postDelayed(timer, HeadsetSilenceWatch.TIMEOUT_MS)
+    }
+
+    private fun cancelHeadsetSilenceTimer() {
+        headsetSilenceTimer?.let { mainHandler.removeCallbacks(it) }
+        headsetSilenceTimer = null
+        headsetSilenceWatch = null
+    }
+
+    /** Time Android spent silencing the capture does not count: start a full window again. */
+    private fun restartHeadsetSilenceTimer() {
+        val timer = headsetSilenceTimer ?: return
+        mainHandler.removeCallbacks(timer)
+        mainHandler.postDelayed(timer, HeadsetSilenceWatch.TIMEOUT_MS)
+    }
+
+    @Synchronized
+    private fun onHeadsetSilenceTimer(recorder: AudioRecord, watch: HeadsetSilenceWatch, timer: Runnable) {
+        if (headsetSilenceTimer !== timer) return
+        if (!isRecording || audioRecord !== recorder || usingDeviceMicrophone) {
+            cancelHeadsetSilenceTimer()
+            return
+        }
+        val verdict = watch.verdict(
+            headsetInput = routedInputIsHeadset ?: expectedHeadset,
+            silenced = captureSilenced || audioManager.isMicrophoneMute,
+        )
+        when (verdict) {
+            HeadsetSilenceWatch.Verdict.HEARD -> cancelHeadsetSilenceTimer()
+            HeadsetSilenceWatch.Verdict.RESTART -> mainHandler.postDelayed(timer, HeadsetSilenceWatch.TIMEOUT_MS)
+            HeadsetSilenceWatch.Verdict.FALL_BACK -> {
+                cancelHeadsetSilenceTimer()
+                fallBackFromSilentHeadset(recorder, watch.reads)
+            }
+        }
+    }
+
+    @Synchronized
+    private fun onHeadsetSound(watch: HeadsetSilenceWatch) {
+        if (headsetSilenceWatch === watch) cancelHeadsetSilenceTimer()
+    }
+
     private fun startMicSampleTap(recorder: AudioRecord) {
         val isDictation = captureMode == CaptureMode.DICTATION
+        val silenceWatch = if (isDictation) HeadsetSilenceWatch() else null
+        if (silenceWatch != null && !usingDeviceMicrophone) armHeadsetSilenceTimer(recorder, silenceWatch)
         executorServiceMicrophone.execute {
             val buffer = ByteArray(1024)
             val stats = if (isDictation) DictationCaptureStats() else null
-            val headsetSilence = if (isDictation) HeadsetSilenceDetector(SAMPLE_RATE) else null
-            var fallbackRequested = false
             var statsStartMs = SystemClock.elapsedRealtime()
             try {
                 while (isRecording && audioRecord === recorder) {
@@ -591,16 +681,8 @@ class AudioEngine (private val context: Context) {
                     val silenced = captureSilenced
                     if (read > 0 && stats != null) {
                         val zero = stats.add(buffer, read, silenced)
-                        val headset = !usingDeviceMicrophone && (routedInputIsHeadset ?: expectedHeadset)
-                        if (!fallbackRequested && headsetSilence?.add(
-                                read / 2, zero && headset && !silenced
-                            ) == true) {
-                            if (!audioManager.isMicrophoneMute) {
-                                fallbackRequested = true
-                                mainHandler.post { fallBackFromSilentHeadset(recorder) }
-                            } else {
-                                headsetSilence.add(0, false)
-                            }
+                        if (silenceWatch?.onRead(!zero && !silenced) == true) {
+                            mainHandler.post { onHeadsetSound(silenceWatch) }
                         }
                         val now = SystemClock.elapsedRealtime()
                         if (now - statsStartMs >= 1000) {
@@ -641,16 +723,28 @@ class AudioEngine (private val context: Context) {
         onInputVolumeCallback?.invoke(0.0F)
     }
 
-    private fun releaseRecorder() {
-        if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-            audioRecord.stop()
-        }
-        audioRecord.removeOnRoutingChangedListener(recordRoutingListener)
-        audioRecord.release()
-        echoCanceler?.release()
+    private fun releaseRecorder(inBackground: Boolean = false) {
+        cancelHeadsetSilenceTimer()
+        val recorder = audioRecord
+        val effects = listOfNotNull(echoCanceler, noiseSuppressor)
         echoCanceler = null
-        noiseSuppressor?.release()
         noiseSuppressor = null
+        recorder.removeOnRoutingChangedListener(recordRoutingListener)
+        val release = {
+            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                recorder.stop()
+            }
+            recorder.release()
+            effects.forEach { it.release() }
+        }
+        if (!inBackground) return release()
+        recorderReleaseExecutor.execute {
+            try {
+                release()
+            } catch (error: Exception) {
+                Log.w("AudioEngine", "Could not release the previous recorder", error)
+            }
+        }
     }
 
     @Synchronized
@@ -663,8 +757,19 @@ class AudioEngine (private val context: Context) {
         }
         captureMode = CaptureMode.DICTATION
         usingDeviceMicrophone = useDeviceMicrophone
+        // The Settings choice of the built-in microphone needs no memory; "automatic" consults it.
+        val silentHeadset = if (useDeviceMicrophone) null else rememberedSilentHeadset()
+        if (silentHeadset != null) {
+            Log.i("AudioEngine", "headset ${silentHeadset.description()} fell back earlier, using built-in mic")
+            usingDeviceMicrophone = true
+        }
         if (usingDeviceMicrophone) releaseCaptureRoute()
-        prepareDictation(requestFocus = true, onComplete)
+        prepareDictation(requestFocus = true) { started ->
+            if (silentHeadset != null && started == true) {
+                onAudioInterruptionCallback?.invoke("headset_mic_fallback")
+            }
+            onComplete(started)
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -907,6 +1012,7 @@ class AudioEngine (private val context: Context) {
         audioManager.unregisterAudioRecordingCallback(recordingCallback)
         audioTrack.release()
         executorServiceMicrophone.shutdownNow()
+        recorderReleaseExecutor.shutdown()
         executorServicePlayback.shutdownNow()
     }
 
