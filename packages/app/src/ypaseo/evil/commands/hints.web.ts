@@ -101,7 +101,7 @@ export interface HintScope {
 /**
  * The open dialog or menu when there is one. Else the focused side region alone (the sidebar after
  * M-1, the explorer after M-3). Else the whole window without the sidebar and without the explorer's
- * list rows: the sidebar has its own keys (J and K step through workspaces from anywhere, j and k
+ * list rows: the sidebar has its own keys (C-j and C-k step through workspaces from anywhere, j and k
  * move its cursor), and hinting its rows from the main pane pushed every label to two letters.
  */
 export function hintScope(): HintScope {

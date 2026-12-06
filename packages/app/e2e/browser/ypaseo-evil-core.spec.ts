@@ -220,9 +220,9 @@ test("evil on: counts, tabs, panes and workspaces", async ({ page }) => {
     await page.keyboard.press("h");
     await expect.poll(() => regionLineLeft(page)).toBe(left);
 
-    // J switches workspace.
+    // C-j switches workspace.
     await toNormal(page);
-    await page.keyboard.press("J");
+    await page.keyboard.press("Control+j");
     const otherRoute = buildHostWorkspaceRoute(getServerId(), otherId);
     await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(otherRoute);
   } finally {

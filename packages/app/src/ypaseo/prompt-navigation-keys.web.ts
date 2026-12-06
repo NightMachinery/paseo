@@ -1,11 +1,17 @@
 // YPaseo fork: see YPASEO.md and ./prompt-navigation.ts.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { hasActiveOverlay } from "@/keyboard";
 import { usePaneFocus } from "@/panels/pane-context";
 import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
-import { promptNavigationDirection, promptNavigationTarget } from "./prompt-navigation";
+import {
+  notePromptNavigationOutcome,
+  promptNavigationDirection,
+  promptNavigationFrom,
+  promptNavigationTarget,
+  type PromptJump,
+} from "./prompt-navigation";
 
 // Keys typed into the composer, a terminal or any other text field keep their
 // usual meaning there (on macOS, Alt+Up/Down move to the paragraph's ends).
@@ -28,6 +34,7 @@ export function usePromptNavigationKeys(outline: ChatOutline): void {
   const { isInteractive } = usePaneFocus();
   const active = useRetainedPanelActive();
   const { prompts, activePrompt, jumpToPrompt } = outline;
+  const lastJump = useRef<PromptJump | null>(null);
 
   useEffect(() => {
     if (!active || !isInteractive || prompts.length === 0) {
@@ -41,13 +48,17 @@ export function usePromptNavigationKeys(outline: ChatOutline): void {
       if (!direction || isEditableTarget(event.target)) {
         return;
       }
+      const activeSeq = activePrompt.getActiveSeq();
+      const now = performance.now();
       const target = promptNavigationTarget(
         prompts.map((prompt) => prompt.seq),
-        activePrompt.getActiveSeq(),
+        promptNavigationFrom(activeSeq, lastJump.current, now),
         direction,
       );
       event.preventDefault();
+      notePromptNavigationOutcome(event, target === null ? "end" : "moved");
       if (target !== null) {
+        lastJump.current = { from: activeSeq, to: target, at: now };
         jumpToPrompt(target);
       }
     };

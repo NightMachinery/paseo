@@ -1,8 +1,10 @@
 // YPaseo fork: see YPASEO.md. Scrolling the chat and other pages from Normal mode. The transcript
-// is virtualized, so chat keys scroll it rather than move a row cursor; `{` and `}` reuse the
-// fork's prompt navigation (ypaseo/prompt-navigation-keys.web.ts) by sending it its own key.
+// is virtualized, so chat keys scroll it rather than move a row cursor; `J`/`K` (and `}`/`{` in a
+// chat) reuse the fork's prompt navigation (ypaseo/prompt-navigation-keys.web.ts) by sending it
+// its own key, which the focused pane's transcript answers from any region.
+import { promptNavigationOutcome } from "../../prompt-navigation";
 import { isVisible, regionElement } from "../engine/focus.web";
-import { useEvilUiStore } from "../engine/store";
+import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import type { EvilCommandDefinition } from "./registry";
 
 const LINE_PX = 40;
@@ -70,13 +72,28 @@ function promptStep(id: string, label: string, key: "ArrowUp" | "ArrowDown") {
   const definition: EvilCommandDefinition = {
     id,
     label,
-    need: "an agent tab with two prompts or more",
+    aliases: ["prompt", "message", "outline"],
+    need: "an agent tab with a prompt of yours",
     repeatable: true,
     run: (count) => {
       for (let i = 0; i < count; i += 1) {
-        document.dispatchEvent(
-          new KeyboardEvent("keydown", { key, code: key, altKey: true, bubbles: true }),
-        );
+        const event = new KeyboardEvent("keydown", {
+          key,
+          code: key,
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        document.dispatchEvent(event);
+        const outcome = promptNavigationOutcome(event);
+        if (outcome === null) {
+          // No transcript in the focused pane answered: say what this needs.
+          return i > 0;
+        }
+        if (outcome === "end") {
+          showEvilFeedback(key === "ArrowDown" ? "No newer prompt" : "No older prompt");
+          return true;
+        }
       }
       return true;
     },

@@ -2,7 +2,7 @@
 // skip the sidebar unless it is the focused region (commands/hints.web.ts): the hosts and help
 // menus of its footer, the workspace list's display preferences, and the plugins' items. The
 // header rows already have commands (New workspace, History, Search, Schedules), as do Add
-// project, Usage and Settings. Also: keeping the active workspace's row in view after J and K.
+// project, Usage and Settings. Also: keeping the active workspace's row in view after C-j and C-k.
 import { getEvilAppState } from "../engine/app-state";
 import { sidebarElement } from "../engine/focus.web";
 import { pressMenuItem, pressTestId, visibleTestId } from "./dom-actions.web";
@@ -51,7 +51,7 @@ const REVEAL_FRAMES = 20;
 
 /**
  * Scrolls the sidebar so the shown workspace's row is in view, once the route has moved to it
- * (J and K; the sidebar keeps its scroll otherwise).
+ * (C-j and C-k; the sidebar keeps its scroll otherwise).
  */
 export function revealActiveSidebarRow(frames = REVEAL_FRAMES): void {
   requestAnimationFrame(() => {

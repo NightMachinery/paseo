@@ -902,7 +902,7 @@ async function sidebarOrder(page: Page): Promise<string[]> {
   }, getServerId());
 }
 
-test("evil nav: J and K step through workspaces from every region", async ({ page }) => {
+test("evil nav: C-j and C-k step through workspaces from every region", async ({ page }) => {
   test.setTimeout(180_000);
   await seedStorage(page, "light");
   const workspace = await seedManyWorkspaces(page, "evil-nav-jk-", 9);
@@ -919,13 +919,13 @@ test("evil nav: J and K step through workspaces from every region", async ({ pag
     await toNormal(page);
     const shownPath = () => new URL(page.url()).pathname;
 
-    // From an agent tab, J walks every workspace and wraps back to the first: that is the order.
+    // From an agent tab, C-j walks every workspace and wraps back to the first: that is the order.
     const start = shownPath();
     const routes = [start];
     for (let step = 0; step < 20; step++) {
       const before = shownPath();
       await toNormal(page);
-      await page.keyboard.press("Shift+J");
+      await page.keyboard.press("Control+j");
       await expect.poll(shownPath, { timeout: 15_000 }).not.toBe(before);
       if (shownPath() === start) break;
       routes.push(shownPath());
@@ -936,19 +936,19 @@ test("evil nav: J and K step through workspaces from every region", async ({ pag
     const expectAt = async (index: number) =>
       expect.poll(at, { timeout: 15_000 }).toBe((index + routes.length) % routes.length);
 
-    // K steps back and wraps at the top; a count steps several at once.
+    // C-k steps back and wraps at the top; a count steps several at once.
     await toNormal(page);
-    await page.keyboard.press("Shift+K");
+    await page.keyboard.press("Control+k");
     let index = routes.length - 1;
     await expectAt(index);
     await toNormal(page);
     await page.keyboard.press("2");
-    await page.keyboard.press("Shift+J");
+    await page.keyboard.press("Control+j");
     index += 2;
     await expectAt(index);
     await toNormal(page);
     await page.keyboard.press("2");
-    await page.keyboard.press("Shift+K");
+    await page.keyboard.press("Control+k");
     index -= 2;
     await expectAt(index);
     const order = await sidebarOrder(page);
@@ -962,19 +962,19 @@ test("evil nav: J and K step through workspaces from every region", async ({ pag
 
     // Held: repeats.
     await toNormal(page);
-    await page.keyboard.down("Shift");
-    await page.keyboard.down("J");
-    await page.keyboard.down("J");
-    await page.keyboard.down("J");
-    await page.keyboard.up("J");
-    await page.keyboard.up("Shift");
+    await page.keyboard.down("Control");
+    await page.keyboard.down("j");
+    await page.keyboard.down("j");
+    await page.keyboard.down("j");
+    await page.keyboard.up("j");
+    await page.keyboard.up("Control");
     await expect.poll(at, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
     index = await at();
 
     // From the sidebar region.
     await toNormal(page);
     await page.keyboard.press("Alt+1");
-    await page.keyboard.press("Shift+J");
+    await page.keyboard.press("Control+j");
     await expectAt(++index);
 
     // From a file tab.
@@ -990,7 +990,7 @@ test("evil nav: J and K step through workspaces from every region", async ({ pag
     await toNormal(page);
     await page.keyboard.press("Alt+2");
     index = await at();
-    await page.keyboard.press("Shift+J");
+    await page.keyboard.press("Control+j");
     await expectAt(++index);
 
     // From Settings.
@@ -998,7 +998,7 @@ test("evil nav: J and K step through workspaces from every region", async ({ pag
     await page.keyboard.press("g");
     await page.keyboard.press("s");
     await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/settings/);
-    await page.keyboard.press("Shift+J");
+    await page.keyboard.press("Control+j");
     await expect
       .poll(() => new URL(page.url()).pathname, { timeout: 15_000 })
       .toMatch(/\/workspace\//);
@@ -1077,13 +1077,13 @@ async function addTabs(page: Page, input: { firstRoute: string; otherRoute: stri
   await expect(modeBadge(page)).toHaveText("INSERT", { timeout: 10_000 });
   await page.keyboard.press("Escape");
   await expect(modeBadge(page)).toHaveText("NORMAL");
-  await page.keyboard.press("J");
+  await page.keyboard.press("Control+j");
   await expect(page).toHaveURL(new RegExp(`${input.otherRoute}$`));
   await waitForTabBar(page);
   await clickNewChat(page);
   await expect(shownComposer(page)).toBeVisible({ timeout: 15_000 });
   await toNormal(page);
-  await page.keyboard.press("K");
+  await page.keyboard.press("Control+k");
   await expect(page).toHaveURL(new RegExp(`${input.firstRoute}$`));
   await toNormal(page);
 }
@@ -1109,12 +1109,12 @@ test("evil nav: going somewhere from Normal stays in Normal", async ({ page }) =
     await expect.poll(() => activeTab(page)).not.toBe(tab);
     await expectNormalHolds(page);
 
-    // J and K to the other workspace and back; the second time the composer's focus comes
+    // C-j and C-k to the other workspace and back; the second time the composer's focus comes
     // late, as on a cold workspace.
-    await page.keyboard.press("J");
+    await page.keyboard.press("Control+j");
     await expect(page).toHaveURL(new RegExp(`${otherRoute}$`));
     await expectNormalHolds(page);
-    await page.keyboard.press("K");
+    await page.keyboard.press("Control+k");
     await expect(page).toHaveURL(new RegExp(`${firstRoute}$`));
     await expectNormalHolds(page, 2500);
 

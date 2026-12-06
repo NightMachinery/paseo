@@ -179,8 +179,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Alt+Up / Alt+Down jump to the previous / next prompt.**
   `packages/app/src/ypaseo/prompt-navigation*.ts` (web and desktop; a no-op on
   native), called from `packages/app/src/agent-stream/view.tsx`. Works when the
-  focus is not in a text field. Upstream Discussion #9198; drop when upstream
-  ships prompt navigation keys.
+  focus is not in a text field. A key sent before the transcript has scrolled to the
+  last jump's prompt goes on from that prompt, so evil's counts and held keys step
+  once per key; each handled key records whether it moved or hit an end, for evil's
+  `J`/`K`. Upstream Discussion #9198; drop when upstream ships prompt navigation keys.
 - **Up in an empty composer edits the newest queued message.**
   `packages/app/src/composer/edit-newest-queued.ts` (the newest message the user queued, taken
   back through upstream's queue Edit action `editQueuedMessage`), `composer/recall.ts` and the
@@ -492,7 +494,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `M-x`, help views, link hints, list cursors, a status line row and a user keymap file
   (`~/.config/ypaseo/keys.edn`). How to use it: [docs/ypaseo-modal-keys.md](docs/ypaseo-modal-keys.md).
   A pointer press never scrolls a list: a list that gains its region by a press puts the cursor
-  on the pressed row and stays where it is, so the click lands.
+  on the pressed row and stays where it is, so the click lands. `J`/`K` step through the
+  prompts you sent in the focused chat (from any region); `C-j`/`C-k` step through workspaces.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
   `packages/desktop/src/ypaseo-evil-keymap-file.ts` (Electron main). Off by default; on with
   Settings > Chat and panes > Modal keys, `SPC t k`, or the command center's "Toggle modal

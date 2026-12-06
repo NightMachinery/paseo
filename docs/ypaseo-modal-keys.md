@@ -134,9 +134,10 @@ useful keys:
   is on Cmd+K as always.
 
 Short keys for frequent commands, each also in a group: `c` new agent, `p` pin the workspace,
-`u` undo an archive, `J`/`K` (or `C-j`/`C-k`) next and previous workspace (from any region,
-with a count, wrapping at the ends, and scrolling the sidebar to the row), `g t`/`g T` next and
-previous tab, `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
+`u` undo an archive, `J`/`K` the next and previous prompt you sent in the focused chat (from
+any region, with a count; at the newest or oldest prompt it says so and stays), `C-j`/`C-k` (or
+`] w`/`[ w`) next and previous workspace (from any region, with a count, wrapping at the ends,
+and scrolling the sidebar to the row), `g t`/`g T` next and previous tab, `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
 terminal or file.
 
 `g` goes places: `g h` home, `g s` Settings, `g l` sessions, `g a` schedules, `g c` changes,
@@ -150,7 +151,7 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
 (`M-2`), and the explorer on the right (`M-3`). A thin accent line marks the focused one.
 
 - In a chat, `j`/`k` scroll, `C-d`/`C-u` half a page, `C-f`/`C-b` a page, `g g`/`G` top and
-  bottom, `{`/`}` the previous and next prompt you sent, `h`/`l` the pane to the left or right.
+  bottom, `{`/`}` (or `K`/`J` from anywhere) the previous and next prompt you sent, `h`/`l` the pane to the left or right.
 - In a list (the sidebar's workspaces, the file tree, the changed files), a **cursor** ring
   marks a row. `j`/`k` move it without opening anything; `g g`/`G` go to the ends, `{`/`}` to
   the next section, `C-d`/`C-u` half a page. `RET`, `o` or `l` opens the row, `m` opens its menu.
@@ -225,12 +226,12 @@ Where tags go:
   left of it inside the window and inside every scrolled or clipped box around it) is the
   target itself when clicked there. So nothing scrolled away, collapsed, transparent (the copy
   and rewind buttons that appear only when the pointer is over a message), or covered gets one.
-- Not on the chat outline's ticks along the transcript's edge: there is one per prompt, and `{`
-  and `}` step through the prompts. Not on resize handles, which you drag.
+- Not on the chat outline's ticks along the transcript's edge: there is one per prompt, and `J`
+  and `K` (or `}` and `{` in a chat) step through the prompts. Not on resize handles, which you drag.
 - Never on top of each other and never past the window's edge. Where targets sit close together
   (the small buttons under a reply), tags move along the row, or to the line above or below.
 - Not in the sidebar, and not on the rows of the explorer's file tree and changed files. The
-  sidebar has its own keys: `J`/`K` step through its workspaces from anywhere, `M-1` and then
+  sidebar has its own keys: `C-j`/`C-k` step through its workspaces from anywhere, `M-1` and then
   `j`/`k` move its cursor, and each of its buttons has a key (see the groups above). With the
   sidebar focused (`M-1`), `f` tags the sidebar alone; with the explorer focused (`M-3`), the
   explorer alone, rows included. The explorer's toolbar buttons get tags from the main area too.

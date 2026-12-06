@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. The places the pickers list, read from the stores the sidebar, the
 // tab bar and the command center read (not from the DOM), and gone to the way a click goes there:
 // - workspaces: every one the hosts know that is not being archived, in the sidebar's order (the
-//   order J and K step through), then the rest (in a collapsed section, say); with the project,
+//   order C-j and C-k step through), then the rest (in a collapsed section, say); with the project,
 //   branch, host and the status the sidebar's dot shows;
 // - tabs of the shown workspace, pane by pane in tab-bar order;
 // - agents with a title, newest first, as the command center finds workspaces through them.

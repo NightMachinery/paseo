@@ -46,3 +46,45 @@ export function promptNavigationTarget(
   }
   return seqs.find((seq) => seq > activeSeq) ?? null;
 }
+
+/** A jump just made: the prompt being read when it started, the prompt it went to, and when. */
+export interface PromptJump {
+  from: number | null;
+  to: number;
+  at: number;
+}
+
+/** How long a jump's target stands in for a reading position that has not caught up yet. */
+export const PROMPT_JUMP_SETTLE_MS = 1000;
+
+/**
+ * The prompt a step starts from. The transcript reports the new reading position only after it
+ * has scrolled, so a count or a held key sends the next step while the position still names the
+ * prompt the last jump left: until it moves (or a second passes), the step starts from the last
+ * jump's target instead, and a count of three goes three prompts.
+ */
+export function promptNavigationFrom(
+  activeSeq: number | null,
+  lastJump: PromptJump | null,
+  now: number,
+): number | null {
+  if (lastJump && activeSeq === lastJump.from && now - lastJump.at < PROMPT_JUMP_SETTLE_MS) {
+    return lastJump.to;
+  }
+  return activeSeq;
+}
+
+/** What a prompt navigation key did: moved to another prompt, or found none that way. A key no
+ * transcript handled has no outcome. */
+export type PromptNavigationOutcome = "moved" | "end";
+
+const outcomes = new WeakMap<Event, PromptNavigationOutcome>();
+
+export function notePromptNavigationOutcome(event: Event, outcome: PromptNavigationOutcome): void {
+  outcomes.set(event, outcome);
+}
+
+/** Read by a sender of synthetic keys (evil's J and K) after dispatching one. */
+export function promptNavigationOutcome(event: Event): PromptNavigationOutcome | null {
+  return outcomes.get(event) ?? null;
+}

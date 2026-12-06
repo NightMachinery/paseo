@@ -28,9 +28,9 @@ export const DEFAULT_KEYS = `
   ; Modes.
   "i" :insert  "a" :insert
 
-  ; Moving between workspaces and tabs.
-  "J" :workspace-next  "K" :workspace-prev  "C-j" :workspace-next  "C-k" :workspace-prev
-  "] w" :workspace-next  "[ w" :workspace-prev
+  ; Moving between your prompts in the focused chat, workspaces and tabs.
+  "J" :prompt-next  "K" :prompt-prev
+  "C-j" :workspace-next  "C-k" :workspace-prev  "] w" :workspace-next  "[ w" :workspace-prev
   "n" :attention-next  "N" :attention-prev
   "g t" :tab-next  "g T" :tab-prev  "] b" :tab-next  "[ b" :tab-prev
   ; Most recently used places (a workspace with its tab), like a browser's recent tabs.

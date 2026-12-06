@@ -6,6 +6,9 @@ import {
   STATIC_CONTRIBUTION_COMMANDS,
   type StockMapping,
 } from "../commands/stock";
+import { DEFAULT_KEYS } from "../keymap/default-keys";
+import { buildKeymap } from "../keymap/effective";
+import { readKeyFile } from "../keymap/keyfile";
 import { getEvilRuntime } from "./runtime.web";
 
 describe("the built-in keymap and command registry", () => {
@@ -59,6 +62,36 @@ describe("the built-in keymap and command registry", () => {
     expect(normal.get("[ ]")).toBe("recent-newer");
     expect(normal.get("s-k")).toBe("workspace-new");
     expect(normal.get("SPC w m")).toBe("window-minimize");
+  });
+
+  it("puts J and K on your prompts and C-j and C-k on workspaces", () => {
+    const normal = new Map(
+      getEvilRuntime()
+        .bindings.filter((binding) => binding.map === "normal")
+        .map((binding) => [binding.keys, binding.command]),
+    );
+    expect(normal.get("J")).toBe("prompt-next");
+    expect(normal.get("K")).toBe("prompt-prev");
+    expect(normal.get("C-j")).toBe("workspace-next");
+    expect(normal.get("C-k")).toBe("workspace-prev");
+    const chat = new Map(
+      getEvilRuntime()
+        .bindings.filter((binding) => binding.map === "chat")
+        .map((binding) => [binding.keys, binding.command]),
+    );
+    expect(chat.get("}")).toBe("prompt-next");
+    expect(chat.get("{")).toBe("prompt-prev");
+  });
+
+  it("lets a user's keys.edn take J and K back", () => {
+    const keymap = buildKeymap({
+      base: readKeyFile(DEFAULT_KEYS),
+      user: readKeyFile('{:normal {"J" :workspace-next "K" :workspace-prev}}'),
+      commands: getEvilRuntime().registry.ids(),
+    });
+    const normal = keymap.maps.get("normal");
+    expect(normal?.binds.get("J")?.command).toBe("workspace-next");
+    expect(normal?.binds.get("K")?.command).toBe("workspace-prev");
   });
 
   it("gives every command a label and a unique id", () => {
