@@ -90,6 +90,7 @@ import { openChangelog } from "@/changelog";
 import { useAppDiagnosticStore } from "@/diagnostics/store";
 import { settingsStyles } from "@/styles/settings";
 import { desktopUpdateRowFor } from "@/ypaseo/desktop-update-row";
+import { HeadsetMicTestRow } from "@/ypaseo/headset-mic-test/row";
 import { THINKING_TONE_NATIVE_PCM_BASE64 } from "@/utils/thinking-tone.native-pcm";
 import { useVoiceAudioEngineOptional } from "@/contexts/voice-context";
 import {
@@ -557,6 +558,7 @@ function DiagnosticsSection({
               : t("settings.diagnostics.playTest")}
           </Button>
         </View>
+        <HeadsetMicTestRow />
       </View>
     </SettingsSection>
   );

@@ -162,7 +162,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   running and shows a notice. `AudioEngine` logs the route and PCM statistics.
   The silence check is a 2 s wall-clock timer, so a stalled link that delivers
   no samples also falls back, and the app then uses the built-in mic for that
-  headset until it disconnects.
+  headset until it disconnects. Settings > About > Diagnostics > Test headset
+  microphone (`packages/app/src/ypaseo/headset-mic-test/`, native `HeadsetMicTest.kt`)
+  records 2.5 s with each of seven route and source variants and logs what each heard.
   Settings > Voice > Dictation > Microphone offers a device-local override
   that uses the built-in microphone without taking playback focus.
   Upstream draft on branch `android-bt-dictation`. Drop the recovery and
