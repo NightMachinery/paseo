@@ -499,7 +499,7 @@ export function pickPaletteRow(row: PaletteRow): void {
   }
   closePalette("picked");
   if (entry.kind === "command") {
-    runEvilCommand(entry.command.id, state.count ?? 1);
+    runEvilCommand(entry.command.id, state.count);
   } else {
     void entry.contribution.run();
   }

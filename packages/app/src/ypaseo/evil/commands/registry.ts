@@ -13,6 +13,11 @@ export interface EvilCommand {
   need: string;
   /** Whether a count repeats it and a held key repeats it. */
   repeatable: boolean;
+  /**
+   * Whether a typed count is its argument rather than a repeat (`5G` goes to your fifth prompt):
+   * `run` gets the count, or 0 when none was typed, like Vim's v:count.
+   */
+  takesCount: boolean;
   /** Whether M-x offers it. */
   palette: boolean;
   /**
@@ -25,7 +30,10 @@ export interface EvilCommand {
    * enters Insert. Any other command keeps the mode (engine/keep-normal.web.ts).
    */
   typing: boolean;
-  /** Runs it count times (1 unless repeatable). False: it found nothing to act on here. */
+  /**
+   * Runs it count times (1 unless repeatable; the typed count or 0 if it takes a count). False: it
+   * found nothing to act on here.
+   */
   run(count: number): boolean;
 }
 
@@ -37,6 +45,7 @@ export interface EvilCommandDefinition {
   when?: () => boolean;
   need?: string;
   repeatable?: boolean;
+  takesCount?: boolean;
   palette?: boolean;
   passWhenUnavailable?: boolean;
   typing?: boolean;
@@ -56,6 +65,7 @@ export function defineCommand(definition: EvilCommandDefinition): EvilCommand {
     when: definition.when ?? always,
     need: definition.need ?? "",
     repeatable: definition.repeatable ?? false,
+    takesCount: definition.takesCount ?? false,
     palette: definition.palette ?? true,
     passWhenUnavailable: definition.passWhenUnavailable ?? false,
     typing: definition.typing ?? false,

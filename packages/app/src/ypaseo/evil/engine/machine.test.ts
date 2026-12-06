@@ -16,7 +16,8 @@ import {
 const KEYMAP = buildKeymap({
   base: readKeyFile(`{:localleader ["," "SPC m"]
     :normal {"M-x" :m-x "ESC" :escape "SPC b k" :buffer-kill "SPC b n" :buffer-next
-             "g t" :tab-next "j" :scroll-down "i" :insert "C-c" :agent-stop}
+             "g t" :tab-next "j" :scroll-down "i" :insert "C-c" :agent-stop
+             "g g" :scroll-top "G" :scroll-bottom}
     :chat {"j" :chat-down}
     :insert {"M-x" :m-x "C-c" :agent-stop}
     :raw {"C-\\\\ C-n" :escape}
@@ -32,10 +33,13 @@ const KEYMAP = buildKeymap({
     "chat-down",
     "insert",
     "agent-stop",
+    "scroll-top",
+    "scroll-bottom",
   ]),
 });
 
 const REPEATABLE = new Set(["scroll-down", "chat-down", "tab-next", "buffer-next"]);
+const TAKES_COUNT = new Set(["scroll-top", "scroll-bottom"]);
 
 function env(partial: {
   mode?: EvilMode;
@@ -50,6 +54,7 @@ function env(partial: {
     contexts: partial.contexts ?? [],
     need: (command) => partial.needs?.[command] ?? null,
     isRepeatable: (command) => REPEATABLE.has(command),
+    takesCount: (command) => TAKES_COUNT.has(command),
   };
 }
 
@@ -104,6 +109,20 @@ describe("step", () => {
       count: 1,
     });
     expect(last(feed(env({}), ["0"]))).toMatchObject({ consumed: false });
+  });
+
+  it("gives a command that takes a count the typed count, or 0 without one", () => {
+    expect(last(feed(env({}), ["5", "G"])).effect).toEqual({
+      kind: "run",
+      command: "scroll-bottom",
+      count: 5,
+    });
+    expect(last(feed(env({}), ["1", "2", "g", "g"])).effect).toMatchObject({
+      command: "scroll-top",
+      count: 12,
+    });
+    expect(last(feed(env({}), ["G"])).effect).toMatchObject({ command: "scroll-bottom", count: 0 });
+    expect(last(feed(env({}), ["g", "g"])).effect).toMatchObject({ count: 0 });
   });
 
   it("keeps a count across a pending prefix", () => {

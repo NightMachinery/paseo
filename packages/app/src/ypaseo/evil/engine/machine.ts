@@ -7,7 +7,7 @@
 // - DEL inside a sequence steps back one stroke;
 // - an unknown ending is swallowed and reported, never passed on;
 // - a bound command that does not apply here reports its need;
-// - a count applies only to repeatable commands and stops at 999;
+// - a count applies only to repeatable commands and those that take one, and stops at 999;
 // - the localleader always starts a sequence, so with nothing open that has local keys the next
 //   key is swallowed with a notice instead of running a Normal-mode command.
 
@@ -48,6 +48,8 @@ export interface MachineEnv {
   contexts: readonly MapName[];
   need(command: string): Applicability;
   isRepeatable(command: string): boolean;
+  /** Whether a typed count is the command's argument (0 when none was typed), not a repeat. */
+  takesCount?(command: string): boolean;
   /** Whether a command that does not apply leaves its single key to the focused element. */
   passesWhenUnavailable?(command: string): boolean;
 }
@@ -124,6 +126,16 @@ function countValue(count: string): number {
   return Math.min(MAX_COUNT, parseInt(count, 10));
 }
 
+function runCount(env: MachineEnv, command: string, count: string): number {
+  if (env.isRepeatable(command)) {
+    return countValue(count);
+  }
+  if (env.takesCount?.(command)) {
+    return count ? countValue(count) : 0;
+  }
+  return 1;
+}
+
 function stepBack(state: MachineState): MachineStep {
   const pending = state.pending.slice(0, -1);
   if (pending.length === 0) {
@@ -149,8 +161,7 @@ function runHit(input: {
   if (need !== null) {
     return swallow(IDLE, { kind: "report", text: need });
   }
-  const count = env.isRepeatable(command) ? countValue(state.count) : 1;
-  return swallow(IDLE, { kind: "run", command, count });
+  return swallow(IDLE, { kind: "run", command, count: runCount(env, command, state.count) });
 }
 
 function undefinedEnding(env: MachineEnv, seq: readonly string[], hasContexts: boolean) {

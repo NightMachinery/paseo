@@ -9,7 +9,7 @@ import { subscribeOverlays } from "@/keyboard";
 import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { noteRecentKey } from "../commands/recent-places.web";
-import { commandNeed, unavailableMessage } from "../commands/registry";
+import { commandNeed, unavailableMessage, type EvilCommand } from "../commands/registry";
 import { strokeFromEvent } from "../keymap/chord";
 import {
   continuations,
@@ -177,6 +177,7 @@ function environment(): MachineEnv {
       return command ? commandNeed(command) : `No command ${id}`;
     },
     isRepeatable: (id) => registry.get(id)?.repeatable ?? false,
+    takesCount: (id) => registry.get(id)?.takesCount ?? false,
     passesWhenUnavailable: (id) => registry.get(id)?.passWhenUnavailable ?? false,
   };
 }
@@ -200,8 +201,16 @@ export function pendingLabel(pending: readonly string[]): string {
   return machine.frozen?.labels.get(pending.join(" ")) ?? "";
 }
 
-/** Runs a command by id, as its key would; reports why when it cannot run here. */
-export function runEvilCommand(id: string, count = 1): void {
+function commandCount(command: EvilCommand, count: number | null): number {
+  if (command.repeatable) {
+    return count ?? 1;
+  }
+  return command.takesCount ? (count ?? 0) : 1;
+}
+
+/** Runs a command by id, as its key would; reports why when it cannot run here. `count` is the
+ * one typed, or null when none was. */
+export function runEvilCommand(id: string, count: number | null = null): void {
   const command = getEvilRuntime().registry.get(id);
   if (!command) {
     showEvilFeedback(`No command ${id}`);
@@ -213,7 +222,7 @@ export function runEvilCommand(id: string, count = 1): void {
     return;
   }
   noteEvilCommand(command);
-  const ran = command.run(command.repeatable ? count : 1);
+  const ran = command.run(commandCount(command, count));
   if (!ran) {
     showEvilFeedback(unavailableMessage(command));
   }
