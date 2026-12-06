@@ -1,8 +1,14 @@
 // YPaseo fork: see YPASEO.md. Scrolling the chat and other pages from Normal mode. The transcript
 // is virtualized, so chat keys scroll it rather than move a row cursor; `J`/`K` (and `}`/`{` in a
 // chat) reuse the fork's prompt navigation (ypaseo/prompt-navigation-keys.web.ts) by sending it
-// its own key, which the focused pane's transcript answers from any region.
-import { promptNavigationOutcome } from "../../prompt-navigation";
+// its own key, which the focused pane's transcript answers from any region. A count on `G` or
+// `gg` goes to that prompt of yours, counted from the chat's start (`3G`: the third), as Vim's
+// count goes to that line; without one they scroll to the bottom and the top.
+import {
+  promptGotoFeedback,
+  promptNavigationOutcome,
+  requestPromptGoto,
+} from "../../prompt-navigation";
 import { isVisible, regionElement } from "../engine/focus.web";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import type { EvilCommandDefinition } from "./registry";
@@ -52,12 +58,31 @@ function scrollBy(id: string, label: string, amount: ScrollAmount): EvilCommandD
   };
 }
 
+/** A counted `G` or `gg`: go to the nth prompt of yours in the focused chat. */
+function gotoPrompt(n: number): boolean {
+  const answer = requestPromptGoto(n);
+  if (answer === null) {
+    showEvilFeedback("No chat here to count prompts in");
+    return true;
+  }
+  const feedback = promptGotoFeedback(answer.target);
+  if (feedback !== null) {
+    showEvilFeedback(feedback);
+  }
+  return true;
+}
+
 function scrollToEnd(id: string, label: string, end: "top" | "bottom"): EvilCommandDefinition {
   return {
     id,
     label,
+    description: `${label}. With a count, to that prompt of yours from the start: 3G, the third.`,
     need: "something to scroll here",
-    run: () => {
+    takesCount: true,
+    run: (count) => {
+      if (count > 0) {
+        return gotoPrompt(count);
+      }
       const box = scrollTarget();
       if (!box) {
         return false;

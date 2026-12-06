@@ -88,3 +88,78 @@ export function notePromptNavigationOutcome(event: Event, outcome: PromptNavigat
 export function promptNavigationOutcome(event: Event): PromptNavigationOutcome | null {
   return outcomes.get(event) ?? null;
 }
+
+/** Where a counted `G` or `gg` goes: the nth of your prompts, or the last when there are fewer. */
+export interface PromptGotoTarget {
+  seq: number;
+  /** How many prompts the chat has. */
+  total: number;
+  /** Whether n was past the end, so the target is the last prompt instead. */
+  clamped: boolean;
+}
+
+/**
+ * The nth prompt of the chat, counted from 1 at its start as Vim counts lines. The prompt index
+ * the outline holds covers the whole timeline, including history not loaded yet, so the count is
+ * from the chat's real start. Null when the chat has no prompt of yours.
+ */
+export function promptGotoTarget(
+  promptSeqs: readonly number[],
+  n: number,
+): PromptGotoTarget | null {
+  const seqs = [...promptSeqs].sort((a, b) => a - b);
+  const last = seqs.at(-1);
+  if (last === undefined) {
+    return null;
+  }
+  const index = Math.max(1, Math.floor(n)) - 1;
+  const seq = seqs[index];
+  if (seq === undefined) {
+    return { seq: last, total: seqs.length, clamped: true };
+  }
+  return { seq, total: seqs.length, clamped: false };
+}
+
+/** What a counted `G` or `gg` should tell you, or null when it went where you asked. */
+export function promptGotoFeedback(target: PromptGotoTarget | null): string | null {
+  if (target === null) {
+    return "No prompt of yours in this chat";
+  }
+  if (!target.clamped) {
+    return null;
+  }
+  return target.total === 1
+    ? "Only 1 prompt: went to it"
+    : `Only ${target.total} prompts: went to the last`;
+}
+
+/**
+ * Evil's counted `G` and `gg` ask the focused transcript for its nth prompt with this event, sent
+ * to the document; the transcript that owns the keys (usePromptNavigationKeys) answers it.
+ */
+export const PROMPT_GOTO_EVENT = "ypaseo:prompt-goto";
+
+export interface PromptGotoRequest {
+  n: number;
+}
+
+/** The answer to a prompt goto request: the target, or null when the chat has no prompt. */
+export interface PromptGotoAnswer {
+  target: PromptGotoTarget | null;
+}
+
+const gotoAnswers = new WeakMap<Event, PromptGotoAnswer>();
+
+export function notePromptGotoAnswer(event: Event, answer: PromptGotoAnswer): void {
+  gotoAnswers.set(event, answer);
+}
+
+/** Asks the focused transcript to go to its nth prompt. Null when no transcript answered. */
+export function requestPromptGoto(n: number): PromptGotoAnswer | null {
+  const event = new CustomEvent<PromptGotoRequest>(PROMPT_GOTO_EVENT, {
+    detail: { n },
+    cancelable: true,
+  });
+  document.dispatchEvent(event);
+  return gotoAnswers.get(event) ?? null;
+}

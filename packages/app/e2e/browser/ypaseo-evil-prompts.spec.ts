@@ -1,5 +1,6 @@
 // YPaseo fork: see YPASEO.md. Evil's J and K step through the prompts you sent in the focused chat
 // (the chat outline's ticks), from any region, with a count; C-j and C-k step through workspaces.
+// A count on G or gg goes to that prompt, counted from the chat's start.
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { expectActiveChatOutlinePrompt } from "../support/helpers/chat-outline";
@@ -126,6 +127,78 @@ test("evil prompts: J and K step through your prompts from the main area and the
     await page.keyboard.press("Shift+J");
     await expect(page.getByTestId("ypaseo-evil-feedback")).toContainText("Needs");
     expect(shownPath()).toBe(otherRoute);
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+/** How far the chat transcript is scrolled from its top or its bottom, in pixels. */
+function distanceFrom(page: Page, end: "top" | "bottom"): Promise<number> {
+  return page.evaluate((side) => {
+    const chats = [...document.querySelectorAll<HTMLElement>('[data-testid="agent-chat-scroll"]')];
+    const chat = chats.find((element) => element.offsetParent !== null);
+    if (!chat) {
+      return Number.POSITIVE_INFINITY;
+    }
+    return side === "top" ? chat.scrollTop : chat.scrollHeight - chat.scrollTop - chat.clientHeight;
+  }, end);
+}
+
+test("evil prompts: a count on G or gg goes to that prompt; without one they scroll to the ends", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.addInitScript((evilOn) => {
+    localStorage.setItem("@paseo:app-settings", JSON.stringify({ theme: "light" }));
+    localStorage.setItem("ypaseo-evil-settings", evilOn);
+  }, EVIL_ON);
+  const agent = await seedMockAgentWorkspace({
+    repoPrefix: "evil-prompt-goto-",
+    title: "Prompt goto",
+  });
+  try {
+    for (let turn = 0; turn < 4; turn++) {
+      await agent.client.sendAgentMessage(
+        agent.agentId,
+        `prompt-${turn}: emit 30 tool agent stream updates`,
+      );
+      await agent.client.waitForFinish(agent.agentId, 30_000);
+    }
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await openAgentRoute(page, { workspaceId: agent.workspaceId, agentId: agent.agentId });
+    await expect(modeBadge(page)).toBeVisible({ timeout: 60_000 });
+    const rail = page.getByTestId("chat-outline-rail").filter({ visible: true });
+    await expect(rail.getByRole("tab")).toHaveCount(4, { timeout: 30_000 });
+    await page.mouse.move(5, 595);
+    await toNormal(page);
+    await expect(page.getByTestId("ypaseo-evil-region")).toHaveText(/^main/);
+
+    // 3G: the third prompt.
+    await page.keyboard.type("3G");
+    await expectActiveChatOutlinePrompt(page, 3);
+    await expect(promptBubble(page, "prompt-2")).toBeInViewport();
+
+    // G without a count: the bottom of the chat.
+    await page.keyboard.press("Shift+G");
+    await expect.poll(() => distanceFrom(page, "bottom")).toBeLessThan(4);
+
+    // 2gg: the second prompt, as 2G would.
+    await page.keyboard.type("2gg");
+    await expectActiveChatOutlinePrompt(page, 2);
+    await expect(promptBubble(page, "prompt-1")).toBeInViewport();
+
+    // gg without a count: the top of the transcript (its loaded window, which need not start at
+    // the first prompt).
+    await page.keyboard.type("gg");
+    await expect.poll(() => distanceFrom(page, "top")).toBeLessThan(4);
+
+    // 99G: past the end, so the last prompt, and it says how many there are.
+    await page.keyboard.type("99G");
+    await expectActiveChatOutlinePrompt(page, 4);
+    await expect(promptBubble(page, "prompt-3")).toBeInViewport();
+    await expect(page.getByTestId("ypaseo-evil-feedback")).toContainText(
+      "Only 4 prompts: went to the last",
+    );
   } finally {
     await agent.cleanup();
   }

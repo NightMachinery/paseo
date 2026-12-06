@@ -6,7 +6,11 @@ import { hasActiveOverlay } from "@/keyboard";
 import { usePaneFocus } from "@/panels/pane-context";
 import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
 import {
+  notePromptGotoAnswer,
   notePromptNavigationOutcome,
+  PROMPT_GOTO_EVENT,
+  promptGotoTarget,
+  type PromptGotoRequest,
   promptNavigationDirection,
   promptNavigationFrom,
   promptNavigationTarget,
@@ -64,5 +68,35 @@ export function usePromptNavigationKeys(outline: ChatOutline): void {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [active, activePrompt, isInteractive, jumpToPrompt, prompts]);
+
+  // Evil's counted G and gg (scroll.web.ts). Unlike the keys above it answers in a chat without
+  // prompts too, so the sender can say there are none.
+  useEffect(() => {
+    if (!active || !isInteractive) {
+      return;
+    }
+    const onGoto = (event: Event) => {
+      if (event.defaultPrevented || !(event instanceof CustomEvent)) {
+        return;
+      }
+      const { n } = event.detail as PromptGotoRequest;
+      const target = promptGotoTarget(
+        prompts.map((prompt) => prompt.seq),
+        n,
+      );
+      event.preventDefault();
+      notePromptGotoAnswer(event, { target });
+      if (target !== null) {
+        lastJump.current = {
+          from: activePrompt.getActiveSeq(),
+          to: target.seq,
+          at: performance.now(),
+        };
+        jumpToPrompt(target.seq);
+      }
+    };
+    document.addEventListener(PROMPT_GOTO_EVENT, onGoto);
+    return () => document.removeEventListener(PROMPT_GOTO_EVENT, onGoto);
   }, [active, activePrompt, isInteractive, jumpToPrompt, prompts]);
 }

@@ -152,12 +152,16 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
 
 - In a chat, `j`/`k` scroll, `C-d`/`C-u` half a page, `C-f`/`C-b` a page, `g g`/`G` top and
   bottom, `{`/`}` (or `K`/`J` from anywhere) the previous and next prompt you sent, `h`/`l` the pane to the left or right.
+  A count on `G` or `g g` goes to that prompt of yours instead, counted from the chat's start as
+  Vim counts lines: `5G` (or `5gg`) is your fifth prompt. The count covers the whole chat, history
+  not loaded yet included; past the end it goes to the last prompt and says how many there are.
 - In a list (the sidebar's workspaces, the file tree, the changed files), a **cursor** ring
   marks a row. `j`/`k` move it without opening anything; `g g`/`G` go to the ends, `{`/`}` to
   the next section, `C-d`/`C-u` half a page. `RET`, `o` or `l` opens the row, `m` opens its menu.
   In the file tree, `l` opens a folder and `h` closes it or goes to its parent.
   A click on a row puts the cursor there; a list never scrolls under a click.
-- A count before a motion repeats it: `5j`. Counts stop at 999.
+- A count before a motion repeats it: `5j` (on `G` and `g g` it picks a prompt instead).
+  Counts stop at 999.
 
 ### Recent places
 
