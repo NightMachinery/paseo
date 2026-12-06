@@ -87,7 +87,9 @@ function scrollToEnd(id: string, label: string, end: "top" | "bottom"): EvilComm
       if (!box) {
         return false;
       }
-      box.scrollTo({ top: end === "top" ? 0 : box.scrollHeight, behavior: "auto" });
+      // Set scrollTop rather than call scrollTo: React Native Web puts its own scrollTo({x, y})
+      // on a ScrollView's node (a file's Markdown preview), which ignores `top`.
+      box.scrollTop = end === "top" ? 0 : box.scrollHeight;
       return true;
     },
   };
