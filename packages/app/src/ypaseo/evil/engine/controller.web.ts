@@ -202,10 +202,10 @@ export function pendingLabel(pending: readonly string[]): string {
 }
 
 function commandCount(command: EvilCommand, count: number | null): number {
-  if (command.repeatable) {
-    return count ?? 1;
+  if (command.takesCount) {
+    return count ?? 0;
   }
-  return command.takesCount ? (count ?? 0) : 1;
+  return command.repeatable ? (count ?? 1) : 1;
 }
 
 /** Runs a command by id, as its key would; reports why when it cannot run here. `count` is the

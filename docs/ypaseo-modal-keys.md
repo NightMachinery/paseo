@@ -137,7 +137,8 @@ Short keys for frequent commands, each also in a group: `c` new agent, `p` pin t
 `u` undo an archive, `J`/`K` the next and previous prompt you sent in the focused chat (from
 any region, with a count; at the newest or oldest prompt it says so and stays), `C-j`/`C-k` (or
 `] w`/`[ w`) next and previous workspace (from any region, with a count, wrapping at the ends,
-and scrolling the sidebar to the row), `g t`/`g T` next and previous tab, `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
+and scrolling the sidebar to the row), `g t`/`g T` next and previous tab (a count on `g t` picks that tab of the pane as in Vim, `3gt`
+the third, past the last the last; on `g T` it steps that many back), `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
 terminal or file.
 
 `g` goes places: `g h` home, `g s` Settings, `g l` sessions, `g a` schedules, `g c` changes,

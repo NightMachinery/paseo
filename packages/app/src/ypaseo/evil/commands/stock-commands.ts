@@ -8,8 +8,11 @@ import type {
   WorkspacePanelTarget,
 } from "@/keyboard/keyboard-action-dispatcher";
 import { isWorkspaceShown } from "../engine/app-state";
+import { focusedPaneTabCount } from "../engine/focus.web";
+import { showEvilFeedback } from "../engine/store";
 import type { EvilCommandDefinition } from "./registry";
 import { revealActiveSidebarRow } from "./sidebar-actions.web";
+import { tabNumberFeedback, tabNumberTarget } from "./tab-number";
 import {
   dispatchAction,
   runBindingAction,
@@ -87,6 +90,43 @@ function tabStep(id: string, label: string, delta: 1 | -1): EvilCommandDefinitio
         return false;
       }
       stepOverFrames(step, count - 1);
+      return true;
+    },
+  };
+}
+
+/**
+ * `g t`: the next tab, or with a count that tab of the focused pane (`3gt`, the third, as in Vim;
+ * past the last, the last). The count is the command's argument, so a held key still steps.
+ */
+function tabNext(): EvilCommandDefinition {
+  const step = tabStep("tab-next", "Next tab", 1);
+  return {
+    ...step,
+    description: "Next tab. With a count, that tab of the pane: 3gt, the third.",
+    takesCount: true,
+    run: (count) => {
+      if (count === 0) {
+        return step.run(1);
+      }
+      const total = focusedPaneTabCount();
+      const target = total === null ? null : tabNumberTarget(count, total);
+      if (target === null) {
+        return false;
+      }
+      if (
+        !dispatchAction({
+          id: "workspace.tab.navigate-index",
+          scope: "workspace",
+          index: target.index,
+        })
+      ) {
+        return false;
+      }
+      const feedback = tabNumberFeedback(target);
+      if (feedback !== null) {
+        showEvilFeedback(feedback);
+      }
       return true;
     },
   };
@@ -210,7 +250,7 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
   contribution("session-import", "Import a session", "root:import-session"),
 
   // Tabs.
-  tabStep("tab-next", "Next tab", 1),
+  tabNext(),
   tabStep("tab-prev", "Previous tab", -1),
   workspaceDispatch({
     id: "tab-close",

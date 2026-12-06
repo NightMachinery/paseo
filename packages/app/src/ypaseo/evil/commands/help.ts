@@ -166,7 +166,7 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
   {
     title: "Tabs and workspaces",
     entries: [
-      row(["tab-next", "tab-prev"], "Next / previous tab"),
+      row(["tab-next", "tab-prev"], "Next / previous tab (3gt: the third)"),
       row(["tab-close"], "Close the tab"),
       row(["agent-new"], "New agent"),
       row(["workspace-next", "workspace-prev"], "Next / previous workspace"),

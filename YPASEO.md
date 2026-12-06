@@ -499,7 +499,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   prompt counted from the chat's start (`5gg`, the fifth), on `G` counted from the newest (`1G`,
   the latest; the count reaches the command as `takesCount`, 0 when none was typed); plain `gg` is `1gg` in a chat (the transcript scrolls
   to its top instead when no older history is left, so rows above the first prompt show), and
-  the top elsewhere; `C-j`/`C-k` step through workspaces.
+  the top elsewhere; `3gt` goes to the focused pane's third tab (the count is `tab-next`'s
+  argument, which wins over `repeatable` for counts), while `3gT` steps three tabs back;
+  `C-j`/`C-k` step through workspaces.
   `f` tags everything clickable in the window from any region, the sidebar included, except
   the chat outline rail and resize handles.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
