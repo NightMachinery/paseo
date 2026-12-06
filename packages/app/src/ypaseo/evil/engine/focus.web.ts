@@ -9,6 +9,7 @@ import {
   findPaneById,
   type WorkspaceLayout,
 } from "@/stores/workspace-layout-actions";
+import { getWorkspacePaneDescriptors } from "@/screens/workspace/workspace-pane-state";
 import type { WorkspaceTab } from "@/workspace-tabs/model";
 import { useSessionStore } from "@/stores/session-store";
 import {
@@ -231,6 +232,21 @@ export function focusedTabIn(
   const tabId = pane?.focusedTabId ?? null;
   const tab = tabId ? collectAllTabs(view.layout.root).find((t) => t.tabId === tabId) : null;
   return paneId && tab ? { key: view.key, paneId, tab } : null;
+}
+
+/**
+ * How many tabs the focused pane has, in the list the stock "tab by number" and "next tab"
+ * actions index (workspace-screen.tsx), or null with no workspace shown.
+ */
+export function focusedPaneTabCount(): number | null {
+  const view = workspaceLayout();
+  if (!view) {
+    return null;
+  }
+  return getWorkspacePaneDescriptors({
+    layout: view.layout,
+    tabs: collectAllTabs(view.layout.root),
+  }).length;
 }
 
 /** Every tab of the shown workspace, pane by pane, with the workspace key. */

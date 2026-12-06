@@ -126,12 +126,14 @@ function countValue(count: string): number {
   return Math.min(MAX_COUNT, parseInt(count, 10));
 }
 
+// A command that takes a count gets it as its argument even when a held key also repeats it
+// (`3gt` goes to tab 3; holding a key bound to tab-next still steps).
 function runCount(env: MachineEnv, command: string, count: string): number {
-  if (env.isRepeatable(command)) {
-    return countValue(count);
-  }
   if (env.takesCount?.(command)) {
     return count ? countValue(count) : 0;
+  }
+  if (env.isRepeatable(command)) {
+    return countValue(count);
   }
   return 1;
 }

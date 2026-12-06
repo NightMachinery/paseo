@@ -14,8 +14,9 @@ export interface EvilCommand {
   /** Whether a count repeats it and a held key repeats it. */
   repeatable: boolean;
   /**
-   * Whether a typed count is its argument rather than a repeat (`5G` goes to your fifth prompt):
-   * `run` gets the count, or 0 when none was typed, like Vim's v:count.
+   * Whether a typed count is its argument rather than a repeat (`5gg` goes to your fifth prompt):
+   * `run` gets the count, or 0 when none was typed, like Vim's v:count. It wins over `repeatable`
+   * for the count; a held key still repeats a repeatable command.
    */
   takesCount: boolean;
   /** Whether M-x offers it. */
@@ -31,7 +32,7 @@ export interface EvilCommand {
    */
   typing: boolean;
   /**
-   * Runs it count times (1 unless repeatable; the typed count or 0 if it takes a count). False: it
+   * Runs it count times (1 unless repeatable; the typed count or 0 if it takes one). False: it
    * found nothing to act on here.
    */
   run(count: number): boolean;

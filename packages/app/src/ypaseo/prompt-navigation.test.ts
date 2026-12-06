@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   notePromptNavigationOutcome,
+  plainGotoScrollsTop,
   promptGotoFeedback,
   promptGotoTarget,
   PROMPT_JUMP_SETTLE_MS,
@@ -98,36 +99,83 @@ describe("promptGotoTarget", () => {
   const seqs = [40, 7, 25, 61];
 
   it("counts prompts from the chat's start, as Vim counts lines", () => {
-    expect(promptGotoTarget(seqs, 1)).toEqual({ seq: 7, total: 4, clamped: false });
-    expect(promptGotoTarget(seqs, 3)).toEqual({ seq: 40, total: 4, clamped: false });
-    expect(promptGotoTarget(seqs, 4)).toEqual({ seq: 61, total: 4, clamped: false });
+    expect(promptGotoTarget(seqs, 1)).toEqual({ seq: 7, total: 4, clamped: false, from: "start" });
+    expect(promptGotoTarget(seqs, 3)).toEqual({ seq: 40, total: 4, clamped: false, from: "start" });
+    expect(promptGotoTarget(seqs, 4)).toEqual({ seq: 61, total: 4, clamped: false, from: "start" });
   });
 
   it("goes to the last prompt when the count is past the end", () => {
-    expect(promptGotoTarget(seqs, 99)).toEqual({ seq: 61, total: 4, clamped: true });
-    expect(promptGotoTarget([12], 2)).toEqual({ seq: 12, total: 1, clamped: true });
+    expect(promptGotoTarget(seqs, 99)).toEqual({ seq: 61, total: 4, clamped: true, from: "start" });
+    expect(promptGotoTarget([12], 2)).toEqual({ seq: 12, total: 1, clamped: true, from: "start" });
   });
 
   it("finds nothing in a chat without prompts", () => {
     expect(promptGotoTarget([], 3)).toBeNull();
+    expect(promptGotoTarget([], 3, "end")).toBeNull();
+  });
+
+  it("counts from the newest prompt for G: 1 is the latest", () => {
+    expect(promptGotoTarget(seqs, 1, "end")).toEqual({
+      seq: 61,
+      total: 4,
+      clamped: false,
+      from: "end",
+    });
+    expect(promptGotoTarget(seqs, 3, "end")?.seq).toBe(25);
+    expect(promptGotoTarget(seqs, 4, "end")?.seq).toBe(7);
+  });
+
+  it("goes to the oldest prompt when a count from the newest is past it", () => {
+    expect(promptGotoTarget(seqs, 9, "end")).toEqual({
+      seq: 7,
+      total: 4,
+      clamped: true,
+      from: "end",
+    });
   });
 
   it("counts by position, not by seq, when the index starts late in the timeline", () => {
     // Seqs that start high (rows before the first prompt): the first prompt is still number 1.
-    expect(promptGotoTarget([905, 930, 950], 1)).toEqual({ seq: 905, total: 3, clamped: false });
+    expect(promptGotoTarget([905, 930, 950], 1)).toEqual({
+      seq: 905,
+      total: 3,
+      clamped: false,
+      from: "start",
+    });
     expect(promptGotoTarget([905, 930, 950], 2)?.seq).toBe(930);
   });
 });
 
 describe("promptGotoFeedback", () => {
   it("is silent when the count landed and explains a clamp or an empty chat", () => {
-    expect(promptGotoFeedback({ seq: 7, total: 4, clamped: false })).toBeNull();
-    expect(promptGotoFeedback({ seq: 61, total: 7, clamped: true })).toBe(
+    expect(promptGotoFeedback({ seq: 7, total: 4, clamped: false, from: "start" })).toBeNull();
+    expect(promptGotoFeedback({ seq: 61, total: 7, clamped: true, from: "start" })).toBe(
       "Only 7 prompts: went to the last",
     );
-    expect(promptGotoFeedback({ seq: 12, total: 1, clamped: true })).toBe(
+    expect(promptGotoFeedback({ seq: 12, total: 1, clamped: true, from: "start" })).toBe(
+      "Only 1 prompt: went to it",
+    );
+    expect(promptGotoFeedback({ seq: 7, total: 4, clamped: true, from: "end" })).toBe(
+      "Only 4 prompts: went to the first",
+    );
+    expect(promptGotoFeedback({ seq: 12, total: 1, clamped: true, from: "end" })).toBe(
       "Only 1 prompt: went to it",
     );
     expect(promptGotoFeedback(null)).toBe("No prompt of yours in this chat");
+  });
+});
+
+describe("plainGotoScrollsTop", () => {
+  it("jumps to the first prompt only when older history is left to load or reveal", () => {
+    expect(plainGotoScrollsTop(4, true)).toBe(false);
+  });
+
+  it("scrolls to the top when the chat's start is loaded, so what sits above the prompt shows", () => {
+    expect(plainGotoScrollsTop(4, false)).toBe(true);
+  });
+
+  it("scrolls to the top in a chat without a prompt of yours", () => {
+    expect(plainGotoScrollsTop(0, true)).toBe(true);
+    expect(plainGotoScrollsTop(0, false)).toBe(true);
   });
 });

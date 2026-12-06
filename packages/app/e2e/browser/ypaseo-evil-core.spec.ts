@@ -160,6 +160,19 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+/** The test ids of the shown tab bar's tabs, left to right. */
+function paneTabTestIds(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid^="workspace-tab-"]:not([data-testid^="workspace-tab-context-"])[aria-selected]',
+      ),
+    ]
+      .filter((tab) => tab.getClientRects().length > 0)
+      .map((tab) => tab.dataset.testid ?? ""),
+  );
+}
+
 test("evil on: counts, tabs, panes and workspaces", async ({ page }) => {
   await seedStorage(page, { evil: true, theme: "light" });
   const workspace = await seedWorkspace({ repoPrefix: "evil-core-panes-", title: "Evil one" });
@@ -197,6 +210,24 @@ test("evil on: counts, tabs, panes and workspaces", async ({ page }) => {
     await page.keyboard.press("g");
     await page.keyboard.press("t");
     await expect.poll(() => getActiveTabTestId(page)).not.toBe(firstTab);
+
+    // A count on g t goes to that tab of the pane, as in Vim: 2gt the second, 9gt (past the
+    // end) the last with a word on how many there are; g t alone still goes to the next one.
+    const tabs = await paneTabTestIds(page);
+    expect(tabs.length).toBeGreaterThanOrEqual(2);
+    expect(tabs.length).toBeLessThan(9);
+    await toNormal(page);
+    await page.keyboard.type("2gt");
+    await expect.poll(() => getActiveTabTestId(page)).toBe(tabs[1]);
+    await toNormal(page);
+    await page.keyboard.type("9gt");
+    await expect.poll(() => getActiveTabTestId(page)).toBe(tabs.at(-1));
+    await expect(page.getByTestId("ypaseo-evil-feedback")).toContainText(
+      `Only ${tabs.length} tabs: went to the last`,
+    );
+    await toNormal(page);
+    await page.keyboard.type("gt");
+    await expect.poll(() => getActiveTabTestId(page)).toBe(tabs[0]);
 
     // SPC w v splits; C-w h and C-w l move between the panes.
     await toNormal(page);

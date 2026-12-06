@@ -153,7 +153,10 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
     entries: [
       row(["scroll-down", "scroll-up"], "Scroll down / up"),
       row(["half-down", "half-up"], "Half a page down / up"),
-      row(["scroll-top", "scroll-bottom"], "Top / bottom (3G: your third prompt)"),
+      row(
+        ["scroll-top", "scroll-bottom"],
+        "Top (in a chat, first prompt) / bottom; 3gg: third, 3G: third-latest",
+      ),
       row(["prompt-next", "prompt-prev"], "Next / previous prompt"),
       row(["region-sidebar", "region-main", "region-explorer"], "Sidebar / pane / explorer"),
       row(["home"], "Home"),
@@ -163,7 +166,7 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
   {
     title: "Tabs and workspaces",
     entries: [
-      row(["tab-next", "tab-prev"], "Next / previous tab"),
+      row(["tab-next", "tab-prev"], "Next / previous tab (3gt: the third)"),
       row(["tab-close"], "Close the tab"),
       row(["agent-new"], "New agent"),
       row(["workspace-next", "workspace-prev"], "Next / previous workspace"),

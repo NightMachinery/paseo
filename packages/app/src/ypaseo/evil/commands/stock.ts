@@ -46,7 +46,7 @@ export const BINDING_ACTION_COMMANDS: Record<BindingActionId, StockMapping> = {
   "workspace.tab.target.files": LAUNCHER_ONLY,
   "workspace.tab.close.current": to("tab-close"),
   "workspace.tab.navigate.index": none(
-    "tabs by number stay on Cmd+Alt+digit; evil steps through tabs with g t and g T",
+    "tabs by number stay on Cmd+Alt+digit; in evil a count on g t picks one (3gt, the third)",
   ),
   "workspace.tab.navigate.relative": to("tab-next"),
   "workspace.pane.split.right": to("pane-split-right"),

@@ -39,7 +39,7 @@ const KEYMAP = buildKeymap({
 });
 
 const REPEATABLE = new Set(["scroll-down", "chat-down", "tab-next", "buffer-next"]);
-const TAKES_COUNT = new Set(["scroll-top", "scroll-bottom"]);
+const TAKES_COUNT = new Set(["scroll-top", "scroll-bottom", "tab-next"]);
 
 function env(partial: {
   mode?: EvilMode;
@@ -129,6 +129,18 @@ describe("step", () => {
     const steps = feed(env({}), ["2", "g"]);
     expect(last(steps).state).toMatchObject({ count: "2", pending: ["g"] });
     expect(last(feed(env({}), ["t"], last(steps).state)).effect).toMatchObject({ count: 2 });
+  });
+
+  it("gives a repeatable command that takes a count the count, not a repeat", () => {
+    // tab-next is both: 3gt goes to tab 3, gt (count 0) to the next tab.
+    expect(last(feed(env({}), ["3", "g", "t"])).effect).toMatchObject({
+      command: "tab-next",
+      count: 3,
+    });
+    expect(last(feed(env({}), ["g", "t"])).effect).toMatchObject({
+      command: "tab-next",
+      count: 0,
+    });
   });
 
   it("swallows and reports an unknown ending instead of running its last key", () => {

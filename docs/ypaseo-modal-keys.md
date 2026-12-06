@@ -137,7 +137,8 @@ Short keys for frequent commands, each also in a group: `c` new agent, `p` pin t
 `u` undo an archive, `J`/`K` the next and previous prompt you sent in the focused chat (from
 any region, with a count; at the newest or oldest prompt it says so and stays), `C-j`/`C-k` (or
 `] w`/`[ w`) next and previous workspace (from any region, with a count, wrapping at the ends,
-and scrolling the sidebar to the row), `g t`/`g T` next and previous tab, `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
+and scrolling the sidebar to the row), `g t`/`g T` next and previous tab (a count on `g t` picks that tab of the pane as in Vim, `3gt`
+the third, past the last the last; on `g T` it steps that many back), `n`/`N` the next workspace that needs attention, `/` find in the focused chat,
 terminal or file.
 
 `g` goes places: `g h` home, `g s` Settings, `g l` sessions, `g a` schedules, `g c` changes,
@@ -152,9 +153,14 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
 
 - In a chat, `j`/`k` scroll, `C-d`/`C-u` half a page, `C-f`/`C-b` a page, `g g`/`G` top and
   bottom, `{`/`}` (or `K`/`J` from anywhere) the previous and next prompt you sent, `h`/`l` the pane to the left or right.
-  A count on `G` or `g g` goes to that prompt of yours instead, counted from the chat's start as
-  Vim counts lines: `5G` (or `5gg`) is your fifth prompt. The count covers the whole chat, history
-  not loaded yet included; past the end it goes to the last prompt and says how many there are.
+  A count on `g g` goes to that prompt of yours instead, counted from the chat's start as Vim
+  counts lines: `5gg` is your fifth prompt. A count on `G` counts from your newest prompt: `1G` is
+  the latest, `3G` the third-latest. The count covers the whole chat, history not loaded yet
+  included; past the far end it goes to the last (or, for `G`, the first) prompt and says how many
+  there are.
+  Plain `g g` is `1gg` in a chat: your first prompt, loading older history if needed, or the very
+  top when the chat's start is already loaded; in a chat without your prompts, or off a chat, it
+  scrolls to the top.
 - In a list (the sidebar's workspaces, the file tree, the changed files), a **cursor** ring
   marks a row. `j`/`k` move it without opening anything; `g g`/`G` go to the ends, `{`/`}` to
   the next section, `C-d`/`C-u` half a page. `RET`, `o` or `l` opens the row, `m` opens its menu.
