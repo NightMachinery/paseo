@@ -203,6 +203,18 @@ export function cancelComposerAgent(input: CancelComposerAgentInput): Promise<vo
   }
 }
 
+/**
+ * YPaseo fork: see docs/ypaseo-message-outbox.md. What the message outbox fixes about a send so
+ * that every attempt is the same request to the host: the message id, the attachments as split
+ * for the wire, and the images as first uploaded.
+ */
+export interface OutboxDelivery {
+  messageId: string;
+  wire?: { images: AttachmentMetadata[]; attachments: AgentAttachment[] };
+  uploadedImages?: UploadedFileAttachment[];
+  onImagesUploaded?: (uploaded: UploadedFileAttachment[]) => void;
+}
+
 export interface DispatchComposerAgentMessageInput {
   client: ComposerSendClient;
   agentId: string;
@@ -218,6 +230,24 @@ export interface DispatchComposerAgentMessageInput {
   stagedProviderSwitch?: StagedProviderSwitch | null;
   onProviderSwitchCommitted?: (agent: AgentSnapshotPayload | undefined) => void | Promise<void>;
   onProviderSwitchQueued?: () => void;
+  outbox?: OutboxDelivery;
+}
+
+/** The outbox's id for this message, so every attempt is the same message to the host. */
+function messageIdFor(input: Pick<DispatchComposerAgentMessageInput, "outbox">): string {
+  return input.outbox?.messageId ?? generateMessageId();
+}
+
+function wirePayloadFor(
+  input: Pick<
+    DispatchComposerAgentMessageInput,
+    "attachments" | "attachmentSubmitFormat" | "outbox"
+  >,
+) {
+  return (
+    input.outbox?.wire ??
+    splitComposerAttachmentsForSubmit(input.attachments, { format: input.attachmentSubmitFormat })
+  );
 }
 
 function buildPendingProviderSwitch(
@@ -255,10 +285,8 @@ function isQueuedDeliveryResult(result: unknown): boolean {
 export async function dispatchComposerAgentMessage(
   input: DispatchComposerAgentMessageInput,
 ): Promise<void> {
-  const wirePayload = splitComposerAttachmentsForSubmit(input.attachments, {
-    format: input.attachmentSubmitFormat,
-  });
-  const clientMessageId = generateMessageId();
+  const wirePayload = wirePayloadFor(input);
+  const clientMessageId = messageIdFor(input);
   const timestamp = new Date();
   const sent = separateUploadedImages(wirePayload.attachments);
   const userMessage = createUserMessage({
@@ -321,13 +349,19 @@ export async function dispatchComposerAgentMessage(
 }
 
 async function prepareImagePayload(
-  input: Pick<DispatchComposerAgentMessageInput, "client" | "uploadImages">,
+  input: Pick<DispatchComposerAgentMessageInput, "client" | "uploadImages" | "outbox">,
   images: AttachmentMetadata[],
-) {
-  return await withRetainedAttachments(images, async () => {
+): Promise<{
+  images?: Array<{ data: string; mimeType: string }>;
+  attachments?: UploadedFileAttachment[];
+}> {
+  if (input.outbox?.uploadedImages) return { attachments: input.outbox.uploadedImages };
+  const prepared = await withRetainedAttachments(images, async () => {
     if (input.uploadImages) return { attachments: await input.uploadImages(images) };
     return await prepareImageAttachmentsForSend({ client: input.client, images });
   });
+  if (prepared.attachments?.length) input.outbox?.onImagesUploaded?.(prepared.attachments);
+  return prepared;
 }
 
 /** Images the host already holds render as images, the way its timeline echo does. */
@@ -408,11 +442,9 @@ export async function enqueueComposerAgentMessage(
   > & { onProviderSwitchQueued?: () => void },
 ): Promise<void> {
   const text = input.text.trim();
-  if (!text && input.attachments.length === 0) return;
-  const wirePayload = splitComposerAttachmentsForSubmit(input.attachments, {
-    format: input.attachmentSubmitFormat,
-  });
-  const messageId = generateMessageId();
+  const wirePayload = wirePayloadFor(input);
+  if (!text && wirePayload.images.length === 0 && wirePayload.attachments.length === 0) return;
+  const messageId = messageIdFor(input);
   const optimistic = input.client.sync
     ? optimisticEnqueueAgentMessage(
         { sync: input.client.sync },

@@ -9,6 +9,7 @@ import {
   persistAttachmentFromFileUri,
 } from "@/attachments/service";
 import { collectRetainedAttachmentIds } from "@/attachments/gc-retention";
+import { collectOutboxAttachmentIds } from "@/composer/outbox/store";
 import { isWorkspaceTabDraftKey } from "@/stores/draft-keys";
 import { useCreateFlowStore } from "@/stores/create-flow-store";
 import { useSessionStore, type SessionState } from "@/stores/session-store";
@@ -226,6 +227,10 @@ async function runAttachmentGc(): Promise<void> {
   }
 
   try {
+    // YPaseo fork: see docs/ypaseo-message-outbox.md. Images of messages the outbox still holds.
+    for (const id of await collectOutboxAttachmentIds()) {
+      referencedIds.add(id);
+    }
     await garbageCollectAttachments({ referencedIds });
   } catch (error) {
     console.warn("[DraftStore] Attachment garbage collection failed", error);

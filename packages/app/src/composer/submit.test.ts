@@ -8,7 +8,7 @@ import {
 import { __setAttachmentStoreForTests } from "@/attachments/store";
 import { createTestAttachmentFileSystem } from "@/attachments/test-attachment-file-system";
 import type { UserComposerAttachment } from "@/attachments/types";
-import { submitAgentInput } from "./submit";
+import { appendComposerText, submitAgentInput, type AgentInputOutboxTicket } from "./submit";
 
 function createDeferredPromise<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -22,6 +22,66 @@ function createDeferredPromise<T>() {
     resolve,
     reject,
   };
+}
+
+// YPaseo fork: see docs/ypaseo-message-outbox.md.
+function eventsStartingWith(events: string[], prefix: string): string[] {
+  return events.filter((event) => event.startsWith(prefix));
+}
+
+function harness(options: {
+  ticket: Partial<AgentInputOutboxTicket> | null;
+  submitMessage?: (input: { messageId?: string }) => Promise<void>;
+  typedMeanwhile?: string;
+}) {
+  const events: string[] = [];
+  let revision = 0;
+  const settled: unknown[] = [];
+  let composer = "";
+  const ticket: AgentInputOutboxTicket | null = options.ticket
+    ? {
+        messageId: "m1",
+        deferred: false,
+        saved: Promise.resolve(true),
+        settle: (error?: unknown) => {
+          settled.push(error ?? "delivered");
+        },
+        ...options.ticket,
+      }
+    : null;
+  const run = submitAgentInput({
+    message: "hello",
+    attachments: ["a1"],
+    isAgentRunning: false,
+    canSubmit: true,
+    outbox: {
+      record: () => {
+        events.push(`record:${composer || "(composer still holds the message)"}`);
+        return ticket;
+      },
+    },
+    queueMessage: vi.fn(),
+    submitMessage: async (input) => {
+      events.push(`send:${input.messageId ?? "no id"}`);
+      if (options.typedMeanwhile) {
+        composer = options.typedMeanwhile;
+        revision += 1;
+      }
+      await options.submitMessage?.(input);
+    },
+    clearDraft: (lifecycle) => events.push(`clearDraft:${lifecycle}`),
+    getDraftRevision: () => revision,
+    setUserInput: (text) => {
+      composer = text;
+      events.push(`setUserInput:${text}`);
+    },
+    setAttachments: (attachments) => events.push(`setAttachments:${attachments.join(",")}`),
+    getUserInput: () => composer,
+    getAttachments: () => (options.typedMeanwhile ? ["typed"] : []),
+    setSendError: (error) => events.push(`setSendError:${error}`),
+    setIsProcessing: () => undefined,
+  });
+  return { run, events, settled };
 }
 
 describe("submitAgentInput", () => {
@@ -470,5 +530,74 @@ describe("submitAgentInput", () => {
     } finally {
       __setAttachmentStoreForTests(null);
     }
+  });
+
+  // YPaseo fork: see docs/ypaseo-message-outbox.md.
+  describe("with the message outbox", () => {
+    it("saves the message before the composer clears and sends it under the saved id", async () => {
+      const { run, events, settled } = harness({ ticket: {} });
+      expect(await run).toBe("submitted");
+      expect(events.slice(0, 4)).toEqual([
+        "record:(composer still holds the message)",
+        "setUserInput:",
+        "setAttachments:",
+        "setSendError:null",
+      ]);
+      expect(events).toContain("send:m1");
+      expect(settled).toEqual(["delivered"]);
+    });
+
+    it("leaves a failed send to the outbox instead of the composer", async () => {
+      const failure = new Error("connection lost");
+      const { run, events, settled } = harness({
+        ticket: {},
+        submitMessage: async () => {
+          throw failure;
+        },
+      });
+      expect(await run).toBe("submitted");
+      expect(settled).toEqual([failure]);
+      expect(events).not.toContain("setUserInput:hello");
+      expect(eventsStartingWith(events, "setSendError:")).toEqual(["setSendError:null"]);
+      expect(events).toContain("clearDraft:sent");
+    });
+
+    it("does not send a message that must wait behind an earlier one", async () => {
+      const { run, events } = harness({ ticket: { deferred: true } });
+      expect(await run).toBe("submitted");
+      expect(eventsStartingWith(events, "send:")).toEqual([]);
+      expect(events).toContain("clearDraft:sent");
+    });
+
+    it("sends and restores itself when the outbox could not save the message", async () => {
+      const { run, events } = harness({
+        ticket: { saved: Promise.resolve(false) },
+        submitMessage: async () => {
+          throw new Error("refused");
+        },
+      });
+      expect(await run).toBe("failed");
+      expect(events).toContain("send:no id");
+      expect(events).toContain("setUserInput:hello");
+    });
+
+    it("puts a failed message after what the user typed meanwhile", async () => {
+      const { run, events } = harness({
+        ticket: null,
+        typedMeanwhile: "new thought",
+        submitMessage: async () => {
+          throw new Error("refused");
+        },
+      });
+      expect(await run).toBe("failed");
+      expect(events).toContain("setUserInput:new thought\n\nhello");
+      expect(events).toContain("setAttachments:typed,a1");
+    });
+  });
+
+  it("appends composer text with a blank line between", () => {
+    expect(appendComposerText("", "b")).toBe("b");
+    expect(appendComposerText("a \n", "b")).toBe("a\n\nb");
+    expect(appendComposerText("a", "")).toBe("a");
   });
 });

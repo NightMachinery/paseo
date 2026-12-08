@@ -150,6 +150,8 @@ import { submitAgentInput } from "@/composer/submit";
 import { ComposerRecall } from "@/composer/recall";
 import { useEditNewestQueuedMessage } from "@/composer/edit-newest-queued";
 import { createMessageSubmissionWriter } from "@/composer/submission/writer";
+import { composerOutboxDelivery, createComposerOutbox } from "@/composer/outbox/delivery";
+import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
 import { ComposerKeyboardScopeProvider, useComposerKeyboardScope } from "@/composer/keyboard-scope";
 import { usePaneHost } from "@/panels/pane-context";
 import { OverlayDismissalScope, useDismissOverlays } from "@/components/ui/overlay-dismissal";
@@ -1256,6 +1258,23 @@ type ComposerContentProps = Omit<ComposerProps, "isPaneFocused">;
 
 const ComposerContent = memo(ComposerContentImpl);
 
+/**
+ * YPaseo fork: see docs/ypaseo-message-outbox.md. A missing host connection says nothing against
+ * a message the outbox holds: it stays waiting and goes out on reconnect.
+ */
+function hostUnreachableError(message: string, messageId: string | undefined): Error {
+  return messageId ? new DaemonConnectionError(message) : new Error(message);
+}
+
+/** The staged provider switch a direct send carries, when the host can switch providers. */
+function resolveDirectSendProviderSwitch(serverId: string, agentId: string) {
+  const sessionState = useSessionStore.getState().sessions[serverId];
+  const liveProvider = sessionState?.agents.get(agentId)?.provider;
+  const canSwitch = sessionState?.serverInfo?.features?.providerSwitching === true;
+  const pendingSwitch = canSwitch ? getStagedProviderSwitch(serverId, agentId) : null;
+  return pendingSwitch && pendingSwitch.provider !== liveProvider ? pendingSwitch : null;
+}
+
 // oxlint-disable-next-line complexity
 function ComposerContentImpl({
   agentId,
@@ -1641,9 +1660,14 @@ function ComposerContentImpl({
         text: string,
         attachments: ComposerAttachment[],
         activeTurnBehavior: "interrupt" | "steer",
+        messageId?: string,
       ) => Promise<void>)
     | null
   >(null);
+  // YPaseo fork: see docs/ypaseo-message-outbox.md. A failed send is put back after what the
+  // composer holds by then, so these read it at that moment.
+  const draftAttachmentsRef = useRef(attachments);
+  draftAttachmentsRef.current = attachments;
   const onSubmitMessageRef = useRef(onSubmitMessage);
 
   const addImages = useCallback(
@@ -1703,20 +1727,21 @@ function ComposerContentImpl({
   }, [focusInput, onFocusInput]);
 
   const submitMessage = useCallback(
-    async (text: string, submitAttachments: ComposerAttachment[]) => {
+    async (text: string, submitAttachments: ComposerAttachment[], messageId?: string) => {
       onMessageSent?.();
       if (onSubmitMessageRef.current) {
         await onSubmitMessageRef.current({ text, attachments: submitAttachments, cwd });
         return;
       }
       if (!sendAgentMessageRef.current) {
-        throw new Error(t("workspace.terminal.hostDisconnected"));
+        throw hostUnreachableError(t("workspace.terminal.hostDisconnected"), messageId);
       }
       await sendAgentMessageRef.current(
         agentIdRef.current,
         text,
         submitAttachments,
         appSettings.sendBehavior === "steer" ? "steer" : "interrupt",
+        messageId,
       );
     },
     [appSettings.sendBehavior, cwd, onMessageSent, t],
@@ -1732,16 +1757,14 @@ function ComposerContentImpl({
       text: string,
       sendAttachments: ComposerAttachment[],
       activeTurnBehavior: "interrupt" | "steer",
+      messageId?: string,
     ) => {
       if (!client) {
-        throw new Error(t("workspace.terminal.hostDisconnected"));
+        throw hostUnreachableError(t("workspace.terminal.hostDisconnected"), messageId);
       }
       const sessionState = useSessionStore.getState().sessions[serverId];
       const liveProvider = sessionState?.agents.get(targetAgentId)?.provider;
-      const canSwitch = sessionState?.serverInfo?.features?.providerSwitching === true;
-      const pendingSwitch = canSwitch ? getStagedProviderSwitch(serverId, targetAgentId) : null;
-      const stagedProviderSwitch =
-        pendingSwitch && pendingSwitch.provider !== liveProvider ? pendingSwitch : null;
+      const stagedProviderSwitch = resolveDirectSendProviderSwitch(serverId, targetAgentId);
       if (stagedProviderSwitch) {
         beginStagedProviderSwitch(serverId, targetAgentId);
       }
@@ -1755,6 +1778,7 @@ function ComposerContentImpl({
             supportsForgeAttachments: supportsForgeSearch,
           }),
           submission: createMessageSubmissionWriter(serverId),
+          outbox: composerOutboxDelivery(messageId),
           currentProvider: liveProvider ?? null,
           currentModel: sessionState?.agents.get(targetAgentId)?.model ?? null,
           stagedProviderSwitch,
@@ -1832,9 +1856,9 @@ function ComposerContentImpl({
   const hasAgent = agentState.status !== null;
 
   const enqueueMessage = useCallback(
-    async (text: string, queuedAttachments: ComposerAttachment[]) => {
+    async (text: string, queuedAttachments: ComposerAttachment[], messageId?: string) => {
       if (!client) {
-        throw new Error(t("workspace.terminal.hostDisconnected"));
+        throw hostUnreachableError(t("workspace.terminal.hostDisconnected"), messageId);
       }
       const targetAgentId = agentIdRef.current;
       await enqueueComposerAgentMessage({
@@ -1846,6 +1870,7 @@ function ComposerContentImpl({
           supportsForgeAttachments: supportsForgeSearch,
         }),
         stagedProviderSwitch: stagedSwitch,
+        outbox: composerOutboxDelivery(messageId),
         // The host owns the switch now. A choice made since then stays staged.
         onProviderSwitchQueued: () => {
           if (stagedSwitch) settleStagedProviderSwitch(serverId, targetAgentId, stagedSwitch);
@@ -1872,20 +1897,47 @@ function ComposerContentImpl({
         // Parent-managed submits are still valid submit paths even when the
         // transport is disconnected, because the parent decides the failure mode.
         canSubmit: Boolean(sendAgentMessageRef.current || onSubmitMessageRef.current),
-        queueMessage: async ({ message: queuedText, attachments: queuedAttachments }) => {
+        queueMessage: async ({
+          message: queuedText,
+          attachments: queuedAttachments,
+          messageId,
+        }) => {
           if (submitBehavior !== "preserve-and-lock") {
             beginSubmit(queuedAttachments);
           }
-          await enqueueMessage(queuedText, queuedAttachments);
+          await enqueueMessage(queuedText, queuedAttachments, messageId);
         },
-        submitMessage: async ({ message: submitText, attachments: submitAttachments }) => {
+        submitMessage: async ({
+          message: submitText,
+          attachments: submitAttachments,
+          messageId,
+        }) => {
           if (submitBehavior !== "preserve-and-lock") {
             beginSubmit(submitAttachments);
           }
-          await submitMessage(submitText, submitAttachments);
+          await submitMessage(submitText, submitAttachments, messageId);
         },
+        // A parent that handles the submit itself (a chat not created yet) keeps its message.
+        ...(onSubmitMessageRef.current || !hasAgent
+          ? {}
+          : {
+              outbox: createComposerOutbox({
+                serverId,
+                agentId: agentIdRef.current,
+                attachmentSubmitFormat: resolveComposerAttachmentSubmitFormat({
+                  supportsForgeAttachments: supportsForgeSearch,
+                }),
+                activeTurnBehavior: appSettings.sendBehavior === "steer" ? "steer" : "interrupt",
+                providerSwitchFor: (queue) =>
+                  queue
+                    ? stagedSwitch
+                    : resolveDirectSendProviderSwitch(serverId, agentIdRef.current),
+              }),
+            }),
         clearDraft,
         getDraftRevision,
+        getUserInput: () => textSource.getSnapshot(),
+        getAttachments: () => draftAttachmentsRef.current,
         setUserInput: replaceUserInput,
         setAttachments: (nextAttachments) => {
           setSelectedAttachments(composerWorkspaceAttachment.userAttachmentsOnly(nextAttachments));
@@ -1904,14 +1956,19 @@ function ComposerContentImpl({
     },
     [
       allowEmptySubmit,
+      appSettings.sendBehavior,
       beginSubmit,
       clearDraft,
       completeSubmit,
       enqueueMessage,
       getDraftRevision,
+      hasAgent,
       hasExternalContent,
       isAgentRunning,
+      serverId,
+      supportsForgeSearch,
       supportsQueue,
+      textSource,
       setSelectedAttachments,
       replaceUserInput,
       stagedSwitch,

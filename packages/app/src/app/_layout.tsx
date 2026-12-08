@@ -154,6 +154,7 @@ import {
 import { PluginCatalogSync } from "@/plugins";
 import { NotificationOpenRouter } from "@/notification-open/react";
 import { ensureOsNotificationPermission } from "@/utils/os-notifications";
+import { useMessageOutboxRunner } from "@/composer/outbox/app-runner";
 
 polyfillCrypto();
 
@@ -703,11 +704,18 @@ function ProvidersWrapper({ children }: { children: ReactNode }) {
         <DesktopWindowControlsSync />
         <OfferLinkListener />
         <HostSessionManager />
+        <MessageOutboxRunner />
         <FaviconStatusSync />
         {children}
       </VoiceProvider>
     </AppearanceProvider>
   );
+}
+
+// YPaseo fork: see docs/ypaseo-message-outbox.md. Sends messages the host has not confirmed.
+function MessageOutboxRunner() {
+  useMessageOutboxRunner();
+  return null;
 }
 
 function DesktopWindowControlsSync() {
