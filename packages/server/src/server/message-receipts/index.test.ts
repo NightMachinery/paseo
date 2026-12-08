@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { fingerprintRequest, MessageReceipts } from "./index.js";
+import { fingerprintRequest, historyShowsMessage, MessageReceipts } from "./index.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -103,4 +103,71 @@ test("a send that defers to the queue does not write a completed receipt until c
   });
   await new MessageReceipts(directory).send(input);
   expect(attempts).toBe(2);
+});
+
+// YPaseo fork: see docs/ypaseo-message-outbox.md.
+test("a pending receipt whose message is in the recipient's history reads as delivered", async () => {
+  const { directory } = await fixture();
+  let deliveries = 0;
+  const input = {
+    agentId: "agent",
+    messageId: "arrival",
+    request: { text: "hello" },
+    send: async (beforeDispatch: () => Promise<void>) => {
+      await beforeDispatch();
+      deliveries++;
+      throw new Error("requester went away while the run started");
+    },
+  };
+  await expect(new MessageReceipts(directory).send(input)).rejects.toThrow("requester went away");
+  const asked: Array<{ agentId: string; messageId: string }> = [];
+  const restarted = new MessageReceipts(directory, async (message) => {
+    asked.push(message);
+    return true;
+  });
+  await restarted.send(input);
+  await restarted.accept({ ...input, admit: async () => void deliveries++ });
+  expect(deliveries).toBe(1);
+  expect(asked).toEqual([{ agentId: "agent", messageId: "arrival" }]);
+  // The receipt is settled on disk, so even a daemon without the history reads it as delivered.
+  await new MessageReceipts(directory).send(input);
+  expect(deliveries).toBe(1);
+});
+
+test("a pending receipt without history evidence still refuses the retry", async () => {
+  const { directory } = await fixture();
+  let deliveries = 0;
+  const input = {
+    agentId: "agent",
+    messageId: "arrival",
+    request: {},
+    send: async (beforeDispatch: () => Promise<void>) => {
+      await beforeDispatch();
+      deliveries++;
+      throw new Error("connection lost");
+    },
+  };
+  await expect(new MessageReceipts(directory).send(input)).rejects.toThrow("connection lost");
+  await expect(new MessageReceipts(directory, async () => false).send(input)).rejects.toThrow(
+    "agent_request_outcome_unknown",
+  );
+  await expect(
+    new MessageReceipts(directory, async () => {
+      throw new Error("history unreadable");
+    }).send(input),
+  ).rejects.toThrow("agent_request_outcome_unknown");
+  expect(deliveries).toBe(1);
+});
+
+test("history evidence ignores rows of prompts the provider refused", () => {
+  const item = { type: "user_message" as const, text: "hi", clientMessageId: "m1" };
+  expect(historyShowsMessage([{ seq: 1, timestamp: "t", item }], "m1")).toBe(true);
+  expect(historyShowsMessage([{ seq: 1, timestamp: "t", item, rejected: true }], "m1")).toBe(false);
+  expect(
+    historyShowsMessage(
+      [{ seq: 1, timestamp: "t", item, rejected: true, providerMessageId: "p" }],
+      "m1",
+    ),
+  ).toBe(true);
+  expect(historyShowsMessage([{ seq: 1, timestamp: "t", item }], "m2")).toBe(false);
 });

@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { writeJsonFileAtomic } from "../atomic-file.js";
+import type { AgentTimelineRow } from "../agent/agent-timeline-store-types.js";
+import { projectedMessageIds } from "../agent/agent-messages/envelope.js";
 
 const ReceiptSchema = z.object({
   fingerprint: z.string(),
@@ -35,10 +37,32 @@ export function fingerprintRequest(request: unknown): string {
   return digest(request);
 }
 
+/**
+ * Whether the recipient's history shows it received `messageId`. A receipt left pending (the
+ * requester went away while the provider started, or the daemon stopped before it could write
+ * "completed") is settled from this instead of refusing every retry as of unknown outcome.
+ */
+export type ReachedRecipient = (input: { agentId: string; messageId: string }) => Promise<boolean>;
+
+/**
+ * Whether these history rows show `messageId` reached its recipient. A prompt the provider refused
+ * before accepting any turn stays in history as a rejected row, and does not count.
+ */
+export function historyShowsMessage(rows: readonly AgentTimelineRow[], messageId: string): boolean {
+  return rows.some(
+    (row) =>
+      (!row.rejected || row.providerMessageId !== undefined) &&
+      projectedMessageIds(row.item).includes(messageId),
+  );
+}
+
 /** Owns message delivery receipts; creation is owned by CreationService. */
 export class MessageReceipts {
   private readonly pending = new Map<string, Promise<void>>();
-  constructor(private readonly directory: string) {}
+  constructor(
+    private readonly directory: string,
+    private readonly reachedRecipient?: ReachedRecipient,
+  ) {}
 
   send(input: SendMessageInput): Promise<void> {
     const key = receiptKey(input);
@@ -52,7 +76,7 @@ export class MessageReceipts {
   accept(input: AcceptMessageInput): Promise<void> {
     const key = receiptKey(input);
     return this.exclusive(key, async () => {
-      if (!(await this.isDelivered(key, digest(input.request)))) await input.admit();
+      if (!(await this.isDelivered(key, digest(input.request), input))) await input.admit();
     });
   }
 
@@ -82,19 +106,43 @@ export class MessageReceipts {
     return path.join(this.directory, `${key}.json`);
   }
 
-  private async isDelivered(key: string, fingerprint: string): Promise<boolean> {
+  private async isDelivered(
+    key: string,
+    fingerprint: string,
+    message: { agentId: string; messageId: string },
+  ): Promise<boolean> {
     const existing = await readReceipt(this.file(key));
     if (!existing) return false;
     if (existing.fingerprint !== fingerprint) throw new Error("agent_request_key_conflict");
     if (existing.state === "completed") return true;
-    // A provider may have accepted the message before its receipt was committed.
+    // A provider may have accepted the message before its receipt was committed. Its history
+    // settles that; without the evidence the message is never sent a second time.
+    if (await this.reached(message)) {
+      await writeJsonFileAtomic(this.file(key), { ...existing, state: "completed" });
+      return true;
+    }
     throw new Error("agent_request_outcome_unknown");
+  }
+
+  private async reached({
+    agentId,
+    messageId,
+  }: {
+    agentId: string;
+    messageId: string;
+  }): Promise<boolean> {
+    if (!this.reachedRecipient) return false;
+    try {
+      return await this.reachedRecipient({ agentId, messageId });
+    } catch {
+      return false;
+    }
   }
 
   private async sendOnce(key: string, input: SendMessageInput): Promise<void> {
     const file = this.file(key);
     const fingerprint = digest(input.request);
-    if (await this.isDelivered(key, fingerprint)) return;
+    if (await this.isDelivered(key, fingerprint, input)) return;
     const receipt = { fingerprint, agentId: input.agentId };
     let pending: Promise<void> | null = null;
     const outcome = await input.send(() => {

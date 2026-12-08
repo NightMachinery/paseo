@@ -37,7 +37,7 @@ import {
 } from "./session/workspace-base-branch/service.js";
 import type { CreationSnapshot } from "@getpaseo/protocol/messages";
 import { CreationService } from "./creation/index.js";
-import { MessageReceipts } from "./message-receipts/index.js";
+import { historyShowsMessage, MessageReceipts } from "./message-receipts/index.js";
 import { WebSocket, WebSocketServer } from "ws";
 import type { IncomingMessage, Server as HTTPServer } from "http";
 import { join } from "path";
@@ -913,7 +913,21 @@ export class VoiceAssistantWebSocketServer {
       onError: (err, { agentId }) =>
         this.logger.error({ err, agentId }, "Failed to emit agent queue update"),
     });
-    this.messageReceipts = new MessageReceipts(join(paseoHome, "agent-requests"));
+    this.messageReceipts = new MessageReceipts(
+      join(paseoHome, "agent-requests"),
+      // YPaseo fork: see docs/ypaseo-message-outbox.md. A retry of a message whose receipt was
+      // left pending reads the recipient's history, so a delivered message is answered as
+      // delivered and an undelivered one is still never sent twice.
+      async ({ agentId, messageId }) => {
+        await loadAgentHistory(agentId, {
+          agentManager,
+          agentStorage,
+          logger: this.logger,
+          purpose: "history",
+        });
+        return historyShowsMessage(await agentManager.getTimelineRows(agentId), messageId);
+      },
+    );
     this.creationService = new CreationService(
       join(paseoHome, "creations"),
       this.logger.child({ module: "creation" }),
