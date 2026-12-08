@@ -121,6 +121,7 @@ import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useStreamHistoryWindow } from "./use-stream-history-window";
 import { PluginTimelineItemView, useInstalledTimelineTransform } from "@/plugins/timeline";
+import { OutboxChatRows, useVisibleOutboxEntries } from "@/composer/outbox/chat-rows";
 
 function renderLiveAuxiliaryNode(input: {
   pendingPermissions: ReactNode;
@@ -1034,14 +1035,25 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       [pendingPermissions, agentId],
     );
 
-    const pendingPermissionsNode = useMemo(
-      () =>
-        renderPendingPermissionsNode({
-          pendingPermissions: pendingPermissionItems,
-          client,
-        }),
-      [client, pendingPermissionItems],
+    // YPaseo fork: see docs/ypaseo-message-outbox.md. Messages the host has not confirmed sit
+    // after the conversation, where the user's message would be, ahead of permission prompts.
+    const outboxEntries = useVisibleOutboxEntries(
+      readOnly || !resolvedServerId ? undefined : resolvedServerId,
+      agentId,
     );
+    const pendingPermissionsNode = useMemo(() => {
+      const permissions = renderPendingPermissionsNode({
+        pendingPermissions: pendingPermissionItems,
+        client,
+      });
+      if (outboxEntries.length === 0) return permissions;
+      return (
+        <>
+          <OutboxChatRows serverId={resolvedServerId} entries={outboxEntries} />
+          {permissions}
+        </>
+      );
+    }, [client, outboxEntries, pendingPermissionItems, resolvedServerId]);
     const turnFooterNode = useMemo(
       () =>
         isTurnActive || bottomTurnFooterHost ? (
