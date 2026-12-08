@@ -51,8 +51,12 @@ export interface AgentInputOutboxTicket {
    * on the device, false when it could not be saved (the composer then keeps the message itself).
    */
   saved: Promise<boolean>;
-  /** Reports how the composer's own send ended; no error means the host accepted it. */
-  settle: (error?: unknown) => void;
+  /**
+   * Reports how the composer's own send ended; no error means the host accepted it. Returns
+   * "released" when the host refused the message: the outbox lets it go and the composer takes
+   * it back, as an Edit would. Otherwise the outbox keeps it.
+   */
+  settle: (error?: unknown) => "kept" | "released";
 }
 
 export interface AgentInputOutbox<TAttachment> {
@@ -203,9 +207,8 @@ async function deliverMessage<TAttachment>(
     return finishSent(input, sending);
   } catch (error) {
     input.onSubmitError?.(error);
-    if (ticket) {
+    if (ticket?.settle(error) === "kept") {
       // The outbox shows the message in the chat, waiting or failed, with its own actions.
-      ticket.settle(error);
       return finishSent(input, sending);
     }
     if (sending.shouldClearOnSubmit) {

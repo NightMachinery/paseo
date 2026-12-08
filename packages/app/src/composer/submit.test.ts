@@ -33,6 +33,8 @@ function harness(options: {
   ticket: Partial<AgentInputOutboxTicket> | null;
   submitMessage?: (input: { messageId?: string }) => Promise<void>;
   typedMeanwhile?: string;
+  /** The outbox lets a refused message go back to the composer. */
+  releases?: boolean;
 }) {
   const events: string[] = [];
   let revision = 0;
@@ -45,6 +47,7 @@ function harness(options: {
         saved: Promise.resolve(true),
         settle: (error?: unknown) => {
           settled.push(error ?? "delivered");
+          return options.releases ? "released" : "kept";
         },
         ...options.ticket,
       }
@@ -560,6 +563,20 @@ describe("submitAgentInput", () => {
       expect(events).not.toContain("setUserInput:hello");
       expect(eventsStartingWith(events, "setSendError:")).toEqual(["setSendError:null"]);
       expect(events).toContain("clearDraft:sent");
+    });
+
+    it("takes back a message the host refused, after what the user typed meanwhile", async () => {
+      const { run, events } = harness({
+        ticket: {},
+        releases: true,
+        typedMeanwhile: "next",
+        submitMessage: async () => {
+          throw new Error("Requested mock prompt rejection");
+        },
+      });
+      expect(await run).toBe("failed");
+      expect(events).toContain("setUserInput:next\n\nhello");
+      expect(events).toContain("setSendError:Requested mock prompt rejection");
     });
 
     it("does not send a message that must wait behind an earlier one", async () => {

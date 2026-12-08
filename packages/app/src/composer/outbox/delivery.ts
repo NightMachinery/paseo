@@ -28,6 +28,7 @@ import {
 import {
   getOutboxEntry,
   recordOutboxEntry,
+  removeOutboxEntry,
   setOutboxUploadedImages,
   updateOutboxEntry,
   useMessageOutboxStore,
@@ -121,6 +122,14 @@ export async function sendOutboxEntry(
   }
 }
 
+let lastCreatedAt = 0;
+
+/** Creation times only increase, so two sends in the same millisecond keep their order. */
+function nextCreatedAt(now: number): number {
+  lastCreatedAt = Math.max(now, lastCreatedAt + 1);
+  return lastCreatedAt;
+}
+
 /**
  * The outbox as the chat composer uses it: it saves each message before the composer clears and
  * then follows the composer's own send of it.
@@ -150,7 +159,7 @@ export function createComposerOutbox(input: {
           ? { kind: "queue" }
           : { kind: "send", activeTurnBehavior: input.activeTurnBehavior },
         ...(providerSwitch ? { providerSwitch } : {}),
-        createdAt: (input.now ?? Date.now)(),
+        createdAt: nextCreatedAt((input.now ?? Date.now)()),
         state: "sending",
       };
       const deferred = hasEarlierWaitingEntry(useMessageOutboxStore.getState().entries, base);
@@ -160,11 +169,15 @@ export function createComposerOutbox(input: {
         deferred,
         saved: recordOutboxEntry(entry),
         settle: (error) => {
-          if (!getOutboxEntry(entry.messageId)) return;
-          settleOutboxAttempt(
-            entry.messageId,
-            error === undefined ? { kind: "delivered" } : classifySendError(error),
-          );
+          const outcome: OutboxAttemptOutcome =
+            error === undefined ? { kind: "delivered" } : classifySendError(error);
+          if (outcome.kind === "failed" && outcome.failure === "rejected") {
+            // The user is at the composer: it takes the refused message back, with the error.
+            removeOutboxEntry(entry.messageId);
+            return "released";
+          }
+          if (getOutboxEntry(entry.messageId)) settleOutboxAttempt(entry.messageId, outcome);
+          return "kept";
         },
       };
       return ticket;

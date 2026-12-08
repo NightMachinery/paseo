@@ -3,9 +3,9 @@ import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
 import type { ComposerSendClient, MessageSubmissionWriter } from "@/composer/actions";
 import { clearAsyncStorageStub } from "../../../test-stubs/async-storage";
-import { classifySendError, sendOutboxEntry } from "./delivery";
+import { classifySendError, createComposerOutbox, sendOutboxEntry } from "./delivery";
 import type { OutboxEntry } from "./model";
-import { resetMessageOutboxForTests } from "./store";
+import { resetMessageOutboxForTests, useMessageOutboxStore } from "./store";
 
 afterEach(() => {
   resetMessageOutboxForTests();
@@ -98,5 +98,52 @@ describe("sendOutboxEntry", () => {
     expect(await sendOutboxEntry(entry, { client, submission })).toEqual({ kind: "delivered" });
     expect(uploads).toBe(0);
     expect(calls).toEqual([{ messageId: "m1", attachments: [uploaded] }]);
+  });
+});
+
+describe("the composer's outbox", () => {
+  function composerOutbox() {
+    return createComposerOutbox({
+      serverId: "server",
+      agentId: "agent",
+      attachmentSubmitFormat: "forge",
+      activeTurnBehavior: "steer",
+      providerSwitchFor: () => null,
+      now: () => 5,
+    });
+  }
+
+  it("keeps a message whose send lost its connection, pending", async () => {
+    const ticket = composerOutbox().record({ message: "hi", attachments: [], queue: true })!;
+    expect(await ticket.saved).toBe(true);
+    expect(ticket.deferred).toBe(false);
+    expect(ticket.settle(new DaemonConnectionError("Connection lost"))).toBe("kept");
+    expect(useMessageOutboxStore.getState().entries[ticket.messageId]).toMatchObject({
+      text: "hi",
+      mode: { kind: "queue" },
+      state: "pending",
+    });
+  });
+
+  it("gives a refused message back to the composer", async () => {
+    const ticket = composerOutbox().record({ message: "hi", attachments: [], queue: false })!;
+    await ticket.saved;
+    expect(ticket.settle(new Error("Requested mock prompt rejection"))).toBe("released");
+    expect(useMessageOutboxStore.getState().entries).toEqual({});
+  });
+
+  it("lines a new message up behind one still waiting", async () => {
+    const outbox = composerOutbox();
+    const first = outbox.record({ message: "one", attachments: [], queue: false })!;
+    const second = outbox.record({ message: "two", attachments: [], queue: false })!;
+    await Promise.all([first.saved, second.saved]);
+    expect(second.deferred).toBe(true);
+    const entries = useMessageOutboxStore.getState().entries;
+    expect(entries[second.messageId]!.createdAt).toBeGreaterThan(
+      entries[first.messageId]!.createdAt,
+    );
+    expect(useMessageOutboxStore.getState().entries[second.messageId]?.state).toBe("pending");
+    expect(first.settle()).toBe("kept");
+    expect(useMessageOutboxStore.getState().entries[first.messageId]).toBeUndefined();
   });
 });
