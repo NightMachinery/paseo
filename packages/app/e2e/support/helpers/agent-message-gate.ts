@@ -9,6 +9,8 @@ interface SendAgentMessageRequest {
   text: unknown;
   attachments: unknown;
   agentId: string;
+  /** The id the client gives the message; a resend carries the same one. */
+  messageId?: string;
   /** Absent when the client sends into an idle agent. */
   activeTurnBehavior?: string;
 }
@@ -34,6 +36,7 @@ function readSendRequest(message: WebSocketMessage): SendAgentMessageRequest | n
       text: request.text,
       attachments: request.attachments,
       agentId: request.agentId,
+      messageId: typeof request.messageId === "string" ? request.messageId : undefined,
       activeTurnBehavior:
         typeof request.activeTurnBehavior === "string" ? request.activeTurnBehavior : undefined,
     };

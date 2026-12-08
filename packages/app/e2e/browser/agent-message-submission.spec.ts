@@ -405,10 +405,25 @@ async function queueMessage(page: Page, prompt: string): Promise<void> {
   await sendDraftToQueue(page);
 }
 
-async function expectFailedSubmissionRestored(page: Page, prompt: string): Promise<void> {
-  await expectComposerDraft(page, prompt);
+/**
+ * YPaseo fork: a send whose connection dropped stays with the outbox, waiting or being sent again,
+ * and nothing marks it delivered. See docs/ypaseo-message-outbox.md.
+ */
+async function expectLostSubmissionKeptByOutbox(page: Page, prompt: string): Promise<void> {
+  await expectComposerDraft(page, "");
   await expectComposerEditable(page);
-  await expect(page.getByTestId("user-message").filter({ hasText: prompt })).toHaveCount(0);
+  const waiting = page.getByTestId("outbox-row-pending").filter({ hasText: prompt });
+  const resending = page
+    .getByTestId("user-message")
+    .filter({ hasText: prompt })
+    .and(page.locator('[aria-busy="true"]'));
+  await expect(waiting.or(resending).first()).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page
+      .getByTestId("user-message")
+      .filter({ hasText: prompt })
+      .and(page.locator(':not([aria-busy="true"])')),
+  ).toHaveCount(0);
 }
 
 async function expectInterruptedTurnOrderAfterReconnect(
@@ -1237,7 +1252,9 @@ test.describe("Agent message submission", () => {
       await expect(
         page.getByRole("alert").filter({ hasText: "Requested mock prompt rejection" }),
       ).toBeVisible();
-      await expectComposerDraft(page, "Keep this follow-up.");
+      // YPaseo fork: see docs/ypaseo-message-outbox.md. The refused message comes back after
+      // what the user typed meanwhile, rather than being dropped.
+      await expectComposerDraft(page, "Keep this follow-up.\n\nSend this first.");
     } finally {
       await agent.cleanup();
     }
@@ -1402,7 +1419,11 @@ test.describe("Agent message submission", () => {
     await replaySteeredSleepTurnInBrowser(page, testInfo, "codex");
   });
 
-  test("restores the draft when queueing loses the connection", async ({ page }, testInfo) => {
+  // YPaseo fork: see docs/ypaseo-message-outbox.md. A message whose send loses the connection
+  // waits in the outbox and goes out again, under the same id, once the connection is back.
+  test("keeps a queued message that lost the connection and delivers it once on reconnect", async ({
+    page,
+  }, testInfo) => {
     test.setTimeout(120_000);
     const gate = await gateNextAgentMessage(page);
     const agent = await startRunningMockAgent(page, {
@@ -1410,23 +1431,38 @@ test.describe("Agent message submission", () => {
       model: "one-minute-stream",
       prompt: "Keep the agent running while a message queues.",
     });
-    const prompt = "Keep this draft if queueing fails.";
+    const prompt = "Keep this message if queueing fails.";
     try {
       await fillComposerDraft(page, prompt);
       await sendDraftToQueue(page);
-      await gate.waitForRequest();
+      const first = await gate.waitForRequest();
       await gate.disconnect();
-      await expectFailedSubmissionRestored(page, prompt);
+      await expectComposerDraft(page, "");
+      await expect(page.getByTestId("outbox-row-pending").filter({ hasText: prompt })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // The app reconnects by itself and sends the message again with the same id.
+      const resend = await gate.waitForRequest(2);
+      expect(resend.text).toBe(prompt);
+      expect(resend.messageId).toBe(first.messageId);
+      gate.accept(1);
+      await expect(page.getByTestId("outbox-rows")).toHaveCount(0, { timeout: 30_000 });
+      // Only the resend reached the host, so the queue holds the message once.
+      await expect(page.getByRole("button", { name: "Send queued message now" })).toHaveCount(1, {
+        timeout: 30_000,
+      });
+      expect(gate.requestCount()).toBe(2);
     } finally {
       await agent.cleanup();
     }
   });
 
-  test("does not accept a failed submission from an unrelated running turn", async ({
+  test("does not accept a lost submission from an unrelated running turn", async ({
     page,
     unrelatedRunningScenario,
   }) => {
-    const prompt = "Restore this unsent prompt.";
+    const prompt = "Keep this unconfirmed prompt.";
     await submitMessageThatWillBeRejected(page, prompt);
     await unrelatedRunningScenario.gate.waitForRequest();
     await unrelatedRunningScenario.agent.client.sendAgentMessage(
@@ -1437,7 +1473,7 @@ test.describe("Agent message submission", () => {
       page.getByTestId("user-message").filter({ hasText: "Start an unrelated turn." }),
     ).toBeVisible();
     await unrelatedRunningScenario.gate.disconnect();
-    await expectFailedSubmissionRestored(page, prompt);
+    await expectLostSubmissionKeptByOutbox(page, prompt);
   });
 
   test("keeps a submitted prompt before its response when canonical history arrives", async ({
