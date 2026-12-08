@@ -15,11 +15,13 @@ import {
   type UserMessageItem,
 } from "@/types/stream";
 import {
+  ACCEPTED_SUBMISSION_HOLD_MS,
   acceptMessageSubmission,
   beginMessageSubmission,
   hasActiveMessageSubmission,
   observeMessageSubmissionCanonical,
   rejectMessageSubmission,
+  releaseAcceptedMessageSubmission,
   type MessageSubmissionRecord,
   type MessageSubmissionRejectionOutcome,
 } from "@/composer/submission/model";
@@ -526,15 +528,37 @@ export function selectAgentSentMessages(
   return messages;
 }
 
+/** The turn state the host last reported for this agent. */
+function selectAgentTurnLiveness(session: SessionState | undefined, agentId: string) {
+  return (
+    session?.agents.get(agentId)?.turn ??
+    session?.agentDetails.get(agentId)?.turn ??
+    TURN_LIVENESS_IDLE
+  );
+}
+
+/**
+ * Whether a send of this chat still waits on the host. YPaseo fork (see
+ * docs/ypaseo-message-outbox.md): a send the host accepted stops counting at the host's next
+ * status update, so a canonical row that never arrives cannot keep the chat running.
+ */
+export function selectHasActiveMessageSubmission(
+  session: SessionState | undefined,
+  agentId: string,
+): boolean {
+  return hasActiveMessageSubmission(
+    session?.messageSubmissions.get(agentId),
+    selectAgentTurnLiveness(session, agentId),
+  );
+}
+
 export function selectAgentTurnPresentation(
   session: SessionState | undefined,
   agentId: string,
 ): TurnPresentation {
   return resolveTurnPresentation(
-    session?.agents.get(agentId)?.turn ??
-      session?.agentDetails.get(agentId)?.turn ??
-      TURN_LIVENESS_IDLE,
-    hasActiveMessageSubmission(session?.messageSubmissions.get(agentId)),
+    selectAgentTurnLiveness(session, agentId),
+    selectHasActiveMessageSubmission(session, agentId),
   );
 }
 
@@ -744,6 +768,12 @@ interface SessionStoreActions {
     options?: { providerSwitch?: ProviderSwitchItem },
   ) => void;
   acceptAgentMessageSubmission: (
+    serverId: string,
+    agentId: string,
+    clientMessageId: string,
+  ) => void;
+  /** Drops an accepted submission still waiting for its canonical row. */
+  releaseAgentMessageSubmission: (
     serverId: string,
     agentId: string,
     clientMessageId: string,
@@ -1380,11 +1410,47 @@ export const useSessionStore = create<SessionStore>()(
       },
 
       acceptAgentMessageSubmission: (serverId, agentId, clientMessageId) => {
+        let held = false;
         set((prev) => {
           const session = prev.sessions[serverId];
           if (!session) return prev;
           const currentSubmissions = session.messageSubmissions.get(agentId) ?? [];
-          const submissions = acceptMessageSubmission(currentSubmissions, clientMessageId);
+          const submissions = acceptMessageSubmission(
+            currentSubmissions,
+            clientMessageId,
+            selectAgentTurnLiveness(session, agentId),
+          );
+          if (submissions === currentSubmissions) return prev;
+          held = submissions.some(
+            (submission) => submission.clientMessageId === clientMessageId && submission.rpcSettled,
+          );
+          const messageSubmissions = new Map(session.messageSubmissions);
+          if (submissions.length > 0) {
+            messageSubmissions.set(agentId, submissions);
+          } else {
+            messageSubmissions.delete(agentId);
+          }
+          return {
+            ...prev,
+            sessions: {
+              ...prev.sessions,
+              [serverId]: { ...session, messageSubmissions },
+            },
+          };
+        });
+        if (held) {
+          setTimeout(() => {
+            get().releaseAgentMessageSubmission(serverId, agentId, clientMessageId);
+          }, ACCEPTED_SUBMISSION_HOLD_MS);
+        }
+      },
+
+      releaseAgentMessageSubmission: (serverId, agentId, clientMessageId) => {
+        set((prev) => {
+          const session = prev.sessions[serverId];
+          if (!session) return prev;
+          const currentSubmissions = session.messageSubmissions.get(agentId) ?? [];
+          const submissions = releaseAcceptedMessageSubmission(currentSubmissions, clientMessageId);
           if (submissions === currentSubmissions) return prev;
           const messageSubmissions = new Map(session.messageSubmissions);
           if (submissions.length > 0) {

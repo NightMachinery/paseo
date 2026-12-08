@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { WorkspaceDescriptorPayload } from "@getpaseo/protocol/messages";
@@ -15,6 +15,8 @@ import {
   type WorkspaceDescriptor,
 } from "./session-store";
 import type { StreamItem } from "../types/stream";
+import { ACCEPTED_SUBMISSION_HOLD_MS } from "@/composer/submission/model";
+import { submitAgentInput } from "@/composer/submit";
 import { reduceTurnLiveness, type TurnLivenessTransition } from "@/timeline/turn-liveness";
 
 it("publishes permission changes from the latest daemon handshake", () => {
@@ -439,15 +441,24 @@ describe("message submission ordering", () => {
         .getState()
         .beginAgentMessageSubmission("test-server", agentId, submittedMessage(clientMessageId));
       let canonicalObserved = false;
+      // An accepted send holds the chat only until the host's next status update.
+      let accepted = false;
+      let acceptedTurn: unknown;
+      let statusAfterAccept = false;
 
       for (const step of ordering) {
         applyStep(step);
         canonicalObserved ||= step === "canonical-row";
-        const presentation = selectAgentTurnPresentation(
-          useSessionStore.getState().sessions["test-server"],
-          agentId,
-        );
-        if (!canonicalObserved && !presentation.isActive) {
+        const session = useSessionStore.getState().sessions["test-server"];
+        const turn = session?.agents.get(agentId)?.turn;
+        if (step === "accept") {
+          accepted = true;
+          acceptedTurn = turn;
+        } else if (accepted && turn !== acceptedTurn) {
+          statusAfterAccept = true;
+        }
+        const presentation = selectAgentTurnPresentation(session, agentId);
+        if (!canonicalObserved && !statusAfterAccept && !presentation.isActive) {
           continuityViolations.push(`${ordering.join(" → ")}: inactive after ${step}`);
         }
       }
@@ -508,6 +519,62 @@ describe("message submission ordering", () => {
       selectAgentTurnPresentation(useSessionStore.getState().sessions["test-server"], agentId)
         .isActive,
     ).toBe(true);
+  });
+
+  // YPaseo fork: see docs/ypaseo-message-outbox.md.
+  it("stops reading as running at the host's next status when the canonical row never arrives", async () => {
+    initializeTestSession();
+    const store = useSessionStore.getState();
+    store.beginAgentMessageSubmission("test-server", agentId, submittedMessage(clientMessageId));
+    store.acceptAgentMessageSubmission("test-server", agentId, clientMessageId);
+    const read = () =>
+      selectAgentTurnPresentation(useSessionStore.getState().sessions["test-server"], agentId)
+        .isActive;
+    // Accepted, no status yet: still running, so the chat does not flicker idle.
+    expect(read()).toBe(true);
+    applyTestTurn("test-server", agentId, {
+      type: "stream_open",
+      turn: { turnId: "turn-1", startedAt },
+    });
+    expect(read()).toBe(true);
+    applyTestTurn("test-server", agentId, { type: "stream_close", turnId: "turn-1" });
+    // The reconnect catch-up skipped the canonical row: the host says idle, so the chat is idle.
+    expect(read()).toBe(false);
+
+    // Plain Enter sends rather than queues.
+    const delivered: string[] = [];
+    const result = await submitAgentInput({
+      message: "next",
+      attachments: [],
+      isAgentRunning: read(),
+      canSubmit: true,
+      queueMessage: async () => void delivered.push("queued"),
+      submitMessage: async () => void delivered.push("sent"),
+      clearDraft: () => undefined,
+      setUserInput: () => undefined,
+      setAttachments: () => undefined,
+      getDraftRevision: () => 0,
+      setSendError: () => undefined,
+      setIsProcessing: () => undefined,
+    });
+    expect({ result, delivered }).toEqual({ result: "submitted", delivered: ["sent"] });
+  });
+
+  it("releases an accepted submission after the hold even without a status update", () => {
+    vi.useFakeTimers();
+    try {
+      initializeTestSession();
+      const store = useSessionStore.getState();
+      store.beginAgentMessageSubmission("test-server", agentId, submittedMessage(clientMessageId));
+      store.acceptAgentMessageSubmission("test-server", agentId, clientMessageId);
+      const session = () => useSessionStore.getState().sessions["test-server"];
+      expect(selectAgentTurnPresentation(session(), agentId).isActive).toBe(true);
+      vi.advanceTimersByTime(ACCEPTED_SUBMISSION_HOLD_MS);
+      expect(selectAgentTurnPresentation(session(), agentId).isActive).toBe(false);
+      expect(session()?.messageSubmissions.get(agentId)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reconciles a created-agent row without creating a submission transaction", () => {

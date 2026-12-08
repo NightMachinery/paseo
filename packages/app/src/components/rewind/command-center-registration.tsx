@@ -5,10 +5,13 @@ import type { AgentCapabilityFlags } from "@getpaseo/protocol/agent-types";
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import { getCommandCenterIcon } from "@/command-center/icon";
 import { useCommandCenterActions } from "@/command-center/provider";
-import { hasActiveMessageSubmission } from "@/composer/submission/model";
 import { useToast } from "@/contexts/toast-context";
 import type { AgentScreenReadySyncState } from "@/hooks/use-agent-screen-state-machine";
-import { selectAgentTimelineState, useSessionStore } from "@/stores/session-store";
+import {
+  selectAgentTimelineState,
+  selectHasActiveMessageSubmission,
+  useSessionStore,
+} from "@/stores/session-store";
 import { useRewindAgentMutation } from "./use-rewind-agent-mutation";
 import {
   isPromptInActiveSegment,
@@ -35,11 +38,7 @@ export function RewindCommandCenterRegistration({
   const client = useSessionStore((state) => state.sessions[serverId]?.client);
   const message = useSessionStore((state) => {
     const session = state.sessions[serverId];
-    if (
-      !canSelectLatestMessage ||
-      !session ||
-      hasActiveMessageSubmission(session.messageSubmissions.get(agentId))
-    ) {
+    if (!canSelectLatestMessage || !session || selectHasActiveMessageSubmission(session, agentId)) {
       return undefined;
     }
     const timeline = selectAgentTimelineState(session, agentId);

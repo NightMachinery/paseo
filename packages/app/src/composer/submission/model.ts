@@ -5,9 +5,30 @@ export interface PendingMessageSubmission {
 export type MessageSubmissionRecord = PendingMessageSubmission & {
   providerAcknowledged: boolean;
   rpcSettled: boolean;
+  /**
+   * The agent's turn state when the host accepted the send. YPaseo fork (see
+   * docs/ypaseo-message-outbox.md): an accepted submission keeps the chat running only until the
+   * host's next status update replaces this turn, or until it is released after
+   * `ACCEPTED_SUBMISSION_HOLD_MS`. From then on the host's status alone says whether it runs.
+   */
+  settledTurn?: unknown;
 };
 
+/** How long an accepted submission whose canonical row never arrives may keep the chat running. */
+export const ACCEPTED_SUBMISSION_HOLD_MS = 10_000;
+
 const EMPTY_MESSAGE_SUBMISSIONS: readonly MessageSubmissionRecord[] = [];
+
+/**
+ * Whether this submission still makes the chat read as running. `currentTurn` is the turn state
+ * the chat reads now; an accepted submission counts only while that is still the turn it was
+ * accepted under.
+ */
+function holdsTurn(submission: MessageSubmissionRecord, currentTurn: unknown): boolean {
+  if (submission.providerAcknowledged) return false;
+  if (!submission.rpcSettled) return true;
+  return currentTurn !== undefined && submission.settledTurn === currentTurn;
+}
 
 export function getActiveMessageSubmissions(
   submissions: readonly MessageSubmissionRecord[] | null | undefined,
@@ -19,9 +40,10 @@ export function getActiveMessageSubmissions(
 
 export function hasActiveMessageSubmission(
   submissions: readonly MessageSubmissionRecord[] | null | undefined,
+  currentTurn?: unknown,
 ): boolean {
-  return (submissions ?? EMPTY_MESSAGE_SUBMISSIONS).some(
-    (submission) => !submission.providerAcknowledged,
+  return (submissions ?? EMPTY_MESSAGE_SUBMISSIONS).some((submission) =>
+    holdsTurn(submission, currentTurn),
   );
 }
 
@@ -53,6 +75,7 @@ export function beginMessageSubmission(
 export function acceptMessageSubmission(
   submissions: readonly MessageSubmissionRecord[],
   clientMessageId: string,
+  settledTurn?: unknown,
 ): MessageSubmissionRecord[] {
   const index = submissions.findIndex(
     (submission) => submission.clientMessageId === clientMessageId,
@@ -64,8 +87,23 @@ export function acceptMessageSubmission(
   }
   if (submission.rpcSettled) return submissions as MessageSubmissionRecord[];
   return submissions.map((item, submissionIndex) =>
-    submissionIndex === index ? { ...item, rpcSettled: true } : item,
+    submissionIndex === index
+      ? { ...item, rpcSettled: true, ...(settledTurn !== undefined ? { settledTurn } : {}) }
+      : item,
   );
+}
+
+/** Drops an accepted submission whose canonical row has not arrived; see `settledTurn`. */
+export function releaseAcceptedMessageSubmission(
+  submissions: readonly MessageSubmissionRecord[],
+  clientMessageId: string,
+): MessageSubmissionRecord[] {
+  const released = submissions.filter(
+    (submission) => !(submission.clientMessageId === clientMessageId && submission.rpcSettled),
+  );
+  return released.length === submissions.length
+    ? (submissions as MessageSubmissionRecord[])
+    : released;
 }
 
 export function observeMessageSubmissionCanonical(

@@ -7,6 +7,7 @@ import {
   hasActiveMessageSubmission,
   observeMessageSubmissionCanonical,
   rejectMessageSubmission,
+  releaseAcceptedMessageSubmission,
 } from "./model";
 
 describe("message submission transactions", () => {
@@ -116,5 +117,27 @@ describe("message submission transactions", () => {
     expect(() => beginMessageSubmission(sending, { clientMessageId: "client-1" })).toThrow(
       "Message submission already exists",
     );
+  });
+
+  // YPaseo fork: see docs/ypaseo-message-outbox.md.
+  it("holds the chat for an accepted send only while the turn it was accepted under lasts", () => {
+    const acceptedUnder = { phase: "idle" };
+    const accepted = acceptMessageSubmission(
+      beginMessageSubmission([], { clientMessageId: "client-1" }),
+      "client-1",
+      acceptedUnder,
+    );
+
+    expect(hasActiveMessageSubmission(accepted, acceptedUnder)).toBe(true);
+    expect(hasActiveMessageSubmission(accepted, { phase: "open" })).toBe(false);
+    expect(hasActiveMessageSubmission(accepted)).toBe(false);
+  });
+
+  it("releases only an accepted submission", () => {
+    const sending = beginMessageSubmission([], { clientMessageId: "client-1" });
+    expect(releaseAcceptedMessageSubmission(sending, "client-1")).toBe(sending);
+    expect(
+      releaseAcceptedMessageSubmission(acceptMessageSubmission(sending, "client-1"), "client-1"),
+    ).toEqual([]);
   });
 });
