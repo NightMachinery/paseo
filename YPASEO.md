@@ -609,3 +609,17 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     changed meaning shows in `e2e/browser/ypaseo-evil-pickers.spec.ts`.
 
   Permanent while this fork exists.
+
+- **Message outbox.** A chat message is saved before the composer clears and stays in an
+  outbox until the host accepts it or its user row comes back, and is sent again with the same
+  id when the connection returns or the app starts. Waiting and failed messages show in the chat
+  with Retry, Edit and Discard. The daemon answers a resend whose earlier attempt it cannot
+  account for by checking the agent's history. Also fixes the composer queueing every message
+  after an accepted send that the provider never echoed. Design and tests:
+  [docs/ypaseo-message-outbox.md](docs/ypaseo-message-outbox.md). App:
+  `packages/app/src/composer/outbox/`, hooks in `composer/submit.ts`, `composer/actions.ts`,
+  `composer/index.tsx`, `composer/submission/model.ts`, `stores/session-store.ts`,
+  `stores/draft-store/index.ts`, `agent-stream/view.tsx` and `app/_layout.tsx`. Daemon:
+  `packages/server/src/server/message-receipts/index.ts` and its construction in
+  `websocket-server.ts`. Fork only. Drop when upstream keeps unconfirmed messages across
+  disconnects and restarts.
