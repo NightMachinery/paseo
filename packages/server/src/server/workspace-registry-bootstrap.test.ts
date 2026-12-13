@@ -255,6 +255,46 @@ describe("bootstrapWorkspaceRegistries", () => {
     expect(projects[0]?.updatedAt).toBe("2026-03-03T00:00:00.000Z");
   });
 
+  test("finishes when a worktree never answers while pinning its branch identity", async () => {
+    await projectRegistry.initialize();
+    await workspaceRegistry.initialize();
+    for (const name of ["hung", "later"]) {
+      await workspaceRegistry.upsert({
+        workspaceId: `ws-${name}`,
+        projectId: "proj-existing",
+        cwd: `/tmp/${name}`,
+        kind: "worktree",
+        displayName: name,
+        createdAt: "2026-03-01T00:00:00.000Z",
+        updatedAt: "2026-03-01T00:00:00.000Z",
+        archivedAt: null,
+        isPaseoOwnedWorktree: true,
+        worktreeRoot: `/tmp/${name}`,
+        branch: `feature-${name}`,
+      });
+    }
+    await agentStorage.initialize();
+    const pinned: string[] = [];
+
+    await bootstrapWorkspaceRegistries({
+      paseoHome,
+      agentStorage,
+      projectRegistry,
+      workspaceRegistry,
+      workspaceGitService,
+      logger,
+      legacyPinTimeoutMs: 20,
+      // The first worktree sits on a volume that never answers.
+      pinWorktreeBranchIdentity: (worktreeRoot) => {
+        pinned.push(worktreeRoot);
+        return new Promise(() => {});
+      },
+    });
+
+    // One hung read is enough to know the volume is stuck; it stops there.
+    expect(pinned).toHaveLength(1);
+  });
+
   test("does not rematerialize when registry files already exist", async () => {
     await projectRegistry.initialize();
     await workspaceRegistry.initialize();

@@ -22,6 +22,10 @@ import {
 import { workspaceIdsForProjects } from "./workspace-directory.js";
 import { CheckoutReadSession } from "../utils/checkout-read-session.js";
 import { getGitCommonDirForWorktreeRoot } from "../utils/worktree-metadata.js";
+import {
+  probeDirectoryAccess,
+  type DirectoryAccessProbe,
+} from "../utils/probe-directory-access.js";
 import { deriveProjectKey } from "./project-key.js";
 
 const resolveRealpath = promisify(realpath);
@@ -34,6 +38,10 @@ const INSPECTION_CONCURRENCY = 2;
 // queued ~1,300 commands per rescan on a project with ~90 worktrees.
 const CHECKOUT_READ_CONCURRENCY = 4;
 const DEFAULT_INSPECTION_TIMEOUT_MS = 5000;
+// A root watch is only installed after a child process has opened the root.
+// Probes run in children, so a hung one holds no threadpool thread.
+const DEFAULT_ROOT_PROBE_TIMEOUT_MS = 5000;
+const ROOT_PROBE_CONCURRENCY = 4;
 
 export type ProjectUpdate =
   | { kind: "upsert"; project: PersistedProjectRecord }
@@ -112,6 +120,10 @@ export interface WorkspaceReconciliationServiceOptions {
   debounceMs?: number;
   inspectDirectory?: (targetPath: string) => Promise<DirectoryState>;
   inspectionTimeoutMs?: number;
+  /** Checked before each root watch is installed; see probeDirectoryAccess. */
+  probeProjectRoot?: DirectoryAccessProbe;
+  rootProbeTimeoutMs?: number;
+  now?: () => number;
 }
 
 interface ProjectReconciliationInput {
@@ -164,6 +176,16 @@ export class WorkspaceReconciliationService {
   private readonly rescanIntervalMs: number;
   private readonly debounceMs: number;
   private readonly watchers: Array<{ rootPath: string; watcher: ProjectRootWatcher }> = [];
+  private readonly probeProjectRoot: DirectoryAccessProbe;
+  private readonly rootProbeLimit = pLimit(ROOT_PROBE_CONCURRENCY);
+  private readonly now: () => number;
+  // Roots being probed and watched, so concurrent syncs share one attempt.
+  private readonly rootWatchInstalls = new Map<string, Promise<void>>();
+  // Roots whose probe failed are retried once per rescan, not on every pass.
+  private readonly rootProbeRetryAt = new Map<string, number>();
+  // Roots that did not answer; logged once until they answer again.
+  private readonly degradedRoots = new Set<string>();
+  private rootWatchSync: Promise<void> = Promise.resolve();
   private unsubscribeRegistry: (() => void) | null = null;
   private rescanTimer: ReconciliationTimer | null = null;
   private debounceTimer: ReconciliationTimer | null = null;
@@ -193,6 +215,11 @@ export class WorkspaceReconciliationService {
     this.clock = options.clock ?? systemClock;
     this.rescanIntervalMs = options.rescanIntervalMs ?? DEFAULT_RESCAN_INTERVAL_MS;
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
+    const rootProbeTimeoutMs = options.rootProbeTimeoutMs ?? DEFAULT_ROOT_PROBE_TIMEOUT_MS;
+    this.probeProjectRoot =
+      options.probeProjectRoot ??
+      ((rootPath) => probeDirectoryAccess(rootPath, { timeoutMs: rootProbeTimeoutMs }));
+    this.now = options.now ?? Date.now;
   }
 
   async start(): Promise<void> {
@@ -214,12 +241,21 @@ export class WorkspaceReconciliationService {
           this.logger.warn({ err: error }, "Project reconciliation mutation handling failed");
         }
       }) ?? null;
-    await this.syncProjectRootWatches();
+    // Startup must not wait for root watches: a root on a volume that never
+    // answers would otherwise keep the whole daemon from becoming ready.
+    void this.syncProjectRootWatches().catch((error) => {
+      this.logger.warn({ err: error }, "Initial project root watch setup failed");
+    });
     this.rescanTimer = this.clock.setInterval(
       () => this.reconcileObservedGitMetadata("full"),
       this.rescanIntervalMs,
     );
     this.rescanTimer.unref?.();
+  }
+
+  /** Resolves when the root watch setup started so far has finished. */
+  async whenRootWatchesSettled(): Promise<void> {
+    await this.rootWatchSync;
   }
 
   dispose(): void {
@@ -520,7 +556,14 @@ export class WorkspaceReconciliationService {
     }
   }
 
-  private async syncProjectRootWatches(): Promise<void> {
+  private syncProjectRootWatches(): Promise<void> {
+    const sync = this.syncProjectRootWatchesOnce();
+    const settled = sync.catch(() => undefined);
+    this.rootWatchSync = Promise.all([this.rootWatchSync, settled]).then(() => undefined);
+    return sync;
+  }
+
+  private async syncProjectRootWatchesOnce(): Promise<void> {
     if (this.disposed) return;
     const projects = await this.projectRegistry.list();
     if (this.disposed) return;
@@ -535,42 +578,85 @@ export class WorkspaceReconciliationService {
       target.watcher.close();
       this.watchers.splice(index, 1);
     }
+    for (const rootPath of [...this.rootProbeRetryAt.keys(), ...this.degradedRoots]) {
+      if (activeProjects.some((project) => areEquivalentPaths(project.rootPath, rootPath)))
+        continue;
+      this.rootProbeRetryAt.delete(rootPath);
+      this.degradedRoots.delete(rootPath);
+    }
 
+    const installs: Promise<void>[] = [];
     for (const project of activeProjects) {
-      const alreadyWatching = this.watchers.some((target) =>
-        areEquivalentPaths(target.rootPath, project.rootPath),
-      );
-      if (alreadyWatching) continue;
-      try {
-        let watcher: ProjectRootWatcher;
-        watcher = this.watchProjectRoot(
-          project.rootPath,
-          { recursive: false },
-          (_event, filename) => {
-            if (filename === null || filename.toString() === ".git") {
-              this.changedRoots.add(project.rootPath);
-              this.scheduleObservedReconciliation();
-            }
-          },
-          (error) => {
-            watcher.close();
-            const index = this.watchers.findIndex((target) => target.watcher === watcher);
-            if (index >= 0) this.watchers.splice(index, 1);
-            this.logger.warn(
-              { err: error, rootPath: project.rootPath },
-              "Project root watch failed",
-            );
-          },
-        );
-        this.watchers.push({ rootPath: project.rootPath, watcher });
-      } catch (error) {
+      const rootPath = project.rootPath;
+      if (this.isWatchingRoot(rootPath)) continue;
+      const inFlight = this.rootWatchInstalls.get(rootPath);
+      if (inFlight) {
+        installs.push(inFlight);
+        continue;
+      }
+      if ((this.rootProbeRetryAt.get(rootPath) ?? 0) > this.now()) continue;
+      const install = this.installRootWatch(rootPath).finally(() => {
+        this.rootWatchInstalls.delete(rootPath);
+      });
+      this.rootWatchInstalls.set(rootPath, install);
+      installs.push(install);
+    }
+    await Promise.all(installs);
+  }
+
+  private isWatchingRoot(rootPath: string): boolean {
+    return this.watchers.some((target) => areEquivalentPaths(target.rootPath, rootPath));
+  }
+
+  private async installRootWatch(rootPath: string): Promise<void> {
+    // fs.watch opens the root synchronously on the main thread. Open it in a
+    // child first, so a root that never answers blocks nothing but itself.
+    const access = await this.rootProbeLimit(() =>
+      this.disposed ? Promise.resolve("reachable" as const) : this.probeProjectRoot(rootPath),
+    );
+    if (this.disposed || this.isWatchingRoot(rootPath)) return;
+    if (access !== "reachable") {
+      this.rootProbeRetryAt.set(rootPath, this.now() + this.rescanIntervalMs);
+      if (access === "timeout") {
+        if (!this.degradedRoots.has(rootPath)) {
+          this.degradedRoots.add(rootPath);
+          this.logger.warn(
+            { rootPath, retryMs: this.rescanIntervalMs },
+            "Project root did not answer; live Git updates for it are paused and retried on each rescan",
+          );
+        }
+      } else {
         // The periodic reconciliation is the convergence path for roots that
         // are temporarily missing or unwatchable.
-        this.logger.debug(
-          { err: error, rootPath: project.rootPath },
-          "Project root is not watchable yet",
-        );
+        this.logger.debug({ rootPath, access }, "Project root is not watchable yet");
       }
+      return;
+    }
+    this.rootProbeRetryAt.delete(rootPath);
+    if (this.degradedRoots.delete(rootPath)) {
+      this.logger.info({ rootPath }, "Project root answered again; live Git updates resumed");
+    }
+    try {
+      let watcher: ProjectRootWatcher;
+      watcher = this.watchProjectRoot(
+        rootPath,
+        { recursive: false },
+        (_event, filename) => {
+          if (filename === null || filename.toString() === ".git") {
+            this.changedRoots.add(rootPath);
+            this.scheduleObservedReconciliation();
+          }
+        },
+        (error) => {
+          watcher.close();
+          const index = this.watchers.findIndex((target) => target.watcher === watcher);
+          if (index >= 0) this.watchers.splice(index, 1);
+          this.logger.warn({ err: error, rootPath }, "Project root watch failed");
+        },
+      );
+      this.watchers.push({ rootPath, watcher });
+    } catch (error) {
+      this.logger.debug({ err: error, rootPath }, "Project root is not watchable yet");
     }
   }
 

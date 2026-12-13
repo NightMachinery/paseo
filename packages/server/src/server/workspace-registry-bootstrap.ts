@@ -45,6 +45,23 @@ function resolveAgentUpdatedAt(record: StoredAgentRecord): string {
   return record.lastActivityAt || record.updatedAt || record.createdAt || new Date(0).toISOString();
 }
 
+const LEGACY_PIN_TIMEOUT_MS = 5000;
+
+/** True when `work` settled within `timeoutMs`; its rejection is rethrown. */
+async function settlesWithin(work: Promise<unknown>, timeoutMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work.then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function bootstrapWorkspaceRegistries(options: {
   serverId?: string;
   paseoHome: string;
@@ -53,6 +70,8 @@ export async function bootstrapWorkspaceRegistries(options: {
   workspaceRegistry: WorkspaceRegistry;
   workspaceGitService: WorkspaceGitService;
   logger: Logger;
+  legacyPinTimeoutMs?: number;
+  pinWorktreeBranchIdentity?: typeof pinPaseoWorktreeBranchIdentityIfMissing;
 }): Promise<void> {
   const [projectsExists, workspacesExists] = await Promise.all([
     options.projectRegistry.existsOnDisk(),
@@ -74,7 +93,23 @@ export async function bootstrapWorkspaceRegistries(options: {
       continue;
     }
     try {
-      await pinPaseoWorktreeBranchIdentityIfMissing(workspace.worktreeRoot, workspace.branch);
+      const pinned = await settlesWithin(
+        (options.pinWorktreeBranchIdentity ?? pinPaseoWorktreeBranchIdentityIfMissing)(
+          workspace.worktreeRoot,
+          workspace.branch,
+        ),
+        options.legacyPinTimeoutMs ?? LEGACY_PIN_TIMEOUT_MS,
+      );
+      if (!pinned) {
+        // A worktree on a volume that does not answer holds a threadpool
+        // thread until it does. Stop here rather than spend more of them;
+        // the next startup tries the rest.
+        options.logger.warn(
+          { workspaceId: workspace.workspaceId, worktreeRoot: workspace.worktreeRoot },
+          "Worktree did not answer while pinning legacy branch identity; skipped the rest for this startup",
+        );
+        break;
+      }
     } catch (error) {
       options.logger.warn(
         { err: error, workspaceId: workspace.workspaceId },

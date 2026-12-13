@@ -26,6 +26,7 @@ import {
   type ReconciliationTimer,
   WorkspaceReconciliationService,
 } from "./workspace-reconciliation-service.js";
+import type { DirectoryAccess } from "../utils/probe-directory-access.js";
 
 const TIMESTAMP = "2026-07-15T00:00:00.000Z";
 const DEBOUNCE_MS = 10;
@@ -114,6 +115,10 @@ class TestClock implements ReconciliationClock {
     return this.timers.size;
   }
 
+  get currentTime(): number {
+    return this.now;
+  }
+
   setTimeout(callback: () => void | Promise<void>, delayMs: number): TestTimer {
     return this.add(callback, delayMs, null);
   }
@@ -173,6 +178,8 @@ class ObservedPlacements {
   private readonly checkoutByCwd = new Map<string, ProjectCheckoutLitePayload>();
   private readonly rootByProjectId = new Map<string, string>();
   private readonly failedWatchRoots = new Set<string>();
+  // Roots whose probe does not answer until the test answers it.
+  private readonly heldRootProbes = new Map<string, Promise<DirectoryAccess>>();
   private readonly projectEvents: ProjectUpdate[] = [];
   private readonly workspaceEvents: string[][] = [];
   private readonly workspaceEventWaiters: Array<() => void> = [];
@@ -211,7 +218,9 @@ class ObservedPlacements {
       workspaceGitService: { getCheckout: async (cwd, options) => this.readCheckout(cwd, options) },
       logger,
       watchProjectRoot,
+      probeProjectRoot: async (rootPath) => this.heldRootProbes.get(rootPath) ?? "reachable",
       clock: this.clock,
+      now: () => this.clock.currentTime,
       debounceMs: DEBOUNCE_MS,
       rescanIntervalMs: RESCAN_INTERVAL_MS,
       onProjectUpdate: (update) => {
@@ -235,6 +244,30 @@ class ObservedPlacements {
       this.started = true;
     }
     await this.service.start();
+    await this.service.whenRootWatchesSettled();
+  }
+
+  /** Start without waiting for root watches, as the daemon does. */
+  async startWithoutWaitingForWatches(): Promise<void> {
+    for (const spec of this.specs) await this.seed(spec);
+    this.started = true;
+    await this.service.start();
+  }
+
+  /** Make the root's probe hang, as a volume behind an unanswered prompt does. */
+  holdRootProbe(root: string): { answer(access: DirectoryAccess): void } {
+    let answer!: (access: DirectoryAccess) => void;
+    const rootPath = this.absolute(root);
+    this.heldRootProbes.set(
+      rootPath,
+      new Promise((resolve) => {
+        answer = (access) => {
+          this.heldRootProbes.delete(rootPath);
+          resolve(access);
+        };
+      }),
+    );
+    return { answer: (access) => answer(access) };
   }
 
   async add(spec: ProjectSpec): Promise<void> {
@@ -954,6 +987,31 @@ describe("observed workspace placement", () => {
     expect(observed.projectUpdates).toHaveLength(1);
     expect(observed.workspaceBatches).toEqual([["workspace-one", "workspace-two"]]);
     expect(new Set(observed.workspaceBatches[0]).size).toBe(2);
+    observed.dispose();
+  });
+
+  test("starts while a project root never answers, and watches it once it does", async () => {
+    const observed = new ObservedPlacements([
+      { id: "project-hung", root: "hung" },
+      { id: "project-healthy", root: "healthy" },
+    ]);
+    const hung = observed.holdRootProbe("hung");
+
+    // The daemon awaits start(); a root that never answers must not hold it.
+    await observed.startWithoutWaitingForWatches();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(observed.watchedRoots()).toEqual(["healthy"]);
+
+    // The probe gives up: no watch, and no retry before the next rescan.
+    hung.answer("timeout");
+    await new Promise((resolve) => setImmediate(resolve));
+    observed.change("healthy", ".git");
+    await observed.advanceBy(DEBOUNCE_MS);
+    expect(observed.watchedRoots()).toEqual(["healthy"]);
+
+    // The next rescan finds it answering again.
+    await observed.advanceBy(RESCAN_INTERVAL_MS);
+    expect(observed.watchedRoots()).toEqual(["healthy", "hung"]);
     observed.dispose();
   });
 

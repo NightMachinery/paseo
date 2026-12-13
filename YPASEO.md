@@ -639,3 +639,20 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   when upstream ships audio input. Merge conflicts are likely in `protocol/src/messages.ts`,
   `agent-manager.ts`, `codex-app-server-agent.ts`, `composer/index.tsx` and the i18n resource
   files.
+
+- **Startup survives project roots that never answer.** A project root on a volume that does
+  not answer (a macOS privacy prompt nobody has seen, a dead network mount, a sleeping or
+  failing disk) kept the daemon from becoming ready: `WorkspaceReconciliationService.start()`
+  awaited a watch on every root, and `fs.watch` opens its target synchronously on the main
+  thread. Now `start()` sets up root watches in the background, and each root is first
+  opened in a child process (`packages/server/src/utils/probe-directory-access.ts`) that is
+  killed after 5 seconds. A root that does not answer gets no watch and one warning, and is
+  retried on each rescan (5 minutes); only its projects lose live Git updates until it
+  answers. The startup migration that pins legacy worktree branch identity
+  (`workspace-registry-bootstrap.ts`) gives each worktree 5 seconds and stops at the first
+  that does not answer. Tests: `probe-directory-access.test.ts` (a FIFO whose open never
+  returns), `workspace-reconciliation-observation.test.ts` and
+  `workspace-registry-bootstrap.test.ts`. Fork only; upstream not yet asked. Drop when
+  upstream makes root watch setup non-blocking. Merge conflicts are likely in
+  `workspace-reconciliation-service.ts` (`syncProjectRootWatches` was split into
+  `installRootWatch`).
