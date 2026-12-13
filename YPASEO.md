@@ -635,7 +635,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   adapter and a `refuseAudioBlock` call in each other provider. Carries the upstream
   proposal's translations in every locale, since the locale types require every key. The
   fork has no `formatSubmittedTimelineItem` or per-message images, so audio rides
-  `recordSubmittedPrompt` only. Upstream PR not yet opened (Discussion draft prepared). Drop
+  `recordSubmittedPrompt` only. Upstream: Discussion
+  [#13143](https://github.com/getpaseo/paseo/discussions/13143), PR
+  [#13144](https://github.com/getpaseo/paseo/pull/13144) (open). Drop
   when upstream ships audio input. Merge conflicts are likely in `protocol/src/messages.ts`,
   `agent-manager.ts`, `codex-app-server-agent.ts`, `composer/index.tsx` and the i18n resource
   files.
