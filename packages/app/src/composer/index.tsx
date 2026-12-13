@@ -68,6 +68,7 @@ import {
   Square,
   AudioLines,
   CircleDot,
+  FileMusic,
   FileText,
   GitPullRequest,
   Image as ImageIcon,
@@ -186,6 +187,8 @@ import { useWorkspaceAttachmentsForScopes } from "@/attachments/workspace-attach
 import { droppedItemsToSelectedFiles } from "@/composer/attachments/drop";
 import { getFileTypeLabel } from "@/attachments/file-types";
 import { Combobox, ComboboxItem, type ComboboxOption } from "@/components/ui/combobox";
+import { getUploadedFilePillContent } from "@/attachments/attachment-pill-content";
+import { composerAcceptsAudio } from "@/composer/audio-input";
 import {
   AttachmentFrame,
   AttachmentLabel,
@@ -826,20 +829,21 @@ function FileAttachmentPill({
     onRemove(index);
   }, [onRemove, index]);
   const fileName = attachment.attachment.fileName;
+  const content = getUploadedFilePillContent(attachment.attachment, t);
   return (
     <AttachmentPill
-      testID="composer-file-attachment-pill"
+      testID={
+        attachment.attachment.role === "audio"
+          ? "composer-audio-attachment-pill"
+          : "composer-file-attachment-pill"
+      }
       onOpen={noopCallback}
       onRemove={handleRemove}
       openAccessibilityLabel={fileName}
       removeAccessibilityLabel={removeLabel}
       disabled={disabled}
     >
-      <AttachmentLabel
-        icon={filePillIcon}
-        title={fileName}
-        subtitle={getFileTypeLabel(fileName) ?? t("message.attachments.file")}
-      />
+      <AttachmentLabel icon={content.icon} title={content.title} subtitle={content.subtitle} />
     </AttachmentPill>
   );
 }
@@ -1355,6 +1359,16 @@ function ComposerContentImpl({
       ? rawStagedSwitch
       : null;
   const { entries: providerSnapshotEntries } = useProvidersSnapshot(serverId, { cwd });
+  const hostSupportsAudio = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.audioAttachments === true,
+  );
+  const acceptsAudio = composerAcceptsAudio({
+    hostSupportsAudio,
+    draft: agentControls,
+    stagedSwitch,
+    agent: agentState,
+    providerEntries: providerSnapshotEntries,
+  });
   const stagedProviderLabel = stagedSwitch
     ? resolveProviderLabel(stagedSwitch.provider, providerSnapshotEntries)
     : null;
@@ -2084,7 +2098,7 @@ function ComposerContentImpl({
   );
 
   const uploadSelectedFiles = useCallback(
-    async (files: SelectedFile[]) => {
+    async (files: SelectedFile[], role?: "audio") => {
       if (files.length === 0) return;
       if (!client) {
         toastErrorRef.current(t("composer.errors.daemonClientDisconnected"));
@@ -2094,7 +2108,7 @@ function ComposerContentImpl({
       const placeholders = files.map((file) => ({ id: nextPendingFileId.current++, file }));
       setPendingFiles((pending) => [...pending, ...placeholders]);
       try {
-        const uploaded = await uploadFileAttachments({ client, files });
+        const uploaded = await uploadFileAttachments({ client, files, role });
         addFiles(uploaded);
       } catch (error) {
         console.error("[Composer] Failed to upload file:", error);
@@ -2126,6 +2140,23 @@ function ComposerContentImpl({
       await uploadSelectedFiles(files);
     } catch (error) {
       console.error("[Composer] Failed to upload file:", error);
+      toastErrorRef.current(
+        error instanceof Error ? error.message : t("composer.errors.uploadFailed"),
+      );
+    }
+  }, [client, pickFiles, t, uploadSelectedFiles]);
+
+  const handlePickAudio = useCallback(async () => {
+    if (!client) {
+      toastErrorRef.current(t("composer.errors.daemonClientDisconnected"));
+      return;
+    }
+    try {
+      const files = await pickFiles("audio");
+      if (!files) return;
+      await uploadSelectedFiles(files, "audio");
+    } catch (error) {
+      console.error("[Composer] Failed to upload audio:", error);
       toastErrorRef.current(
         error instanceof Error ? error.message : t("composer.errors.uploadFailed"),
       );
@@ -2458,6 +2489,16 @@ function ComposerContentImpl({
         },
       },
     ];
+    if (acceptsAudio) {
+      items.push({
+        id: "audio",
+        label: t("composer.attachments.addAudio"),
+        icon: <ThemedFileMusic size={ICON_SIZE.md} uniProps={iconForegroundMutedMapping} />,
+        onSelect: () => {
+          void handlePickAudio();
+        },
+      });
+    }
     if (isNative) {
       items.push({
         id: "paste-image",
@@ -2491,8 +2532,10 @@ function ComposerContentImpl({
     );
     return items;
   }, [
+    acceptsAudio,
     forgePresentation,
     handlePasteImage,
+    handlePickAudio,
     handlePickFile,
     handlePickImage,
     pluginAttachments.menuItems,
@@ -3059,6 +3102,7 @@ const ThemedGitPullRequest = withUnistyles(GitPullRequest);
 const ThemedCircleDot = withUnistyles(CircleDot);
 const ThemedAudioLines = withUnistyles(AudioLines);
 const ThemedPaperclip = withUnistyles(Paperclip);
+const ThemedFileMusic = withUnistyles(FileMusic);
 const ThemedImageIcon = withUnistyles(ImageIcon);
 const ThemedClipboardPaste = withUnistyles(ClipboardPaste);
 const ThemedFileText = withUnistyles(FileText);

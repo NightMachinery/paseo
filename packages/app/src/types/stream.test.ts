@@ -2612,3 +2612,56 @@ it("preserves daemon-uploaded images on canonical user_message events including 
     images: [localMeta],
   });
 });
+
+describe("user message audio", () => {
+  const audio = {
+    id: "audio-1",
+    fileName: "note.m4a",
+    mimeType: "audio/mp4",
+    size: 1200,
+    path: "/uploads/note.m4a",
+  };
+  const audioAttachment = {
+    type: "uploaded_file",
+    id: "audio-1",
+    fileName: "note.m4a",
+    mimeType: "audio/mp4",
+    size: 1200,
+    path: "/uploads/note.m4a",
+    role: "audio",
+  };
+
+  it("shows audio the host recorded as an audio attachment", () => {
+    const result = applyStreamEvent({
+      tail: [],
+      head: [],
+      event: {
+        type: "timeline",
+        provider: "codex",
+        item: { type: "user_message", text: "", messageId: "provider-1", audio: [audio] },
+      },
+      timestamp: new Date("2026-08-15T10:00:00Z"),
+    });
+
+    expect(result.tail).toHaveLength(1);
+    expect(result.tail[0]).toEqual(
+      expect.objectContaining({ kind: "user_message", attachments: [audioAttachment] }),
+    );
+  });
+
+  it("keeps a replayed message that holds only audio", () => {
+    const items = reduceStreamUpdate(
+      [],
+      {
+        type: "timeline",
+        provider: "codex",
+        item: { type: "user_message", text: "", messageId: "provider-1", audio: [audio] },
+      },
+      new Date("2026-08-15T10:00:00Z"),
+    );
+
+    expect(items).toEqual([
+      expect.objectContaining({ kind: "user_message", attachments: [audioAttachment] }),
+    ]);
+  });
+});

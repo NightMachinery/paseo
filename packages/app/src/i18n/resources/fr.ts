@@ -199,6 +199,7 @@ export const fr: TranslationResources = {
       addImage: "Ajouter une image",
       pasteImage: "Coller une image",
       addFile: "Importer un fichier",
+      addAudio: "Ajouter un audio",
       addIssueOrPr: "Ajouter un ticket ou une PR",
       addIssueOrPr_mr: "Ajouter un ticket ou une MR",
       dropImagesHere: "Déposez des images ici",
@@ -227,6 +228,7 @@ export const fr: TranslationResources = {
         "Aucune image dans le presse-papiers. Essayez de coller depuis votre clavier.",
       pasteImageFailed: "Impossible de coller l’image",
       fileTooLarge: "{{fileName}} est trop volumineux (maximum {{size}})",
+      notAudioFile: "{{fileName}} n'est pas un fichier audio",
     },
     providerSwitch: {
       switchingNextMessage: "Passage à {{provider}} au prochain message",
@@ -436,6 +438,7 @@ export const fr: TranslationResources = {
       textAttachment: "Pièce jointe texte",
       text: "Texte",
       file: "Fichier",
+      audio: "Audio",
     },
     speak: {
       header: "Prononcé",
