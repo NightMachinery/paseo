@@ -10,6 +10,7 @@ import type {
   ProviderSwitchContextSummary,
   ProviderSwitchTimelineItem,
   ToolPolicy,
+  UploadedAudio,
 } from "@getpaseo/protocol/agent-types";
 import type { AgentMessage } from "@getpaseo/protocol/agent-message";
 import type { AgentAttachment, ProviderInstallationInspection } from "@getpaseo/protocol/messages";
@@ -223,6 +224,12 @@ export type AgentPromptContentBlock =
       data: string;
       mimeType: string;
     }
+  | {
+      type: "audio";
+      data: string;
+      mimeType: string;
+      fileName?: string;
+    }
   | AgentAttachment;
 
 export type AgentPromptInput = string | AgentPromptContentBlock[];
@@ -429,7 +436,13 @@ export interface PluginTimelineItem {
 }
 
 export type AgentTimelineItem =
-  | { type: "user_message"; text: string; messageId?: string; clientMessageId?: string }
+  | {
+      type: "user_message";
+      text: string;
+      messageId?: string;
+      clientMessageId?: string;
+      audio?: UploadedAudio[];
+    }
   | { type: "assistant_message"; text: string; messageId?: string }
   | { type: "reasoning"; text: string }
   | ToolCallTimelineItem
