@@ -146,7 +146,11 @@ import {
 } from "./rewind/rewind.js";
 import { parseAgentMessage, projectAgentMessages } from "./agent-messages/index.js";
 import { isStaleProviderSessionError } from "./stale-provider-session-error.js";
-import { splitUploadedMedia } from "./prompt-attachments.js";
+import {
+  AUDIO_INPUT_NOT_ACCEPTED_MESSAGE,
+  promptHasAudio,
+  splitUploadedMedia,
+} from "./prompt-attachments.js";
 import {
   PASEO_MCP_SERVER_NAME,
   stripInternalPaseoMcpServer,
@@ -601,6 +605,13 @@ export interface AgentPromptSteerOptions extends AgentSteerOptions {
   uploadedImages?: readonly UploadedImage[];
   /** Whether unavailable/rejected mid-turn steering may cancel and replace the running turn. */
   allowReplace?: boolean;
+}
+
+/** Audio goes only to a session whose current model hears it; never dropped, never as text. */
+function refuseUnacceptedAudio(session: AgentSession, prompt: AgentPromptInput): void {
+  if (promptHasAudio(prompt) && session.acceptsAudioInput?.() !== true) {
+    throw new Error(AUDIO_INPUT_NOT_ACCEPTED_MESSAGE);
+  }
 }
 
 function stripSteerOptions(
@@ -4993,6 +5004,7 @@ export class AgentManager {
       }
       const start = () => {
         this.trackPendingSubmittedPrompt(options, effectivePrompt);
+        refuseUnacceptedAudio(agent.session, effectivePrompt);
         return agent.session.startTurn(effectivePrompt, toProviderRunOptions(options));
       };
       const result = promptStart?.mode
@@ -5461,6 +5473,7 @@ export class AgentManager {
     options?: AgentPromptSteerOptions,
   ): Promise<SteerResult> {
     const agent = this.requireSessionAgent(agentId);
+    refuseUnacceptedAudio(agent.session, prompt);
     const expectedTurnId = agent.activeForegroundTurnId ?? agent.activeTurnId;
     if (!expectedTurnId || !agent.session.steerActiveTurn) {
       return { status: "unavailable" };
@@ -5507,6 +5520,7 @@ export class AgentManager {
     if (!expectedTurnId) {
       return { status: "inactive" };
     }
+    refuseUnacceptedAudio(agent.session, prompt);
 
     const result = agent.session.steerActiveTurn
       ? await this.runSteerAdmission(agent, expectedTurnId, async () => {

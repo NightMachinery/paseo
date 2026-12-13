@@ -1062,6 +1062,7 @@ interface CodexModel {
   defaultReasoningEffort?: string;
   supportedReasoningEfforts?: CodexReasoningEffortEntry[];
   serviceTiers?: CodexServiceTier[];
+  inputModalities?: string[];
 }
 
 const CodexModelListResponseSchema = z.object({
@@ -1083,6 +1084,7 @@ const CodexModelListResponseSchema = z.object({
             }),
           )
           .optional(),
+        inputModalities: z.array(z.string()).optional(),
       }),
     )
     .optional(),
@@ -4408,12 +4410,23 @@ export class CodexAppServerAgentSession implements AgentSession {
    * below all read this, so what the control offers is what the session will run.
    */
   private offeredServiceTiers(): CodexServiceTier[] {
-    const selectedModel = this.config.model
+    return codexSpeedTiers(
+      this.selectedCatalogModel()?.serviceTiers ?? [],
+      this.supportsUnadvertisedFlex,
+    );
+  }
+
+  private selectedCatalogModel(): CodexModel | undefined {
+    return this.config.model
       ? this.speedModels.find(
           (model) => model.id === this.config.model || model.model === this.config.model,
         )
       : (this.speedModels.find((model) => model.isDefault) ?? this.speedModels[0]);
-    return codexSpeedTiers(selectedModel?.serviceTiers ?? [], this.supportsUnadvertisedFlex);
+  }
+
+  /** Codex lists what each model hears in `model/list`; only an explicit "audio" counts. */
+  acceptsAudioInput(): boolean {
+    return this.selectedCatalogModel()?.inputModalities?.includes("audio") === true;
   }
 
   /**
@@ -9098,6 +9111,7 @@ function buildCodexModelDefinition(
     isDefault: isDefaultModel,
     thinkingOptions: thinkingOptions.length > 0 ? thinkingOptions : undefined,
     defaultThinkingOptionId,
+    ...(model.inputModalities ? { inputModalities: model.inputModalities } : {}),
     metadata: {
       model: model.model,
       defaultReasoningEffort: model.defaultReasoningEffort,
