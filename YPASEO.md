@@ -623,3 +623,19 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/server/src/server/message-receipts/index.ts` and its construction in
   `websocket-server.ts`. Fork only. Drop when upstream keeps unconfirmed messages across
   disconnects and restarts.
+
+- **Audio attachments for models that hear audio.** "Add audio" in the composer attaches an
+  audio file when the selected model lists `audio` among its `inputModalities` (Codex
+  `model/list`; `gpt-6.3-astra` today) and the host advertises `audioAttachments`. The host
+  sends it to Codex as `localAudio`, refuses it before dispatch for other models and providers,
+  and the timeline shows it as an audio chip. Design: [docs/providers.md](docs/providers.md#audio-input).
+  App: `packages/app/src/composer/audio-input.ts`, with hooks in `composer/index.tsx`,
+  `composer/actions.ts`, `hooks/use-file-picker.ts`, `attachments/` and `types/stream.ts`.
+  Daemon: `prompt-attachments.ts`, `agent-manager.ts` (`refuseUnacceptedAudio`), the Codex
+  adapter and a `refuseAudioBlock` call in each other provider. Carries the upstream
+  proposal's translations in every locale, since the locale types require every key. The
+  fork has no `formatSubmittedTimelineItem` or per-message images, so audio rides
+  `recordSubmittedPrompt` only. Upstream PR not yet opened (Discussion draft prepared). Drop
+  when upstream ships audio input. Merge conflicts are likely in `protocol/src/messages.ts`,
+  `agent-manager.ts`, `codex-app-server-agent.ts`, `composer/index.tsx` and the i18n resource
+  files.
