@@ -243,14 +243,30 @@ export class WorkspaceReconciliationService {
       }) ?? null;
     // Startup must not wait for root watches: a root on a volume that never
     // answers would otherwise keep the whole daemon from becoming ready.
-    void this.syncProjectRootWatches().catch((error) => {
-      this.logger.warn({ err: error }, "Initial project root watch setup failed");
-    });
+    void this.setUpInitialRootWatches();
     this.rescanTimer = this.clock.setInterval(
       () => this.reconcileObservedGitMetadata("full"),
       this.rescanIntervalMs,
     );
     this.rescanTimer.unref?.();
+  }
+
+  private async setUpInitialRootWatches(): Promise<void> {
+    const startedAt = this.now();
+    try {
+      await this.syncProjectRootWatches();
+    } catch (error) {
+      this.logger.warn({ err: error }, "Initial project root watch setup failed");
+      return;
+    }
+    this.logger.info(
+      {
+        watchedRoots: this.watchers.length,
+        unansweredRoots: [...this.degradedRoots],
+        elapsedMs: this.now() - startedAt,
+      },
+      "Project root watches set up after probing each root in a child process",
+    );
   }
 
   /** Resolves when the root watch setup started so far has finished. */
