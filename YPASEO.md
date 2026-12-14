@@ -668,11 +668,17 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   release. It shows on Android and iOS, and on web only where the rail does not (panes
   narrower than 918 px), and follows the Chat Outline setting. Native gained the plumbing
   the rail had on web: the prompt index fetch, `scrollToMessage` (LegendList `scrollToKey`,
-  prompt at the top) and reading-position reports. Code: `packages/app/src/ypaseo/prompt-pill/`;
+  prompt at the top, re-aimed once rows above it measure) and reading-position reports. A
+  landed jump is the row being read until the reader drags or jumps to the latest, so the
+  counter names the prompt an arrow went to and the next arrow steps on from it; a jump still
+  loading history shows a spinner in the counter (`pendingJumpSeq` from `useChatOutline`).
+  Code: `packages/app/src/ypaseo/prompt-pill/`;
   the arrows reuse `ypaseo/prompt-navigation.ts`. Upstream lines touched:
-  `agent-stream/chat-outline/use-chat-outline.ts` (the `isWeb` guard on the index fetch),
+  `agent-stream/chat-outline/use-chat-outline.ts` (the `isWeb` guard on the index fetch, and
+  `pendingJumpSeq` on `ChatOutline`),
   `agent-stream/strategy-native.tsx` (`useNativePromptJump`, `scrollToMessage` on the
-  handle, `reportReadingPosition` in `handleScroll` and `handleContentSizeChange`),
+  handle, `reportReadingPosition` in `handleScroll` and `handleContentSizeChange`,
+  `releaseJumpHold` in `handleScrollBeginDrag` and `scrollToBottom`),
   `agent-stream/view.tsx` (`usePromptOutlineEnabled` feeding `useChatOutline`, and
   `<PromptPill>` after `ScrollToBottomButton`) and `ChevronUp` in
   `packages/app/test-stubs/lucide-react-native.ts`. Fork only; upstream not yet asked.

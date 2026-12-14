@@ -48,6 +48,7 @@ function createOutline() {
     activePrompt,
     jumpToPrompt,
     reportReadingPosition: () => undefined,
+    pendingJumpSeq: null,
   };
   return { outline, activePrompt, jumpToPrompt };
 }
@@ -136,6 +137,26 @@ describe("PromptPill on a narrow web pane", () => {
     expect(byTestId("prompt-pill-counter")?.textContent).toBe("4/4");
     await click(byTestId("prompt-pill-next"));
     expect(jumpToPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a jump still loading and steps on from it", async () => {
+    const { outline, activePrompt, jumpToPrompt } = createOutline();
+    const props = {
+      outline,
+      outlineEnabled: true,
+      railShown: false,
+      nearBottom: createNearBottom(false),
+      isTimelineDetached: false,
+      bottomOffset: 16,
+    };
+    render(props);
+    act(() => activePrompt.publish(41));
+    render({ ...props, outline: { ...outline, pendingJumpSeq: 12 } });
+    expect(byTestId("prompt-pill-counter")?.textContent).toBe("2/4");
+    expect(byTestId("prompt-pill-counter")?.querySelector('[role="progressbar"]')).not.toBeNull();
+
+    await click(byTestId("prompt-pill-previous"));
+    expect(jumpToPrompt).toHaveBeenLastCalledWith(4);
   });
 
   it("lists, filters and jumps from the prompt sheet", async () => {

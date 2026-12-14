@@ -489,8 +489,10 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   }, [clearPendingUserScrollEnd, disposeHistoryStart, evaluateHistoryStart]);
 
   useEffect(() => {
+    const releasePromptJumpHold = promptJump.releaseJumpHold; // YPaseo fork: see YPASEO.md
     const handle: StreamViewportHandle = {
       scrollToBottom: (reason = "jump-to-bottom") => {
+        releasePromptJumpHold(); // YPaseo fork: see YPASEO.md
         bottomAnchorController.requestLocalAnchor({
           agentId,
           reason,
@@ -508,7 +510,14 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         viewportRef.current = null;
       }
     };
-  }, [agentId, bottomAnchorController, holdRow, promptJump.scrollToMessage, viewportRef]);
+  }, [
+    agentId,
+    bottomAnchorController,
+    holdRow,
+    promptJump.releaseJumpHold,
+    promptJump.scrollToMessage,
+    viewportRef,
+  ]);
 
   // The scroll-to-bottom button shows whenever following would not resume on its own. A detached
   // list resumes only from the end, so the button shows anywhere short of it. While following, the
@@ -604,6 +613,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     finishInitialFill();
     clearPendingUserScrollEnd();
     isUserScrollActiveRef.current = true;
+    promptJump.releaseJumpHold(); // YPaseo fork: see YPASEO.md
     scrollKeyboardDismiss.onScrollBeginDrag(event);
     // The gesture takes the viewport from a disclosure hold. Size changes from a streaming row can
     // keep the hold's quiet frames from ever passing, and a held row that scrolls away would leave

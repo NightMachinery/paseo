@@ -42,6 +42,9 @@ export interface ChatOutline {
   activePrompt: ActivePromptSource;
   jumpToPrompt: (seq: number) => void;
   reportReadingPosition: (seq: number | null) => void;
+  // YPaseo fork: see YPASEO.md ("Prompt pill"). The prompt a jump is still loading or revealing,
+  // so the pill can show it and step on from it.
+  pendingJumpSeq: number | null;
 }
 
 function latestPromptSeqIn(items: StreamItem[], timelineEpoch: string | null): number {
@@ -221,5 +224,6 @@ export function useChatOutline({
       });
   });
 
-  return { prompts, activePrompt, jumpToPrompt, reportReadingPosition };
+  const pendingJumpSeq = pendingJump && !pendingJump.hasScrolled ? pendingJump.seq : null;
+  return { prompts, activePrompt, jumpToPrompt, reportReadingPosition, pendingJumpSeq };
 }

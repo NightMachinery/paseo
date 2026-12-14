@@ -9,6 +9,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import * as Haptics from "expo-haptics";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { isNative } from "@/constants/platform";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import type { ChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { useIsNearBottom, type NearBottom } from "@/agent-stream/near-bottom";
 import type { Theme } from "@/styles/theme";
@@ -32,8 +33,10 @@ import { PromptListSheet } from "./prompt-list-sheet";
 
 const ThemedChevronUp = withUnistyles(ChevronUp);
 const ThemedChevronDown = withUnistyles(ChevronDown);
+const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const iconColor = (theme: Theme) => ({ color: theme.colors.foreground });
 const disabledIconColor = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+const spinnerColor = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
 const PILL_HEIGHT = 40;
 // The jump-to-latest button is 48 wide and centred; the pill sits this far right of the centre.
@@ -120,24 +123,32 @@ function PromptPillControl({
   bottomOffset: number;
   onOpenList: () => void;
 }) {
-  const { prompts, activePrompt, jumpToPrompt } = outline;
+  const { prompts, activePrompt, jumpToPrompt, pendingJumpSeq } = outline;
   const activeSeq = useSyncExternalStore(activePrompt.subscribe, activePrompt.getActiveSeq);
-  const activeIndex = promptIndexOfSeq(prompts, activeSeq);
+  // A jump that is still loading (or revealing) history stands for the position: the counter
+  // shows where it is going, and the arrows step on from there.
+  const shownSeq = pendingJumpSeq ?? activeSeq;
+  const activeIndex = promptIndexOfSeq(prompts, shownSeq);
   const promptSeqs = useMemo(() => prompts.map((prompt) => prompt.seq), [prompts]);
   const lastJump = useRef<PromptJump | null>(null);
+  const pendingJumpSeqRef = useRef(pendingJumpSeq);
+  pendingJumpSeqRef.current = pendingJumpSeq;
 
-  const previousSeq = promptNavigationTarget(promptSeqs, activeSeq, "previous");
-  const nextSeq = promptNavigationTarget(promptSeqs, activeSeq, "next");
+  const previousSeq = promptNavigationTarget(promptSeqs, shownSeq, "previous");
+  const nextSeq = promptNavigationTarget(promptSeqs, shownSeq, "next");
 
   // A tap sent before the transcript reports the last jump's position goes on from that jump,
   // as the Alt+Up / Alt+Down keys do (prompt-navigation.ts).
   const step = useCallback(
     (direction: PromptNavigationDirection) => {
       const now = performance.now();
-      const from = promptNavigationFrom(activePrompt.getActiveSeq(), lastJump.current, now);
+      const from =
+        pendingJumpSeqRef.current ??
+        promptNavigationFrom(activePrompt.getActiveSeq(), lastJump.current, now);
       const target = promptNavigationTarget(promptSeqs, from, direction);
       if (target === null) return;
       lastJump.current = { from: activePrompt.getActiveSeq(), to: target, at: now };
+      tickHaptic();
       jumpToPrompt(target);
     },
     [activePrompt, jumpToPrompt, promptSeqs],
@@ -258,9 +269,18 @@ function PromptPillControl({
               accessibilityHint="Drag up or down to scrub through your prompts"
               testID="prompt-pill-counter"
             >
-              <Text style={styles.counterText} numberOfLines={1}>
-                {promptPillCounterLabel(scrubIndex ?? activeIndex, prompts.length)}
-              </Text>
+              <View style={styles.counterRow}>
+                {pendingJumpSeq !== null && scrubIndex === null ? (
+                  <ThemedLoadingSpinner
+                    size="small"
+                    uniProps={spinnerColor}
+                    accessibilityLabel="Loading the prompt"
+                  />
+                ) : null}
+                <Text style={styles.counterText} numberOfLines={1}>
+                  {promptPillCounterLabel(scrubIndex ?? activeIndex, prompts.length)}
+                </Text>
+              </View>
             </PressHighlight>
           </GestureDetector>
           <PressHighlight
@@ -318,6 +338,11 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[1],
     alignItems: "center",
     justifyContent: "center",
+  },
+  counterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[1],
   },
   counterText: {
     color: theme.colors.foreground,

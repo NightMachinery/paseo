@@ -11,6 +11,15 @@ import { readingRowIndex } from "./reading-row";
 // Following the end mounts an end pin that holds the content end still. A jump detaches first,
 // and scrolls once the commit that removes the pin has landed.
 const DETACH_SETTLE_FRAMES = 2;
+// Rows above a far target may still carry estimated sizes when the jump lands; once they measure,
+// the target moves. The jump re-aims after the layout settles, at most this many times.
+const SETTLE_ATTEMPTS = 3;
+const SETTLE_FRAMES = 2;
+const LANDING_TOLERANCE_PX = 2;
+// The reading line sits this far below the visible top: past the jump's landing inset, so the
+// landed prompt (and not the end of the turn above it, whose bottom is the prompt's top) is the
+// row being read, with half the inset to spare for a landing a few pixels off.
+const READING_LINE_PX = PROMPT_JUMP_TOP_INSET_PX + PROMPT_JUMP_TOP_INSET_PX / 2;
 
 export interface NativePromptJumpInput {
   listRef: RefObject<LegendListRef | null>;
@@ -29,19 +38,39 @@ export interface NativePromptJump {
   scrollToMessage: (messageId: string) => void;
   /** Report the row under the reading line; call after scrolls and layout changes. */
   reportReadingPosition: () => void;
+  /** The reader took the list (a drag began): a landed jump stops naming the row being read. */
+  releaseJumpHold: () => void;
 }
 
 export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJump {
   const { listRef, rows, isActive, topOverlayInset, onReadingPositionChange } = input;
   const frameRef = useRef<number | null>(null);
   const lastReportedRowIdRef = useRef<string | null | undefined>(undefined);
+  // The row a jump landed on. Until the reader drags, it is the row being read, whatever the
+  // geometry says while rows above it measure: the counter then names the prompt the arrow went
+  // to, and the next arrow steps from it.
+  const jumpHoldRowIdRef = useRef<string | null>(null);
 
-  useEffect(
-    () => () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-    },
-    [],
-  );
+  const cancelFrame = () => {
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+  };
+
+  useEffect(() => cancelFrame, []);
+
+  const publishRow = (rowId: string | null) => {
+    if (!onReadingPositionChange || rowId === lastReportedRowIdRef.current) return;
+    lastReportedRowIdRef.current = rowId;
+    onReadingPositionChange(rowId);
+  };
+
+  const releaseJumpHold = useStableEvent(() => {
+    if (jumpHoldRowIdRef.current === null) return;
+    jumpHoldRowIdRef.current = null;
+    cancelFrame();
+  });
 
   // The jump puts the message's top this far below the visible top, the web viewport's landing
   // inset; the reading line sits half of it lower than the visible top, so the landed message,
@@ -55,7 +84,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     const state = list.getState();
     const anchorTop: number | undefined = state.positionByKey(anchor.key);
     if (anchorTop === undefined) return;
-    const readingLine = anchorTop + anchor.offset + topOverlayInset + PROMPT_JUMP_TOP_INSET_PX / 2;
+    const readingLine = anchorTop + anchor.offset + topOverlayInset + READING_LINE_PX;
     const index = readingRowIndex(
       rows.length,
       (rowIndex) => {
@@ -66,40 +95,25 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
       },
       readingLine,
     );
-    const rowId = index === null ? null : (rows[index]?.id ?? null);
-    if (rowId === lastReportedRowIdRef.current) return;
-    lastReportedRowIdRef.current = rowId;
-    onReadingPositionChange(rowId);
+    publishRow(index === null ? null : (rows[index]?.id ?? null));
   });
 
-  const scrollToRow = useStableEvent((rowId: string) => {
+  /** How far the row's top sits from where a jump lands it; undefined before it is placed. */
+  const landingError = (rowId: string): number | undefined => {
     const list = listRef.current;
-    if (!list) return;
-    input.onBeforeScroll();
-    list.cancelScroll();
-    void list.scrollToKey({
-      key: rowId,
-      animated: false,
-      viewPosition: 0,
-      viewOffset: topOverlayInset + PROMPT_JUMP_TOP_INSET_PX,
-    });
-  });
+    const anchor = list?.anchorVisibleContent({ hold: false });
+    if (!list || !anchor) return undefined;
+    const state = list.getState();
+    const anchorTop: number | undefined = state.positionByKey(anchor.key);
+    const rowTop: number | undefined = state.positionByKey(rowId);
+    if (anchorTop === undefined || rowTop === undefined) return undefined;
+    const viewportTop = anchorTop + anchor.offset;
+    return rowTop - (viewportTop + topOverlayInset + PROMPT_JUMP_TOP_INSET_PX);
+  };
 
-  const scrollToMessage = useStableEvent((messageId: string) => {
-    if (!isActive) return;
-    // An assistant message spans several rows; the first is its top. A prompt is one row.
-    const row = rows.find((item) => getStreamItemMessageId(item) === messageId);
-    if (!row) return;
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
-    }
-    if (!input.isFollowingEnd()) {
-      scrollToRow(row.id);
-      return;
-    }
-    input.detach();
-    let framesLeft = DETACH_SETTLE_FRAMES;
+  const afterFrames = (frames: number, run: () => void) => {
+    cancelFrame();
+    let framesLeft = frames;
     const tick = () => {
       framesLeft -= 1;
       if (framesLeft > 0) {
@@ -107,10 +121,51 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
         return;
       }
       frameRef.current = null;
-      scrollToRow(row.id);
+      run();
     };
     frameRef.current = requestAnimationFrame(tick);
+  };
+
+  const scrollToRow = useStableEvent((rowId: string, attemptsLeft: number) => {
+    const list = listRef.current;
+    if (!list || jumpHoldRowIdRef.current !== rowId) return;
+    input.onBeforeScroll();
+    list.cancelScroll();
+    void list
+      .scrollToKey({
+        key: rowId,
+        animated: false,
+        viewPosition: 0,
+        viewOffset: topOverlayInset + PROMPT_JUMP_TOP_INSET_PX,
+      })
+      .then(() => {
+        if (attemptsLeft <= 0 || jumpHoldRowIdRef.current !== rowId) return undefined;
+        afterFrames(SETTLE_FRAMES, () => {
+          const error = landingError(rowId);
+          // A target near the end cannot reach the landing line; the end clamps it every time.
+          if (error === undefined || Math.abs(error) <= LANDING_TOLERANCE_PX) return;
+          scrollToRow(rowId, attemptsLeft - 1);
+        });
+        return undefined;
+      })
+      .catch(() => undefined);
   });
 
-  return { scrollToMessage, reportReadingPosition };
+  const scrollToMessage = useStableEvent((messageId: string) => {
+    if (!isActive) return;
+    // An assistant message spans several rows; the first is its top. A prompt is one row.
+    const row = rows.find((item) => getStreamItemMessageId(item) === messageId);
+    if (!row) return;
+    cancelFrame();
+    jumpHoldRowIdRef.current = row.id;
+    publishRow(row.id);
+    if (!input.isFollowingEnd()) {
+      scrollToRow(row.id, SETTLE_ATTEMPTS);
+      return;
+    }
+    input.detach();
+    afterFrames(DETACH_SETTLE_FRAMES, () => scrollToRow(row.id, SETTLE_ATTEMPTS));
+  });
+
+  return { scrollToMessage, reportReadingPosition, releaseJumpHold };
 }
