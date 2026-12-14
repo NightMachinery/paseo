@@ -173,6 +173,13 @@ describe("PromptPill on a narrow web pane", () => {
 
     await click(byTestId("prompt-pill-counter"));
     await vi.waitFor(() => expect(byTestId("prompt-list-row-4")).not.toBeNull());
+    const listedNumbers = () =>
+      Array.from(document.querySelectorAll('[data-testid^="prompt-list-row-"]')).map((row) =>
+        row.getAttribute("data-testid")?.slice("prompt-list-row-".length),
+      );
+    expect(listedNumbers()).toEqual(["4", "3", "2", "1"]);
+    await click(byTestId("prompt-list-sort"));
+    await vi.waitFor(() => expect(listedNumbers()).toEqual(["1", "2", "3", "4"]));
     expect(byTestId("prompt-list-row-2")?.getAttribute("aria-label")).toBe("Prompt 2, being read");
     expect(byTestId("prompt-list-row-1")?.getAttribute("aria-label")).toBe("Prompt 1");
 

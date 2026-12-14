@@ -1,20 +1,31 @@
 // YPaseo fork: see YPASEO.md ("Prompt pill"). The sheet the pill's counter opens: every prompt
-// you sent, numbered, with a two-line preview, the one being read marked, and a filter box.
+// you sent, numbered, with a two-line preview, the one being read marked, a filter box, and a
+// sort toggle (newest first by default).
 // Rows have one fixed height so the virtualized list can open scrolled to the current prompt.
 import { memo, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { Text, View, type ListRenderItemInfo } from "react-native";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { StyleSheet } from "react-native-unistyles";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react-native";
 import {
   AdaptiveModalSheet,
   FULL_SHEET_SNAP_POINTS,
   SHEET_HORIZONTAL_PADDING_SCALE,
+  SheetHeaderIconButton,
   SheetHeaderSubtitle,
   type SheetHeader,
 } from "@/components/adaptive-modal-sheet";
 import { FlatList } from "@/components/ui/scroll-view";
 import type { ChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
-import { filterPromptRows, singleLinePreview, type PromptListRow } from "./model";
+import {
+  DEFAULT_PROMPT_LIST_ORDER,
+  filterPromptRows,
+  orderPromptRows,
+  promptListInitialIndex,
+  singleLinePreview,
+  type PromptListOrder,
+  type PromptListRow,
+} from "./model";
 
 const ROW_HEIGHT = 64;
 const NUMBER_COLUMN_WIDTH = 36;
@@ -49,11 +60,32 @@ export function PromptListSheet({
   const { prompts, activePrompt, jumpToPrompt } = outline;
   const activeSeq = useSyncExternalStore(activePrompt.subscribe, activePrompt.getActiveSeq);
   const [filter, setFilter] = useState("");
-  const rows = useMemo(() => filterPromptRows(prompts, filter), [prompts, filter]);
+  // Kept while the pill can show, so a chosen order holds across openings.
+  const [order, setOrder] = useState<PromptListOrder>(DEFAULT_PROMPT_LIST_ORDER);
+  const rows = useMemo(
+    () => orderPromptRows(filterPromptRows(prompts, filter), order),
+    [prompts, filter, order],
+  );
+  const toggleOrder = useCallback(
+    () => setOrder((current) => (current === "newest-first" ? "oldest-first" : "newest-first")),
+    [],
+  );
   const header = useMemo<SheetHeader>(
     () => ({
       title: "Your prompts",
-      subtitle: <SheetHeaderSubtitle text={`${prompts.length} in this chat`} />,
+      subtitle: (
+        <SheetHeaderSubtitle
+          text={`${prompts.length} in this chat, ${order === "newest-first" ? "newest" : "oldest"} first`}
+        />
+      ),
+      actions: (
+        <SheetHeaderIconButton
+          icon={order === "newest-first" ? ArrowDownWideNarrow : ArrowUpNarrowWide}
+          label={order === "newest-first" ? "Show oldest first" : "Show newest first"}
+          onPress={toggleOrder}
+          testID="prompt-list-sort"
+        />
+      ),
       search: {
         onChange: setFilter,
         placeholder: "Filter prompts",
@@ -61,7 +93,7 @@ export function PromptListSheet({
         testID: "prompt-list-filter",
       },
     }),
-    [prompts.length, visible],
+    [order, prompts.length, toggleOrder, visible],
   );
   const handleDismiss = useCallback(() => setFilter(""), []);
   const handleSelect = useCallback(
@@ -72,8 +104,7 @@ export function PromptListSheet({
     [jumpToPrompt, onClose],
   );
   // Opens on the prompt being read, with two rows before it, so the ones before it show too.
-  const openedAtIndex = prompts.findIndex((prompt) => prompt.seq === openedAtSeq);
-  const initialScrollIndex = openedAtIndex > 2 ? openedAtIndex - 2 : undefined;
+  const initialScrollIndex = promptListInitialIndex(rows, openedAtSeq);
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<PromptListRow>) => (
@@ -103,7 +134,7 @@ export function PromptListSheet({
           <Text style={styles.empty}>No prompt matches the filter</Text>
         ) : (
           <FlatList
-            key={openKey}
+            key={`${openKey}:${order}`}
             data={rows}
             renderItem={renderItem}
             keyExtractor={rowKey}

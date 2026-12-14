@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { promptNavigationTarget } from "../prompt-navigation";
 import {
   filterPromptRows,
+  orderPromptRows,
+  promptListInitialIndex,
   promptIndexOfSeq,
   promptPillCounterLabel,
   SCRUB_MAX_STEP_PX,
@@ -139,5 +141,22 @@ describe("filterPromptRows", () => {
     expect(singleLinePreview("  Add tests for\nthe   login flow ")).toBe(
       "Add tests for the login flow",
     );
+  });
+});
+
+describe("prompt list order", () => {
+  it("lists newest first, keeping the chat's numbers", () => {
+    const rows = filterPromptRows(prompts, "");
+    expect(orderPromptRows(rows, "newest-first").map((row) => row.number)).toEqual([4, 3, 2, 1]);
+    expect(orderPromptRows(rows, "oldest-first").map((row) => row.number)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("opens two rows before the prompt being read, in the order shown", () => {
+    const many = Array.from({ length: 10 }, (_, index) => prompt(index * 2, `p${index}`));
+    const rows = filterPromptRows(many, "");
+    expect(promptListInitialIndex(orderPromptRows(rows, "oldest-first"), 14)).toBe(5);
+    expect(promptListInitialIndex(orderPromptRows(rows, "newest-first"), 14)).toBe(undefined);
+    expect(promptListInitialIndex(orderPromptRows(rows, "newest-first"), 2)).toBe(6);
+    expect(promptListInitialIndex(rows, 999)).toBeUndefined();
   });
 });

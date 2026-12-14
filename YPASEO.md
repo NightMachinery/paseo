@@ -663,7 +663,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   rail for wide web panes only. A pill above the composer, right of jump-to-latest, shows
   `▲ 3/12 ▼` once you scroll away from the end of a chat with at least two prompts: the
   arrows go to the previous / next prompt, a tap on the counter opens a sheet listing every
-  prompt (filterable, the current one marked), and a vertical drag on the counter scrubs
+  prompt (newest first by default, with a sort toggle; filterable; the current one marked),
+  and a vertical drag on the counter scrubs
   through them with a preview bubble and a haptic tick per prompt (native), jumping on
   release. It shows on Android and iOS, and on web only where the rail does not (panes
   narrower than 918 px), and follows the Chat Outline setting. Native gained the plumbing
@@ -680,6 +681,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   handle, `reportReadingPosition` in `handleScroll` and `handleContentSizeChange`,
   `releaseJumpHold` in `handleScrollBeginDrag` and `scrollToBottom`),
   `agent-stream/view.tsx` (`usePromptOutlineEnabled` feeding `useChatOutline`, and
-  `<PromptPill>` after `ScrollToBottomButton`) and `ChevronUp` in
-  `packages/app/test-stubs/lucide-react-native.ts`. Fork only; upstream not yet asked.
+  `<PromptPill>` after `ScrollToBottomButton`) and `ChevronUp`, `ArrowDownWideNarrow` and
+  `ArrowUpNarrowWide` in `packages/app/test-stubs/lucide-react-native.ts`. Fork only;
+  upstream not yet asked.
   Drop when upstream ships prompt navigation on mobile.

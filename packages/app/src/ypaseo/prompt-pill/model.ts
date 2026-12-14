@@ -125,6 +125,38 @@ export function filterPromptRows(
   return rows;
 }
 
+/** The order the prompt sheet lists prompts in. It opens newest first, where a chat's work is. */
+export type PromptListOrder = "newest-first" | "oldest-first";
+export const DEFAULT_PROMPT_LIST_ORDER: PromptListOrder = "newest-first";
+
+/** Rows (in chat order, as filterPromptRows returns them) in the order the sheet shows. */
+export function orderPromptRows(
+  rows: readonly PromptListRow[],
+  order: PromptListOrder,
+): PromptListRow[] {
+  if (order === "oldest-first") {
+    return [...rows];
+  }
+  // A loop rather than toReversed, which not every Hermes the app ships on provides.
+  const reversed: PromptListRow[] = [];
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    reversed.push(rows[index]!);
+  }
+  return reversed;
+}
+
+/**
+ * Where the sheet opens: the row of the prompt being read, with two rows before it so the ones
+ * that lead to it show too. Undefined (the list's top) when that prompt is near the top or absent.
+ */
+export function promptListInitialIndex(
+  rows: readonly PromptListRow[],
+  openedAtSeq: number | null,
+): number | undefined {
+  const index = rows.findIndex((row) => row.prompt.seq === openedAtSeq);
+  return index > 2 ? index - 2 : undefined;
+}
+
 /** A preview on one line, for the scrub bubble: whitespace runs collapse to one space. */
 export function singleLinePreview(preview: string): string {
   return preview.replace(/\s+/g, " ").trim();
