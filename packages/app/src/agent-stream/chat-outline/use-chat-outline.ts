@@ -21,6 +21,8 @@ interface PendingPromptJump {
   seq: number;
   fetchSettled: boolean;
   hasScrolled: boolean;
+  // YPaseo fork: see YPASEO.md ("Prompt pill"). The fetch failed and already reported it.
+  fetchFailed?: boolean;
 }
 
 export interface UseChatOutlineInput {
@@ -180,11 +182,17 @@ export function useChatOutline({
       });
       return;
     }
-    if (pendingJump.fetchSettled) setPendingJump(null);
+    if (pendingJump.fetchSettled) {
+      setPendingJump(null);
+      // YPaseo fork: see YPASEO.md ("Prompt pill"). A window that loaded without the prompt
+      // says so, rather than leaving the jump to end without a sign.
+      if (!pendingJump.fetchFailed && !pendingJump.hasScrolled) onJumpError();
+    }
   }, [
     loadedHead,
     loadedTail,
     mountedHistoryMessageIds,
+    onJumpError,
     pendingJump,
     revealLoadedMessage,
     viewportRef,
@@ -212,15 +220,19 @@ export function useChatOutline({
     setPendingJump({ requestId, seq, fetchSettled: false, hasScrolled: false });
     void getHostRuntimeStore()
       .fetchAgentTimeline(serverId, agentId, planTimelinePromptJump({ epoch: index.epoch, seq }))
+      .then(() => false)
       .catch((error: unknown) => {
         console.warn("Failed to load a Chat outline window", error);
-        onJumpError();
+        // A superseded jump's failure is not the reader's concern any more.
+        if (requestId === nextJumpRequestIdRef.current) onJumpError();
+        return true;
       })
-      .finally(() => {
+      .then((fetchFailed) => {
         setPendingJump((current) => {
           if (current?.requestId !== requestId) return current;
-          return { ...current, fetchSettled: true };
+          return { ...current, fetchSettled: true, fetchFailed };
         });
+        return undefined;
       });
   });
 

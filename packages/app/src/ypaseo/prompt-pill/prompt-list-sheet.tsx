@@ -168,7 +168,7 @@ const PromptListRowView = memo(function PromptListRowView({
       highlightStyle={styles.rowPressed}
       onPress={handlePress}
       accessibilityRole="button"
-      accessibilityLabel={`Prompt ${row.number}${isActive ? ", being read" : ""}`}
+      accessibilityLabel={`Prompt ${row.number}${isActive ? ", being read" : ""}: ${singleLinePreview(row.prompt.preview)}`}
       accessibilityState={isActive ? SELECTED_STATE : UNSELECTED_STATE}
       testID={`prompt-list-row-${row.number}`}
     >

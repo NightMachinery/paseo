@@ -675,8 +675,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   loading history shows a spinner in the counter (`pendingJumpSeq` from `useChatOutline`).
   Code: `packages/app/src/ypaseo/prompt-pill/`;
   the arrows reuse `ypaseo/prompt-navigation.ts`. Upstream lines touched:
-  `agent-stream/chat-outline/use-chat-outline.ts` (the `isWeb` guard on the index fetch, and
-  `pendingJumpSeq` on `ChatOutline`),
+  `agent-stream/chat-outline/use-chat-outline.ts` (the `isWeb` guard on the index fetch,
+  `pendingJumpSeq` on `ChatOutline`, and the history-load toast when a jump's window loads
+  without its prompt, where upstream ended the jump silently),
   `agent-stream/strategy-native.tsx` (`useNativePromptJump`, `scrollToMessage` on the
   handle, `reportReadingPosition` in `handleScroll` and `handleContentSizeChange`,
   `releaseJumpHold` in `handleScrollBeginDrag` and `scrollToBottom`),

@@ -91,7 +91,10 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
         const top: number | undefined = state.positionAtIndex(rowIndex);
         if (top === undefined) return undefined;
         const height: number | undefined = state.sizeAtIndex(rowIndex);
-        return { top, height: height ?? 0 };
+        if (height !== undefined) return { top, height };
+        // Not measured yet: rows are contiguous, so it ends where the next one starts.
+        const nextTop: number | undefined = state.positionAtIndex(rowIndex + 1);
+        return nextTop === undefined ? undefined : { top, height: Math.max(0, nextTop - top) };
       },
       readingLine,
     );
@@ -128,7 +131,8 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
 
   const scrollToRow = useStableEvent((rowId: string, attemptsLeft: number) => {
     const list = listRef.current;
-    if (!list || jumpHoldRowIdRef.current !== rowId) return;
+    // A drag, a jump to the latest or a newer jump took over, or the pane went inactive.
+    if (!list || !isActive || jumpHoldRowIdRef.current !== rowId) return;
     input.onBeforeScroll();
     list.cancelScroll();
     void list

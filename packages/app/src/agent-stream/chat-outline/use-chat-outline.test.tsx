@@ -255,6 +255,35 @@ describe("useChatOutline", () => {
     await waitFor(() => expect(onJumpError).toHaveBeenCalledOnce());
   });
 
+  // YPaseo fork: see YPASEO.md ("Prompt pill").
+  it("reports an unloaded prompt jump whose window loads without the prompt, once", async () => {
+    runtime.listAgentTimelinePrompts.mockResolvedValue({
+      epoch: "epoch-1",
+      prompts: [{ seq: 1, timestamp: new Date(1).toISOString(), preview: "prompt" }],
+    });
+    runtime.fetchAgentTimeline.mockResolvedValue(undefined);
+    const onJumpError = vi.fn();
+    const viewportRef = createRef<StreamViewportHandle>();
+    const { result } = renderHook(() =>
+      useChatOutline({
+        agentId: "agent-1",
+        serverId: "server-1",
+        timelineEpoch: "epoch-1",
+        tail: [],
+        head: [],
+        enabled: true,
+        viewportRef,
+        onJumpError,
+      }),
+    );
+    await waitFor(() => expect(result.current.prompts).toHaveLength(1));
+    act(() => result.current.jumpToPrompt(1));
+    expect(result.current.pendingJumpSeq).toBe(1);
+
+    await waitFor(() => expect(result.current.pendingJumpSeq).toBeNull());
+    expect(onJumpError).toHaveBeenCalledTimes(1);
+  });
+
   it("reveals an already-loaded older prompt before scrolling to it", async () => {
     runtime.listAgentTimelinePrompts.mockResolvedValue({
       epoch: "epoch-1",

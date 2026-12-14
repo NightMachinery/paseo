@@ -180,8 +180,12 @@ describe("PromptPill on a narrow web pane", () => {
     expect(listedNumbers()).toEqual(["4", "3", "2", "1"]);
     await click(byTestId("prompt-list-sort"));
     await vi.waitFor(() => expect(listedNumbers()).toEqual(["1", "2", "3", "4"]));
-    expect(byTestId("prompt-list-row-2")?.getAttribute("aria-label")).toBe("Prompt 2, being read");
-    expect(byTestId("prompt-list-row-1")?.getAttribute("aria-label")).toBe("Prompt 1");
+    expect(byTestId("prompt-list-row-2")?.getAttribute("aria-label")).toBe(
+      "Prompt 2, being read: Add tests for the login flow",
+    );
+    expect(byTestId("prompt-list-row-1")?.getAttribute("aria-label")).toBe(
+      "Prompt 1: Fix the login bug on Android",
+    );
 
     const filter = byTestId("prompt-list-filter") as HTMLInputElement | null;
     expect(filter).not.toBeNull();
