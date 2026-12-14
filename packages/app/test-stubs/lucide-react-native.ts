@@ -31,6 +31,7 @@ export const CheckCircle2 = StubIcon;
 export const ChevronDown = StubIcon;
 export const ChevronLeft = StubIcon;
 export const ChevronRight = StubIcon;
+export const ChevronUp = StubIcon; // YPaseo fork: see YPASEO.md ("Prompt pill")
 export const CircleAlert = StubIcon;
 export const CircleCheck = StubIcon;
 export const CircleDot = StubIcon;

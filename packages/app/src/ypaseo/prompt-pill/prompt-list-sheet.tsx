@@ -1,0 +1,208 @@
+// YPaseo fork: see YPASEO.md ("Prompt pill"). The sheet the pill's counter opens: every prompt
+// you sent, numbered, with a two-line preview, the one being read marked, and a filter box.
+// Rows have one fixed height so the virtualized list can open scrolled to the current prompt.
+import { memo, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { Text, View, type ListRenderItemInfo } from "react-native";
+import { PressHighlight } from "@/components/ui/press-highlight";
+import { StyleSheet } from "react-native-unistyles";
+import {
+  AdaptiveModalSheet,
+  FULL_SHEET_SNAP_POINTS,
+  SHEET_HORIZONTAL_PADDING_SCALE,
+  SheetHeaderSubtitle,
+  type SheetHeader,
+} from "@/components/adaptive-modal-sheet";
+import { FlatList } from "@/components/ui/scroll-view";
+import type { ChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
+import { filterPromptRows, singleLinePreview, type PromptListRow } from "./model";
+
+const ROW_HEIGHT = 64;
+const NUMBER_COLUMN_WIDTH = 36;
+const SELECTED_STATE = Object.freeze({ selected: true });
+const UNSELECTED_STATE = Object.freeze({ selected: false });
+
+export interface PromptListSheetProps {
+  visible: boolean;
+  outline: ChatOutline;
+  /** The prompt being read when the sheet opened; the list opens scrolled to it. */
+  openedAtSeq: number | null;
+  /** Changes on every opening, so the list remounts at the opening position. */
+  openKey: number;
+  onClose: () => void;
+}
+
+function rowKey(row: PromptListRow): string {
+  return String(row.prompt.seq);
+}
+
+function getItemLayout(_data: ArrayLike<PromptListRow> | null | undefined, index: number) {
+  return { length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index };
+}
+
+export function PromptListSheet({
+  visible,
+  outline,
+  openedAtSeq,
+  openKey,
+  onClose,
+}: PromptListSheetProps) {
+  const { prompts, activePrompt, jumpToPrompt } = outline;
+  const activeSeq = useSyncExternalStore(activePrompt.subscribe, activePrompt.getActiveSeq);
+  const [filter, setFilter] = useState("");
+  const rows = useMemo(() => filterPromptRows(prompts, filter), [prompts, filter]);
+  const header = useMemo<SheetHeader>(
+    () => ({
+      title: "Your prompts",
+      subtitle: <SheetHeaderSubtitle text={`${prompts.length} in this chat`} />,
+      search: {
+        onChange: setFilter,
+        placeholder: "Filter prompts",
+        resetKey: visible ? "open" : "closed",
+        testID: "prompt-list-filter",
+      },
+    }),
+    [prompts.length, visible],
+  );
+  const handleDismiss = useCallback(() => setFilter(""), []);
+  const handleSelect = useCallback(
+    (seq: number) => {
+      onClose();
+      jumpToPrompt(seq);
+    },
+    [jumpToPrompt, onClose],
+  );
+  // Opens on the prompt being read, with two rows before it, so the ones before it show too.
+  const openedAtIndex = prompts.findIndex((prompt) => prompt.seq === openedAtSeq);
+  const initialScrollIndex = openedAtIndex > 2 ? openedAtIndex - 2 : undefined;
+
+  const renderItem = useCallback(
+    ({ item }: ListRenderItemInfo<PromptListRow>) => (
+      <PromptListRowView
+        row={item}
+        isActive={item.prompt.seq === activeSeq}
+        onSelect={handleSelect}
+      />
+    ),
+    [activeSeq, handleSelect],
+  );
+
+  return (
+    <AdaptiveModalSheet
+      header={header}
+      visible={visible}
+      onClose={onClose}
+      onDismiss={handleDismiss}
+      scrollable={false}
+      snapPoints={FULL_SHEET_SNAP_POINTS}
+      desktopHeight="85%"
+      contentStyle={styles.sheetBody}
+      testID="prompt-list-sheet"
+    >
+      <View style={styles.list}>
+        {rows.length === 0 ? (
+          <Text style={styles.empty}>No prompt matches the filter</Text>
+        ) : (
+          <FlatList
+            key={openKey}
+            data={rows}
+            renderItem={renderItem}
+            keyExtractor={rowKey}
+            getItemLayout={getItemLayout}
+            initialScrollIndex={filter === "" ? initialScrollIndex : undefined}
+            extraData={activeSeq}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={20}
+            windowSize={7}
+            testID="prompt-list"
+          />
+        )}
+      </View>
+    </AdaptiveModalSheet>
+  );
+}
+
+const PromptListRowView = memo(function PromptListRowView({
+  row,
+  isActive,
+  onSelect,
+}: {
+  row: PromptListRow;
+  isActive: boolean;
+  onSelect: (seq: number) => void;
+}) {
+  const handlePress = useCallback(() => onSelect(row.prompt.seq), [onSelect, row.prompt.seq]);
+  return (
+    <PressHighlight
+      style={isActive ? styles.rowActiveFull : styles.row}
+      highlightStyle={styles.rowPressed}
+      onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={`Prompt ${row.number}${isActive ? ", being read" : ""}`}
+      accessibilityState={isActive ? SELECTED_STATE : UNSELECTED_STATE}
+      testID={`prompt-list-row-${row.number}`}
+    >
+      <Text style={[styles.number, isActive && styles.numberActive]}>{row.number}</Text>
+      <Text style={styles.preview} numberOfLines={2}>
+        {singleLinePreview(row.prompt.preview)}
+      </Text>
+    </PressHighlight>
+  );
+});
+
+const styles = StyleSheet.create((theme) => ({
+  // Rows own their horizontal rail, so the sheet's own inset is zeroed.
+  sheetBody: {
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    gap: 0,
+  },
+  list: {
+    flex: 1,
+    minHeight: 0,
+  },
+  row: {
+    height: ROW_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
+    paddingHorizontal: theme.spacing[SHEET_HORIZONTAL_PADDING_SCALE],
+    borderLeftWidth: 3,
+    borderLeftColor: "transparent",
+  },
+  rowActiveFull: {
+    height: ROW_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
+    paddingHorizontal: theme.spacing[SHEET_HORIZONTAL_PADDING_SCALE],
+    borderLeftWidth: 3,
+    backgroundColor: theme.colors.surface1,
+    borderLeftColor: theme.colors.accent,
+  },
+  rowPressed: {
+    backgroundColor: theme.colors.surface2,
+  },
+  number: {
+    width: NUMBER_COLUMN_WIDTH,
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    fontVariant: ["tabular-nums"],
+  },
+  numberActive: {
+    color: theme.colors.foreground,
+    fontWeight: theme.fontWeight.medium,
+  },
+  preview: {
+    flex: 1,
+    minWidth: 0,
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.base,
+  },
+  empty: {
+    paddingHorizontal: theme.spacing[SHEET_HORIZONTAL_PADDING_SCALE],
+    paddingVertical: theme.spacing[4],
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.base,
+  },
+}));

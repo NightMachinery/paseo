@@ -65,6 +65,8 @@ import {
   createHistoryStartSettleScheduler,
   type HistoryStartSettleScheduler,
 } from "./history-start-settle-scheduler";
+// YPaseo fork: see YPASEO.md ("Prompt pill").
+import { useNativePromptJump } from "@/ypaseo/prompt-pill/use-native-prompt-jump";
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const foregroundMutedColorMapping = (theme: Theme) => ({
@@ -151,6 +153,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     revealInitialHistory,
     onInitialHistoryVisibilityChange,
     onNearBottomChange,
+    onReadingPositionChange,
     onNearHistoryStart,
     isLoadingOlderHistory,
     hasOlderHistory,
@@ -450,6 +453,20 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     [pinsEnd],
   );
   const topOverlayInset = useStreamTopOverlayInset();
+  // YPaseo fork: see YPASEO.md ("Prompt pill").
+  const promptJump = useNativePromptJump({
+    listRef,
+    rows,
+    isActive,
+    topOverlayInset,
+    isFollowingEnd: () => bottomAnchorController.mode === "sticky-bottom",
+    detach: () => bottomAnchorController.detachByUser(),
+    onBeforeScroll: () => {
+      programmaticScrollEventBudgetRef.current = 0;
+      cancelDisclosureHold();
+    },
+    onReadingPositionChange,
+  });
   // No keyboard inset: one committed after the keyboard settles moves every row when the end pin is
   // not holding the offset (docs/agent-stream-disclosure.md).
   const listContentContainerStyle = useMemo(
@@ -483,6 +500,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         bottomAnchorController.prepareForStickyViewportChange();
       },
       holdRow,
+      scrollToMessage: promptJump.scrollToMessage, // YPaseo fork: see YPASEO.md
     };
     viewportRef.current = handle;
     return () => {
@@ -490,7 +508,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         viewportRef.current = null;
       }
     };
-  }, [agentId, bottomAnchorController, holdRow, viewportRef]);
+  }, [agentId, bottomAnchorController, holdRow, promptJump.scrollToMessage, viewportRef]);
 
   // The scroll-to-bottom button shows whenever following would not resume on its own. A detached
   // list resumes only from the end, so the button shows anywhere short of it. While following, the
@@ -559,6 +577,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
 
     const nearBottom = isScrollEventNearBottom(event);
     publishNearBottom();
+    promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
 
     evaluateHistoryStart();
 
@@ -672,6 +691,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     };
     endHold?.distance.noteContentSize(streamViewportMetricsRef.current);
     bottomAnchorController.handleContentSizeChange();
+    promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
     // Content growing below a detached viewport moves the end away without a scroll event.
     if (
       bottomAnchorController.mode === "detached" &&

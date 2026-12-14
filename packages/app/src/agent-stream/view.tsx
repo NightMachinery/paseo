@@ -1,5 +1,7 @@
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
 import { usePromptNavigationKeys } from "@/ypaseo/prompt-navigation-keys";
+import { PromptPill } from "@/ypaseo/prompt-pill/prompt-pill"; // YPaseo fork: see YPASEO.md
+import { usePromptOutlineEnabled } from "@/ypaseo/prompt-pill/use-outline-enabled";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
   forwardRef,
@@ -627,13 +629,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     }, [baseRenderModel.segments.liveHead, mountedHistoryMessageIds]);
     const outlineRail = useChatOutlineRail();
     const outlineInset = outlineRail.inset;
+    // YPaseo fork: see YPASEO.md ("Prompt pill"). Native has no rail but needs the index.
+    const outlineEnabled = usePromptOutlineEnabled(resolvedServerId, outlineRail.enabled);
     const chatOutline = useChatOutline({
       agentId,
       serverId: resolvedServerId,
       timelineEpoch,
       tail: effectiveStreamItems,
       head: effectiveStreamHead,
-      enabled: outlineRail.enabled,
+      enabled: outlineEnabled, // YPaseo fork: see YPASEO.md
       viewportRef,
       onJumpError: handleTimelineHistoryLoadError,
       mountedHistoryMessageIds,
@@ -1277,6 +1281,15 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               isTimelineDetached={isTimelineDetached}
               bottomOffset={scrollToBottomOffset}
               onPress={scrollToBottom}
+            />
+            {/* YPaseo fork: see YPASEO.md ("Prompt pill"). */}
+            <PromptPill
+              outline={chatOutline}
+              outlineEnabled={outlineEnabled}
+              railShown={outlineInset > 0}
+              nearBottom={nearBottom}
+              isTimelineDetached={isTimelineDetached}
+              bottomOffset={scrollToBottomOffset}
             />
           </AssistantSelectionCopySurface>
         </ToolCallSheetProvider>

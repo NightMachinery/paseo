@@ -658,3 +658,22 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   upstream makes root watch setup non-blocking. Merge conflicts are likely in
   `workspace-reconciliation-service.ts` (`syncProjectRootWatches` was split into
   `installRootWatch`).
+
+- **Prompt pill: prompt navigation on phones and narrow panes.** Upstream's Chat Outline is a
+  rail for wide web panes only. A pill above the composer, right of jump-to-latest, shows
+  `▲ 3/12 ▼` once you scroll away from the end of a chat with at least two prompts: the
+  arrows go to the previous / next prompt, a tap on the counter opens a sheet listing every
+  prompt (filterable, the current one marked), and a vertical drag on the counter scrubs
+  through them with a preview bubble and a haptic tick per prompt (native), jumping on
+  release. It shows on Android and iOS, and on web only where the rail does not (panes
+  narrower than 918 px), and follows the Chat Outline setting. Native gained the plumbing
+  the rail had on web: the prompt index fetch, `scrollToMessage` (LegendList `scrollToKey`,
+  prompt at the top) and reading-position reports. Code: `packages/app/src/ypaseo/prompt-pill/`;
+  the arrows reuse `ypaseo/prompt-navigation.ts`. Upstream lines touched:
+  `agent-stream/chat-outline/use-chat-outline.ts` (the `isWeb` guard on the index fetch),
+  `agent-stream/strategy-native.tsx` (`useNativePromptJump`, `scrollToMessage` on the
+  handle, `reportReadingPosition` in `handleScroll` and `handleContentSizeChange`),
+  `agent-stream/view.tsx` (`usePromptOutlineEnabled` feeding `useChatOutline`, and
+  `<PromptPill>` after `ScrollToBottomButton`) and `ChevronUp` in
+  `packages/app/test-stubs/lucide-react-native.ts`. Fork only; upstream not yet asked.
+  Drop when upstream ships prompt navigation on mobile.
