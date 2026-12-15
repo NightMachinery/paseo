@@ -8,7 +8,13 @@ import { useStableEvent } from "@/hooks/use-stable-event";
 import { PROMPT_JUMP_TOP_INSET_PX } from "@/agent-stream/prompt-jump-settle";
 import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import { readingRowIndex } from "./reading-row";
-import { createHiddenPlacement, isNearPromptJump, waitForQuietLayout } from "./hidden-placement";
+import {
+  createHiddenPlacement,
+  isNearPromptJump,
+  waitForQuietLayout,
+  type HiddenPlacementEnd,
+} from "./hidden-placement";
+import { createLandingGuard } from "./landing-guard";
 
 // Following the end mounts an end pin that holds the content end still. A jump detaches first,
 // and scrolls once the commit that removes the pin has landed.
@@ -83,6 +89,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
 
   const releaseJumpHold = useStableEvent(() => {
     placement.cancel();
+    landingGuard.cancel();
     if (jumpHoldRowIdRef.current === null) return;
     jumpHoldRowIdRef.current = null;
     cancelFrame();
@@ -95,7 +102,14 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   const reportReadingPosition = useStableEvent(() => {
     // A jump already named its target. Until it lands (the end pin detaching, the list absorbing a
     // reveal, a hidden placement) the scrolls it passes through are not reading.
-    if (!onReadingPositionChange || !isActive || isLandingRef.current || placement.isActive()) {
+    // The landing guard holds the target on its line too, through any layout it corrects.
+    if (
+      !onReadingPositionChange ||
+      !isActive ||
+      isLandingRef.current ||
+      placement.isActive() ||
+      landingGuard.rowId() !== null
+    ) {
       return;
     }
     const list = listRef.current;
@@ -210,6 +224,33 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   const isListAtEnd = useStableEvent(
     () => (listRef.current?.getState().distanceFromEnd ?? 0) <= END_TOLERANCE_PX,
   );
+  const guardLandingError = useStableEvent((rowId: string) => landingError(rowId));
+  const guardScrollBy = useStableEvent((delta: number): Promise<void> => {
+    const list = listRef.current;
+    return list && isActive ? scrollBy(list, delta) : Promise.resolve();
+  });
+  const guardDataVersion = useStableEvent(() => listRef.current?.getState().data.length ?? 0);
+  const [landingGuard] = useState(() =>
+    createLandingGuard({
+      requestFrame: (callback) => requestAnimationFrame(callback),
+      cancelFrame: (frameId) => cancelAnimationFrame(frameId),
+      now: () => performance.now(),
+      landingError: guardLandingError,
+      isAtEnd: isListAtEnd,
+      scrollBy: guardScrollBy,
+      dataVersion: guardDataVersion,
+    }),
+  );
+  /** The jump has landed (or stopped trying): guard the target on its line from here. */
+  const guardLanding = useStableEvent((rowId: string) => {
+    if (!isActive || jumpHoldRowIdRef.current !== rowId) return;
+    landingGuard.start(rowId);
+  });
+  const onPlacementEnd = useStableEvent((reason: HiddenPlacementEnd) => {
+    const rowId = jumpHoldRowIdRef.current;
+    // A cancel is a drag, a jump to the latest, a newer jump or the pane going inactive.
+    if (reason !== "cancelled" && rowId !== null) guardLanding(rowId);
+  });
   const setHidden = useStableEvent((hidden: boolean) => input.onHiddenChange(hidden));
   const [placement] = useState(() =>
     createHiddenPlacement({
@@ -221,6 +262,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
       aim: aimHeldRow,
       landingError: heldRowLandingError,
       isAtEnd: isListAtEnd,
+      onEnd: onPlacementEnd,
     }),
   );
 
@@ -228,15 +270,17 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     () => () => {
       cancelFrame();
       placement.cancel();
+      landingGuard.cancel();
     },
-    [placement],
+    [placement, landingGuard],
   );
 
   useEffect(() => {
     if (isActive) return;
     cancelFrame();
     placement.cancel();
-  }, [isActive, placement]);
+    landingGuard.cancel();
+  }, [isActive, placement, landingGuard]);
 
   /** The geometry a jump depends on: undefined until the target has a position. */
   const layoutSignature = (rowId: string): string | undefined => {
@@ -283,9 +327,16 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
       scrollToRow(rowId, attemptsLeft);
       return;
     }
-    // A target near the end cannot reach the landing line; the end clamps it every time.
-    if (Math.abs(error) <= LANDING_TOLERANCE_PX || attemptsLeft <= 0) return;
-    if (error > 0 && list.getState().distanceFromEnd <= END_TOLERANCE_PX) return;
+    // Landed, or out of attempts (the guard keeps correcting), or clamped by the end: a target near
+    // the end cannot reach the landing line.
+    if (
+      Math.abs(error) <= LANDING_TOLERANCE_PX ||
+      attemptsLeft <= 0 ||
+      (error > 0 && list.getState().distanceFromEnd <= END_TOLERANCE_PX)
+    ) {
+      guardLanding(rowId);
+      return;
+    }
     void scrollBy(list, error).then(() => landNear(rowId, attemptsLeft - 1));
   });
 
@@ -295,11 +346,18 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     if (!list || !isActive || jumpHoldRowIdRef.current !== rowId) return;
     void aimAt(list, rowId)
       .then(() => {
-        if (attemptsLeft <= 0 || jumpHoldRowIdRef.current !== rowId) return undefined;
+        if (jumpHoldRowIdRef.current !== rowId) return undefined;
+        if (attemptsLeft <= 0) {
+          guardLanding(rowId);
+          return undefined;
+        }
         afterFrames(SETTLE_FRAMES, () => {
           const error = landingError(rowId);
           // A target near the end cannot reach the landing line; the end clamps it every time.
-          if (error === undefined || Math.abs(error) <= LANDING_TOLERANCE_PX) return;
+          if (error === undefined || Math.abs(error) <= LANDING_TOLERANCE_PX) {
+            guardLanding(rowId);
+            return;
+          }
           scrollToRow(rowId, attemptsLeft - 1);
         });
         return undefined;
@@ -314,6 +372,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     if (!row) return;
     cancelFrame();
     placement.cancel();
+    landingGuard.cancel();
     jumpHoldRowIdRef.current = row.id;
     publishRow(row.id);
     isLandingRef.current = true;

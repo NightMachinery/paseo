@@ -679,7 +679,13 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   settling. A far target is placed behind a hidden list (`createHiddenPlacement` in
   `hidden-placement.ts`: opacity 0 on the list only, re-aimed until the landing holds for 2
   frames, shown again after 800 ms at most, or at once on a drag, jump to the latest, pane
-  deactivation, newer jump or unmount). A landed jump is the row being read until the reader
+  deactivation, newer jump or unmount). Every landing then gets a landing guard
+  (`landing-guard.ts`): for 1.5 s it samples the target's landing error each frame and scrolls by
+  any error beyond 2 px that holds for 2 frames, since rows above the target that render for the
+  first time (a long code block, tool calls) or older history loading above can push it off its
+  line after it landed; it waits 300 ms after a row count change, when LegendList's positions
+  briefly run ahead of its offset. The near path hands over to it when its 3 attempts run out.
+  A landed jump is the row being read until the reader
   drags or jumps to the latest, so the counter names the prompt an arrow went to and the next
   arrow steps on from it. Picking a prompt in the sheet closes the filter's keyboard.
   Code: `packages/app/src/ypaseo/prompt-pill/`;
