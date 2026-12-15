@@ -2,8 +2,24 @@
 // you sent, numbered, with a two-line preview, the one being read marked, a filter box, and a
 // sort toggle (newest first by default).
 // Rows have one fixed height so the virtualized list can open scrolled to the current prompt.
-import { memo, useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { Keyboard, Text, View, type ListRenderItemInfo } from "react-native";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  Keyboard,
+  Platform,
+  Text,
+  View,
+  type FlatList as NativeFlatList,
+  type LayoutChangeEvent,
+  type ListRenderItemInfo,
+} from "react-native";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { StyleSheet } from "react-native-unistyles";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react-native";
@@ -21,13 +37,20 @@ import {
   DEFAULT_PROMPT_LIST_ORDER,
   filterPromptRows,
   orderPromptRows,
-  promptListInitialIndex,
+  promptListCenteredOffset,
   singleLinePreview,
   type PromptListOrder,
   type PromptListRow,
 } from "./model";
 
 const ROW_HEIGHT = 64;
+
+/** How the list opens, fixed per opening and order. */
+interface ListOpening {
+  key: string;
+  initialScrollIndex: number | undefined;
+  contentOffset: { x: number; y: number } | undefined;
+}
 const NUMBER_COLUMN_WIDTH = 36;
 const SELECTED_STATE = Object.freeze({ selected: true });
 const UNSELECTED_STATE = Object.freeze({ selected: false });
@@ -106,8 +129,41 @@ export function PromptListSheet({
     },
     [jumpToPrompt, onClose],
   );
-  // Opens on the prompt being read, with two rows before it, so the ones before it show too.
-  const initialScrollIndex = promptListInitialIndex(rows, openedAtSeq);
+  // Opens with the prompt being read in the middle of the list. The offset needs the list's
+  // height, so the list mounts once that is measured, already at the offset: no scroll animation
+  // and no frame at the top. It is fixed once per opening and order (the list's key), so a later
+  // height change (the filter's keyboard) or a typed filter does not move it.
+  // Null until the first layout; a list that measures 0 tall still mounts, just not centred.
+  const [listHeight, setListHeight] = useState<number | null>(null);
+  const handleListLayout = useCallback((event: LayoutChangeEvent) => {
+    const height = event.nativeEvent.layout.height;
+    setListHeight((current) =>
+      current !== null && Math.abs(current - height) < 1 ? current : height,
+    );
+  }, []);
+  const listKey = `${openKey}:${order}`;
+  const [opening, setOpening] = useState<ListOpening | null>(null);
+  if (listHeight !== null && opening?.key !== listKey) {
+    const offset =
+      filter === ""
+        ? promptListCenteredOffset(rows, openedAtSeq, listHeight, ROW_HEIGHT)
+        : undefined;
+    setOpening({
+      key: listKey,
+      // The first row on screen sets the window rendered first; on native the exact offset comes
+      // from contentOffset. Web's scroll view ignores contentOffset, and the list would then skip
+      // its own initial scroll, so web opens at that first row instead.
+      initialScrollIndex: offset === undefined ? undefined : Math.floor(offset / ROW_HEIGHT),
+      contentOffset:
+        offset === undefined || Platform.OS === "web" ? undefined : { x: 0, y: offset },
+    });
+  }
+  const isOpeningReady = opening?.key === listKey;
+  // A typed filter shows its matches from the first one, not wherever the full list was.
+  const listRef = useRef<NativeFlatList<PromptListRow>>(null);
+  useEffect(() => {
+    if (filter !== "") listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [filter]);
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<PromptListRow>) => (
@@ -132,24 +188,25 @@ export function PromptListSheet({
       contentStyle={styles.sheetBody}
       testID="prompt-list-sheet"
     >
-      <View style={styles.list}>
-        {rows.length === 0 ? (
-          <Text style={styles.empty}>No prompt matches the filter</Text>
-        ) : (
+      <View style={styles.list} onLayout={handleListLayout}>
+        {rows.length === 0 ? <Text style={styles.empty}>No prompt matches the filter</Text> : null}
+        {rows.length > 0 && isOpeningReady ? (
           <FlatList
-            key={`${openKey}:${order}`}
+            key={listKey}
+            ref={listRef}
             data={rows}
             renderItem={renderItem}
             keyExtractor={rowKey}
             getItemLayout={getItemLayout}
-            initialScrollIndex={filter === "" ? initialScrollIndex : undefined}
+            initialScrollIndex={opening.initialScrollIndex}
+            contentOffset={opening.contentOffset}
             extraData={activeSeq}
             keyboardShouldPersistTaps="handled"
             initialNumToRender={20}
             windowSize={7}
             testID="prompt-list"
           />
-        )}
+        ) : null}
       </View>
     </AdaptiveModalSheet>
   );

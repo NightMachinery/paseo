@@ -663,7 +663,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   rail for wide web panes only. A pill above the composer, right of jump-to-latest, shows
   `▲ 3/12 ▼` once you scroll away from the end of a chat with at least two prompts: the
   arrows go to the previous / next prompt, a tap on the counter opens a sheet listing every
-  prompt (newest first by default, with a sort toggle; filterable; the current one marked),
+  prompt (newest first by default, with a sort toggle; filterable; the current one marked
+  and centred when it opens or the order flips, from the list's measured height),
   and a vertical drag on the counter scrubs
   through them with a preview bubble and a haptic tick per prompt (native), jumping on
   release. It shows on Android and iOS, and on web only where the rail does not (panes

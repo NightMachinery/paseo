@@ -3,7 +3,7 @@ import { promptNavigationTarget } from "../prompt-navigation";
 import {
   filterPromptRows,
   orderPromptRows,
-  promptListInitialIndex,
+  promptListCenteredOffset,
   promptIndexOfSeq,
   promptPillCounterLabel,
   SCRUB_MAX_STEP_PX,
@@ -151,12 +151,21 @@ describe("prompt list order", () => {
     expect(orderPromptRows(rows, "oldest-first").map((row) => row.number)).toEqual([1, 2, 3, 4]);
   });
 
-  it("opens two rows before the prompt being read, in the order shown", () => {
+  it("opens with the prompt being read centred, clamped at the ends, in the order shown", () => {
     const many = Array.from({ length: 10 }, (_, index) => prompt(index * 2, `p${index}`));
     const rows = filterPromptRows(many, "");
-    expect(promptListInitialIndex(orderPromptRows(rows, "oldest-first"), 14)).toBe(5);
-    expect(promptListInitialIndex(orderPromptRows(rows, "newest-first"), 14)).toBe(undefined);
-    expect(promptListInitialIndex(orderPromptRows(rows, "newest-first"), 2)).toBe(6);
-    expect(promptListInitialIndex(rows, 999)).toBeUndefined();
+    const oldest = orderPromptRows(rows, "oldest-first");
+    const newest = orderPromptRows(rows, "newest-first");
+    // Row 7 of 10 rows of 64 px in a 256 px list: its middle (480) at the list's middle (128).
+    expect(promptListCenteredOffset(oldest, 14, 256, 64)).toBe(352);
+    // The same prompt is row 2 newest first: 160 - 128.
+    expect(promptListCenteredOffset(newest, 14, 256, 64)).toBe(32);
+    // Near the start the list shows its top; near the end it shows its bottom (640 - 256).
+    expect(promptListCenteredOffset(oldest, 0, 256, 64)).toBe(0);
+    expect(promptListCenteredOffset(oldest, 18, 256, 64)).toBe(384);
+    // A list taller than its rows never scrolls.
+    expect(promptListCenteredOffset(oldest, 10, 1000, 64)).toBe(0);
+    expect(promptListCenteredOffset(rows, 999, 256, 64)).toBeUndefined();
+    expect(promptListCenteredOffset(rows, 14, 0, 64)).toBeUndefined();
   });
 });

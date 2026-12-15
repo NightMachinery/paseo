@@ -146,15 +146,21 @@ export function orderPromptRows(
 }
 
 /**
- * Where the sheet opens: the row of the prompt being read, with two rows before it so the ones
- * that lead to it show too. Undefined (the list's top) when that prompt is near the top or absent.
+ * Where the sheet opens: the scroll offset that puts the row of the prompt being read in the
+ * middle of a list `viewportHeight` tall, clamped so the list never scrolls past either end.
+ * Undefined when that prompt is not in the rows or the list has no height yet.
  */
-export function promptListInitialIndex(
+export function promptListCenteredOffset(
   rows: readonly PromptListRow[],
   openedAtSeq: number | null,
+  viewportHeight: number,
+  rowHeight: number,
 ): number | undefined {
   const index = rows.findIndex((row) => row.prompt.seq === openedAtSeq);
-  return index > 2 ? index - 2 : undefined;
+  if (index < 0 || viewportHeight <= 0) return undefined;
+  const centered = index * rowHeight + rowHeight / 2 - viewportHeight / 2;
+  const max = Math.max(0, rows.length * rowHeight - viewportHeight);
+  return Math.round(Math.min(max, Math.max(0, centered)));
 }
 
 /** A preview on one line, for the scrub bubble: whitespace runs collapse to one space. */
