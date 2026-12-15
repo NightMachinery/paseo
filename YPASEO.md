@@ -668,18 +668,26 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   through them with a preview bubble and a haptic tick per prompt (native), jumping on
   release. It shows on Android and iOS, and on web only where the rail does not (panes
   narrower than 918 px), and follows the Chat Outline setting. Native gained the plumbing
-  the rail had on web: the prompt index fetch, `scrollToMessage` (LegendList `scrollToKey`,
-  prompt at the top, re-aimed once rows above it measure) and reading-position reports. A
-  landed jump is the row being read until the reader drags or jumps to the latest, so the
-  counter names the prompt an arrow went to and the next arrow steps on from it; a jump still
-  loading history shows a spinner in the counter (`pendingJumpSeq` from `useChatOutline`).
+  the rail had on web: the prompt index fetch, `scrollToMessage` (prompt at the top, below
+  the header) and reading-position reports. A native jump loads first, then navigates: while
+  the target's window is fetched and revealed the transcript stays still and the counter
+  shows a spinner (`pendingJumpSeq` from `useChatOutline`); the jump then waits until the list
+  has absorbed the new rows (`waitForQuietLayout`). A near target (everything it crosses
+  measured) moves by its measured landing error through the native scroll view, since
+  LegendList's keyed scroll double-counted a fresh reveal and landed a screen off before
+  settling. A far target is placed behind a hidden list (`createHiddenPlacement` in
+  `hidden-placement.ts`: opacity 0 on the list only, re-aimed until the landing holds for 2
+  frames, shown again after 800 ms at most, or at once on a drag, jump to the latest, pane
+  deactivation, newer jump or unmount). A landed jump is the row being read until the reader
+  drags or jumps to the latest, so the counter names the prompt an arrow went to and the next
+  arrow steps on from it. Picking a prompt in the sheet closes the filter's keyboard.
   Code: `packages/app/src/ypaseo/prompt-pill/`;
   the arrows reuse `ypaseo/prompt-navigation.ts`. Upstream lines touched:
   `agent-stream/chat-outline/use-chat-outline.ts` (the `isWeb` guard on the index fetch,
   `pendingJumpSeq` on `ChatOutline`, and the history-load toast when a jump's window loads
   without its prompt, where upstream ended the jump silently),
-  `agent-stream/strategy-native.tsx` (`useNativePromptJump`, `scrollToMessage` on the
-  handle, `reportReadingPosition` in `handleScroll` and `handleContentSizeChange`,
+  `agent-stream/strategy-native.tsx` (`useNativePromptJump` and the hidden-placement
+  opacity on the list, `scrollToMessage` on the handle, `reportReadingPosition` in `handleScroll` and `handleContentSizeChange`,
   `releaseJumpHold` in `handleScrollBeginDrag` and `scrollToBottom`),
   `agent-stream/view.tsx` (`usePromptOutlineEnabled` feeding `useChatOutline`, and
   `<PromptPill>` after `ScrollToBottomButton`) and `ChevronUp`, `ArrowDownWideNarrow` and

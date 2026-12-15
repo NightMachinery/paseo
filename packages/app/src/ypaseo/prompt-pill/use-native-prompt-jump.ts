@@ -1,12 +1,14 @@
 // YPaseo fork: see YPASEO.md ("Prompt pill"). The native transcript's half of prompt
 // navigation: scroll a message to the top of the viewport, and report the row under the top
 // so the Chat Outline knows which prompt is being read. Upstream measures both only on web.
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { LegendListRef } from "@legendapp/list/react-native";
+import type { ScrollView } from "react-native";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { PROMPT_JUMP_TOP_INSET_PX } from "@/agent-stream/prompt-jump-settle";
 import { getStreamItemMessageId, type StreamItem } from "@/types/stream";
 import { readingRowIndex } from "./reading-row";
+import { createHiddenPlacement, isNearPromptJump, waitForQuietLayout } from "./hidden-placement";
 
 // Following the end mounts an end pin that holds the content end still. A jump detaches first,
 // and scrolls once the commit that removes the pin has landed.
@@ -16,6 +18,9 @@ const DETACH_SETTLE_FRAMES = 2;
 const SETTLE_ATTEMPTS = 3;
 const SETTLE_FRAMES = 2;
 const LANDING_TOLERANCE_PX = 2;
+const END_TOLERANCE_PX = 1;
+// A native scroll reaches LegendList's state within a frame or two; never wait longer than this.
+const SCROLL_BY_MAX_FRAMES = 6;
 // The reading line sits this far below the visible top: past the jump's landing inset, so the
 // landed prompt (and not the end of the turn above it, whose bottom is the prompt's top) is the
 // row being read, with half the inset to spare for a landing a few pixels off.
@@ -32,6 +37,8 @@ export interface NativePromptJumpInput {
   /** Called before the programmatic scroll so the viewport treats it as its own. */
   onBeforeScroll: () => void;
   onReadingPositionChange: ((rowId: string | null) => void) | undefined;
+  /** A far jump hides the transcript's rows while it places the target (see hidden-placement). */
+  onHiddenChange: (hidden: boolean) => void;
 }
 
 export interface NativePromptJump {
@@ -51,14 +58,22 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   // to, and the next arrow steps from it.
   const jumpHoldRowIdRef = useRef<string | null>(null);
 
-  const cancelFrame = () => {
+  // The wait for the list to absorb a reveal or merge before a jump aims.
+  const cancelQuietWaitRef = useRef<(() => void) | null>(null);
+  const isLandingRef = useRef(false);
+  const cancelPendingFrame = () => {
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
     }
   };
-
-  useEffect(() => cancelFrame, []);
+  /** Stop whatever a jump has queued: its frames, its wait for a quiet layout, its landing. */
+  const cancelFrame = () => {
+    cancelPendingFrame();
+    cancelQuietWaitRef.current?.();
+    cancelQuietWaitRef.current = null;
+    isLandingRef.current = false;
+  };
 
   const publishRow = (rowId: string | null) => {
     if (!onReadingPositionChange || rowId === lastReportedRowIdRef.current) return;
@@ -67,6 +82,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   };
 
   const releaseJumpHold = useStableEvent(() => {
+    placement.cancel();
     if (jumpHoldRowIdRef.current === null) return;
     jumpHoldRowIdRef.current = null;
     cancelFrame();
@@ -77,7 +93,11 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   // and not the end of the turn above it, is the row being read. Positions are LegendList's item
   // space (without the header and padding above the rows), which the visible anchor reads in.
   const reportReadingPosition = useStableEvent(() => {
-    if (!onReadingPositionChange || !isActive) return;
+    // A jump already named its target. Until it lands (the end pin detaching, the list absorbing a
+    // reveal, a hidden placement) the scrolls it passes through are not reading.
+    if (!onReadingPositionChange || !isActive || isLandingRef.current || placement.isActive()) {
+      return;
+    }
     const list = listRef.current;
     const anchor = list?.anchorVisibleContent({ hold: false });
     if (!list || !anchor) return;
@@ -115,7 +135,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   };
 
   const afterFrames = (frames: number, run: () => void) => {
-    cancelFrame();
+    cancelPendingFrame();
     let framesLeft = frames;
     const tick = () => {
       framesLeft -= 1;
@@ -129,19 +149,151 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     frameRef.current = requestAnimationFrame(tick);
   };
 
+  const aimAt = (list: LegendListRef, rowId: string): Promise<void> => {
+    input.onBeforeScroll();
+    list.cancelScroll();
+    return list.scrollToKey({
+      key: rowId,
+      animated: false,
+      viewPosition: 0,
+      viewOffset: topOverlayInset + PROMPT_JUMP_TOP_INSET_PX,
+    });
+  };
+
+  // Once the target has a measured place, the landing error is the exact distance to move. The
+  // native scroll view moves by it directly: LegendList's keyed scroll re-targets through its own
+  // position keeping, and right after a reveal it landed a screen off before settling (a visible
+  // hop). Resolves once the list has seen the new offset, so the next sample is not stale.
+  const scrollBy = (list: LegendListRef, delta: number): Promise<void> => {
+    input.onBeforeScroll();
+    list.cancelScroll();
+    const target = Math.max(0, list.getState().scroll + delta);
+    (list.getNativeScrollRef() as ScrollView | undefined)?.scrollTo({ y: target, animated: false });
+    return new Promise((resolve) => {
+      let frames = 0;
+      const check = () => {
+        frames += 1;
+        const current = listRef.current?.getState().scroll;
+        if (
+          frames >= SCROLL_BY_MAX_FRAMES ||
+          current === undefined ||
+          Math.abs(current - target) < 1
+        ) {
+          resolve();
+          return;
+        }
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+  };
+
+  // A far jump: hide the rows, aim and re-aim until the landing holds, then show them. The first
+  // aim is keyed (the target may not be rendered yet); corrections move by the measured error.
+  const farAimsRef = useRef(0);
+  const aimHeldRow = useStableEvent(async (): Promise<void> => {
+    const list = listRef.current;
+    const rowId = jumpHoldRowIdRef.current;
+    if (!list || !isActive || rowId === null) return;
+    const error = landingError(rowId);
+    farAimsRef.current += 1;
+    if (farAimsRef.current > 1 && error !== undefined) {
+      await scrollBy(list, error);
+      return;
+    }
+    await aimAt(list, rowId);
+  });
+  const heldRowLandingError = useStableEvent((): number | undefined => {
+    const rowId = jumpHoldRowIdRef.current;
+    return rowId === null ? undefined : landingError(rowId);
+  });
+  const isListAtEnd = useStableEvent(
+    () => (listRef.current?.getState().distanceFromEnd ?? 0) <= END_TOLERANCE_PX,
+  );
+  const setHidden = useStableEvent((hidden: boolean) => input.onHiddenChange(hidden));
+  const [placement] = useState(() =>
+    createHiddenPlacement({
+      requestFrame: (callback) => requestAnimationFrame(callback),
+      cancelFrame: (frameId) => cancelAnimationFrame(frameId),
+      setTimer: (callback, ms) => setTimeout(callback, ms),
+      clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+      setHidden,
+      aim: aimHeldRow,
+      landingError: heldRowLandingError,
+      isAtEnd: isListAtEnd,
+    }),
+  );
+
+  useEffect(
+    () => () => {
+      cancelFrame();
+      placement.cancel();
+    },
+    [placement],
+  );
+
+  useEffect(() => {
+    if (isActive) return;
+    cancelFrame();
+    placement.cancel();
+  }, [isActive, placement]);
+
+  /** The geometry a jump depends on: undefined until the target has a position. */
+  const layoutSignature = (rowId: string): string | undefined => {
+    const list = listRef.current;
+    if (!list) return undefined;
+    const state = list.getState();
+    const targetTop: number | undefined = state.positionByKey(rowId);
+    if (targetTop === undefined) return undefined;
+    const anchor = list.anchorVisibleContent({ hold: false });
+    return [
+      state.data.length,
+      Math.round(targetTop),
+      Math.round(state.scroll),
+      anchor?.key ?? "",
+      Math.round(anchor?.offset ?? 0),
+    ].join(":");
+  };
+
+  /** Whether the target and the screen around it are measured, so it can land in view. */
+  const isNearJump = (rowId: string): boolean => {
+    const list = listRef.current;
+    if (!list) return false;
+    const state = list.getState();
+    const targetIndex = state.indexByKey(rowId);
+    if (targetIndex === undefined) return false;
+    const anchor = list.anchorVisibleContent({ hold: false });
+    return isNearPromptJump({
+      rowCount: state.data.length,
+      fromIndex: anchor ? state.indexByKey(anchor.key) : undefined,
+      targetIndex,
+      viewportHeight: state.scrollLength,
+      sizeAt: (index) => state.sizeAtIndex(index),
+    });
+  };
+
+  // A near jump: everything it crosses is measured, so it moves by the landing error, and checks
+  // again once the list has seen the move.
+  const landNear = useStableEvent((rowId: string, attemptsLeft: number) => {
+    const list = listRef.current;
+    // A drag, a jump to the latest or a newer jump took over, or the pane went inactive.
+    if (!list || !isActive || jumpHoldRowIdRef.current !== rowId) return;
+    const error = landingError(rowId);
+    if (error === undefined) {
+      scrollToRow(rowId, attemptsLeft);
+      return;
+    }
+    // A target near the end cannot reach the landing line; the end clamps it every time.
+    if (Math.abs(error) <= LANDING_TOLERANCE_PX || attemptsLeft <= 0) return;
+    if (error > 0 && list.getState().distanceFromEnd <= END_TOLERANCE_PX) return;
+    void scrollBy(list, error).then(() => landNear(rowId, attemptsLeft - 1));
+  });
+
   const scrollToRow = useStableEvent((rowId: string, attemptsLeft: number) => {
     const list = listRef.current;
     // A drag, a jump to the latest or a newer jump took over, or the pane went inactive.
     if (!list || !isActive || jumpHoldRowIdRef.current !== rowId) return;
-    input.onBeforeScroll();
-    list.cancelScroll();
-    void list
-      .scrollToKey({
-        key: rowId,
-        animated: false,
-        viewPosition: 0,
-        viewOffset: topOverlayInset + PROMPT_JUMP_TOP_INSET_PX,
-      })
+    void aimAt(list, rowId)
       .then(() => {
         if (attemptsLeft <= 0 || jumpHoldRowIdRef.current !== rowId) return undefined;
         afterFrames(SETTLE_FRAMES, () => {
@@ -161,14 +313,39 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     const row = rows.find((item) => getStreamItemMessageId(item) === messageId);
     if (!row) return;
     cancelFrame();
+    placement.cancel();
     jumpHoldRowIdRef.current = row.id;
     publishRow(row.id);
+    isLandingRef.current = true;
+    // Load first, then navigate: rows the jump just revealed or merged above the reader move the
+    // offset for a few frames after their commit, so the jump aims once the layout is quiet. A near
+    // target lands in view; a far one is placed behind hidden rows.
+    const land = () => {
+      cancelQuietWaitRef.current = null;
+      isLandingRef.current = false;
+      if (jumpHoldRowIdRef.current !== row.id) return;
+      const near = isNearJump(row.id);
+      if (near) {
+        landNear(row.id, SETTLE_ATTEMPTS);
+        return;
+      }
+      farAimsRef.current = 0;
+      placement.start();
+    };
+    const landWhenQuiet = () => {
+      cancelQuietWaitRef.current = waitForQuietLayout({
+        requestFrame: (callback) => requestAnimationFrame(callback),
+        cancelFrame: (frameId) => cancelAnimationFrame(frameId),
+        signature: () => layoutSignature(row.id),
+        onQuiet: land,
+      });
+    };
     if (!input.isFollowingEnd()) {
-      scrollToRow(row.id, SETTLE_ATTEMPTS);
+      landWhenQuiet();
       return;
     }
     input.detach();
-    afterFrames(DETACH_SETTLE_FRAMES, () => scrollToRow(row.id, SETTLE_ATTEMPTS));
+    afterFrames(DETACH_SETTLE_FRAMES, landWhenQuiet);
   });
 
   return { scrollToMessage, reportReadingPosition, releaseJumpHold };

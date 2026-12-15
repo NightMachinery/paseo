@@ -453,7 +453,8 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     [pinsEnd],
   );
   const topOverlayInset = useStreamTopOverlayInset();
-  // YPaseo fork: see YPASEO.md ("Prompt pill").
+  // YPaseo fork: see YPASEO.md ("Prompt pill"). A far prompt jump places its target hidden.
+  const [isPromptJumpHidden, setPromptJumpHidden] = useState(false);
   const promptJump = useNativePromptJump({
     listRef,
     rows,
@@ -466,6 +467,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       cancelDisclosureHold();
     },
     onReadingPositionChange,
+    onHiddenChange: setPromptJumpHidden,
   });
   // No keyboard inset: one committed after the keyboard settles moves every row when the end pin is
   // not holding the offset (docs/agent-stream-disclosure.md).
@@ -814,7 +816,11 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         automaticallyAdjustContentInsets={false}
         automaticallyAdjustsScrollIndicatorInsets={false}
         contentInsetAdjustmentBehavior="never"
-        style={[listStyle, { opacity: historyStartPaginationState.visible ? 1 : 0 }]}
+        style={[
+          listStyle,
+          // YPaseo fork: see YPASEO.md (isPromptJumpHidden).
+          { opacity: historyStartPaginationState.visible && !isPromptJumpHidden ? 1 : 0 },
+        ]}
         onLayout={handleListLayout}
         onScroll={handleScroll}
         onScrollBeginDrag={handleScrollBeginDrag}

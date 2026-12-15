@@ -3,7 +3,7 @@
 // sort toggle (newest first by default).
 // Rows have one fixed height so the virtualized list can open scrolled to the current prompt.
 import { memo, useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { Text, View, type ListRenderItemInfo } from "react-native";
+import { Keyboard, Text, View, type ListRenderItemInfo } from "react-native";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { StyleSheet } from "react-native-unistyles";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react-native";
@@ -98,6 +98,9 @@ export function PromptListSheet({
   const handleDismiss = useCallback(() => setFilter(""), []);
   const handleSelect = useCallback(
     (seq: number) => {
+      // The filter's keyboard would stay up and, on native, lift the transcript with the composer,
+      // so the landed prompt would sit behind the header.
+      Keyboard.dismiss();
       onClose();
       jumpToPrompt(seq);
     },
