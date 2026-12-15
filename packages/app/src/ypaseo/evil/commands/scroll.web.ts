@@ -44,6 +44,17 @@ export function scrollTarget(): HTMLElement | null {
 
 type ScrollAmount = (box: HTMLElement) => number;
 
+/**
+ * Tell the box that the scroll up about to happen is the reader's. A chat transcript following
+ * its end only lets go when a wheel, arrow key, scrollbar drag or touch came just before the
+ * scroll; a script's scroll it takes for a layout shift and pins back to the end on the next
+ * content change (the rows the scroll itself mounts are enough). An untrusted wheel event
+ * scrolls nothing, so this only gives the transcript the evidence a real wheel would.
+ */
+function markScrollUpIntent(box: HTMLElement): void {
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true, cancelable: true }));
+}
+
 function scrollBy(id: string, label: string, amount: ScrollAmount): EvilCommandDefinition {
   return {
     id,
@@ -55,7 +66,11 @@ function scrollBy(id: string, label: string, amount: ScrollAmount): EvilCommandD
       if (!box) {
         return false;
       }
-      box.scrollBy({ top: amount(box) * count, behavior: "auto" });
+      const top = amount(box) * count;
+      if (top < 0) {
+        markScrollUpIntent(box);
+      }
+      box.scrollBy({ top, behavior: "auto" });
       return true;
     },
   };
@@ -109,6 +124,9 @@ function scrollToEnd(id: string, label: string, end: "top" | "bottom"): EvilComm
       }
       // Set scrollTop rather than call scrollTo: React Native Web puts its own scrollTo({x, y})
       // on a ScrollView's node (a file's Markdown preview), which ignores `top`.
+      if (end === "top") {
+        markScrollUpIntent(box);
+      }
       box.scrollTop = end === "top" ? 0 : box.scrollHeight;
       return true;
     },

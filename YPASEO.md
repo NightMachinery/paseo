@@ -510,6 +510,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   the top elsewhere; `3gt` goes to the focused pane's third tab (the count is `tab-next`'s
   argument, which wins over `repeatable` for counts), while `3gT` steps three tabs back;
   `C-j`/`C-k` step through workspaces.
+  A scroll up (`k`, `C-u`, page up, the top) first sends the chat an untrusted wheel-up event
+  (it scrolls nothing): the transcript only stops following its end after wheel, key, drag or
+  touch evidence, so a bare scripted scroll was pinned back to the end at the next content change.
   `f` tags everything clickable in the window from any region, the sidebar included, except
   the chat outline rail and resize handles.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
