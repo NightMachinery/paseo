@@ -24,6 +24,11 @@ app. The build default applies only until the switch is used once; from then on 
 
 Modal keys stay off on phone-sized layouts, whatever the switch says.
 
+**With modal keys off**, the app behaves as stock Paseo apart from the global keys (see "Keys
+that work in every mode"): `M-x` still opens evil's command palette, listing every command, and
+`M-RET` still opens the workspace switcher. They work in text boxes too, so Option+X no longer
+types ≈ there. Every other key is stock's. On phone-sized layouts not even these are read.
+
 ## The status line
 
 With modal keys on, a 26 px row along the bottom of the window shows, from left to right:
@@ -41,7 +46,8 @@ With modal keys on, a 26 px row along the bottom of the window shows, from left 
 
 - **Normal**: the focus is not in a text box. Plain keys are commands.
 - **Insert**: the focus is in a text box (the composer, a search field, a form). Typing is never
-  read; only chords with Control or Alt reach the keymap (`M-x`, `M-RET`, `C-c`, `M-'`). While a
+  read; only chords with Control or Alt reach the keymap (`C-c`, `M-'`, and the global `M-x` and
+  `M-RET`). While a
   picker is open (the composer's `/` and `@` menus, a dialog's search), `C-n` and `C-p` move in
   it. `M-DEL` (Option/Alt+Backspace) deletes backward as in Doom: the blanks before the caret,
   else the line break, else the word or punctuation run, never past the start of the line.
@@ -49,16 +55,21 @@ With modal keys on, a 26 px row along the bottom of the window shows, from left 
   keep every plain key, Escape included. `C-\ C-n` (Neovim's terminal escape) leaves them for
   Normal mode with the surface selected, and `i` goes back. `M-x` and `M-RET` work here too, so
   a terminal's shell or Emacs no longer gets them. A browser page hands the app only the keys
-  the app asks for: with modal keys on, that is `C-\` and `M-x`, and once `C-\` is typed, `C-n`
-  and `C-g` until the chord ends. Everything else stays with the page.
+  the app asks for: with modal keys on, that is `C-\` and `M-x` (the global keys it can name),
+  and once `C-\` is typed, `C-n` and `C-g` until the chord ends; with modal keys off, `M-x`
+  only. Everything else stays with the page.
 - **Dialog**: a stock dialog, sheet, menu or picker is open. `j`/`k` move through it, `RET`
   presses the focused item, `q` closes it, and `f` hints its items.
 
 `i` or `a` goes into the text box of the focused pane. `ESC` leaves it.
 
-**Keys that work in every mode:** `M-x` (commands by name) and `M-RET` (switch workspace, like
-`SPC RET`), in Normal, Insert and Raw. A browser page does not hand `M-RET` to the app; `M-x`
-it does.
+**Keys that work in every mode** live in the `:global` keymap, like Doom's `(map! :g ...)`:
+`M-x` (commands by name) and `M-RET` (switch workspace, like `SPC RET`). They work in Normal,
+Insert, Raw and Dialog mode, and they are the only keys still read with modal keys off. Every
+other map ranks above `:global`, so a mode, region or localleader map that binds the same chord
+wins: in a dialog, `M-x` is the dialog's own palette. A browser page does not hand `M-RET` to the
+app; `M-x` it does. The help views show these keys as "Global": a section in `SPC h b`, a card
+in the `?` cheatsheet, a tag in which-key, and "in every mode" in `SPC h k`.
 
 **Pasting in Normal mode** puts the text into the composer and keeps you in Normal: the one
 Escape left selected, or else the focused pane's. It goes in at the caret the composer kept. This
@@ -293,14 +304,16 @@ chord to a command (`:command-id`), removes a built-in key (`nil`), or names a w
  :chat   {"C-e" :scroll-down        ; Vim's line scrolling in the transcript
           "C-y" :scroll-up}
  :insert {"M-m" :mode-cycle}        ; chords in a text box need C- or M-
+ :global {"C-M-s" :settings}        ; every mode, and with modal keys off; same rule
  :agent  {"x" :agent-stop}          ; , x stops the agent
  :localleader ["SPC m"]}            ; only SPC m starts local keys, freeing ","
 ```
 
 The named maps, most specific first: `:dialog`; the region maps `:sidebar`, `:chat`, `:tree`,
-`:changes`, `:page`; `:normal`; `:insert` and `:raw`; and the localleader maps `:agent`,
+`:changes`, `:page`; `:normal`; `:insert` and `:raw`; the localleader maps `:agent`,
 `:permission`, `:question`, `:terminal-tab`, `:browser-tab`, `:file-tab`, `:settings`,
-`:workspace-row`, `:tree-row`, `:changes-row`.
+`:workspace-row`, `:tree-row`, `:changes-row`; and last `:global`, active in every mode and with
+modal keys off. Like `:insert`, a `:global` chord must start with Control or Alt.
 
 If any entry is wrong, the app ignores the whole file and keeps the last good keys (the built-in
 ones at first). A banner above the status line names the line and the problem; `SPC h x` hides
