@@ -3836,7 +3836,8 @@ export class AgentManager {
         unsubscribeSession: null,
         persistence: record.persistence ?? null,
         lastUserMessageAt: record.lastUserMessageAt ? new Date(record.lastUserMessageAt) : null,
-        lastUsage: undefined,
+        // YPaseo fork: see YPASEO.md. The saved context-window numbers, until a turn reports new ones.
+        lastUsage: record.lastUsage ? { ...record.lastUsage } : undefined,
         sessionMetrics: record.sessionMetrics,
         lastError: record.lastError ?? undefined,
         attention,

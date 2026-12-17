@@ -83,6 +83,13 @@ const RAW_STORED_AGENT_SCHEMA = z.object({
   persistence: PERSISTENCE_HANDLE_SCHEMA,
   previousSessions: z.array(PERSISTENCE_HANDLE_OBJECT_SCHEMA).optional(),
   sessionMetrics: z.array(AgentMetricSchema).optional(),
+  // YPaseo fork: see YPASEO.md. The last context-window numbers, so a closed agent still shows them.
+  lastUsage: z
+    .object({
+      contextWindowMaxTokens: z.number().optional(),
+      contextWindowUsedTokens: z.number().optional(),
+    })
+    .optional(),
   lastError: z.string().nullable().optional(),
   requiresAttention: z.boolean().optional(),
   attentionReason: z.enum(["finished", "error", "permission"]).nullable().optional(),
@@ -185,6 +192,10 @@ function mergeStoredAgentSnapshot(
   }
   if (existing?.background) {
     record.background = true;
+  }
+  // YPaseo fork: see YPASEO.md. An agent that has not reported usage yet keeps the saved numbers.
+  if (!record.lastUsage && existing?.lastUsage) {
+    record.lastUsage = existing.lastUsage;
   }
   const previousSessions = overrides.hasPreviousSessionsOverride
     ? overrides.options?.previousSessions

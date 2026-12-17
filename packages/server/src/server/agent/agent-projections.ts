@@ -105,6 +105,7 @@ export function toStoredAgentRecord(
     controls: normalizeControls(agent.controls),
     persistence,
     ...projectSessionMetrics(agent.sessionMetrics),
+    ...projectStoredContextUsage(agent.lastUsage), // YPaseo fork: see YPASEO.md.
     lastError: agent.lastError ?? undefined,
     requiresAttention: agent.attention.requiresAttention,
     attentionReason: agent.attention.requiresAttention ? agent.attention.attentionReason : null,
@@ -335,6 +336,7 @@ export function buildStoredAgentPayload(
     ...(typeof record.lastError === "string" ? { lastError: record.lastError } : {}),
     ...(isProviderAuthRequiredError(record.lastError) ? { lastErrorAuthRequired: true } : {}),
     ...projectSessionMetrics(record.sessionMetrics),
+    ...projectStoredUsagePayload(record.lastUsage), // YPaseo fork: see YPASEO.md.
     ...(providerAvailable ? {} : { providerUnavailable: true }),
   };
 }
@@ -598,6 +600,34 @@ function projectSessionMetrics(metrics: AgentMetric[] | undefined): {
   sessionMetrics?: AgentMetric[];
 } {
   return metrics?.length ? { sessionMetrics: metrics.map((metric) => ({ ...metric })) } : {};
+}
+
+// YPaseo fork: see YPASEO.md. The context-window numbers are saved with the agent, so a closed
+// agent (shown from its stored record) still has them until its next turn reports new ones.
+function projectStoredContextUsage(
+  usage: AgentUsage | undefined,
+): Pick<StoredAgentRecord, "lastUsage"> {
+  const saved: NonNullable<StoredAgentRecord["lastUsage"]> = {};
+  if (
+    typeof usage?.contextWindowMaxTokens === "number" &&
+    Number.isFinite(usage.contextWindowMaxTokens)
+  ) {
+    saved.contextWindowMaxTokens = usage.contextWindowMaxTokens;
+  }
+  if (
+    typeof usage?.contextWindowUsedTokens === "number" &&
+    Number.isFinite(usage.contextWindowUsedTokens)
+  ) {
+    saved.contextWindowUsedTokens = usage.contextWindowUsedTokens;
+  }
+  return Object.keys(saved).length ? { lastUsage: saved } : {};
+}
+
+function projectStoredUsagePayload(usage: StoredAgentRecord["lastUsage"]): {
+  lastUsage?: AgentUsage;
+} {
+  const sanitized = sanitizeUsage(usage);
+  return sanitized ? { lastUsage: sanitized } : {};
 }
 
 type UsageNumericField = Exclude<keyof AgentUsage, never>;

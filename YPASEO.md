@@ -497,6 +497,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   others at once. Before this, a faster route took over, and a hung origin left the target
   unreachable. Upstream [#11639](https://github.com/getpaseo/paseo/pull/11639). Drop when it merges.
 
+- **A closed agent keeps its context-window numbers.** Only the provider session's memory held
+  them, so every agent that was not mid-turn (shown from its stored record) said "No context
+  data" while its tokens and cost still showed. The stored record now carries `lastUsage` with
+  just `contextWindowMaxTokens` and `contextWindowUsedTokens` (`agent-storage.ts`), written by
+  `toStoredAgentRecord` and kept from the existing record while a loaded agent has reported none;
+  `buildStoredAgentPayload` sends it, and an agent loaded from its record starts with it
+  (`agent-manager.ts`) until a turn reports new numbers. Marked lines in `agent-storage.ts`,
+  `agent-projections.ts` and `agent-manager.ts`.
 - **Evil: modal keys (web and desktop).** Vim and Doom Emacs style keys outside text boxes:
   Normal, Insert and Raw modes, the `SPC` leader and `,` localleader with which-key, counts,
   `M-x`, help views, link hints, list cursors, a status line row and a user keymap file

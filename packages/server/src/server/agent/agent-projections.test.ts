@@ -507,6 +507,33 @@ describe("toAgentPayload", () => {
     ).not.toHaveProperty("lastError");
   });
 
+  // YPaseo fork: see YPASEO.md.
+  it("keeps the context-window numbers once the agent is closed, and nothing else of its usage", () => {
+    const agent = createManagedAgent({
+      lastUsage: {
+        inputTokens: 10,
+        totalCostUsd: 1.5,
+        contextWindowMaxTokens: 1_000_000,
+        contextWindowUsedTokens: 182_000,
+      },
+    });
+    const record = toStoredAgentRecord(agent);
+
+    expect(record.lastUsage).toEqual({
+      contextWindowMaxTokens: 1_000_000,
+      contextWindowUsedTokens: 182_000,
+    });
+    expect(buildStoredAgentPayload(record, ["claude"], ownOptionsOnly).lastUsage).toEqual({
+      contextWindowMaxTokens: 1_000_000,
+      contextWindowUsedTokens: 182_000,
+    });
+    const noUsage = toStoredAgentRecord(createManagedAgent({ lastUsage: { inputTokens: 3 } }));
+    expect(noUsage).not.toHaveProperty("lastUsage");
+    expect(buildStoredAgentPayload(noUsage, ["claude"], ownOptionsOnly)).not.toHaveProperty(
+      "lastUsage",
+    );
+  });
+
   it("shows session metrics on a live agent and on the same agent once it is closed", () => {
     const sessionMetrics = [
       { label: "Cost", value: "$1.23" },
