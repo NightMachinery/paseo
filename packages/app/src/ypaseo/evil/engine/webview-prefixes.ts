@@ -1,8 +1,9 @@
 // YPaseo fork: see YPASEO.md. Keys pressed in a browser tab's page go to the page, not the app:
 // the desktop app hands a key over only when it matches the published prefix list, which stock
-// builds from its own shortcuts. Evil adds the strokes that can start a `:raw` sequence (by
-// default `C-\`, the exit chord's first stroke), and while such a sequence is half typed from the
-// page, the strokes that can follow it (`C-n`) and `C-g` to cancel. Plain keys stay with the page.
+// builds from its own shortcuts. Evil adds the strokes that can start a `:raw` or `:global`
+// sequence (by default `C-\`, the exit chord's first stroke, and `M-x`; with modal keys off the
+// `:global` ones only), and while such a sequence is half typed from the page, the strokes that
+// can follow it (`C-n`) and `C-g` to cancel. Plain keys stay with the page.
 import type {
   BrowserKeyboardPolicy,
   BrowserShortcutPrefix,
@@ -66,7 +67,7 @@ export function prefixForStroke(stroke: string): BrowserShortcutPrefix | null {
 
 /**
  * The strokes the page must hand over now. Idle: the modified strokes that start a sequence in
- * map (the `:raw` map). pending: a sequence half typed from the page; the strokes that can follow
+ * map (`:raw` above `:global`, or `:global` alone with modal keys off). pending: a sequence half typed from the page; the strokes that can follow
  * it in its frozen map, and the cancel stroke.
  */
 export function webviewStrokes(map: EffectiveMap, pending: readonly string[]): string[] {

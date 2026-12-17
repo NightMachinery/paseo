@@ -10,6 +10,7 @@ import {
 import { pendingLabel } from "../engine/controller.web";
 import { positionText } from "../commands/list-motion";
 import type { Keymap } from "../keymap/effective";
+import { GLOBAL_MAP } from "../keymap/keyfile";
 import { Chord } from "./keycaps.web";
 import { useKeymapInForce } from "./keymap-in-force.web";
 
@@ -101,11 +102,16 @@ function FeedbackKeys({ keys }: { keys: EvilFeedbackKeys }) {
 }
 
 /**
- * A key bound to a command in one map, or "": a chord with a modifier first (M-x works in text
- * boxes too, so it is the one worth learning), else the first in file order.
+ * A key bound to a command in one map or in :global (active below it), or "": a chord with a
+ * modifier first (M-x works in text boxes too, so it is the one worth learning), else the first
+ * in file order. A chord the map itself binds to something else shadows the global one.
  */
-function keyIn(keymap: Keymap, map: "normal" | "raw", command: string): string {
-  const chords = [...(keymap.maps.get(map)?.binds ?? [])]
+function keyIn(keymap: Keymap, map: "normal" | "insert" | "raw", command: string): string {
+  const own = keymap.maps.get(map)?.binds ?? new Map<string, { command: string }>();
+  const global = [...(keymap.maps.get(GLOBAL_MAP)?.binds ?? [])].filter(
+    ([chord]) => !own.has(chord),
+  );
+  const chords = [...own, ...global]
     .filter(([, bound]) => bound.command === command)
     .map(([chord]) => chord);
   return chords.find((chord) => /^[CMs]-/.test(chord)) ?? chords[0] ?? "";
@@ -118,6 +124,7 @@ function keyIn(keymap: Keymap, map: "normal" | "raw", command: string): string {
 function ModeCues({ state, keymap }: { state: EvilUiState; keymap: Keymap }) {
   if (state.mode === "insert" || state.mode === "raw") {
     const back = state.mode === "raw" ? keyIn(keymap, "raw", "escape") : "ESC";
+    const mx = state.mode === "insert" ? keyIn(keymap, "insert", "m-x") : "";
     return (
       <span className="ev-cues">
         {back ? (
@@ -125,10 +132,10 @@ function ModeCues({ state, keymap }: { state: EvilUiState; keymap: Keymap }) {
             <Chord keys={back} /> {STATUS_TEXT.normal}
           </>
         ) : null}
-        {state.mode === "insert" ? (
+        {mx ? (
           <>
             {" · "}
-            <Chord keys="M-x" /> {STATUS_TEXT.commands}
+            <Chord keys={mx} /> {STATUS_TEXT.commands}
           </>
         ) : null}
       </span>

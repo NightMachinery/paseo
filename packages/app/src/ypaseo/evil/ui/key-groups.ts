@@ -10,11 +10,11 @@ import {
   type CheatsheetCard,
   type CheatsheetCardNow,
 } from "../commands/help";
-import { REGION_MAPS, type MapName } from "../keymap/keyfile";
+import { GLOBAL_MAP, REGION_MAPS, type MapName } from "../keymap/keyfile";
 import { allBindings, primaryKey, type Keymap } from "../keymap/effective";
 
-/** Normal-mode maps: the keys a cheatsheet row teaches. */
-const NORMAL_MAPS: ReadonlySet<MapName> = new Set<MapName>(["normal", ...REGION_MAPS]);
+/** Normal-mode maps: the keys a cheatsheet row teaches (:global's work in Normal mode too). */
+const NORMAL_MAPS: ReadonlySet<MapName> = new Set<MapName>(["normal", ...REGION_MAPS, GLOBAL_MAP]);
 
 /** All strokes but the last, joined; "" for a single stroke. */
 function prefixOf(chord: string): string {

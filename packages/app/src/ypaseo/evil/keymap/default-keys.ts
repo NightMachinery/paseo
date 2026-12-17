@@ -19,8 +19,8 @@ export const DEFAULT_KEYS = `
   "SPC h s" :stock-shortcuts
   "SPC h r" :keymap-reload  "SPC h x" :keymap-problems-hide  "SPC h m" :help-menu
   "SPC f e" "keys file"  "SPC f e d" :keymap-open
-  ":" :m-x  "M-x" :m-x  "SPC :" :m-x
-  "SPC SPC" :find  "SPC ," :tab-switch  "SPC RET" :workspace-switch  "M-RET" :workspace-switch
+  ":" :m-x  "SPC :" :m-x
+  "SPC SPC" :find  "SPC ," :tab-switch  "SPC RET" :workspace-switch
   "/" :search  "SPC s s" :search  "SPC s f" :files-search  "SPC s w" :workspace-switch
   "f" :hints  "F" :hints-menu  "SPC j" :hints
   "ESC" :escape  "C-g" :escape
@@ -139,12 +139,16 @@ export const DEFAULT_KEYS = `
            "g g" :scroll-top  "G" :scroll-bottom}
  ; C-n and C-p move in an open picker (the composer's / and @ menus, a dialog's search) and are
  ; left to the text box otherwise.
- :insert  {"M-x" :m-x  "M-RET" :workspace-switch  "C-c" :agent-stop  "M-'" :dictation-toggle
+ :insert  {"C-c" :agent-stop  "M-'" :dictation-toggle
            "M-DEL" :kill-word-backward
            "C-n" :picker-next  "C-p" :picker-prev
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
- :raw     {"C-\\\\ C-n" :escape  "M-x" :m-x  "M-RET" :workspace-switch
+ :raw     {"C-\\\\ C-n" :escape
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
+
+ ; Every mode (a text box, a terminal, a dialog too) and with modal keys off, below every other
+ ; map: a mode, region or context map shadows these (the dialog's own M-x does).
+ :global  {"M-x" :m-x  "M-RET" :workspace-switch}
 
  ; Context maps, after the localleader. Same letter, same idea: m menu, r rename or reload,
  ; y / n yes and no, s stop, D the destructive variant behind its usual confirmation.

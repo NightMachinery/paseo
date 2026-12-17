@@ -8,6 +8,7 @@
 
 import { normalizeStroke } from "../keymap/chord";
 import { effective, type EffectiveMap, type Keymap } from "../keymap/effective";
+import { GLOBAL_MAP } from "../keymap/keyfile";
 
 /** One display key as stock writes it (utils/format-shortcut.ts): "mod", "shift", "N", "Enter". */
 type ShortcutKey = string;
@@ -143,9 +144,9 @@ export function evilStockLabel(input: EvilStockLabelInput): ShortcutKey[][] | nu
 }
 
 interface KeymapLabelFacts {
-  /** The first strokes evil reads in Normal and Insert mode. */
+  /** The first strokes evil reads in Normal and Insert mode (:global included). */
   taken: ReadonlySet<string>;
-  /** Normal mode's chords for each command. */
+  /** Normal mode's chords for each command (:global included). */
   chords: ReadonlyMap<string, readonly string[]>;
 }
 
@@ -154,8 +155,8 @@ const factsCache = new WeakMap<Keymap, KeymapLabelFacts>();
 function factsOf(keymap: Keymap): KeymapLabelFacts {
   let facts = factsCache.get(keymap);
   if (!facts) {
-    const normal = effective(keymap, ["normal"]);
-    const maps: EffectiveMap[] = [normal, effective(keymap, ["insert"])];
+    const normal = effective(keymap, ["normal", GLOBAL_MAP]);
+    const maps: EffectiveMap[] = [normal, effective(keymap, ["insert", GLOBAL_MAP])];
     const chords = new Map<string, string[]>();
     for (const binding of normal.binds) {
       chords.set(binding.command, [...(chords.get(binding.command) ?? []), binding.keys]);

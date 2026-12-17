@@ -23,6 +23,8 @@ export const STARTER_KEYS = `; YPaseo modal keys: your keymap. Entries here chan
 ;   :raw                      in a terminal or a vim-mode editor; same rule
 ;   :agent :permission :terminal-tab :workspace-row
 ;                             keys typed after the localleader (, or SPC m)
+;   :global                   every mode, below all the others, and the only map still
+;                             active with modal keys off; the first key needs C- or M-
 ;
 ; SPC h b lists every key in force, SPC h f finds command ids, SPC h k describes a key,
 ; ? opens the cheatsheet, and SPC f e d opens this file.
@@ -38,6 +40,8 @@ export const STARTER_KEYS = `; YPaseo modal keys: your keymap. Entries here chan
  ;;        "C-y" :scroll-up}
 
  ;; :insert {"M-m" :mode-cycle}          ; cycle the agent's mode while typing
+
+ ;; :global {"C-M-s" :settings}          ; Settings from anywhere, modal keys on or off
 
  ;; :agent {"x" :agent-stop}             ; , x stops the agent
 }

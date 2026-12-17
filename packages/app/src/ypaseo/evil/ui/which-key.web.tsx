@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. The docked which-key drawer: after a short pause inside a sequence,
 // it lists what can follow, flush above the status line. Groups (+tab) and commands are told
-// apart; only commands that apply here are listed. A run of numbered commands (SPC 1 to SPC 9)
-// folds into one row.
+// apart; only commands that apply here are listed; a `:global` chord carries a "global" tag. A run
+// of numbered commands (SPC 1 to SPC 9) folds into one row.
 import { createPortal } from "react-dom";
 import { pendingContinuations, pendingLabel } from "../engine/controller.web";
 import type { Continuation } from "../keymap/effective";
@@ -15,11 +15,18 @@ interface WhichKeyRow {
   label: string;
   kind: Continuation["kind"];
   command: string | null;
+  global: boolean;
 }
 
 function whichKeyRows(rows: readonly Continuation[]): WhichKeyRow[] {
   return foldDigitRuns(
-    rows.map((row) => ({ ...row, command: row.kind === "command" ? row.command : null })),
+    rows.map((row) => ({
+      key: row.key,
+      label: row.label,
+      kind: row.kind,
+      command: row.kind === "command" ? row.command : null,
+      global: row.kind === "command" && row.global === true,
+    })),
   );
 }
 
@@ -71,6 +78,7 @@ export function EvilWhichKey() {
             <span className="ev-wk-label" data-kind={row.kind}>
               {row.kind === "group" ? `+${row.label}` : row.label}
             </span>
+            {row.global ? <span className="ev-wk-tag">global</span> : null}
           </div>
         ))}
       </div>

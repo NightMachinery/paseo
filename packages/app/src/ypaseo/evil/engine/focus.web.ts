@@ -18,7 +18,7 @@ import {
 } from "@/stores/workspace-layout-store";
 import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
 import { agentContexts, promptKindFor, type PromptKind } from "../commands/permission-prompt";
-import type { ContextMapName, MapName } from "../keymap/keyfile";
+import { GLOBAL_MAP, type ContextMapName, type MapName } from "../keymap/keyfile";
 import { getEvilAppState } from "./app-state";
 import type { EvilMode } from "./machine";
 import { useEvilNavStore, type EvilListId } from "./nav-store";
@@ -377,8 +377,12 @@ export function contextsFor(region: EvilRegion, tabKind: string | null): Context
   return context ? [context] : [];
 }
 
-/** The mode and region maps for Normal mode, most specific first. */
+/** The mode and region maps for a mode, most specific first, :global last in every mode. */
 export function stackFor(mode: EvilMode, region: EvilRegion, tabKind: string | null): MapName[] {
+  return [...modeStack(mode, region, tabKind), GLOBAL_MAP];
+}
+
+function modeStack(mode: EvilMode, region: EvilRegion, tabKind: string | null): MapName[] {
   if (mode === "insert") return ["insert"];
   if (mode === "raw") return ["raw"];
   if (mode === "dialog") return ["dialog"];
