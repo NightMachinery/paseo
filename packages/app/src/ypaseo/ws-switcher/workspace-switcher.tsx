@@ -62,6 +62,9 @@ const LADDER_ROW_HEIGHT = 52;
 const LADDER_HEADER_HEIGHT = 32;
 const LADDER_MAX_WIDTH = 320;
 const LADDER_TOP_MARGIN = 8;
+/** The ladder's vertical padding plus its border: row 0 starts this far above its bottom edge. */
+const LADDER_PADDING = 4;
+const LADDER_INSET = LADDER_PADDING + 1;
 
 /** The transcript's bottom inset with the switcher shown: up to the top of the floating button
  * row plus a gap, so the end of the chat scrolls clear of the buttons. */
@@ -274,7 +277,7 @@ function WorkspaceSwitcherControl({ bottomOffset }: { bottomOffset: number }) {
   const shownRows = useMemo(() => rows.slice(0, fit), [rows, fit]);
   const geometryRef = useRef<LadderGeometry>({ firstRowOffset: 0, rowHeight: 0, rowCount: 0 });
   geometryRef.current = {
-    firstRowOffset: BUTTON_HEIGHT / 2 + LADDER_GAP,
+    firstRowOffset: BUTTON_HEIGHT / 2 + LADDER_GAP + LADDER_INSET,
     rowHeight: LADDER_ROW_HEIGHT,
     rowCount: shownRows.length,
   };
@@ -564,7 +567,7 @@ const styles = StyleSheet.create((theme) => ({
     position: "absolute",
     left: EDGE,
     flexDirection: "column-reverse",
-    paddingVertical: theme.spacing[1],
+    paddingVertical: LADDER_PADDING,
     borderRadius: theme.borderRadius.lg,
     backgroundColor: theme.colors.surface1,
     borderWidth: 1,
