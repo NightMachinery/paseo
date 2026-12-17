@@ -530,6 +530,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Normal, Insert and Raw modes, the `SPC` leader and `,` localleader with which-key, counts,
   `M-x`, help views, link hints, list cursors, a status line row and a user keymap file
   (`~/.config/ypaseo/keys.edn`). How to use it: [docs/ypaseo-modal-keys.md](docs/ypaseo-modal-keys.md).
+  Off means stock key behaviour apart from the `:global` keymap (`M-x`, `M-RET`, and what
+  keys.edn adds there): it ranks below every other map, is read in every mode, and is the one map
+  still read with modal keys off (not on phone-sized layouts), through the same `beforeResolve`
+  hook (`attachEvilGlobalKeys` in `engine/controller.web.ts`), so `M-x` opens evil's palette
+  from a text box too.
   A pointer press never scrolls a list: a list that gains its region by a press puts the cursor
   on the pressed row and stays where it is, so the click lands. `J`/`K` step through the
   prompts you sent in the focused chat (from any region), and a count on `gg` goes to that
@@ -574,9 +579,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   - `packages/app/src/keyboard/internal/sources/index.web.ts`: the import and
     `withYpaseoEvilWebviewKeys(policy)` around the policy `publishKeyboardPolicy` sends to the
     desktop browser. A browser tab's page keeps every key unless it matches a published prefix,
-    so without this `C-\` never leaves a page. Evil adds the strokes that start a `:raw`
-    sequence, and while one is half typed from the page, the strokes that can follow and `C-g`.
-    With modal keys off it adds nothing.
+    so without this `C-\` never leaves a page. Evil adds the strokes that start a `:raw` or
+    `:global` sequence, and while one is half typed from the page, the strokes that can follow
+    and `C-g`. With modal keys off it adds the `:global` ones only.
   - `packages/desktop/src/features/menu.ts`: the import, `ypaseoMinimizeMenuItem()` in
     place of `{ role: "minimize" }` in the Window menu, and `attachEvilMenu(rebuildApplicationMenu)`
     after the first build in `setupApplicationMenu`. The item is a Minimize with an id and the

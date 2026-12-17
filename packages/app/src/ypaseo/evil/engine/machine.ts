@@ -13,7 +13,7 @@
 
 import { isModifiedStroke } from "../keymap/chord";
 import { effective, lookup, startsWith, type EffectiveMap, type Keymap } from "../keymap/effective";
-import type { MapName } from "../keymap/keyfile";
+import { GLOBAL_MAP, type MapName } from "../keymap/keyfile";
 
 export const MAX_COUNT = 999;
 
@@ -83,6 +83,17 @@ function pass(state: MachineState): MachineStep {
 
 function swallow(state: MachineState, effect: MachineEffect | null): MachineStep {
   return { state, consumed: true, effect };
+}
+
+/** What an environment says about commands, the part that does not depend on the mode. */
+export type CommandEnv = Omit<MachineEnv, "mode" | "stack" | "contexts">;
+
+/**
+ * The environment with modal keys off: only :global is read. Every surface then types its plain
+ * keys, so evil reads it as a raw surface: plain keys and the escape keys stay the app's.
+ */
+export function globalOnlyEnv(commands: CommandEnv): MachineEnv {
+  return { ...commands, mode: "raw", stack: [GLOBAL_MAP], contexts: [] };
 }
 
 /** The effective map for the environment: contexts (under the localleader) above the stack. */

@@ -16,7 +16,7 @@ import {
   type Binding,
   type Keymap,
 } from "../keymap/effective";
-import { isContextMap, MAP_NAMES, type MapName } from "../keymap/keyfile";
+import { GLOBAL_MAP, isContextMap, MAP_NAMES, type MapName } from "../keymap/keyfile";
 
 /** Where the user's keymap file lives (the keymap-file worker reads it from there). */
 export const EVIL_KEYMAP_FILE_PATH = "~/.config/ypaseo/keys.edn";
@@ -59,6 +59,7 @@ const MAP_PLACES: Readonly<Record<MapName, string>> = {
   dialog: "in a dialog or menu",
   insert: "in a text box",
   raw: "in a terminal or vim-mode editor",
+  global: "in every mode, a text box and a terminal too, and with modal keys off",
   sidebar: "in the sidebar",
   chat: "in an agent's chat",
   tree: "in the file tree",
@@ -82,6 +83,7 @@ const MAP_TITLES: Readonly<Record<MapName, string>> = {
   dialog: "In a dialog or menu",
   insert: "In a text box",
   raw: "In a terminal or editor",
+  global: "Global · every mode, and with modal keys off",
   sidebar: "In the sidebar",
   chat: "In an agent's chat",
   tree: "In the file tree",
@@ -233,6 +235,21 @@ function entryKeys(keymap: Keymap, entry: CheatsheetEntry): string[] | null {
   }
   const keys = entry.commands.map((command) => primaryKey(keymap, command));
   return keys.every(Boolean) ? keys : null;
+}
+
+/** The title of the cheatsheet's last card, the `:global` chords. */
+export const GLOBAL_CARD_TITLE = "Global: every mode, and with modal keys off";
+
+/** The cheatsheet card listing every `:global` chord with its command, or null when it has none. */
+export function globalCard(keymap: Keymap, commands: HelpCommands): CheatsheetCardNow | null {
+  const binds = [...(keymap.maps.get(GLOBAL_MAP)?.binds ?? [])];
+  if (binds.length === 0) {
+    return null;
+  }
+  return {
+    title: GLOBAL_CARD_TITLE,
+    rows: binds.map(([chord, bound]) => ({ keys: [chord], text: commands.label(bound.command) })),
+  };
 }
 
 /** The cards with the keys in use. A row with a command that has no key drops out of its card. */

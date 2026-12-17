@@ -8,7 +8,9 @@
 //   :raw (a terminal, a vim-mode editor or a web page owns the keys);
 // - region maps, active in Normal mode where the cursor is: :sidebar, :chat, :tree, :changes,
 //   :page;
-// - context maps, typed after the localleader ("," or "SPC m"): :agent, :permission, ...
+// - context maps, typed after the localleader ("," or "SPC m"): :agent, :permission, ...;
+// - :global, active in every mode below all the others, and the one map still active with modal
+//   keys off (like Doom's `(map! :g ...)`). Its chords start with C-, M- or s-, as in :insert.
 // Extensions beyond the portable subset: a string labels a prefix in which-key, :localleader lists
 // the chords that start the context maps, :keyless lists commands left without a key on purpose,
 // an uppercase letter is an alias for S- and the letter, and Purple's key names are aliases.
@@ -31,12 +33,20 @@ export const CONTEXT_MAPS = [
   "settings",
 ] as const;
 
+/** The map active in every mode, below every other map, and with modal keys off. */
+export const GLOBAL_MAP = "global";
+
 export type ModeMapName = (typeof MODE_MAPS)[number];
 export type RegionMapName = (typeof REGION_MAPS)[number];
 export type ContextMapName = (typeof CONTEXT_MAPS)[number];
-export type MapName = ModeMapName | RegionMapName | ContextMapName;
+export type MapName = ModeMapName | RegionMapName | ContextMapName | typeof GLOBAL_MAP;
 
-export const MAP_NAMES: readonly MapName[] = [...MODE_MAPS, ...REGION_MAPS, ...CONTEXT_MAPS];
+export const MAP_NAMES: readonly MapName[] = [
+  ...MODE_MAPS,
+  GLOBAL_MAP,
+  ...REGION_MAPS,
+  ...CONTEXT_MAPS,
+];
 export const MAX_KEYFILE_BYTES = 64 * 1024;
 
 export function isMapName(name: string): name is MapName {

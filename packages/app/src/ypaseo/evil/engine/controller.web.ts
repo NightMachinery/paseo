@@ -4,6 +4,10 @@
 // `beforeResolve` (keyboard/use-shortcuts.ts), after stock overlays, IME composition and shortcut
 // capture had their turn. Returning true there stops stock resolving the key; evil consumes a key
 // (preventDefault and stopPropagation) only when it acts on it.
+//
+// With modal keys off, the same hook reads the `:global` map and nothing else (attachEvilGlobalKeys),
+// so M-x still opens the palette, in a text box too, where Option+X would otherwise type a
+// character. Every other key goes to stock untouched.
 
 import { subscribeOverlays } from "@/keyboard";
 import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
@@ -18,6 +22,7 @@ import {
   type EffectiveMap,
   type Keymap,
 } from "../keymap/effective";
+import { GLOBAL_MAP } from "../keymap/keyfile";
 import { isYpaseoEvilEnabled, useEvilSettingsStore } from "../settings";
 import { getEvilAppState } from "./app-state";
 import {
@@ -37,8 +42,10 @@ import { attachNormalPaste } from "./normal-paste.web";
 import {
   captureKind,
   effectiveFor,
+  globalOnlyEnv,
   IDLE,
   step,
+  type CommandEnv,
   type MachineEffect,
   type MachineEnv,
   type MachineState,
@@ -72,10 +79,19 @@ export function setStockChordPending(pending: boolean): void {
 }
 let whichKeyTimer: ReturnType<typeof setTimeout> | null = null;
 let attached = false;
+/** Whether the off-mode keys (attachEvilGlobalKeys) are mounted. */
+let globalAttached = false;
+/** Whether the sequence half typed with modal keys off came from a browser tab's page. */
+let globalSequenceFromPage = false;
 
 /** Whether evil handles keys now: switched on, mounted, and not on a compact layout. */
 export function isEvilActive(): boolean {
   return attached && isYpaseoEvilEnabled() && !getEvilAppState().isCompact;
+}
+
+/** Whether only the `:global` map is read: modal keys off, mounted, not on a compact layout. */
+export function isEvilGlobalOnly(): boolean {
+  return globalAttached && !isYpaseoEvilEnabled() && !getEvilAppState().isCompact;
 }
 
 function clearWhichKeyTimer() {
@@ -108,28 +124,36 @@ export function cancelPendingSequence(): void {
 }
 
 const rawMaps = new WeakMap<Keymap, EffectiveMap>();
+const globalMaps = new WeakMap<Keymap, EffectiveMap>();
 
-function rawMapOf(keymap: Keymap): EffectiveMap {
-  let map = rawMaps.get(keymap);
+/** The maps a focused page is read with: `:raw` above `:global`, or `:global` alone when off. */
+function pageMapOf(keymap: Keymap, globalOnly: boolean): EffectiveMap {
+  const cache = globalOnly ? globalMaps : rawMaps;
+  let map = cache.get(keymap);
   if (!map) {
-    map = effective(keymap, ["raw"]);
-    rawMaps.set(keymap, map);
+    map = effective(keymap, globalOnly ? [GLOBAL_MAP] : ["raw", GLOBAL_MAP]);
+    cache.set(keymap, map);
   }
   return map;
 }
 
 /**
- * Tells the desktop app which keys a browser tab's page must hand over (webview-prefixes.ts): none
- * while evil is off, the next strokes of a sequence half typed from the page, else the strokes
- * that start a `:raw` sequence.
+ * Tells the desktop app which keys a browser tab's page must hand over (webview-prefixes.ts): the
+ * next strokes of a sequence half typed from the page, else the strokes that start a `:raw` or
+ * `:global` sequence; with modal keys off, a `:global` one only, and none on a compact layout.
  */
 function syncWebviewStrokes(): void {
-  if (!isEvilActive()) {
+  const active = isEvilActive();
+  if (!active && !isEvilGlobalOnly()) {
     setEvilWebviewStrokes([]);
     return;
   }
-  const fromPage = machine.pending.length > 0 && useEvilUiStore.getState().rawSurface === "web";
-  const map = fromPage && machine.frozen ? machine.frozen : rawMapOf(getEvilRuntime().keymap);
+  const pageSequence = active
+    ? useEvilUiStore.getState().rawSurface === "web"
+    : globalSequenceFromPage;
+  const fromPage = machine.pending.length > 0 && pageSequence;
+  const idleMap = pageMapOf(getEvilRuntime().keymap, !active);
+  const map = fromPage && machine.frozen ? machine.frozen : idleMap;
   setEvilWebviewStrokes(webviewStrokes(map, fromPage ? machine.pending : []));
 }
 
@@ -165,14 +189,23 @@ export function syncEvilState(): void {
 }
 
 function environment(): MachineEnv {
+  if (!isEvilActive() && isEvilGlobalOnly()) {
+    return globalOnlyEnv(commandEnvironment());
+  }
   syncEvilState();
   const ui = useEvilUiStore.getState();
-  const { registry, keymap } = getEvilRuntime();
   return {
+    ...commandEnvironment(),
     mode: ui.mode,
-    keymap,
     stack: stackFor(ui.mode, ui.region, ui.tabKind),
     contexts: ui.contexts,
+  };
+}
+
+function commandEnvironment(): CommandEnv {
+  const { registry, keymap } = getEvilRuntime();
+  return {
+    keymap,
     need(id) {
       const command = registry.get(id);
       return command ? commandNeed(command) : `No command ${id}`;
@@ -299,7 +332,7 @@ function captureKey(input: KeyboardSourceInput, stroke: string, fromPage: boolea
  */
 export function handleEvilKey(input: KeyboardSourceInput): boolean {
   if (!isEvilActive()) {
-    return false;
+    return handleGlobalOnlyKey(input);
   }
   const event = input.event;
   const stroke = strokeFromEvent(event);
@@ -341,6 +374,37 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
   }
   // Escape outside a text box never reaches stock, whose Escape interrupts the running agent.
   return escapes && env.mode === "normal";
+}
+
+/**
+ * A keydown with modal keys on but evil not handling keys (compact layout, unmounted): nothing.
+ * With modal keys off: an open M-x or help view takes it as with them on; otherwise only
+ * a `:global` chord is read (machine.ts's globalOnlyEnv), and anything else is stock's.
+ */
+function handleGlobalOnlyKey(input: KeyboardSourceInput): boolean {
+  if (!isEvilGlobalOnly()) {
+    return false;
+  }
+  const event = input.event;
+  const stroke = strokeFromEvent(event);
+  if (!stroke) {
+    return false;
+  }
+  const fromPage = "browserId" in event;
+  if (currentEvilCapture()) {
+    return captureKey(input, stroke, fromPage);
+  }
+  if (stockChordPending && machine.pending.length === 0) {
+    return false;
+  }
+  if (machine.pending.length === 0) {
+    globalSequenceFromPage = fromPage;
+  }
+  const result = step(environment(), machine, { stroke, repeat: event.repeat });
+  machine = result.state;
+  apply(result.effect);
+  syncWebviewStrokes();
+  return result.consumed ? consume(input) : false;
 }
 
 function onFocusIn(event: FocusEvent) {
@@ -394,6 +458,49 @@ function onWindowBlur() {
   }
 }
 
+function onGlobalOnlyFocusOrPress(event: Event) {
+  cancelPending(event.target);
+}
+
+/** A stock dialog, sheet or menu that comes out on top of a capture cancels it (see below). */
+function onOverlaysChanged() {
+  resetSequence();
+  if (!isCaptureOverlayOnTop() && isStockDialogOpen()) {
+    cancelEvilCapture();
+  }
+}
+
+/**
+ * With modal keys off: reads the `:global` map (handleGlobalOnlyKey) and keeps M-x and the help
+ * views it opens working, with none of the mode, region or focus tracking. Returns the stop
+ * function. attachEvilController replaces it when modal keys are on.
+ */
+export function attachEvilGlobalKeys(): () => void {
+  globalAttached = true;
+  document.addEventListener("focusin", onGlobalOnlyFocusOrPress);
+  document.addEventListener("pointerdown", onGlobalOnlyFocusOrPress, true);
+  window.addEventListener("blur", onWindowBlur);
+  const unsubscribeOverlays = subscribeOverlays(onOverlaysChanged);
+  const unsubscribeCapture = onEvilCaptureChange((active) => syncCaptureOverlay(active !== null));
+  const unsubscribeBegin = onEvilCaptureBegin(noteCaptureOpened);
+  const unsubscribeSettings = useEvilSettingsStore.subscribe(syncWebviewStrokes);
+  syncWebviewStrokes();
+  return () => {
+    globalAttached = false;
+    cancelPending();
+    globalSequenceFromPage = false;
+    document.removeEventListener("focusin", onGlobalOnlyFocusOrPress);
+    document.removeEventListener("pointerdown", onGlobalOnlyFocusOrPress, true);
+    window.removeEventListener("blur", onWindowBlur);
+    unsubscribeOverlays();
+    unsubscribeCapture();
+    unsubscribeBegin();
+    unsubscribeSettings();
+    syncCaptureOverlay(false);
+    setEvilWebviewStrokes([]);
+  };
+}
+
 /** Starts listening to focus and layout changes; returns the stop function. */
 export function attachEvilController(): () => void {
   attached = true;
@@ -420,10 +527,7 @@ export function attachEvilController(): () => void {
   // when it comes out on top of it; a hover card is not a dialog, and evil's own capture entry sits
   // above every stock overlay while it is registered.
   const unsubscribeOverlays = subscribeOverlays(() => {
-    resetSequence();
-    if (!isCaptureOverlayOnTop() && isStockDialogOpen()) {
-      cancelEvilCapture();
-    }
+    onOverlaysChanged();
     syncEvilState();
   });
   const unsubscribeCapture = onEvilCaptureChange((active) => syncCaptureOverlay(active !== null));

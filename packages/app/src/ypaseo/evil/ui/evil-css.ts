@@ -155,6 +155,8 @@ export const EVIL_CSS = `
 .ev-wk-key{width:38px;flex:0 0 38px;display:flex;justify-content:flex-end}
 .ev-wk-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .ev-wk-label[data-kind="group"]{color:var(--ev-accent);font-weight:600}
+.ev-wk-tag{flex:0 0 auto;color:var(--ev-muted);font-size:10px;text-transform:uppercase;
+  letter-spacing:.04em}
 
 .ev-region-line{position:fixed;height:2px;background:var(--ev-accent);z-index:20;
   pointer-events:none;border-radius:2px}

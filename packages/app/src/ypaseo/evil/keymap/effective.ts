@@ -6,6 +6,7 @@
 // chord, nil removes only that exact entry. Context precedence then works across the active maps,
 // most specific first: a binding hides a less specific binding with the same chord, or one it
 // collides with as a prefix (a "g" command hides "g s s"; "g s x" hides a "g s" command).
+// :global is the last map of every stack (focus.web.ts's stackFor), so any other map shadows it.
 
 import { isModifiedStroke } from "./chord";
 import {
@@ -16,6 +17,7 @@ import {
   MODE_MAPS,
   REGION_MAPS,
   CONTEXT_MAPS,
+  GLOBAL_MAP,
   type KeyFile,
   type MapName,
 } from "./keyfile";
@@ -62,11 +64,17 @@ export interface EffectiveMap {
   labels: ReadonlyMap<string, string>;
 }
 
-/** Commands the keymap must keep a key for, and where. */
-const REQUIRED_BINDINGS: readonly { map: MapName; command: string }[] = [
-  { map: "normal", command: "m-x" },
-  { map: "raw", command: "escape" },
+/** Commands the keymap must keep a key for, and the maps (any one of them) that may hold it.
+ * :global counts for Normal mode, since it is active there too. */
+const REQUIRED_BINDINGS: readonly { maps: readonly MapName[]; command: string }[] = [
+  { maps: ["normal", GLOBAL_MAP], command: "m-x" },
+  { maps: ["raw"], command: "escape" },
 ];
+
+/** Maps that are active while a text box or terminal types plain keys. */
+function typesPlainKeys(name: MapName): boolean {
+  return name === "insert" || name === "raw" || name === GLOBAL_MAP;
+}
 
 function splitChord(chord: string): string[] {
   return chord.split(" ");
@@ -103,10 +111,10 @@ function checkReserved(input: { map: MapName; chord: string; binds: boolean; lin
   if (first === "ESC" || first === "C-g") {
     throw new KeymapError({ reason: `${first} always backs out; it cannot be rebound`, ...at });
   }
-  if (input.map === "insert" && first === "C-[") {
+  if ((input.map === "insert" || input.map === GLOBAL_MAP) && first === "C-[") {
     throw new KeymapError({ reason: "C-[ always leaves the text box", ...at });
   }
-  const countsHere = !isContextMap(input.map) && input.map !== "insert" && input.map !== "raw";
+  const countsHere = !isContextMap(input.map) && !typesPlainKeys(input.map);
   if (input.binds && countsHere && /^[1-9]$/.test(first)) {
     throw new KeymapError({ reason: "digits start a count", ...at });
   }
@@ -226,11 +234,13 @@ function checkMap(maps: ReadonlyMap<MapName, NamedMap>, name: MapName) {
       });
     }
   }
-  if (name === "insert" || name === "raw") {
+  if (typesPlainKeys(name)) {
     for (const [chord, bound] of map.binds) {
       if (!isModifiedStroke(splitChord(chord)[0])) {
+        const where =
+          name === GLOBAL_MAP ? "in :global (active while typing)" : "in a text box or terminal";
         throw new KeymapError({
-          reason: "in a text box or terminal a chord must start with C- or M-, or it would type",
+          reason: `${where} a chord must start with C- or M-, or it would type`,
           map: name,
           chord,
           line: bound.userLine,
@@ -261,16 +271,17 @@ function checkLocalleader(maps: ReadonlyMap<MapName, NamedMap>, localleader: rea
 
 function checkRequired(maps: ReadonlyMap<MapName, NamedMap>, hasUser: boolean) {
   for (const required of REQUIRED_BINDINGS) {
-    const bound = [...mapOf(maps, required.map).binds.values()].some(
-      (b) => b.command === required.command,
+    const bound = required.maps.some((name) =>
+      [...mapOf(maps, name).binds.values()].some((b) => b.command === required.command),
     );
     if (bound) {
       continue;
     }
+    const where = required.maps.map((name) => `:${name}`).join(" or ");
     const reason = hasUser
-      ? `the last key for :${required.command} in :${required.map} was removed; it needs one`
-      : `no key for :${required.command} in :${required.map}`;
-    throw new KeymapError({ reason, map: required.map });
+      ? `the last key for :${required.command} in ${where} was removed; it needs one`
+      : `no key for :${required.command} in ${where}`;
+    throw new KeymapError({ reason, map: required.maps[0] });
   }
 }
 
@@ -388,6 +399,7 @@ const PRIMARY_ORDER: readonly MapName[] = [
   ...REGION_MAPS,
   ...CONTEXT_MAPS,
   ...MODE_MAPS.filter((name) => name !== "normal"),
+  GLOBAL_MAP,
 ];
 
 function contextRank(map: MapName): number {
@@ -413,7 +425,8 @@ export function primaryKey(keymap: Keymap, command: string): string {
 
 export type Continuation =
   | { kind: "group"; key: string; label: string }
-  | { kind: "command"; key: string; label: string; command: string };
+  /** global: the chord is a `:global` one, which which-key tags. Absent otherwise. */
+  | { kind: "command"; key: string; label: string; command: string; global?: true };
 
 export interface CommandLookup {
   label(command: string): string;
@@ -447,6 +460,7 @@ export function continuations(
         label: commands.label(binding.command),
         kind: "command",
         command: binding.command,
+        ...(binding.map === GLOBAL_MAP ? { global: true as const } : {}),
       });
     } else if (!isLeaf && !existing) {
       const label = map.labels.get([...prefix, key].join(" ")) ?? "prefix";
