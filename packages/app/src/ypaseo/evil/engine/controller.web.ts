@@ -33,6 +33,7 @@ import {
   stackFor,
   tabKindIn,
 } from "./focus.web";
+import { attachNormalPaste } from "./normal-paste.web";
 import {
   captureKind,
   effectiveFor,
@@ -402,6 +403,7 @@ export function attachEvilController(): () => void {
   document.addEventListener("pointerup", onPointerUp, true);
   document.addEventListener("pointercancel", onPointerUp, true);
   window.addEventListener("blur", onWindowBlur);
+  const detachNormalPaste = attachNormalPaste();
   let focusedTab = focusedTabSignature();
   const unsubscribeLayout = useWorkspaceLayoutStore.subscribe(() => {
     const next = focusedTabSignature();
@@ -441,6 +443,7 @@ export function attachEvilController(): () => void {
     window.clearTimeout(pressClear);
     pressTarget = null;
     window.removeEventListener("blur", onWindowBlur);
+    detachNormalPaste();
     unsubscribeLayout();
     unsubscribeOverlays();
     unsubscribeCapture();

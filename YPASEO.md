@@ -515,6 +515,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   touch evidence, so a bare scripted scroll was pinned back to the end at the next content change.
   `f` tags everything clickable in the window from any region, the sidebar included, except
   the chat outline rail and resize handles.
+  A plain-text paste in Normal mode (Cmd+V, or a dictation app's synthetic Cmd+V) goes into the
+  selected or focused pane's composer at its kept caret, without focusing it, so the mode stays
+  Normal (`engine/normal-paste.web.ts`).
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
   `packages/desktop/src/ypaseo-evil-keymap-file.ts` (Electron main). Off by default; on with
   Settings > Chat and panes > Modal keys, `SPC t k`, or the command center's "Toggle modal

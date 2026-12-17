@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+// YPaseo fork: see YPASEO.md. A paste in Normal mode (a dictation app's Cmd+V) goes into a
+// composer at its kept caret and leaves the focus where it was.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  mode: "normal" as "normal" | "insert",
+  selected: null as HTMLElement | null,
+  pane: null as HTMLElement | null,
+}));
+
+vi.mock("./focus.web", () => ({
+  detectMode: () => ({ mode: state.mode, rawSurface: null }),
+  isVisible: () => true,
+  mainElement: () => state.pane,
+  selectedTextBox: () => state.selected,
+}));
+
+const { attachNormalPaste } = await import("./normal-paste.web");
+
+function composer(value: string): HTMLTextAreaElement {
+  const root = document.createElement("div");
+  root.dataset.testid = "message-input-root";
+  const box = document.createElement("textarea");
+  box.value = value;
+  root.append(box);
+  state.pane?.append(root);
+  return box;
+}
+
+function paste(text: string): Event {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", {
+    value: { getData: (type: string) => (type === "text/plain" ? text : "") },
+  });
+  document.body.dispatchEvent(event);
+  return event;
+}
+
+describe("a paste in Normal mode", () => {
+  let detach: () => void;
+  let inputs: string[];
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    state.mode = "normal";
+    state.selected = null;
+    state.pane = document.createElement("div");
+    document.body.append(state.pane);
+    inputs = [];
+    document.addEventListener("input", (event) => inputs.push((event as InputEvent).inputType));
+    detach = attachNormalPaste();
+  });
+
+  afterEach(() => detach());
+
+  it("goes into the focused pane's composer at its caret, without focusing it", () => {
+    const box = composer("hello world");
+    box.setSelectionRange(6, 6);
+    const event = paste("big ");
+    expect(box.value).toBe("hello big world");
+    expect(box.selectionStart).toBe(10);
+    expect(event.defaultPrevented).toBe(true);
+    expect(inputs).toEqual(["insertFromPaste"]);
+    expect(document.activeElement).not.toBe(box);
+  });
+
+  it("prefers the composer Escape left selected", () => {
+    const other = composer("");
+    const selected = composer("draft ");
+    selected.setSelectionRange(6, 6);
+    state.selected = selected;
+    paste("more");
+    expect(selected.value).toBe("draft more");
+    expect(other.value).toBe("");
+  });
+
+  it("replaces the composer's kept selection", () => {
+    const box = composer("say old thing");
+    box.setSelectionRange(4, 7);
+    paste("new");
+    expect(box.value).toBe("say new thing");
+  });
+
+  it("leaves a paste alone outside Normal mode", () => {
+    const box = composer("");
+    state.mode = "insert";
+    const event = paste("text");
+    expect(box.value).toBe("");
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("leaves a paste alone when no composer can take it", () => {
+    const event = paste("text");
+    expect(event.defaultPrevented).toBe(false);
+    const box = composer("");
+    box.readOnly = true;
+    expect(paste("text").defaultPrevented).toBe(false);
+  });
+});

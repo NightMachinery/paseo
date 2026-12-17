@@ -55,6 +55,12 @@ With modal keys on, a 26 px row along the bottom of the window shows, from left 
 
 `i` or `a` goes into the text box of the focused pane. `ESC` leaves it.
 
+**Pasting in Normal mode** puts the text into the composer and keeps you in Normal: the one
+Escape left selected, or else the focused pane's. It goes in at the caret the composer kept. This
+is for dictation apps that paste their transcript with Cmd+V (Handy does), which would otherwise
+be lost while no text box has focus. Your own Cmd+V does the same. With no composer on screen
+(a terminal or file tab) the paste does nothing.
+
 **Going somewhere never changes the mode.** Moving to another tab, pane, workspace or page
 (by a key, a picker, the command center, or a click on a sidebar row or a tab) leaves you in
 the mode you were in:
