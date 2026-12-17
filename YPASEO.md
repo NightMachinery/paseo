@@ -754,3 +754,15 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `agent-stream/view.tsx` (`<WorkspaceSwitcher>` after `<PromptPill>`, and the tail clearance in
   `renderLiveAuxiliary`). Fork only; upstream not yet asked.
   Drop when upstream ships a workspace switcher on mobile.
+- **Offline host: a message, not an endless spinner.** Opening a chat whose host is not
+  online, when the local cache has been read and holds no history for it, shows the pane's
+  existing host-unavailable state ("Reconnecting to <host>...", with the last connection error,
+  or "Connecting to <host>...") instead of a text-less spinner that waits until the host
+  returns. Upstream shows that state only when there is no runtime client and the agent is not
+  cached, which a chat restored from the cache never meets. A cached or already synced
+  transcript still shows as before, and an online host takes upstream's loading path.
+  Code: `packages/app/src/ypaseo/offline-host.ts`. Upstream lines touched:
+  `panels/agent-panel.tsx` (the import, `useAgentWaitingOnUnavailableHost` in
+  `AgentPanelContent`, and its term in the unavailable-state condition). Fork only; upstream
+  not yet asked. Drop when upstream shows the unavailable state for a chat restored from the
+  cache.

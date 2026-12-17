@@ -119,6 +119,7 @@ import { derivePendingPermissionKey, normalizeAgentSnapshot } from "@/utils/agen
 import { applyLegacyDaemonWorkspaceOwnership } from "@/workspace/legacy-daemon-workspaces";
 import type { WorkspaceFileOpenRequest } from "@/workspace/file-open";
 import { buildDraftAgentSetup, type ClientSlashCommand } from "@/client-slash-commands";
+import { useAgentWaitingOnUnavailableHost } from "@/ypaseo/offline-host"; // YPaseo fork: see YPASEO.md
 
 interface ChatAgentStateShape {
   serverId: string | null;
@@ -487,8 +488,18 @@ function AgentPanelContent({
       ? "offline"
       : runtimeConnectionStatus;
   const lastConnectionError = runtimeLastError;
+  // YPaseo fork: see YPASEO.md ("Offline host"). Nothing cached to show and no host to ask:
+  // say the host is unreachable instead of spinning until it returns.
+  const isWaitingOnUnavailableHost = useAgentWaitingOnUnavailableHost({
+    serverId: resolvedServerId,
+    agentId: resolvedAgentId,
+    connectionStatus,
+  });
 
-  if (target.kind === "agent" && (!resolvedServerId || (!runtimeClient && !hasCachedAgent))) {
+  if (
+    target.kind === "agent" &&
+    (!resolvedServerId || (!runtimeClient && !hasCachedAgent) || isWaitingOnUnavailableHost) // YPaseo fork: see YPASEO.md
+  ) {
     return (
       <AgentSessionUnavailableState
         serverLabel={serverLabel}
