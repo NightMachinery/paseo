@@ -7,7 +7,8 @@
 import type { KeyboardInputEvent } from "@/keyboard/internal/overlays";
 import { describeKeyStep, HELP_TEXT, type HelpPlace } from "../commands/help";
 import { beginEvilCapture, endEvilCapture, type EvilCapture } from "./capture";
-import { syncEvilState } from "./controller.web";
+import { GLOBAL_MAP } from "../keymap/keyfile";
+import { isEvilGlobalOnly, syncEvilState } from "./controller.web";
 import { stackFor } from "./focus.web";
 import { getEvilRuntime } from "./runtime.web";
 import { showEvilFeedback, useEvilUiStore, type EvilHelpState } from "./store";
@@ -74,7 +75,7 @@ const ESCAPE_STROKES: ReadonlySet<string> = new Set(["ESC", "C-g", "C-["]);
 let returnPoint: SurfaceReturn | null = null;
 let pendingG = false;
 /** The place the cheatsheet opened from, for the binding list TAB switches to. */
-let openedFrom: HelpPlace = { contexts: [], stack: ["normal"] };
+let openedFrom: HelpPlace = { contexts: [], stack: ["normal", GLOBAL_MAP] };
 
 function surfaceElement(): HTMLElement | null {
   const found = document.querySelector(`[${HELP_SURFACE_ATTRIBUTE}="${HELP_SURFACE}"]`);
@@ -100,8 +101,12 @@ function currentHelp(): EvilHelpState | null {
   return useEvilUiStore.getState().help;
 }
 
-/** The maps consulted where the keys are now, and whether that is Normal mode. */
+/** The maps consulted where the keys are now, and whether that is Normal mode. With modal keys
+ * off that is `:global` alone. */
 function placeNow(): { place: HelpPlace; normal: boolean } {
+  if (isEvilGlobalOnly()) {
+    return { place: { contexts: [], stack: [GLOBAL_MAP] }, normal: false };
+  }
   syncEvilState();
   const ui = useEvilUiStore.getState();
   const stack = stackFor(ui.mode, ui.region, ui.tabKind);

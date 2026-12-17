@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md. Evil, the modal key layer: modes, the escape ladder, the leader
-// with which-key, counts, M-x, panes and workspaces, and stock behaviour with it off. Evil is off
-// by default, so the "on" tests seed its persisted setting before the app loads.
+// with which-key, counts, M-x, panes and workspaces, and stock behaviour with it off (apart from
+// the :global keys, M-x and M-RET). Evil is off by default, so the "on" tests seed its persisted
+// setting before the app loads.
 import type { Locator, TestInfo } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
@@ -311,7 +312,7 @@ test("evil on: M-DEL in the composer deletes backward as in Doom, and undo resto
   }
 });
 
-test("evil off by default: stock keys, letters do nothing, the toggle turns it on", async ({
+test("evil off by default: stock keys and the global keys, letters do nothing, the toggle turns it on", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -332,6 +333,34 @@ test("evil off by default: stock keys, letters do nothing, the toggle turns it o
     await page.keyboard.press("Space");
     expect(page.url()).toBe(url);
     await expect(page.getByTestId("ypaseo-evil-which-key")).toHaveCount(0);
+
+    // The :global keys stay: M-x opens evil's palette from the composer, where Option+X would
+    // type a character, and ESC gives the composer back as it was.
+    const mx = page.getByTestId("ypaseo-evil-mx");
+    await composerInput(page).click();
+    await page.keyboard.type("hello");
+    await page.keyboard.press("Alt+x");
+    await expect(mx).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(mx).toHaveCount(0);
+    await expect(composerInput(page)).toBeFocused();
+    await page.keyboard.type("!");
+    await expect(composerInput(page)).toHaveValue("hello!");
+    // M-RET opens the workspace switcher, from the composer too.
+    await page.keyboard.press("Alt+Enter");
+    await expect(mx).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(mx).toHaveCount(0);
+    await expect(composerInput(page)).toHaveValue("hello!");
+    // A command M-x runs works with modal keys off: split the pane.
+    await expect(visiblePanes(page)).toHaveCount(1);
+    await page.keyboard.press("Alt+x");
+    await page.getByTestId("ypaseo-evil-mx-input").fill("split right");
+    await page.keyboard.press("Enter");
+    await expect(mx).toHaveCount(0);
+    await expect(visiblePanes(page)).toHaveCount(2);
+    // Still no status line, and plain keys stay stock's.
+    await expect(page.getByTestId("ypaseo-evil-status-line")).toHaveCount(0);
 
     // A stock shortcut works, and the command center offers the toggle.
     await page.keyboard.press("ControlOrMeta+k");

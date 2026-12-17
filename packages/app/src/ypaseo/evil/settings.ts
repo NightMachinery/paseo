@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md. The off switch for evil, the modal key layer: a persisted setting
 // of its own (not in the upstream app settings blob), shown in Settings and toggled by `SPC t k`
-// or the command center's "Toggle modal keys". Off means stock key behaviour, byte for byte.
+// or the command center's "Toggle modal keys". Off means stock key behaviour, apart from the
+// `:global` keymap (M-x, M-RET and what the user's keys.edn adds there), which stays active.
 //
 // The stored value is null until the user toggles it; null means the build default, which is off
 // unless the build sets EXPO_PUBLIC_YPASEO_MODAL_KEYS=on (the owner's own builds do).
