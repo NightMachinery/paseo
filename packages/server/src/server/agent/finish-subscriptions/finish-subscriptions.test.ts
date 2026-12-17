@@ -586,6 +586,8 @@ test("an undispatched follow-up does not block the running child's permission no
   await until(() => state.delivery.prompts.length === 1);
   expect(state.delivery.prompts[0]).toContain("needs permission");
   expect(state.delivery.prompts[0]).toContain("approval");
+  // YPaseo fork: a blocked child's notice enters the parent's running turn.
+  expect(state.delivery.behaviors).toEqual(["steer"]);
   expect(await state.store.list()).toHaveLength(2);
 });
 

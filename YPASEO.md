@@ -96,7 +96,9 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
 - **A person's send:** `paseo send` steers by default or follows
   `$PASEO_SEND_BEHAVIOR`; the app follows its Sending setting.
 - **Automatic notices** (finish notifications, change-request updates) wait
-  for the recipient's turn to end. They never enter a running turn.
+  for the recipient's turn to end. The one exception (decided 2026-12-18): a
+  child's "needs permission" notice steers into the parent's running turn,
+  since the child is blocked until someone answers it.
 - **Session mode:** a prompt's mode change and its turn start are one step,
   and a steer that carries a different mode is rejected. Upstream PR #11638.
 - **Editing:** plain Up in an empty composer edits the newest queued message,
