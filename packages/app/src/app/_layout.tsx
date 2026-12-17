@@ -11,6 +11,7 @@ import {
 import { AddHostProvider, AddHostFlowHost } from "@/hosts/add-host";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
+import { useWorkspaceSwitcherRecorder } from "@/ypaseo/ws-switcher/store"; // YPaseo fork: see YPASEO.md
 import { useIsExplorerSidebarOpen } from "@/workspace-tabs/explorer-sidebar";
 import { ComposerEditingSessionsProvider } from "@/composer/editing-session";
 import { SheetHostScope } from "@/components/ui/isolated-bottom-sheet-modal";
@@ -450,6 +451,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
   useGlobalNewWorkspaceAction();
 
   const activeWorkspace = useActiveWorkspaceSelection();
+  useWorkspaceSwitcherRecorder(activeWorkspace); // YPaseo fork: see YPASEO.md ("Workspace switcher")
   const explorerVisible = useIsExplorerSidebarOpen({
     isCompact: isCompactLayout,
     workspaceKey: activeWorkspace
