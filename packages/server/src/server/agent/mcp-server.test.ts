@@ -4275,6 +4275,92 @@ describe("send_agent_prompt MCP tool", () => {
     },
   );
 
+  // YPaseo fork: see YPASEO.md (agent send default).
+  it("follows agentSendDefault for an agent's send that names no behaviour, while finish notices still queue", async () => {
+    const workdir = await mkdtemp(join(tmpdir(), "mcp-send-default-"));
+    const storage = new AgentStorage(join(workdir, "agents"), logger);
+    const client = new HeldTurnAgentClient("codex", true, { steerResult: "accepted" });
+    const manager = new AgentManager({ clients: { codex: client }, registry: storage, logger });
+    try {
+      const parent = await manager.createAgent({ provider: "codex", cwd: existingCwd }, undefined, {
+        workspaceId: "wks_parent",
+      });
+      const child = await manager.createAgent({ provider: "codex", cwd: existingCwd }, undefined, {
+        workspaceId: "wks_parent",
+      });
+      const topLevel = await createAgentMcpServer({
+        agentManager: manager,
+        agentStorage: storage,
+        providerSnapshotManager: createOpenCodeManager().manager,
+        logger,
+      });
+      const server = await createAgentMcpServer(
+        {
+          agentManager: manager,
+          agentStorage: storage,
+          callerAgentId: parent.id,
+          providerSnapshotManager: createOpenCodeManager().manager,
+          logger,
+          agentSendDefault: () => "steer",
+        },
+        undefined,
+        undefined,
+        topLevel,
+      );
+      const tool = registeredTool(server, "send_agent_prompt");
+      const parentSession = client.sessions[0]!;
+      const childSession = client.sessions[1]!;
+      // The parent is busy, so a notice that steered would join its running turn.
+      await invokeToolWithParsedInput(registeredTool(topLevel, "send_agent_prompt"), {
+        agentId: parent.id,
+        prompt: "Parent work",
+      });
+      await invokeToolWithParsedInput(tool, {
+        agentId: child.id,
+        prompt: "Original work",
+        notifyOnFinish: false,
+      });
+      expect(parentSession.prompts).toHaveLength(1);
+      expect(childSession.prompts).toHaveLength(1);
+
+      const configured = await invokeToolWithParsedInput(tool, {
+        agentId: child.id,
+        prompt: "Steered by configuration",
+        notifyOnFinish: true,
+      });
+      expect(configured.structuredContent).toMatchObject({ activeTurnBehavior: "steer" });
+      expect(childSession.steeredPrompts).toHaveLength(1);
+
+      const explicit = await invokeToolWithParsedInput(
+        tool,
+        { agentId: child.id, prompt: "Queued explicitly", activeTurnBehavior: "queue" },
+        false,
+      );
+      expect(explicit.structuredContent).toMatchObject({ activeTurnBehavior: "queue" });
+      expect(childSession.prompts).toHaveLength(1);
+
+      childSession.finishTurn();
+      await vi.waitFor(() => expect(childSession.prompts).toHaveLength(2));
+      childSession.finishTurn();
+      // The finish notices wait for the parent's turn to end instead of steering into it.
+      await vi.waitFor(
+        async () =>
+          expect((await serverDeliveries.get(server)!.list(parent.id)).items).toHaveLength(1),
+        { timeout: 5000 },
+      );
+      expect(parentSession.steeredPrompts).toHaveLength(0);
+      expect(parentSession.prompts).toHaveLength(1);
+      parentSession.finishTurn();
+      await vi.waitFor(() => expect(parentSession.prompts).toHaveLength(2), { timeout: 5000 });
+      expect(parseAgentMessage(parentSession.prompts[1])).toMatchObject({
+        source: { kind: "agent-notification", agentId: child.id, event: "finished" },
+      });
+      expect(parentSession.steeredPrompts).toHaveLength(0);
+    } finally {
+      await removeAgentStateDir(manager, storage, workdir);
+    }
+  });
+
   it.each([
     { activeTurnBehavior: "interrupt", history: "closed" },
     { activeTurnBehavior: "steer", history: "closed" },

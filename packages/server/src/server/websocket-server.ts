@@ -1924,6 +1924,8 @@ export class VoiceAssistantWebSocketServer {
       workspaceRuntimeStore: this.workspaceRuntimeStore,
       workspaceAutoName: this.workspaceAutoName,
       daemonConfigStore: this.daemonConfigStore,
+      // YPaseo fork: see YPASEO.md (agent send default).
+      agentSendDefault: () => this.daemonConfigStore.agentSendDefault(),
       pluginRuntime: this.pluginRuntime,
       orchestrationSkills: this.orchestrationSkills,
       mcpBaseUrl: this.mcpBaseUrl,

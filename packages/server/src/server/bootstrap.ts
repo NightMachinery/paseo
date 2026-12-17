@@ -1681,6 +1681,8 @@ async function assemblePaseoDaemon({
     scheduleService,
     providerSnapshotManager,
     daemonConfigStore,
+    // YPaseo fork: see YPASEO.md (agent send default).
+    agentSendDefault: () => daemonConfigStore.agentSendDefault(),
     github,
     workspaceGitService,
     worktreeManagers: pluginRuntime,

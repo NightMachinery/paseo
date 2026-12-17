@@ -49,7 +49,7 @@ export const SEND_BEHAVIOR_ENV = "PASEO_SEND_BEHAVIOR";
 
 /**
  * YPaseo: `--behavior`, else `$PASEO_SEND_BEHAVIOR`, else `steer` for a person and nothing for an
- * agent (the daemon queues an agent's message behind the running turn). Upstream defaults to
+ * agent (the daemon applies `agents.defaultSendBehavior`, which queues unless set). Upstream defaults to
  * `interrupt` for a person; an interrupt that lands during a Claude tool call makes Claude Code
  * tell the agent its tool call was rejected and to stop. An empty variable counts as unset.
  */
@@ -84,7 +84,7 @@ export function addSendOptions(cmd: Command): Command {
       .addOption(
         new Option(
           "--behavior <behavior>",
-          `Queue by default; use steer for something the recipient must see now. Default: $${SEND_BEHAVIOR_ENV} if set, else queue from an agent (PASEO_AGENT_ID set) and steer from a person. queue: run after the running turn and earlier queued messages. steer: join the running turn now. interrupt: replace it`,
+          `Queue by default; use steer for something the recipient must see now. Default: $${SEND_BEHAVIOR_ENV} if set, else the daemon's agents.defaultSendBehavior (queue unless set) from an agent (PASEO_AGENT_ID set) and steer from a person. queue: run after the running turn and earlier queued messages. steer: join the running turn now. interrupt: replace it`,
         ).choices([...SEND_BEHAVIORS]),
       )
       // YPaseo fork: see YPASEO.md (queue-own-turn).

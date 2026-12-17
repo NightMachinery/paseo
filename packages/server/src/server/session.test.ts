@@ -363,6 +363,7 @@ interface SessionForTestOptions {
   agentMessages?: SessionOptions["agentMessages"];
   agentQueue?: AgentQueueBackend;
   messageReceipts?: SessionOptions["messageReceipts"];
+  agentSendDefault?: SessionOptions["agentSendDefault"]; // YPaseo fork: see YPASEO.md.
 }
 
 function createSessionForTest(options: SessionForTestOptions = {}): Session {
@@ -402,6 +403,7 @@ function createSessionForTest(options: SessionForTestOptions = {}): Session {
     messageReceipts: options.messageReceipts ?? createMessageReceiptsStub(),
     agentMessages: options.agentMessages ?? createAgentMessageDeliveryStub(),
     agentQueue: options.agentQueue,
+    agentSendDefault: options.agentSendDefault, // YPaseo fork: see YPASEO.md.
     creationService: createTestCreationService(),
     clientId: options.clientId ?? "test-client",
     onMessage: (message) => messages.push(message),
@@ -7876,6 +7878,89 @@ describe("session agent_update and agent_stream ordering", () => {
         },
       });
       // Only the steer joins the running turn; the default send waits for it to end.
+      await expect.poll(() => dispatched.length).toBe(1);
+      expect(dispatched).toEqual([{ activeTurnBehavior: "steer", idleOnly: false }]);
+    } finally {
+      await session.cleanup();
+      await agentMessages.close();
+      rmSync(receiptDir, { recursive: true, force: true });
+    }
+  });
+
+  // YPaseo fork: see YPASEO.md (agent send default).
+  test("agent-originated send_agent_message follows agents.defaultSendBehavior unless the sender names a behaviour", async () => {
+    const receiptDir = mkdtempSync(join(tmpdir(), "paseo-agent-send-default-"));
+    const dispatched: Array<{ activeTurnBehavior: string; idleOnly: boolean }> = [];
+    const agentMessages = createAgentMessageDelivery({
+      store: createMemoryAgentMessageQueueStore(),
+      paseoHome: receiptDir,
+      isRunning: () => true,
+      canSteer: () => true,
+      dispatch: async (request) => {
+        dispatched.push({
+          activeTurnBehavior: request.activeTurnBehavior,
+          idleOnly: request.idleOnly,
+        });
+        return "steered";
+      },
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const messages: SessionOutboundMessage[] = [];
+    const session = createSessionForTest({
+      messages,
+      agentMessages,
+      messageReceipts: new MessageReceipts(receiptDir),
+      paseoHome: receiptDir,
+      agentSendDefault: () => "steer",
+      agentManager: {
+        getAgent: (id: string) =>
+          ({
+            id,
+            status: "running",
+            config: { title: id === "sender-1" ? "Sender" : null },
+          }) as never,
+      },
+      agentStorage: {
+        get: async (id: string) =>
+          ({ id, title: id === "sender-1" ? "Sender" : null, lastUserMessageAt: null }) as never,
+      },
+    });
+    session.updateClientCapabilities({ agent_active_turn_behaviors: true });
+
+    try {
+      await session.handleMessage({
+        type: "send_agent_message_request",
+        requestId: "req-configured",
+        agentId: "agent-1",
+        sourceAgentId: "sender-1",
+        text: "Steer by configuration",
+        messageId: "msg-configured",
+      });
+      expect(findByType(messages, "send_agent_message_response")).toMatchObject({
+        payload: { requestId: "req-configured", accepted: true, activeTurnBehavior: "steer" },
+      });
+
+      messages.length = 0;
+      await session.handleMessage({
+        type: "send_agent_message_request",
+        requestId: "req-explicit-queue",
+        agentId: "agent-1",
+        sourceAgentId: "sender-1",
+        text: "Queue explicitly",
+        messageId: "msg-explicit-queue",
+        activeTurnBehavior: "queue",
+      });
+      expect(findByType(messages, "send_agent_message_response")).toMatchObject({
+        payload: {
+          requestId: "req-explicit-queue",
+          accepted: true,
+          deliveryStatus: "queued",
+          activeTurnBehavior: "queue",
+        },
+      });
+      // The configured default joins the running turn; the explicit queue waits for it to end.
       await expect.poll(() => dispatched.length).toBe(1);
       expect(dispatched).toEqual([{ activeTurnBehavior: "steer", idleOnly: false }]);
     } finally {

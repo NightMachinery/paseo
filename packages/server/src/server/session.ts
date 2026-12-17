@@ -367,6 +367,8 @@ import {
 } from "./project-directory-service.js";
 import { runGitCommand } from "../utils/run-git-command.js";
 import { withYpaseoScratchProjectSetup } from "./ypaseo/scratch-project-directory.js";
+// YPaseo fork: see YPASEO.md (agent send default).
+import { resolveAgentSendBehavior, type AgentSendDefault } from "./ypaseo/send-default.js";
 import { CreateAgentLifecycleDispatch } from "./agent/create-agent-lifecycle-dispatch.js";
 import { resolveWorktreeSourceCwd } from "./workspace-source.js";
 
@@ -603,6 +605,8 @@ export interface SessionOptions {
   workspaceRuntimeStore: WorkspaceRuntimeStore;
   workspaceAutoName: WorkspaceAutoName;
   daemonConfigStore: DaemonConfigStore;
+  /** YPaseo fork: see YPASEO.md (agent send default). Unset means queue. */
+  agentSendDefault?: () => AgentSendDefault;
   pluginRuntime?: {
     wait: import("./plugins/lifecycle/index.js").PluginLifecycle["wait"];
     before: import("./plugins/lifecycle/index.js").PluginLifecycle["before"];
@@ -929,6 +933,8 @@ export class Session {
   private readonly workspaceRecovery: WorkspaceRecoveryService;
   private workspaceBaseBranch: WorkspaceBaseBranchService | undefined;
   private readonly daemonConfigStore: DaemonConfigStore;
+  // YPaseo fork: see YPASEO.md (agent send default).
+  private readonly agentSendDefault: SessionOptions["agentSendDefault"];
   private readonly pushNotifications: PushNotifications;
   private readonly pluginRuntime: SessionOptions["pluginRuntime"];
   // What worktree setup and teardown commands run through: the plugins' hooks, or none.
@@ -1383,6 +1389,7 @@ export class Session {
         })
       : null;
     this.daemonConfigStore = daemonConfigStore;
+    this.agentSendDefault = options.agentSendDefault; // YPaseo fork: see YPASEO.md.
     this.terminalManager = terminalManager;
     this.terminalController = new TerminalSessionController({
       terminalManager,
@@ -10122,18 +10129,21 @@ export class Session {
   }
 
   /**
-   * YPaseo fork: see YPASEO.md (Settled decisions, agent to agent). An agent sender's message
-   * queues by default; an explicit steer joins the running turn now.
+   * YPaseo fork: see YPASEO.md (Settled decisions, agent to agent; agent send default). An agent
+   * sender's message follows `agents.defaultSendBehavior` (queue unless set); an explicit
+   * behaviour wins.
    */
   private agentSenderBehavior(
     requested: AgentActiveTurnBehavior | undefined,
   ): AgentMessageBehavior {
     // COMPAT(agentActiveTurnBehaviors): added in v0.17.2, remove after 2027-05-22 once client
     // floor >= v0.17.2. Older CLIs and connected hosts send steer for every default agent send,
-    // meaning wait for the turn to end, so only their interrupt stays an interrupt.
+    // meaning the default send, so only their interrupt stays an interrupt.
     if (!this.supports(CLIENT_CAPS.agentActiveTurnBehaviors))
-      return requested === "interrupt" ? "interrupt" : "queue";
-    return requested ?? "queue";
+      return requested === "interrupt"
+        ? "interrupt"
+        : resolveAgentSendBehavior(undefined, this.agentSendDefault);
+    return resolveAgentSendBehavior(requested, this.agentSendDefault);
   }
 
   private async handleAgentProviderSwitchRequest(

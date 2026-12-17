@@ -416,6 +416,13 @@ export const PersistedConfigSchema = z
           .object({ selection: ConfigAgentSkillSelectionSchema.optional() })
           .strict()
           .optional(),
+        // YPaseo fork: see YPASEO.md (agent send default). A string so a bad value warns, not fails.
+        defaultSendBehavior: z
+          .string()
+          .optional()
+          .describe(
+            'What an agent\'s message to a busy agent does when the sender names no behaviour: "queue" (default) waits for the running turn to end, "steer" joins it, "interrupt" replaces it. An explicit behaviour, a person\'s send and automatic notices are unaffected. Any other value logs a warning and queues.',
+          ),
       })
       .strict()
       .optional(),

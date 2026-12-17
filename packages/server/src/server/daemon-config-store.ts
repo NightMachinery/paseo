@@ -22,6 +22,8 @@ import type { AgentSkillSelection } from "@getpaseo/protocol/messages";
 import type { SpeechSettingsPatch } from "@getpaseo/protocol/speech/rpc-schemas";
 import { mergeSpeechSettingsPatch, type SpeechSettingsOwner } from "./speech/speech-settings.js";
 import { resolveDaemonToolsFromMutableConfig } from "./tools-config.js";
+// YPaseo fork: see YPASEO.md (agent send default).
+import { createAgentSendDefaultReader, type AgentSendDefault } from "./ypaseo/send-default.js";
 
 export type { MutableDaemonConfig, MutableDaemonConfigPatch } from "@getpaseo/protocol/messages";
 
@@ -329,6 +331,8 @@ const RELOADABLE_PATHS = [
   "agents.metadataGeneration",
   "agents.skills.selection",
   "pluginsEnabled",
+  // YPaseo fork: see YPASEO.md (agent send default). Read from the persisted config, not mutable.
+  "agents.defaultSendBehavior",
 ] as const;
 
 const PERSISTED_TO_MUTABLE_PATH = new Map<string, string>([
@@ -621,6 +625,8 @@ export class DaemonConfigStore {
   private readonly speechOwner: SpeechSettingsOwner | undefined;
   private listeners?: ReturnType<typeof createDaemonListeners>;
   private lastKnownPersisted: PersistedConfig;
+  // YPaseo fork: see YPASEO.md (agent send default).
+  private readonly readAgentSendDefault = createAgentSendDefaultReader(() => this.logger);
 
   constructor(
     paseoHome: string,
@@ -649,6 +655,11 @@ export class DaemonConfigStore {
 
   public get(): MutableDaemonConfig {
     return this.current;
+  }
+
+  /** YPaseo fork: see YPASEO.md (agent send default). Follows reloads of config.json. */
+  public agentSendDefault(): AgentSendDefault {
+    return this.readAgentSendDefault(this.lastKnownPersisted);
   }
 
   public patch(
@@ -842,6 +853,9 @@ export class DaemonConfigStore {
       ) {
         return false;
       }
+      // YPaseo fork: see YPASEO.md (agent send default).
+      if (persistedPath === "agents.defaultSendBehavior")
+        return changedSinceLastApply.includes(persistedPath);
       const mutablePath = PERSISTED_TO_MUTABLE_PATH.get(persistedPath);
       return (
         mutablePath !== undefined &&

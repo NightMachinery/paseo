@@ -2259,3 +2259,44 @@ test("usage policy persists across restart and live reload", async () => {
     rmSync(paseoHome, { recursive: true, force: true });
   }
 });
+
+// YPaseo fork: see YPASEO.md (agent send default).
+test("agents.defaultSendBehavior follows reloads and falls back to queue on a bad value", async () => {
+  const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-daemon-config-store-"));
+  const write = (agents: Record<string, unknown>) =>
+    writeFileSync(path.join(paseoHome, "config.json"), JSON.stringify({ version: 1, agents }));
+  try {
+    write({});
+    const persisted = loadPersistedConfig(paseoHome);
+    const warnings: unknown[] = [];
+    const logger = {
+      child: () => logger,
+      info: () => {},
+      warn: (message: unknown) => warnings.push(message),
+    };
+    const store = new DaemonConfigStore(paseoHome, reloadableConfig(persisted), logger, {
+      startupPersisted: persisted,
+      reloadSource: {
+        resolve: (nextPersisted) => ({
+          mutable: reloadableConfig(nextPersisted),
+          overrideControlledPaths: [],
+        }),
+      },
+    });
+    expect(store.agentSendDefault()).toBe("queue");
+
+    write({ defaultSendBehavior: "steer" });
+    const reload = await store.reload();
+    expect(reload.appliedPaths).toContain("agents.defaultSendBehavior");
+    expect(reload.restartRequiredPaths).not.toContain("agents.defaultSendBehavior");
+    expect(store.agentSendDefault()).toBe("steer");
+
+    write({ defaultSendBehavior: "loud" });
+    await store.reload();
+    expect(store.agentSendDefault()).toBe("queue");
+    expect(store.agentSendDefault()).toBe("queue");
+    expect(warnings).toEqual([expect.stringContaining('got "loud"')]);
+  } finally {
+    rmSync(paseoHome, { recursive: true, force: true });
+  }
+});

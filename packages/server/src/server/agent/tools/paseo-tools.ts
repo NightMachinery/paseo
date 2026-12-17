@@ -142,6 +142,8 @@ import {
 } from "./types.js";
 import type { ProviderPaseoToolsPolicy } from "@getpaseo/protocol/provider-config";
 import { isPaseoToolEnabled } from "../paseo-tool-policy.js";
+// YPaseo fork: see YPASEO.md (agent send default).
+import { resolveAgentSendBehavior, type AgentSendDefault } from "../../ypaseo/send-default.js";
 
 export interface PaseoToolHostDependencies {
   agentMessages?: () => AgentMessageDelivery;
@@ -156,6 +158,8 @@ export interface PaseoToolHostDependencies {
   scheduleService?: ScheduleService | null;
   providerSnapshotManager: ProviderSnapshotManager;
   daemonConfigStore?: Pick<DaemonConfigStore, "get">;
+  /** YPaseo fork: see YPASEO.md (agent send default). Unset means queue. */
+  agentSendDefault?: () => AgentSendDefault;
   github?: ForgeService;
   workspaceGitService?: Pick<
     WorkspaceGitService,
@@ -1411,7 +1415,7 @@ function createToolCatalog(
         "Whether the message may share a turn with adjacent batchable messages. Default: true for a queued message, false for a steer or interrupt. Set true on a steer or interrupt to carry the batchable messages at the head of the queue along; set false on a queued message that needs its own turn.",
       ),
     activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
-      'Queue by default; use steer for something the recipient must see now. Default "queue": the message runs after the running turn and the messages queued before it. "steer": the message joins the running turn now (or waits until the turn ends if the provider cannot steer). "interrupt": the running turn stops and a new turn starts with the message. A steer or interrupt goes alone and leaves queued messages queued, unless it is sent batchable.',
+      'Queue by default; use steer for something the recipient must see now. Default "queue" (the daemon setting agents.defaultSendBehavior can change it; the response says which applied): the message runs after the running turn and the messages queued before it. "steer": the message joins the running turn now (or waits until the turn ends if the provider cannot steer). "interrupt": the running turn stops and a new turn starts with the message. A steer or interrupt goes alone and leaves queued messages queued, unless it is sent batchable.',
     ),
     notifyOnFinish: z
       .boolean()
@@ -2197,7 +2201,11 @@ function createToolCatalog(
               title: resolveCallerAgent()?.config.title ?? undefined,
             },
             sessionMode,
-            activeTurnBehavior: activeTurnBehavior ?? "queue",
+            // YPaseo fork: see YPASEO.md (agent send default).
+            activeTurnBehavior: resolveAgentSendBehavior(
+              activeTurnBehavior,
+              options.agentSendDefault,
+            ),
             batchable,
             onDispatch: confirmDispatch,
           })

@@ -98,7 +98,7 @@ Agent-scoped `create_agent` defaults `notifyOnFinish` to true. Set it to `false`
 
 Queue by default; use steer for something the recipient must see now. Leave `activeTurnBehavior` out unless the message cannot wait:
 
-- `queue` (default): the message runs after the agent's running turn, and after the messages queued before it.
+- `queue` (default): the message runs after the agent's running turn, and after the messages queued before it. The daemon owner can change what a send without `activeTurnBehavior` does with the `agents.defaultSendBehavior` config key; the response's `activeTurnBehavior` says which one applied.
 - `steer`: the agent reads the message at its next step and keeps working. If its provider cannot steer (or refuses steering mid-turn), the message waits until the turn ends instead of interrupting it.
 - `interrupt`: stop the running turn and start a new turn with the message.
 

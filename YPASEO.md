@@ -86,7 +86,13 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   after the recipient's turn. An explicit `steer` (flag,
   `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior`) joins the running turn
   now, an explicit `interrupt` replaces it. A client without the capability
-  keeps upstream's rule: its steer is queued.
+  keeps upstream's rule: its steer is the default send.
+- **Configurable default** (decided 2026-12-17): the daemon key
+  `agents.defaultSendBehavior` (`queue`, `steer` or `interrupt`) sets what an
+  agent's send without a behaviour does, through the CLI and MCP alike.
+  Unset is `queue`; any other value logs a warning and is `queue`. An explicit
+  behaviour always wins, a person's sends are unchanged, and automatic notices
+  queue whatever it says. `paseo daemon reload` applies a change.
 - **A person's send:** `paseo send` steers by default or follows
   `$PASEO_SEND_BEHAVIOR`; the app follows its Sending setting.
 - **Automatic notices** (finish notifications, change-request updates) wait
@@ -387,6 +393,21 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   the running turn. The `--behavior` and MCP help, `public-docs/cli.md`, `cli.zh-CN.md`,
   `docs/agent-lifecycle.md`, `docs/glossary.md` and `skills/paseo/SKILL.md` say so.
   Permanent while this fork exists.
+- **An agent's default send behaviour is a daemon setting.** `agents.defaultSendBehavior` in
+  `$PASEO_HOME/config.json` (`queue`, the default, `steer` or `interrupt`) decides what an agent's
+  send that names no behaviour does. `packages/server/src/server/ypaseo/send-default.ts` reads and
+  validates it (an invalid value warns once and is `queue`) and resolves explicit > setting >
+  `queue`. Upstream files: the schema key in `persisted-config.ts` (a string, so a bad value
+  cannot stop the daemon); `DaemonConfigStore.agentSendDefault()` reads the last loaded or
+  reloaded config, and the key is listed as reloadable (`daemon-config-store.ts`); the getter is
+  passed to sessions (`websocket-server.ts`, used by `agentSenderBehavior` in `session.ts`) and
+  to the agent-scoped MCP tool (`bootstrap.ts`, `tools/paseo-tools.ts`). Finish notifications
+  and change-request updates keep their own `queue`. The published config schema
+  (`packages/website/public/schemas/paseo.config.v1.json`) is regenerated. Docs:
+  `public-docs/cli.md`, `cli.zh-CN.md`, `docs/agent-lifecycle.md`, `skills/paseo/SKILL.md`, the
+  `--behavior` and MCP help. Tests `ypaseo/send-default.test.ts`, `daemon-config-store.test.ts`,
+  `session.test.ts`, `mcp-server.test.ts` (with `steer` set, a finish notice still waits for the
+  recipient's turn). Permanent while this fork exists.
 - **Requests to an unloaded agent do not wait for its history replay.** Upstream
   PR #10140 (branch `unloaded-agent-requests`), part of issue #8314.
   Upstream #10369 in v0.17.2 replaces the fork's transcript reader with
