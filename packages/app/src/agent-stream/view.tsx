@@ -1,6 +1,7 @@
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
 import { usePromptNavigationKeys } from "@/ypaseo/prompt-navigation-keys";
 import { PromptPill } from "@/ypaseo/prompt-pill/prompt-pill"; // YPaseo fork: see YPASEO.md
+import * as WsSwitcher from "@/ypaseo/ws-switcher/workspace-switcher"; // YPaseo fork: see YPASEO.md
 import { usePromptOutlineEnabled } from "@/ypaseo/prompt-pill/use-outline-enabled";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
@@ -1162,11 +1163,17 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           viewportRef,
         }),
     );
+    const wsSwitcherShown = WsSwitcher.useWorkspaceSwitcherShown(); // YPaseo fork: see YPASEO.md
     const renderLiveAuxiliary = useCallback<StreamSegmentRenderers["renderLiveAuxiliary"]>(() => {
       const existingTailSpacing =
         auxiliary.turnFooter && !auxiliary.pendingPermissions ? TURN_FOOTER_BOTTOM_SPACING : 0;
       const bottomOverlayInset = resolveBottomOverlayTailInset({
-        requiredTailClearance: bottomOverlayTailClearance,
+        // YPaseo fork: see YPASEO.md ("Workspace switcher").
+        requiredTailClearance: WsSwitcher.workspaceSwitcherTailClearance(
+          bottomOverlayTailClearance,
+          scrollToBottomOffset,
+          wsSwitcherShown,
+        ),
         existingTailSpacing,
       });
       return renderLiveAuxiliaryNode({
@@ -1174,7 +1181,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         turnFooter: auxiliary.turnFooter,
         bottomOverlayInset,
       });
-    }, [auxiliary.pendingPermissions, auxiliary.turnFooter, bottomOverlayTailClearance]);
+    }, [
+      auxiliary.pendingPermissions,
+      auxiliary.turnFooter,
+      bottomOverlayTailClearance,
+      scrollToBottomOffset,
+      wsSwitcherShown,
+    ]); // YPaseo fork: see YPASEO.md
 
     const renderers = useMemo<StreamSegmentRenderers>(
       () => ({
@@ -1291,6 +1304,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               isTimelineDetached={isTimelineDetached}
               bottomOffset={scrollToBottomOffset}
             />
+            {/* YPaseo fork: see YPASEO.md ("Workspace switcher"). */}
+            <WsSwitcher.WorkspaceSwitcher bottomOffset={scrollToBottomOffset} />
           </AssistantSelectionCopySurface>
         </ToolCallSheetProvider>
       </ChatFind>

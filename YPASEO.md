@@ -736,3 +736,21 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `ArrowUpNarrowWide` in `packages/app/test-stubs/lucide-react-native.ts`. Fork only;
   upstream not yet asked.
   Drop when upstream ships prompt navigation on mobile.
+- **Workspace switcher: Alt-Tab between workspaces on phones.** A small button floats at the
+  bottom left of the chat, on the row of jump-to-latest and the prompt pill, always shown once
+  there is a workspace to go back to: `⇄ <last workspace>` with its status dot. A tap goes to the
+  last workspace, so separate taps toggle between the last two. Holding it 0.25 s raises a
+  ladder of the 10 most recent workspaces (name, host, status, how long ago), the one you are in
+  nearest the finger; dragging up walks the rows with a haptic tick each and the button names
+  the target, releasing on a row goes there and releasing back on the button cancels. A hold
+  without a drag leaves the ladder open for tapping; a tap outside, on the button or Back closes
+  it. The transcript's bottom inset grows to the top of the button row, so the end of a chat
+  scrolls clear of the buttons. Android and iOS, compact layout only. The order is the desktop's
+  recency model (`ypaseo/evil/commands/recent.ts`, by workspace instead of by tab), kept in
+  AsyncStorage. Code: `packages/app/src/ypaseo/ws-switcher/` (`model.ts` the order,
+  `gesture.ts` the button's state machine, `store.ts` the live list and the recorder,
+  `workspace-switcher.tsx` the view). Upstream lines touched: `app/_layout.tsx`
+  (`useWorkspaceSwitcherRecorder` after `useActiveWorkspaceSelection`) and
+  `agent-stream/view.tsx` (`<WorkspaceSwitcher>` after `<PromptPill>`, and the tail clearance in
+  `renderLiveAuxiliary`). Fork only; upstream not yet asked.
+  Drop when upstream ships a workspace switcher on mobile.
