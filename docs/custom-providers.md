@@ -572,6 +572,14 @@ choices. A model id of the form `<model>-<level>` defaults to that level. Models
 lists their own reasoning levels are not probed. Enable it only for agents that do not save a
 session's model switch as your default model.
 
+YPaseo only: `options.fullAccessMarkerDir` (an absolute directory) gives an ACP provider whose
+modes include a `default` an extra **Full access** mode, for `agy acp` under a permission hook
+that approves tool calls itself. Choosing it puts the agent in its `default` mode and writes the
+file `<fullAccessMarkerDir>/<Paseo agent id>`; leaving the mode or closing the session removes the
+file. The hook, which sees the agent id as `PASEO_AGENT_ID`, approves every call its own rules do
+not decide while that file exists. Paseo approves nothing itself, so without such a hook the mode
+behaves like `default`.
+
 ACP agents execute filesystem operations in their own environment by default,
 while terminal operations run through Paseo on the host. To customize which
 operations Paseo handles, configure client capabilities in provider options:

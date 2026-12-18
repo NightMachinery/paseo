@@ -31,7 +31,12 @@ interface GenericACPAgentClientOptions {
   extensionCommandsParser?: ACPExtensionCommandsParser;
   catalogModelResolver?: ACPCatalogModelResolver;
   now?: () => number;
+  // YPaseo fork: see YPASEO.md (agy Full access mode hooks)
+  modeHooks?: Pick<ConstructorParameters<typeof ACPAgentClient>[0], ACPModeHookKey>;
 }
+
+// YPaseo fork: see YPASEO.md (agy Full access mode hooks)
+type ACPModeHookKey = "sessionResponseTransformer" | "modeIdTransformer" | "providerModeWriter";
 
 export class GenericACPAgentClient extends ACPAgentClient {
   private readonly command: [string, ...string[]];
@@ -58,6 +63,7 @@ export class GenericACPAgentClient extends ACPAgentClient {
       extensionCommandsParser: options.extensionCommandsParser,
       catalogModelResolver: options.catalogModelResolver,
       now: options.now,
+      ...options.modeHooks, // YPaseo fork: see YPASEO.md (agy Full access mode hooks)
     });
 
     this.command = options.command;

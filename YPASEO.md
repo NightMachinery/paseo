@@ -773,3 +773,17 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `AgentPanelContent`, and its term in the unavailable-state condition). Fork only; upstream
   not yet asked. Drop when upstream shows the unavailable state for a chat restored from the
   cache.
+- **Full access mode for the `agy-acp` provider.** An ACP provider with the
+  `fullAccessMarkerDir` option (set by the paseo-agy-driver setup) gets a synthetic **Full access**
+  mode after agy's own, modelled on upstream's Copilot Allow All. It runs agy in `default` with
+  the OS sandbox on, and the daemon keeps `<fullAccessMarkerDir>/<agent id>` while the agent is in
+  the mode, so the driver's permission hook auto-approves every call no deny, ask or allow rule
+  decides. The marker follows the reported mode, is removed before switching away and on session
+  close, and comes back when a resumed agent restores the mode. Code:
+  `packages/server/src/server/ypaseo/agy-full-access.ts` (tests beside it). Upstream lines
+  touched: `provider-registry.ts` (the import and the client choice before the generic ACP
+  client), `generic-acp-agent.ts` (a `modeHooks` pass-through), and `acp-agent.ts`
+  (`modeIdTransformer` also receives the session's current mode, so agy's echoed `default` stays
+  Full access). User docs: `docs/custom-providers.md`. Fork only; the hook is private to the
+  driver. Drop when agy offers a mode that approves everything but keeps the hook's denies, or
+  the driver stops using the hook.

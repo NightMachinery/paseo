@@ -38,6 +38,7 @@ import { CodexAppServerAgentClient } from "./providers/codex-app-server-agent.js
 import { CopilotACPAgentClient } from "./providers/copilot-acp-agent.js";
 import { CursorACPAgentClient } from "./providers/cursor-acp-agent.js";
 import { GenericACPAgentClient } from "./providers/generic-acp-agent.js";
+import { createAgyFullAccessClient } from "../ypaseo/agy-full-access.js"; // YPaseo fork: see YPASEO.md
 import { KimiACPAgentClient } from "./providers/kimi-acp-agent.js";
 import { KiroACPAgentClient } from "./providers/kiro-acp-agent.js";
 import { OpenCodeRuntimeClient } from "./providers/opencode/runtime-client.js";
@@ -947,6 +948,12 @@ function addDerivedProviders(
           if (providerId === "traecli") {
             return new TraeACPAgentClient(acpOptions);
           }
+          // YPaseo fork: see YPASEO.md (agy Full access)
+          const agyFullAccess = createAgyFullAccessClient(
+            acpOptions,
+            configuredProviderOptions(override),
+          );
+          if (agyFullAccess) return agyFullAccess; // YPaseo fork: see YPASEO.md
           return new GenericACPAgentClient(acpOptions);
         },
         contract:

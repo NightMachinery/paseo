@@ -508,7 +508,8 @@ interface ACPAgentClientOptions {
   configFeatureOptions?: ACPConfigFeatureOption[];
   clientCapabilities?: ACPClientCapabilities;
   clientCapabilityMeta?: ACPClientCapabilityMeta;
-  modeIdTransformer?: (modeId: string) => string | null;
+  // YPaseo fork: see YPASEO.md (current mode passed, agy Full access)
+  modeIdTransformer?: (modeId: string, currentModeId?: string | null) => string | null;
   toolSnapshotTransformer?: (snapshot: ACPToolSnapshot) => ACPToolSnapshot;
   providerModeWriter?: (
     context: ACPProviderModeWriterContext,
@@ -542,7 +543,8 @@ interface ACPAgentSessionOptions {
   configFeatureOptions?: ACPConfigFeatureOption[];
   clientCapabilities?: ACPClientCapabilities;
   clientCapabilityMeta?: ACPClientCapabilityMeta;
-  modeIdTransformer?: (modeId: string) => string | null;
+  // YPaseo fork: see YPASEO.md (current mode passed, agy Full access)
+  modeIdTransformer?: (modeId: string, currentModeId?: string | null) => string | null;
   toolSnapshotTransformer?: (snapshot: ACPToolSnapshot) => ACPToolSnapshot;
   providerModeWriter?: (
     context: ACPProviderModeWriterContext,
@@ -1220,7 +1222,11 @@ export class ACPAgentClient implements AgentClient {
   private readonly configFeatureOptions: ACPConfigFeatureOption[];
   private readonly clientCapabilities?: ACPClientCapabilities;
   private readonly clientCapabilityMeta?: ACPClientCapabilityMeta;
-  private readonly modeIdTransformer?: (modeId: string) => string | null;
+  // YPaseo fork: see YPASEO.md (current mode passed, agy Full access)
+  private readonly modeIdTransformer?: (
+    modeId: string,
+    currentModeId?: string | null,
+  ) => string | null;
   private readonly toolSnapshotTransformer?: (snapshot: ACPToolSnapshot) => ACPToolSnapshot;
   private readonly providerModeWriter?: (
     context: ACPProviderModeWriterContext,
@@ -2165,7 +2171,11 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   private readonly configuredModelIds: ReadonlySet<string>;
   private readonly clientCapabilities?: ACPClientCapabilities;
   private readonly clientCapabilityMeta?: ACPClientCapabilityMeta;
-  private readonly modeIdTransformer?: (modeId: string) => string | null;
+  // YPaseo fork: see YPASEO.md (current mode passed, agy Full access)
+  private readonly modeIdTransformer?: (
+    modeId: string,
+    currentModeId?: string | null,
+  ) => string | null;
   private readonly toolSnapshotTransformer?: (snapshot: ACPToolSnapshot) => ACPToolSnapshot;
   private readonly providerModeWriter?: (
     context: ACPProviderModeWriterContext,
@@ -3776,7 +3786,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   }
 
   private transformModeId(modeId: string): string | null {
-    return this.modeIdTransformer ? this.modeIdTransformer(modeId) : modeId;
+    // YPaseo fork: see YPASEO.md (current mode passed, agy Full access)
+    return this.modeIdTransformer ? this.modeIdTransformer(modeId, this.currentMode) : modeId;
   }
 
   private applyConfiguredOverrides(): Promise<void> {
