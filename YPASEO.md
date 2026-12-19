@@ -90,6 +90,14 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
 - **Stop holds the queue** (upstream's behaviour). `paseo stop` and MCP
   `cancel_agent` print the held messages and the resume command, and the held
   state shows in `paseo inspect` and `get_agent_status`. Upstream PR #11616.
+- **Reordering and the queue view** (decided 2026-12-19): the app lists the
+  queue in delivery order, a batch of two or more in one frame ("Sent together
+  · N"), with a toggle per row (Send with batch / Send on its own) and Move up /
+  Move down on rows and batches. A message on its own passes a whole batch in
+  one move; a batch moves as a whole, its messages together; a message inside
+  a batch moves inside it. The stored order is the truth and the plan follows
+  from it, so a person can put a message that is not batchable above the
+  batch. Edits are refused once a message is dispatching.
 - **Agent to agent:** an agent's send without a behaviour is queued and runs
   after the recipient's turn. An explicit `steer` (flag,
   `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior`) joins the running turn
@@ -372,6 +380,25 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `protocol/src/agent-queue.ts` and `agent-messages/queue-presentation.ts`. Tests
   `daemon-e2e/cli-agent-queue.e2e.test.ts`, `durability.test.ts`. Upstream PR #11616; drop when
   it merges.
+- **Batches in the queue, and editing it (queue-batch-ui).** Gather and Send now taking its
+  batch: `agent-messages/delivery.ts` (`planEntryOf`, `plannedTurnOf`, `withRiders`, the idle
+  path of `advance`), from the shared delivery plan
+  `packages/protocol/src/ypaseo/agent-queue-plan.ts` (`planQueueDelivery`, `moveInQueue`).
+  Editing: `agent.queue.edit.request` (`protocol/src/ypaseo/agent-queue-edit.ts`, set
+  `batchable` or move a message or its batch) behind `features.agentQueueEdit`, handled in
+  `server/session/ypaseo-agent-queue-edit.ts`; delivery `setBatchable` and `move` run between
+  queue steps; the stores' `setBatchable` and `reorder` live in
+  `agent-messages/internal/ypaseo-queue-edits.ts` (reorder permutes the seqs the messages
+  hold). Queue items carry `batchable` and `sessionMode`; `summarizeAgentQueue` lists delivery
+  order with each message's turn. CLI `paseo agent queue batchable|move` and a TURN column;
+  MCP `edit_agent_queue`; client `editAgentQueueItem`. App: `packages/app/src/ypaseo/queue-batch/`
+  (grouping, frame and row controls, optimistic edit) wired into `composer/queue/track.tsx` and
+  the queue model's `edit`. Its strings use `t()` with English defaults and no locale entries.
+  Docs `public-docs/cli.md`, `docs/agent-lifecycle.md`, `skills/paseo/SKILL.md`. Tests
+  `agent-queue-plan.test.ts`, `durability.test.ts`, `internal/ypaseo-queue-edits.test.ts`,
+  app `queue-batch/plan-view.test.ts`, browser `e2e/browser/ypaseo-queue-batch.spec.ts`. Not
+  proposed upstream (it builds on #11630, which upstream has not taken); drop with
+  queue-own-turn.
 - **A prompt's mode change and its turn start are one step (atomic-mode-start).**
   `agent-manager.ts` reserves the foreground run before applying a prompt's session mode and
   tracks the running turn's mode (`activeTurnModeId`, `getActiveTurnMode`); OpenCode v1 restores
