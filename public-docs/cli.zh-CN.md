@@ -107,7 +107,7 @@ paseo provider login claude
 paseo --host devbox:6767 provider login claude-work
 ```
 
-Claude 会打印一个登录 URL。打开它，完成登录，然后粘贴页面上显示的代码。CLI 从终端读取代码；stdin 不是终端时，读取 stdin 的第一行；它从不接受以参数形式传入的代码。Codex 会显示一个一次性代码，你需要在登录页面上输入它，CLI 会等待你在那里完成登录。登录需要对主机的所有者权限，10 分钟后自动停止。正在运行的 Claude Agent 会在下一轮使用新的登录。
+Claude 会打印一个登录 URL。打开它，完成登录，然后粘贴页面上显示的代码。Antigravity 会打印一个 Google 登录链接：粘贴授权码，或你最终到达的页面的完整 URL。CLI 从终端读取代码；stdin 不是终端时，读取 stdin 的第一行；它从不接受以参数形式传入的代码。Codex 会显示一个一次性代码，你需要在登录页面上输入它，CLI 会等待你在那里完成登录。登录需要对主机的所有者权限，10 分钟后自动停止。正在运行的 Claude Agent 会在下一轮使用新的登录。
 
 ## 运行 Agent {#running-agents}
 
