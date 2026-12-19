@@ -1,4 +1,4 @@
-import type { ChildProcess } from "node:child_process";
+import { ChildProcess } from "node:child_process";
 import {
   spawnProcess as spawnCli,
   execCommand as execCli,
@@ -56,19 +56,73 @@ export function spawnProcess(
 
   // Shells and launch wrappers receive the original command and resolve it themselves.
   const resolvedCommand =
-    spawnOptions.shell || spawnOptions.wrap ? command : resolveSpawnCommand(command, childEnv.PATH);
+    spawnOptions.shell || spawnOptions.wrap
+      ? command
+      : resolveSpawnCommand({ command, pathValue: childEnv.PATH });
 
   const childOptions = { ...spawnOptions, env: childEnv, signal: options?.signal };
-  if (resolvedCommand === command) return spawnCli(command, args, childOptions);
+  let child: ChildProcess;
+  if (resolvedCommand === command) {
+    child = spawnCli(command, args, childOptions);
+  } else {
+    // Keep argv[0] as the caller wrote it. Only the file the kernel opens changes.
+    child = spawnCli(resolvedCommand, args, { argv0: command, ...childOptions });
+    if (hasFailedToSpawn(child)) {
+      // The cached executable may have disappeared. Consume its queued error and retry the PATH
+      // search.
+      child.once("error", () => {});
+      invalidateSpawnCommandResolution({ command, pathValue: childEnv.PATH });
+      child = spawnCli(command, args, childOptions);
+    } else {
+      invalidateResolutionOnSpawnFailure({ child, command, pathValue: childEnv.PATH });
+    }
+  }
+  return child;
+}
 
-  // Keep argv[0] as the caller wrote it. Only the file the kernel opens changes.
-  const child = spawnCli(resolvedCommand, args, { argv0: command, ...childOptions });
-  if (child.pid !== undefined) return child;
+/**
+ * Whether a spawn has already failed. Node assigns `pid` before `spawn()` returns when the
+ * process started, and otherwise queues the `error` event. A child from the process launcher gets
+ * its `pid` later, so a missing one there means nothing yet.
+ */
+function hasFailedToSpawn(child: ChildProcess): boolean {
+  return child instanceof ChildProcess && child.pid === undefined;
+}
 
-  // The cached executable may have disappeared. Consume its queued error and retry the PATH search.
-  child.once("error", () => {});
-  invalidateSpawnCommandResolution(command, childEnv.PATH);
-  return spawnCli(command, args, childOptions);
+interface InvalidateResolutionOnSpawnFailureOptions {
+  child: ChildProcess;
+  command: string;
+  pathValue: string | undefined;
+}
+
+/**
+ * A launcher child reports a failed start asynchronously, after the caller holds it, so it cannot
+ * be retried. Its error reaches the caller, and the next spawn searches PATH again.
+ */
+function invalidateResolutionOnSpawnFailure(
+  options: InvalidateResolutionOnSpawnFailureOptions,
+): void {
+  const { child, command, pathValue } = options;
+  const onError = (error: Error): void => {
+    child.off("spawn", onSpawn);
+    if (isSpawnFailure(error)) {
+      invalidateSpawnCommandResolution({ command, pathValue });
+    }
+  };
+  const onSpawn = (): void => {
+    child.off("error", onError);
+  };
+  child.once("error", onError);
+  child.once("spawn", onSpawn);
+}
+
+function isSpawnFailure(error: Error): boolean {
+  const { code, syscall } = error as NodeJS.ErrnoException;
+  return (
+    (code === "ENOENT" || code === "EACCES") &&
+    typeof syscall === "string" &&
+    syscall.startsWith("spawn")
+  );
 }
 
 export async function execCommand(

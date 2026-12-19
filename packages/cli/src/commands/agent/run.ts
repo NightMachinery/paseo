@@ -275,6 +275,20 @@ async function fetchStructuredOutput(
 
 type ConnectedDaemonClient = Awaited<ReturnType<typeof connectToDaemon>>;
 
+/** The daemon calls `paseo run` makes. */
+export type RunDaemonClient = Pick<
+  ConnectedDaemonClient,
+  | "close"
+  | "createAgent"
+  | "createWorkspace"
+  | "fetchAgent"
+  | "fetchAgentTimeline"
+  | "findWorkspace"
+  | "getLastServerInfoMessage"
+  | "sendMessage"
+  | "waitForFinish"
+>;
+
 export interface StructuredResponseTimelineClient {
   fetchAgentTimeline: ConnectedDaemonClient["fetchAgentTimeline"];
 }
@@ -532,7 +546,7 @@ export async function resolveExistingRunWorkspace(
 //   4. --new-workspace <kind>      -> mint a new workspace explicitly
 //   5. bare run                    -> mint a new local-backed workspace for cwd
 async function resolveRunWorkspace(
-  client: ConnectedDaemonClient,
+  client: RunDaemonClient,
   options: AgentRunOptions,
   cwd: string,
   callerAgentId: string | undefined,
@@ -581,7 +595,7 @@ async function resolveRunWorkspace(
 }
 
 function resolveRunBackground(
-  client: ConnectedDaemonClient,
+  client: RunDaemonClient,
   background: boolean | undefined,
 ): { background?: boolean } {
   if (background === undefined) return {};
@@ -601,6 +615,22 @@ export async function runRunCommand(
   options: AgentRunOptions,
   _command: Command,
 ): Promise<SingleResult<AgentRunResult>> {
+  return runAgent({
+    prompt,
+    options,
+    connect: () => connectToDaemon({ target: options.daemonTarget }),
+  });
+}
+
+export interface RunAgentInput {
+  prompt: string;
+  options: AgentRunOptions;
+  /** Connects after the options are validated. */
+  connect: () => Promise<RunDaemonClient>;
+}
+
+export async function runAgent(input: RunAgentInput): Promise<SingleResult<AgentRunResult>> {
+  const { prompt, options } = input;
   const outputSchema = options.outputSchema ? loadOutputSchema(options.outputSchema) : undefined;
 
   validateRunOptions(prompt, options, outputSchema);
@@ -609,7 +639,7 @@ export async function runRunCommand(
   const resolvedProviderModel = resolveProviderAndModel(options);
   const resolvedTitle = options.title ?? options.name;
 
-  const client = await connectToDaemon({ target: options.daemonTarget });
+  const client = await input.connect();
 
   try {
     // Resolve working directory

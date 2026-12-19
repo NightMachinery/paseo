@@ -1,3 +1,4 @@
+import { configureSpawnCommandResolution } from "../utils/resolve-spawn-command.js";
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
 import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
 import { createRestartRecovery } from "./agent/restart-recovery/index.js";
@@ -613,6 +614,9 @@ export async function createPaseoDaemon(
   const hostMachineKindReady = primeHostMachineKind();
   configureGitProcessPolicy(config.git ?? resolveGitProcessPolicy({ env: process.env }));
   const logger = rootLogger.child({ module: "bootstrap" });
+  configureSpawnCommandResolution({
+    logger: rootLogger.child({ module: "spawn-command-resolution" }),
+  });
   for (const warning of config.deprecatedConfigWarnings ?? []) {
     logger.warn(warning);
   }
