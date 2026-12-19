@@ -246,7 +246,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   with options in `packages/app/src/components/project-picker-options.ts`.
   The exact daemon lookup (`matchMode: "exact"` in
   `packages/server/src/utils/directory-suggestions.ts`, feature
-  `directorySuggestionsExactMatch`) confirms a file before offering its parent.
+  `directorySuggestionsExactMatch`) confirms a file before offering its parent. It looks up the
+  typed name exactly as sent and follows a symlink to a file anywhere.
   Upstream PR #9619 (Discussion #9601); drop when merged or equivalent behavior ships.
 - **Cmd+N starts in a scratch workspace (a new git repository).**
   `packages/app/src/ypaseo/scratch-workspace*.ts(x)`, called from
