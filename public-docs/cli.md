@@ -112,7 +112,7 @@ paseo provider login claude
 paseo --host devbox:6767 provider login claude-work
 ```
 
-Claude prints a sign-in URL. Open it, sign in, and paste the code the page shows. The CLI reads the code from the terminal, or from the first line of stdin when stdin is not a terminal; it never takes the code as an argument. Codex shows a one-time code to enter on the sign-in page and waits until you finish there. A login needs owner access to the host and stops after 10 minutes. Running Claude agents pick up the new login on their next turn.
+Claude prints a sign-in URL. Open it, sign in, and paste the code the page shows. Antigravity prints a Google sign-in link: paste the authorization code, or the full URL of the page you land on. The CLI reads the code from the terminal, or from the first line of stdin when stdin is not a terminal; it never takes the code as an argument. Codex shows a one-time code to enter on the sign-in page and waits until you finish there. A login needs owner access to the host and stops after 10 minutes. Running Claude agents pick up the new login on their next turn.
 
 ## Running agents
 

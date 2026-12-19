@@ -78,9 +78,11 @@ import {
   resolveProviderLaunch,
   checkProviderLaunchAvailable,
   createProviderEnv,
+  createProviderEnvSpec,
   sanitizeProviderEnvOverlay,
   type ProviderRuntimeSettings,
 } from "./provider-launch-config.js";
+import { ANTIGRAVITY_LOGIN } from "./provider-login/login-definitions.js";
 import { ImportedHistory } from "./provider-session-import.js";
 import { readPluginOptionState } from "./plugin-provider-options.js";
 import {
@@ -1187,6 +1189,7 @@ class PluginAgentClient implements AgentClient {
   readonly catalogRefresh?: ProviderCatalogRefreshMode;
   readonly getCatalogCacheKey?: AgentClient["getCatalogCacheKey"];
   readonly installation?: AgentClientInstallation;
+  readonly login?: AgentClient["login"];
   readonly supportsLaunchWrap: boolean;
 
   constructor(registration: ProviderRegistration, runtimeSettings?: ProviderRuntimeSettings) {
@@ -1197,6 +1200,20 @@ class PluginAgentClient implements AgentClient {
     this.runtime = new ProviderRuntime(registration, runtimeSettings);
     if (registration.getCatalogCacheKey)
       this.getCatalogCacheKey = (options) => this.runtime.catalogCacheKey(options);
+    if (registration.id === "antigravity") {
+      this.login = {
+        resolve: async () => {
+          const launch = await this.runtime.resolveUsageLaunch();
+          if (!launch) return null;
+          return {
+            command: launch.command,
+            args: launch.args,
+            env: createProviderEnvSpec({ runtimeSettings }),
+            definition: ANTIGRAVITY_LOGIN,
+          };
+        },
+      };
+    }
     const installation = registration.installation;
     if (installation)
       this.installation = {

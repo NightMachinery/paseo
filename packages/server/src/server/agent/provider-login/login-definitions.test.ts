@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { isProviderAuthRequiredError } from "./auth-error.js";
-import { CLAUDE_LOGIN, CODEX_LOGIN, stripTerminalEscapes } from "./login-definitions.js";
+import {
+  ANTIGRAVITY_LOGIN,
+  CLAUDE_LOGIN,
+  CODEX_LOGIN,
+  stripTerminalEscapes,
+} from "./login-definitions.js";
 
 const URL = "https://claude.com/cai/oauth/authorize?code=true&client_id=abc&state=xyz";
 
@@ -99,4 +104,42 @@ describe("isProviderAuthRequiredError", () => {
     expect(isProviderAuthRequiredError("You've hit your usage limit")).toBe(false);
     expect(isProviderAuthRequiredError(undefined)).toBe(false);
   });
+
+  test("matches Codex's refresh failures, whatever the provider is called", () => {
+    for (const message of [
+      "refresh_token_expired",
+      "Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.",
+    ]) {
+      expect(isProviderAuthRequiredError(message)).toBe(true);
+    }
+    expect(isProviderAuthRequiredError("unexpected status 401 Unauthorized")).toBe(false);
+  });
+
+  test("matches Antigravity's login-required errors", () => {
+    expect(isProviderAuthRequiredError("Run agy acp --login in a terminal")).toBe(true);
+    expect(
+      isProviderAuthRequiredError(
+        "Error: authentication required. Run 'agy acp --login' to log in, then retry.",
+      ),
+    ).toBe(true);
+    expect(isProviderAuthRequiredError("Authentication required")).toBe(true);
+    expect(isProviderAuthRequiredError("Resource exhausted")).toBe(false);
+  });
+
+  test("leaves an authentication error that is not the provider's own login alone", () => {
+    expect(isProviderAuthRequiredError("MCP server hub: authentication required")).toBe(false);
+    expect(isProviderAuthRequiredError("HTTP 407 Proxy Authentication Required")).toBe(false);
+  });
+});
+
+test("reads the complete Antigravity ACP terminal login prompt", () => {
+  const start =
+    "Open this link in a browser to log in with Google:\n\n  https://accounts.google.com/example\n";
+  expect(ANTIGRAVITY_LOGIN.parsePrompt(start)).toBeNull();
+  expect(
+    ANTIGRAVITY_LOGIN.parsePrompt(
+      start +
+        "Then paste the authorization code, or the full URL of the page you land on, and press Enter:",
+    ),
+  ).toEqual({ url: "https://accounts.google.com/example" });
 });
