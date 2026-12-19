@@ -325,7 +325,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   cannot supply its view. Filtering affects only the received copy. A pane that contains only the
   launcher opens the first tab it receives from another client. Viewers receive the shared
   layout, offline edits replay when the workspace reconnects, and a remotely closed file
-  stays open locally while its editor has unsaved changes. Proposed upstream in PR
+  stays open locally while its editor has unsaved changes. A failed tab request no longer stops
+  later edits from syncing: the app retries with backoff, resends opens and closes, and never
+  resends a move. Proposed upstream in PR
   #10420 (Discussion #10419). Related work is in issue #5886 and PR #5887.
 - **Use zod-aot 0.21.8 for protocol validation.** Carries the generator cleanup
   and loose session tags from upstream PR #10296. This release includes the
