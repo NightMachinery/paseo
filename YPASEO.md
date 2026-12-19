@@ -309,8 +309,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `hooks/use-global-workspace-pin-action.ts`, which now calls it), the item in
   `packages/app/src/screens/workspace/workspace-header-menu.tsx`, wired in `workspace-screen.tsx`;
   carries the upstream PR's `workspace.header.actions.pin`/`unpin` strings in every locale so it
-  merges cleanly. Unit test `workspace-header-menu.test.tsx`, browser test
-  `packages/app/e2e/browser/workspace-header-pin.spec.ts`. Upstream PR #9697 (branch
+  merges cleanly. Browser test `packages/app/e2e/browser/workspace-header-pin.spec.ts` (the
+  JSDOM unit test was dropped after the upstream review, which forbids JSDOM component tests). Upstream PR #9697 (branch
   `workspace-header-pin`; related Discussion #8644); drop when upstream merges it.
 - **Shared pinned workspace order.** Sort keys follow each workspace across clients and put pins
   from different hosts in the same order. The daemon converts existing host ranks on load.
