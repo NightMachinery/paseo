@@ -66,19 +66,39 @@ async function shootThemes(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
+interface TimelineReader {
+  fetchAgentTimeline(
+    agentId: string,
+    request: { direction: "tail"; limit: number },
+  ): Promise<{ entries: { turnId?: string; item: { type: string; text?: string } }[] }>;
+}
+
+/**
+ * The messages each turn of the agent received, oldest first. The daemon shows each message of a
+ * batch as its own timeline item, so the turn id is what tells one prompt from two.
+ */
+async function promptsOf(agent: AgentWithOpenTurn): Promise<string[][]> {
+  const reader = agent.client as unknown as TimelineReader;
+  const timeline = await reader.fetchAgentTimeline(agent.agentId, { direction: "tail", limit: 0 });
+  const prompts = new Map<string, string[]>();
+  for (const { turnId, item } of timeline.entries) {
+    if (item.type !== "user_message" || !turnId) continue;
+    const texts = prompts.get(turnId) ?? [];
+    texts.push(item.text ?? "");
+    prompts.set(turnId, texts);
+  }
+  return [...prompts.values()];
+}
+
 /** The moved message reached the agent alone, and the batch after it, both messages in one prompt. */
-async function expectOwnThenBatch(page: Page): Promise<void> {
+async function expectOwnThenBatch(page: Page, agent: AgentWithOpenTurn): Promise<void> {
   const delivered = page.getByTestId("user-message");
   await expect(delivered.filter({ hasText: OWN })).toHaveCount(1, { timeout: 30_000 });
-  await expect(delivered.filter({ hasText: BATCH_ONE })).toHaveCount(1, { timeout: 30_000 });
-  const batch = delivered.filter({ hasText: BATCH_ONE });
-  await expect(batch).toContainText(BATCH_TWO);
-  await expect(batch).not.toContainText(OWN);
-  const texts = await delivered.allInnerTexts();
-  const ownAt = texts.findIndex((text) => text.includes(OWN));
-  const batchAt = texts.findIndex((text) => text.includes(BATCH_ONE));
-  expect(ownAt).toBeGreaterThanOrEqual(0);
-  expect(batchAt).toBeGreaterThan(ownAt);
+  await expect(delivered.filter({ hasText: BATCH_TWO })).toHaveCount(1, { timeout: 30_000 });
+  const queued = (await promptsOf(agent)).filter((texts) =>
+    texts.some((text) => [OWN, BATCH_ONE, BATCH_TWO].includes(text)),
+  );
+  expect(queued).toEqual([[OWN], [BATCH_ONE, BATCH_TWO]]);
 }
 
 test.describe("Queue batches", () => {
@@ -117,7 +137,7 @@ test.describe("Queue batches", () => {
 
       await test.step("the moved row runs first alone, then the batch in one turn", async () => {
         await agent.finishTurn();
-        await expectOwnThenBatch(page);
+        await expectOwnThenBatch(page, agent);
         await expect(queuedRows(page)).toHaveCount(0);
         await shot(page, "queue-batch-delivered");
       });
