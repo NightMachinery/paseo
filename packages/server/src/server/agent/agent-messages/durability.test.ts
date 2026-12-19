@@ -355,17 +355,24 @@ test("a prompt sent after a restart runs alone, clears the hold, and delivers he
   await second.delivery.close();
 });
 
-test("promoting a batchable message takes the batchable messages before it, and nothing after", async () => {
+// YPaseo fork: see YPASEO.md (Gather).
+test("promoting a batchable message sends its whole batch, and leaves the rest queued", async () => {
   const daemon = openDaemon(await createHome(), { running: true });
   await queue(daemon.delivery, "one");
+  await daemon.delivery.enqueue({
+    recipientId: "parent",
+    messageId: "own",
+    text: "own",
+    activeTurnBehavior: "queue",
+  });
   await queue(daemon.delivery, "two");
   await queue(daemon.delivery, "three");
 
   await expect(daemon.delivery.promote("parent", "two", "interrupt")).resolves.toBe("promoted");
   await daemon.settle();
 
-  expect(daemon.sent).toMatchObject([{ ids: ["one", "two"], behavior: "interrupt" }]);
-  expect(await daemon.saved("parent")).toMatchObject([{ id: "three", state: "queued" }]);
+  expect(daemon.sent).toMatchObject([{ ids: ["one", "two", "three"], behavior: "interrupt" }]);
+  expect(await daemon.saved("parent")).toMatchObject([{ id: "own", state: "queued" }]);
   await expect(daemon.delivery.promote("parent", "one", "steer")).resolves.toBe("not_found");
   await daemon.delivery.close();
 });

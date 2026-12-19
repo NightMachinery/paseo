@@ -25,6 +25,8 @@ import {
 } from "../prompt-attachments.js";
 import { envelopeMessage, prepareAgentMessage, type AgentPromptSource } from "./envelope.js";
 import { describeAgentMessage, type AgentMessageBehavior } from "./guidance.js";
+// YPaseo fork: see YPASEO.md (queue-own-turn, Gather).
+import { planQueueDelivery, type QueuePlanEntry } from "@getpaseo/protocol/ypaseo/agent-queue-plan";
 import { findSubmitted } from "./internal/submitted.js";
 import type {
   AgentMessageQueueStore,
@@ -431,6 +433,28 @@ function batchablePrefix(messages: readonly Admitted[]): Admitted[] {
   return boundary < 0 ? group : group.slice(0, boundary);
 }
 
+/** YPaseo fork: see YPASEO.md (queue-own-turn, Gather). What the delivery plan reads of a message. */
+function planEntryOf(
+  message: Pick<
+    Admitted,
+    "id" | "batchable" | "sessionMode" | "providerSwitch" | "source" | "text"
+  >,
+): QueuePlanEntry {
+  return {
+    id: message.id,
+    batchable: message.batchable,
+    sessionMode: message.sessionMode,
+    providerSwitch: Boolean(message.providerSwitch),
+    command: !message.source && isCommand(message.text),
+  };
+}
+
+/** YPaseo fork: see YPASEO.md (queue-own-turn, Gather). The planned turn that carries `message`. */
+function plannedTurnOf(message: Admitted, queued: readonly Admitted[]): Admitted[] {
+  const turns = planQueueDelivery(queued, planEntryOf);
+  return turns.find((turn) => turn.includes(message)) ?? [message];
+}
+
 /** YPaseo fork: an urgent message with the batchable prefix it opted into, when they fit one prompt. */
 function urgentWithPrefix(urgent: Admitted, before: readonly Admitted[]): Admitted[] {
   if (!urgent.batchable) return [urgent];
@@ -438,6 +462,15 @@ function urgentWithPrefix(urgent: Admitted, before: readonly Admitted[]): Admitt
   if (!prefix.length) return [urgent];
   const together = [...prefix, urgent];
   return modeGroups(together).length === 1 ? together : [urgent];
+}
+
+/**
+ * YPaseo fork: see YPASEO.md (Gather). What an urgent message takes along: Send now on a batchable
+ * message sends its whole batch, a batchable steer the batchable head of the queue.
+ */
+function withRiders(urgent: Admitted, queued: readonly Admitted[]): Admitted[] {
+  if (urgent.promoted && urgent.batchable) return plannedTurnOf(urgent, queued);
+  return urgentWithPrefix(urgent, queued.slice(0, queued.indexOf(urgent)));
 }
 
 function toUploadedImageAttachments(
@@ -1083,7 +1116,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       );
       return false;
     }
-    const together = urgentWithPrefix(urgent, currentProvider.slice(0, index));
+    const together = withRiders(urgent, currentProvider);
     // atomic-mode-start: a steer joins the running turn alone rather than carry riders that would
     // change its mode. They keep their place for the turn after it.
     const batch =
@@ -1129,14 +1162,15 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     if (!waiting()) return;
     const running = (): boolean => waiting() && isRunning(recipientId);
     if (running()) await offerOutOfBand(recipientId, beforeSwitch(ahead), stopped, running);
-    // YPaseo fork: see YPASEO.md (queue-own-turn). Adjacent batchable messages share a turn;
-    // anything else, a person's queued message first of all, starts a turn of its own.
+    // YPaseo fork: see YPASEO.md (queue-own-turn, Gather). The first turn of the delivery plan
+    // goes: the batchable messages together, anything else, a person's queued message first of
+    // all, in a turn of its own. The queue order is the inbox's now, since a move may follow `ahead`.
     if (waiting() && !isRunning(recipientId)) {
-      const queued = ahead.filter(isQueued);
-      const [head] = queued;
-      if (!head) return;
-      const prefix = batchablePrefix(queued);
-      await deliver(recipientId, prefix.length ? prefix : [head], stopped, { idleOnly: true });
+      const admitted = new Set(ahead);
+      const queued = inbox.messages.filter((message) => admitted.has(message) && isQueued(message));
+      const [turn] = planQueueDelivery(queued, planEntryOf);
+      if (!turn) return;
+      await deliver(recipientId, turn, stopped, { idleOnly: true });
       // A steer that waited behind the head joins the turn the head just started.
       if (!stopped() && isRunning(recipientId) && inbox.messages.some(isUrgent))
         lineUp(recipientId, inbox);

@@ -74,8 +74,16 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   `queue`) runs in a turn of its own. Every message carries `batchable`: off
   for those, on for agent notices (finish reports, change-request updates, an
   agent's default send), settable with `paseo send --batchable/--no-batchable`
-  and the MCP parameter. Consecutive batchable messages share one turn.
-  Upstream PR #11630.
+  and the MCP parameter. Upstream PR #11630.
+- **Gather** (decided 2026-12-19): when the queue moves on, the batchable
+  messages waiting in it (up to the next provider switch, and only those whose
+  session mode fits one prompt with the first) go together in one turn, at the
+  position of the first of them, in queue order; the rest form later batches
+  by the same rule. A message that is not batchable keeps its own turn. Queue
+  A (batchable), B (not), C (batchable) runs as A+C, then B. The rule is one
+  function, the **delivery plan** in
+  `packages/protocol/src/ypaseo/agent-queue-plan.ts`, which the daemon
+  dispatches from and the clients render.
 - **No riders:** a steer or an interrupt goes alone and leaves queued messages
   queued. Only a steer sent as `batchable` takes the batchable messages at the
   head of the queue, in order, and stops at the first one that is not. #11630.
@@ -106,8 +114,8 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
 - **Send now** (decided 2026-12-06): Send now
   on a queued message sends that message now, alone. Messages ahead of it stay
   queued, keep their order and their own turns, and held ones stay held. A
-  batchable message takes the batchable head of the queue with it, as a
-  batchable steer does. Upstream's provider-switch handling stays. #11630.
+  batchable message takes its whole batch (its turn in the delivery plan) with
+  it. Upstream's provider-switch handling stays. #11630.
 - **Unloaded agent:** a send is acknowledged once it is saved, before the
   agent loads; a later load failure is reported on the agent, and the message
   stays held in the queue.
