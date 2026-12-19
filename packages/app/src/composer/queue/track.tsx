@@ -228,9 +228,12 @@ function QueueRow({
   const handleCancel = useCallback(() => onCancel(row.id), [onCancel, row.id]);
   const handleSendNow = useCallback(() => onSendNow(row.id), [onSendNow, row.id]);
 
+  // YPaseo fork: see YPASEO.md (queue-batch-ui). On a phone, the batch controls get their own line.
+  const stacked = isCompact && batch !== null;
   return (
-    <View style={styles.row} role="listitem">
-      <View style={styles.body}>
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    <View style={[styles.row, stacked && styles.rowStacked]} role="listitem">
+      <View style={[styles.body, stacked && styles.bodyStacked]}>
         {row.label ? (
           <View style={styles.meta}>
             <LineIcon>
@@ -269,8 +272,8 @@ function QueueRow({
           </View>
         ) : null}
       </View>
-      <View style={styles.actions}>
-        {/* YPaseo fork: see YPASEO.md (queue-batch-ui). */}
+      {/* YPaseo fork: see YPASEO.md (queue-batch-ui). */}
+      <View style={[styles.actions, stacked && styles.actionsStacked]}>
         {batch ? (
           <QueueRowBatchControlsView
             controls={batch}
@@ -383,5 +386,19 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[1],
+  },
+  // YPaseo fork: see YPASEO.md (queue-batch-ui).
+  rowStacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: theme.spacing[1],
+  },
+  bodyStacked: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+  },
+  actionsStacked: {
+    alignSelf: "flex-end",
   },
 }));
