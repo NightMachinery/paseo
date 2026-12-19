@@ -8,6 +8,8 @@ import {
   readAgentQueueSummary,
   readHeldQueueFirstLines,
 } from "../agent-messages/queue-presentation.js";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import { describeAgentQueueEditRefusal } from "@getpaseo/protocol/ypaseo/agent-queue-edit";
 import {
   createHostResolver,
   HostOperationRejectedError,
@@ -2454,6 +2456,45 @@ function createToolCatalog(
         structuredContent: ensureValidJson({
           resumed,
           message: resumed ? "Queue resumed." : "Queue is not held.",
+        }),
+      };
+    },
+  );
+
+  // YPaseo fork: see YPASEO.md (queue-batch-ui).
+  registerTool(
+    "edit_agent_queue",
+    {
+      title: "Edit a queued message",
+      description:
+        "Change one message waiting in an agent's queue. batchable: true sends it together with the other batchable queued messages (in one turn, at the place of the first of them), false gives it a turn of its own. move: up or down moves it one place in the delivery order; with batch: true the whole batch it is in moves. get_agent_status lists the queue in delivery order, with each message's turn. Refused once the message is being sent.",
+      inputSchema: {
+        agentId: z.string(),
+        messageId: z.string(),
+        batchable: z.boolean().optional(),
+        move: z.enum(["up", "down"]).optional(),
+        batch: z.boolean().optional(),
+      },
+      outputSchema: { edited: z.boolean(), message: z.string() },
+    },
+    async ({ agentId, messageId, batchable, move, batch }) => {
+      const agent = agentManager.getAgent(agentId);
+      const record = agent ? null : await agentStorage.get(agentId);
+      if ((!agent && !record) || agent?.internal || record?.internal) {
+        throw new PaseoToolInputError(`Agent ${agentId} not found`);
+      }
+      if ((batchable === undefined) === (move === undefined)) {
+        throw new PaseoToolInputError("Give exactly one of batchable or move.");
+      }
+      const outcome =
+        batchable !== undefined
+          ? await agentMessages().setBatchable(agentId, messageId, batchable)
+          : await agentMessages().move(agentId, messageId, move!, batch ? "turn" : "message");
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          edited: outcome === "edited",
+          message: outcome === "edited" ? "Queue updated." : describeAgentQueueEditRefusal(outcome),
         }),
       };
     },

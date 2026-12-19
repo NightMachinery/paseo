@@ -31,6 +31,15 @@ import {
   type RestoredQueuedMessage,
 } from "./actions";
 import { presentQueue, type QueueRowView } from "./view";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import type { AgentQueueEdit } from "@getpaseo/protocol/ypaseo/agent-queue-edit";
+import {
+  QueueBatchFrame,
+  QueueRowBatchControlsView,
+  type OnQueueEdit,
+} from "@/ypaseo/queue-batch/controls";
+import { runQueueEdit } from "@/ypaseo/queue-batch/edit";
+import { groupQueueRows, type QueueRowBatchControls } from "@/ypaseo/queue-batch/plan-view";
 
 const ThemedArrowRightLeft = withUnistyles(ArrowRightLeft);
 const ThemedArrowUp = withUnistyles(ArrowUp);
@@ -104,6 +113,20 @@ export function ComposerQueueTrack({
     },
     [model, sendBehavior, onError],
   );
+  // YPaseo fork: see YPASEO.md (queue-batch-ui). The queue in delivery order, batches grouped.
+  const editable = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.agentQueueEdit === true,
+  );
+  const groups = useMemo(
+    () => groupQueueRows({ items: queue.items, rows: view.rows, editable }),
+    [editable, queue.items, view.rows],
+  );
+  const handleQueueEdit = useCallback<OnQueueEdit>(
+    (messageId: string, change: AgentQueueEdit) => {
+      runQueueEdit({ edit: model.edit, messageId, change }).catch(onError);
+    },
+    [model, onError],
+  );
 
   const failedToLoad = queue.status === "error";
   if (view.rows.length === 0 && !failedToLoad) return null;
@@ -130,15 +153,32 @@ export function ComposerQueueTrack({
       <View style={[styles.rowsFrame, isCompact && styles.rowsFrameCompact]}>
         <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled>
           <View style={styles.rows} role="list" aria-label={t("composer.queue.title")}>
-            {view.rows.map((row) => (
-              <QueueRow
-                key={row.id}
-                row={row}
-                onEdit={handleEdit}
-                onCancel={handleCancel}
-                onSendNow={handleSendNow}
-              />
-            ))}
+            {/* YPaseo fork: see YPASEO.md (queue-batch-ui). */}
+            {groups.map((group) => {
+              const rows = group.rows.map(({ row, controls }) => (
+                <QueueRow
+                  key={row.id}
+                  row={row}
+                  batch={controls}
+                  onQueueEdit={handleQueueEdit}
+                  onEdit={handleEdit}
+                  onCancel={handleCancel}
+                  onSendNow={handleSendNow}
+                />
+              ));
+              return group.together ? (
+                <QueueBatchFrame
+                  key={group.key}
+                  group={group}
+                  disabled={group.rows.some(({ row }) => row.disabled)}
+                  onEdit={handleQueueEdit}
+                >
+                  {rows}
+                </QueueBatchFrame>
+              ) : (
+                rows
+              );
+            })}
           </View>
         </ScrollView>
       </View>
@@ -167,11 +207,16 @@ function selectSenderTitles(items: readonly PaseoAgentQueueItem[], hostId: strin
 
 function QueueRow({
   row,
+  batch,
+  onQueueEdit,
   onEdit,
   onCancel,
   onSendNow,
 }: {
   row: QueueRowView;
+  // YPaseo fork: see YPASEO.md (queue-batch-ui).
+  batch: QueueRowBatchControls | null;
+  onQueueEdit: OnQueueEdit;
   onEdit: (messageId: string) => void;
   onCancel: (messageId: string) => void;
   onSendNow: (messageId: string) => void;
@@ -183,9 +228,12 @@ function QueueRow({
   const handleCancel = useCallback(() => onCancel(row.id), [onCancel, row.id]);
   const handleSendNow = useCallback(() => onSendNow(row.id), [onSendNow, row.id]);
 
+  // YPaseo fork: see YPASEO.md (queue-batch-ui). On a phone, the batch controls get their own line.
+  const stacked = isCompact && batch !== null;
   return (
-    <View style={styles.row} role="listitem">
-      <View style={styles.body}>
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    <View style={[styles.row, stacked && styles.rowStacked]} role="listitem">
+      <View style={[styles.body, stacked && styles.bodyStacked]}>
         {row.label ? (
           <View style={styles.meta}>
             <LineIcon>
@@ -224,7 +272,15 @@ function QueueRow({
           </View>
         ) : null}
       </View>
-      <View style={styles.actions}>
+      {/* YPaseo fork: see YPASEO.md (queue-batch-ui). */}
+      <View style={[styles.actions, stacked && styles.actionsStacked]}>
+        {batch ? (
+          <QueueRowBatchControlsView
+            controls={batch}
+            disabled={row.disabled}
+            onEdit={onQueueEdit}
+          />
+        ) : null}
         {row.canEdit ? (
           <ToolbarButton
             label={t("composer.queue.edit")}
@@ -330,5 +386,19 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[1],
+  },
+  // YPaseo fork: see YPASEO.md (queue-batch-ui).
+  rowStacked: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: theme.spacing[1],
+  },
+  bodyStacked: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+  },
+  actionsStacked: {
+    alignSelf: "flex-end",
   },
 }));

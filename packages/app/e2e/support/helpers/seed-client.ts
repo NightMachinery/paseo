@@ -177,7 +177,11 @@ export interface SeedDaemonClient {
   sendAgentMessage(
     agentId: string,
     text: string,
-    options?: { sourceAgentId?: string; activeTurnBehavior?: "interrupt" | "steer" | "queue" },
+    options?: {
+      sourceAgentId?: string;
+      activeTurnBehavior?: "interrupt" | "steer" | "queue";
+      batchable?: boolean; // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    },
   ): Promise<void>;
   listAgentBackgroundWork(
     agentId: string,

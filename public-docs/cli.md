@@ -372,13 +372,24 @@ paseo agent queue ls <id> [--json]
 paseo agent queue cancel <id> <message-id>
 paseo agent queue send-now <id> <message-id> [--behavior steer|interrupt]
 paseo agent queue resume <id>
+paseo agent queue batchable <id> <message-id> on|off
+paseo agent queue move <id> <message-id> up|down [--batch]
 ```
 
-The list shows message IDs, position, state, sender, and the first line of each message.
+The list shows the queue in delivery order: message IDs, position, the turn each message runs
+in (`2 (together, 3)` when it shares that turn with two others), state, sender, and the first
+line of each message. When the queue moves on, every batchable message waiting in it goes in
+one turn, at the place of the first of them; a message that is not batchable runs on its own.
+A person's queued message is not batchable unless you make it so; an agent's is.
 `paseo inspect <id>` also shows whether the queue is held. Cancel removes one message.
 Send now sends this message now, alone; the rest of the queue keeps its order (a batchable
-message takes the batchable messages at the head of the queue with it). It defaults to
-`steer`. Use `--behavior interrupt` to replace the running turn.
+message takes its whole batch with it). It defaults to `steer`. Use `--behavior interrupt` to
+replace the running turn.
+
+`batchable on` sends a message with the batch, `off` gives it a turn of its own. `move` moves a
+message one place in the delivery order: past the whole batch when it is on its own, or inside
+its batch when it is in one. With `--batch` the whole batch moves past the message above or
+below it. A message that is already being sent cannot be changed.
 
 `paseo stop <id>` reports any messages it held and prints the resume command. Resume releases
 the hold and the queue delivers in order when the agent is idle. Calling resume on an empty

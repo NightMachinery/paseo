@@ -102,7 +102,7 @@ Queue by default; use steer for something the recipient must see now. Leave `act
 - `steer`: the agent reads the message at its next step and keeps working. If its provider cannot steer (or refuses steering mid-turn), the message waits until the turn ends instead of interrupting it.
 - `interrupt`: stop the running turn and start a new turn with the message.
 
-Queued agent messages next to each other can share the next turn; set `batchable: false` when your message needs a turn of its own. A steer or interrupt goes alone and leaves earlier queued messages waiting; set `batchable: true` on it to carry the batchable messages at the head of the queue along.
+Batchable queued messages share a turn: the next turn takes every batchable message waiting, at the place of the first of them. Queued agent messages are batchable by default; set `batchable: false` when your message needs a turn of its own. A steer or interrupt goes alone and leaves earlier queued messages waiting; set `batchable: true` on it to carry the batchable messages at the head of the queue along.
 
 Read `guidance` in the response. If your message is waiting for turn end and something cannot wait, send it as a separate `steer` or `interrupt`. The queued message stays in the queue, so do not resend it.
 
@@ -119,6 +119,13 @@ delivery when the agent is idle, call `resume_agent_queue` with `{ agentId }` or
 `paseo agent queue cancel <id> <message-id>` to withdraw one or
 `paseo agent queue send-now <id> <message-id>` to send it now, alone; the rest of the queue
 keeps its order.
+
+The batchable messages waiting in a queue go together in one turn, at the place of the first
+of them. `edit_agent_queue` with `{ agentId, messageId, batchable }` sends a message with the
+batch or on its own, and `{ agentId, messageId, move: "up" | "down" }` (with `batch: true` for
+the whole batch) moves it in the delivery order; the CLI has `paseo agent queue batchable` and
+`paseo agent queue move`. `get_agent_status` lists the queue in delivery order with each
+message's turn.
 
 ## Agent profiles and provider discovery
 

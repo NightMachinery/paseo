@@ -203,6 +203,13 @@ export const PASEO_TOOL_CATALOG = {
     context: targetAgent(),
     detail: { inputOrder: ["agentId"] },
   },
+  // YPaseo fork: see YPASEO.md (queue-batch-ui).
+  edit_agent_queue: {
+    label: "Edit queue",
+    completedLabel: "Edited queue",
+    context: targetAgent(),
+    detail: { inputOrder: ["agentId", "messageId", "batchable", "move", "batch"] },
+  },
   archive_agent: {
     label: "Archive agent",
     completedLabel: "Archived agent",

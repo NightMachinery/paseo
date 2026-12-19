@@ -8,9 +8,13 @@ import {
   type SyncClient,
 } from "@/sync";
 import { optimisticPromoteAgentQueueItem, optimisticRemoveAgentQueueItem } from "./overlays";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import type { AgentQueueEdit } from "@getpaseo/protocol/ypaseo/agent-queue-edit";
+import { editAgentQueueItem } from "@/ypaseo/queue-batch/edit";
 
 type AgentQueueClient = SyncClient &
-  Pick<DaemonClient, "withdrawAgentQueueItem" | "promoteAgentQueueItem">;
+  Pick<DaemonClient, "withdrawAgentQueueItem" | "promoteAgentQueueItem"> &
+  Pick<DaemonClient, "editAgentQueueItem">; // YPaseo fork: see YPASEO.md (queue-batch-ui).
 
 export interface AgentQueueSnapshot {
   status: SyncStatus;
@@ -142,6 +146,9 @@ export function createAgentQueueModel({
           throw error;
         }
       }),
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    edit: (messageId: string, edit: AgentQueueEdit) =>
+      command(messageId, (client) => editAgentQueueItem(client, agentId, messageId, edit)),
   };
 }
 

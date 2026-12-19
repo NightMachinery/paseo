@@ -29,6 +29,11 @@ import {
 } from "./connection/index.js";
 import { CreationClient } from "./creation/index.js";
 import type { CreationSnapshot, QueuedAgentMessagePayload } from "@getpaseo/protocol/messages";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import type {
+  AgentQueueEdit,
+  AgentQueueEditRefusal,
+} from "@getpaseo/protocol/ypaseo/agent-queue-edit";
 import { AgentQueueCollection } from "@getpaseo/protocol/sync/resources";
 import {
   type CollectionState,
@@ -1190,6 +1195,10 @@ export type AgentQueueWithdrawPayload = CorrelatedResponsePayload<"agent.queue.w
 export type AgentQueueWithdrawResult =
   | { withdrawn: true; item: AgentQueueItem }
   | { withdrawn: false; reason: "not_found" | "already_dispatching" };
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+export type AgentQueueEditResult =
+  | { edited: true }
+  | { edited: false; reason: AgentQueueEditRefusal };
 export type AgentQueuePromotePayload = CorrelatedResponsePayload<"agent.queue.promote.response">;
 export type AgentQueuePromoteResult =
   | { promoted: true }
@@ -4532,6 +4541,30 @@ export class DaemonClientCore {
       });
     if (payload.error) throw new Error(payload.error);
     return payload.resumed;
+  }
+
+  /**
+   * YPaseo fork: see YPASEO.md (queue-batch-ui). Sets whether a queued message may share a turn,
+   * or moves it (scope `turn`: its whole batch) one place in the delivery plan.
+   */
+  async editAgentQueueItem(
+    agentId: string,
+    messageId: string,
+    edit: AgentQueueEdit,
+    options: { requestId?: string; timeout?: number } = {},
+  ): Promise<AgentQueueEditResult> {
+    if (this.lastServerInfoMessage?.features?.agentQueueEdit !== true) {
+      throw new Error("Update the host to edit queued messages.");
+    }
+    const payload = await this.sendNamespacedCorrelatedSessionRequest<"agent.queue.edit.response">({
+      requestId: options.requestId,
+      timeout: options.timeout,
+      message: { type: "agent.queue.edit.request", agentId, messageId, edit },
+    });
+    if (payload.error) throw new Error(payload.error);
+    if (payload.edited) return { edited: true };
+    if (!payload.reason) throw new Error("Missing queue edit failure reason.");
+    return { edited: false, reason: payload.reason };
   }
 
   private assertAgentMessageQueueSupported(): void {

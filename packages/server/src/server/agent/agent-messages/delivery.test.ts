@@ -168,14 +168,14 @@ test("explicit interrupt and conflicting session modes retain ordered dispatch b
     messageId: "review",
     sessionMode: "plan",
   });
-  await delivery.enqueue({
+  const execute = await delivery.enqueue({
     recipientId: "parent",
     source,
     text: "execute",
     messageId: "execute",
     sessionMode: "full-access",
   });
-  const finished = await delivery.enqueue({
+  await delivery.enqueue({
     recipientId: "parent",
     source: { kind: "agent-notification", agentId: "worker", event: "finished" },
     text: "done",
@@ -185,7 +185,7 @@ test("explicit interrupt and conflicting session modes retain ordered dispatch b
   await review.dispatched;
   await new Promise((resolve) => setImmediate(resolve));
   clock.advance(2000);
-  await finished.dispatched;
+  await execute.dispatched;
   await delivery.close();
   expect(
     sent.map(({ activeTurnBehavior, sessionMode, messageIds }) => ({
@@ -195,12 +195,10 @@ test("explicit interrupt and conflicting session modes retain ordered dispatch b
     })),
   ).toEqual([
     { activeTurnBehavior: "interrupt", sessionMode: undefined, messageIds: ["interrupt"] },
-    { activeTurnBehavior: "steer", sessionMode: "plan", messageIds: ["review"] },
-    {
-      activeTurnBehavior: "steer",
-      sessionMode: "full-access",
-      messageIds: ["execute", "finished"],
-    },
+    // YPaseo fork: see YPASEO.md (Gather). The notice, which asks for no mode, joins the first
+    // batchable message it fits; the conflicting mode keeps its own later turn.
+    { activeTurnBehavior: "steer", sessionMode: "plan", messageIds: ["review", "finished"] },
+    { activeTurnBehavior: "steer", sessionMode: "full-access", messageIds: ["execute"] },
   ]);
 });
 
@@ -4090,8 +4088,8 @@ test("finish notices under a waiting human message still honor the 10-second col
   await delivery.close();
 });
 
-// YPaseo fork: see YPASEO.md (queue-own-turn).
-test("adjacent batchable messages share a turn, and anything else starts a turn of its own", async () => {
+// YPaseo fork: see YPASEO.md (queue-own-turn, Gather).
+test("batchable messages gather at the first one's place, and anything else starts a turn of its own", async () => {
   const recipient = createRecipient();
   const person = (messageId: string, batchable?: boolean) =>
     void recipient.delivery.enqueue({
@@ -4114,11 +4112,9 @@ test("adjacent batchable messages share a turn, and anything else starts a turn 
 
   for (let turn = 0; turn < 6; turn++) await recipient.endTurn();
   expect(recipient.sent.map((dispatch) => dispatch.ids)).toEqual([
-    ["a1", "a2"],
+    ["a1", "a2", "a3", "a5", "p2", "a6"],
     ["p1"],
-    ["a3"],
     ["a4"],
-    ["a5", "p2", "a6"],
   ]);
   expect(recipient.delivery.hasPending("recipient")).toBe(false);
   await recipient.delivery.close();
