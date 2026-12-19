@@ -455,6 +455,7 @@ export const ar: TranslationResources = {
       insertAndSend: "أدخل النسخ وأرسل",
       failed: "فشل الإملاء:{{error}}",
       failedRetry: "فشل الإملاء. اضغط على إعادة المحاولة.",
+      saveFailed: "تعذّر حفظ هذا الإملاء على هذا الجهاز: {{error}}",
       empty: {
         noAudio: "لم يُسجَّل أي صوت. هل يستخدم تطبيق آخر الميكروفون؟",
         silentAudio: "سُجِّل صمت فقط. تحقّق من الميكروفون.",

@@ -460,6 +460,7 @@ export const fr: TranslationResources = {
       insertAndSend: "Insérer la transcription et envoyer",
       failed: "Échec de la dictée : {{error}}",
       failedRetry: "La dictée a échoué. Appuyez sur Réessayer.",
+      saveFailed: "Impossible d'enregistrer cette dictée sur cet appareil : {{error}}",
       empty: {
         noAudio: "Aucun son n'a été enregistré. Une autre app utilise-t-elle le micro ?",
         silentAudio: "Seul du silence a été enregistré. Vérifiez votre micro.",

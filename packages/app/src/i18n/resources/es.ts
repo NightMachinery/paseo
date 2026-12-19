@@ -460,6 +460,7 @@ export const es: TranslationResources = {
       insertAndSend: "Insertar transcripción y enviar",
       failed: "Fallo en el dictado:{{error}}",
       failedRetry: "El dictado falló. Toca reintentar.",
+      saveFailed: "No se pudo guardar este dictado en este dispositivo: {{error}}",
       empty: {
         noAudio: "No se grabó audio. ¿Otra app está usando el micrófono?",
         silentAudio: "Solo se grabó silencio. Revisa tu micrófono.",
