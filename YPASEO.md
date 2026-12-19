@@ -251,7 +251,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   with options in `packages/app/src/components/project-picker-options.ts`.
   The exact daemon lookup (`matchMode: "exact"` in
   `packages/server/src/utils/directory-suggestions.ts`, feature
-  `directorySuggestionsExactMatch`) confirms a file before offering its parent.
+  `directorySuggestionsExactMatch`) confirms a file before offering its parent. It looks up the
+  typed name exactly as sent and follows a symlink to a file anywhere.
   Upstream PR #9619 (Discussion #9601); drop when merged or equivalent behavior ships.
 - **Cmd+N starts in a scratch workspace (a new git repository).**
   `packages/app/src/ypaseo/scratch-workspace*.ts(x)`, called from
@@ -314,8 +315,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `hooks/use-global-workspace-pin-action.ts`, which now calls it), the item in
   `packages/app/src/screens/workspace/workspace-header-menu.tsx`, wired in `workspace-screen.tsx`;
   carries the upstream PR's `workspace.header.actions.pin`/`unpin` strings in every locale so it
-  merges cleanly. Unit test `workspace-header-menu.test.tsx`, browser test
-  `packages/app/e2e/browser/workspace-header-pin.spec.ts`. Upstream PR #9697 (branch
+  merges cleanly. Browser test `packages/app/e2e/browser/workspace-header-pin.spec.ts` (the
+  JSDOM unit test was dropped after the upstream review, which forbids JSDOM component tests). Upstream PR #9697 (branch
   `workspace-header-pin`; related Discussion #8644); drop when upstream merges it.
 - **Shared pinned workspace order.** Sort keys follow each workspace across clients and put pins
   from different hosts in the same order. The daemon converts existing host ranks on load.
@@ -330,7 +331,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   cannot supply its view. Filtering affects only the received copy. A pane that contains only the
   launcher opens the first tab it receives from another client. Viewers receive the shared
   layout, offline edits replay when the workspace reconnects, and a remotely closed file
-  stays open locally while its editor has unsaved changes. Proposed upstream in PR
+  stays open locally while its editor has unsaved changes. A failed tab request no longer stops
+  later edits from syncing: the app retries with backoff, resends opens and closes, and never
+  resends a move. Proposed upstream in PR
   #10420 (Discussion #10419). Related work is in issue #5886 and PR #5887.
 - **Use zod-aot 0.21.8 for protocol validation.** Carries the generator cleanup
   and loose session tags from upstream PR #10296. This release includes the
