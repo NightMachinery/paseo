@@ -354,6 +354,8 @@ paseo agent queue ls <id> [--json]
 paseo agent queue cancel <id> <message-id>
 paseo agent queue send-now <id> <message-id> [--behavior steer|interrupt]
 paseo agent queue resume <id>
+paseo agent queue batchable <id> <message-id> on|off
+paseo agent queue move <id> <message-id> up|down [--batch]
 ```
 
 列表显示每条消息的 ID、位置、状态、发送方和首行内容。`paseo inspect <id>` 还会显示队列是否暂停。Cancel 移除一条消息。

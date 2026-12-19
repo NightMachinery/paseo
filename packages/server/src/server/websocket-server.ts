@@ -2563,6 +2563,8 @@ export class VoiceAssistantWebSocketServer {
         agentQueueBatchable: true,
         // YPaseo fork: see YPASEO.md (queue-cli-view).
         agentQueueResume: true,
+        // YPaseo fork: see YPASEO.md (queue-batch-ui).
+        agentQueueEdit: true,
         // COMPAT(stableProjectIdentity): added in v0.1.109, remove gate after 2027-01-15.
         stableProjectIdentity: true,
         // COMPAT(workspaceScriptManagement): added in v0.1.105, remove gate after 2027-01-10.

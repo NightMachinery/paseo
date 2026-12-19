@@ -26,7 +26,14 @@ import {
 import { envelopeMessage, prepareAgentMessage, type AgentPromptSource } from "./envelope.js";
 import { describeAgentMessage, type AgentMessageBehavior } from "./guidance.js";
 // YPaseo fork: see YPASEO.md (queue-own-turn, Gather).
-import { planQueueDelivery, type QueuePlanEntry } from "@getpaseo/protocol/ypaseo/agent-queue-plan";
+import {
+  moveInQueue,
+  planQueueDelivery,
+  type QueueMoveDirection,
+  type QueueMoveRefusal,
+  type QueueMoveScope,
+  type QueuePlanEntry,
+} from "@getpaseo/protocol/ypaseo/agent-queue-plan";
 import { findSubmitted } from "./internal/submitted.js";
 import type {
   AgentMessageQueueStore,
@@ -225,6 +232,9 @@ interface Dependencies {
   /** Return a cancellation function. Production uses the daemon's event loop. */
   schedule?: (delayMs: number, callback: () => void) => () => void;
 }
+/** YPaseo fork: see YPASEO.md (queue-batch-ui). What a person's edit of a queued message did. */
+export type QueueEditOutcome = "edited" | "not_found" | "already_dispatching" | QueueMoveRefusal;
+
 export interface AgentMessageDelivery {
   /**
    * Restore the queues saved before the daemon stopped. Call before finish subscriptions,
@@ -267,6 +277,22 @@ export interface AgentMessageDelivery {
   ): Promise<"promoted" | "not_found" | "already_dispatching">;
   /** Release a held queue for normal dispatch when the recipient is idle. */
   resume(recipientId: string): Promise<boolean>;
+  /**
+   * YPaseo fork: see YPASEO.md (queue-batch-ui). Let a queued message share a turn with the other
+   * batchable messages, or give it a turn of its own. Refused once it is dispatching.
+   */
+  setBatchable(
+    recipientId: string,
+    messageId: string,
+    batchable: boolean,
+  ): Promise<QueueEditOutcome>;
+  /** YPaseo fork: move a queued message, or its whole batch, one place in the delivery plan. */
+  move(
+    recipientId: string,
+    messageId: string,
+    direction: QueueMoveDirection,
+    scope: QueueMoveScope,
+  ): Promise<QueueEditOutcome>;
   /** Drop the recipient's queue because the recipient is archived or deleted. */
   clearRecipient(recipientId: string): Promise<void>;
   /** Remove matching messages that the queue still owns before dispatcher handoff. */
@@ -819,6 +845,44 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       return undefined;
     });
     return tracked;
+  }
+
+  /**
+   * YPaseo fork: see YPASEO.md (queue-batch-ui). An edit runs between the recipient's queue steps,
+   * so it never changes a batch a step already picked.
+   */
+  function exclusive<Result>(recipientId: string, edit: () => Promise<Result>): Promise<Result> {
+    let outcome: { value: Result } | { error: unknown } = { error: new Error("Edit did not run") };
+    return run(recipientId, async () => {
+      try {
+        outcome = { value: await edit() };
+      } catch (error) {
+        outcome = { error };
+      }
+    }).then(() => {
+      if ("error" in outcome) throw outcome.error;
+      return outcome.value;
+    });
+  }
+
+  /** YPaseo fork: a dispatch has the message. */
+  function isClaimed(recipientId: string, messageId: string): boolean {
+    const message = inboxes.get(recipientId)?.messages.find((entry) => entry.id === messageId);
+    return message !== undefined && message.state === "claimed";
+  }
+
+  /** YPaseo fork: the inbox takes the order the store saved; `order` lists queued messages. */
+  function reorderInbox(inbox: Inbox, order: readonly string[]): void {
+    const moving = new Set(order);
+    const slots = inbox.messages.flatMap((message, index) =>
+      moving.has(message.id) ? [index] : [],
+    );
+    const byId = new Map(inbox.messages.map((message) => [message.id, message]));
+    const placed = order.flatMap((id) => byId.get(id) ?? []);
+    if (placed.length !== slots.length) return;
+    slots.forEach((slot, index) => {
+      inbox.messages[slot] = placed[index]!;
+    });
   }
 
   /** After an operation, a waiting queue keeps polling for the turn to end. */
@@ -1813,6 +1877,47 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       }
       changed(recipientId);
       return true;
+    },
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    async setBatchable(recipientId, messageId, batchable) {
+      if (closed) throw new Error("Agent message delivery is closed");
+      // A dispatch in flight holds the queue's turn: its own messages answer without waiting.
+      if (isClaimed(recipientId, messageId)) return "already_dispatching";
+      return exclusive(recipientId, async (): Promise<QueueEditOutcome> => {
+        const live = inboxes.get(recipientId)?.messages.find((entry) => entry.id === messageId);
+        if (live && !isQueued(live)) return "already_dispatching";
+        const result = await store.setBatchable(recipientId, messageId, batchable);
+        if (result.status !== "edited") return result.status;
+        if (live) live.batchable = batchable;
+        changed(recipientId);
+        return "edited";
+      });
+    },
+    async move(recipientId, messageId, direction, scope) {
+      if (closed) throw new Error("Agent message delivery is closed");
+      if (isClaimed(recipientId, messageId)) return "already_dispatching";
+      return exclusive(recipientId, async (): Promise<QueueEditOutcome> => {
+        const inbox = inboxes.get(recipientId);
+        const live = new Map(inbox?.messages.map((message) => [message.id, message]));
+        const records = await store.listByRecipient(recipientId);
+        const moved = moveInQueue(
+          records.map((record) => {
+            const message = live.get(record.id);
+            const dispatching =
+              record.state === "dispatching" || (message !== undefined && !isQueued(message));
+            return Object.assign(planEntryOf(record), { dispatching });
+          }),
+          messageId,
+          direction,
+          scope,
+        );
+        if ("refused" in moved) return moved.refused;
+        const result = await store.reorder(recipientId, moved.order);
+        if (result.status !== "edited") return result.status;
+        if (inbox) reorderInbox(inbox, moved.order);
+        changed(recipientId);
+        return "edited";
+      });
     },
     async clearRecipient(recipientId) {
       // A copy: withdrawing takes the message out of the inbox.

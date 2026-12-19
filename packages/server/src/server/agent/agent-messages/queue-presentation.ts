@@ -42,6 +42,9 @@ export function toQueuedAgentMessagePayload(
     sender: toQueuedMessageSender(record.source),
     held: record.held,
     state: record.state,
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    batchable: record.batchable,
+    ...(record.sessionMode !== undefined ? { sessionMode: record.sessionMode } : {}),
   };
 }
 

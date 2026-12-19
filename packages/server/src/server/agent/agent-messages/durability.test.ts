@@ -728,3 +728,77 @@ test("an interrupt that goes alone leaves the queued message saved for the turn 
   expect(second.sent.map(({ ids }) => ids)).toEqual([["plan-1"]]);
   await second.delivery.close();
 });
+
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+const ownTurn = (id: string) => ({
+  recipientId: "parent",
+  messageId: id,
+  text: id,
+  activeTurnBehavior: "queue" as const,
+});
+
+test("a message that is not batchable, moved above the batch, runs first in its own turn", async () => {
+  const daemon = openDaemon(await createHome(), { running: true });
+  await queue(daemon.delivery, "a");
+  await daemon.delivery.enqueue(ownTurn("own"));
+  await queue(daemon.delivery, "c");
+
+  await expect(daemon.delivery.move("parent", "own", "up", "message")).resolves.toBe("edited");
+  await expect(daemon.delivery.move("parent", "own", "up", "message")).resolves.toBe("at_edge");
+  expect((await daemon.saved("parent")).map(({ id }) => id)).toEqual(["own", "a", "c"]);
+
+  await daemon.endTurn();
+  await daemon.endTurn();
+  expect(daemon.ids()).toEqual([["own"], ["a", "c"]]);
+  await daemon.delivery.close();
+});
+
+test("moving the batch up puts it before the message it passed, as a whole", async () => {
+  const daemon = openDaemon(await createHome(), { running: true });
+  await daemon.delivery.enqueue(ownTurn("own"));
+  await queue(daemon.delivery, "a");
+  await queue(daemon.delivery, "c");
+
+  await expect(daemon.delivery.move("parent", "c", "up", "turn")).resolves.toBe("edited");
+  await expect(daemon.delivery.move("parent", "a", "up", "turn")).resolves.toBe("at_edge");
+  await expect(daemon.delivery.move("parent", "c", "up", "message")).resolves.toBe("edited");
+  expect((await daemon.saved("parent")).map(({ id }) => id)).toEqual(["c", "a", "own"]);
+
+  await daemon.endTurn();
+  await daemon.endTurn();
+  expect(daemon.ids()).toEqual([["c", "a"], ["own"]]);
+  await daemon.delivery.close();
+});
+
+test("making a message batchable sends it with the batch; the toggle survives a restart", async () => {
+  const home = await createHome();
+  const first = openDaemon(home, { running: true });
+  await queue(first.delivery, "a");
+  await first.delivery.enqueue(ownTurn("own"));
+  await queue(first.delivery, "c", { batchable: false });
+  await expect(first.delivery.setBatchable("parent", "own", true)).resolves.toBe("edited");
+  await expect(first.delivery.setBatchable("parent", "missing", true)).resolves.toBe("not_found");
+  await first.settle();
+  await first.delivery.close();
+
+  const second = openDaemon(home);
+  await second.delivery.start();
+  await second.settle();
+  expect(second.ids()).toEqual([["a", "own"]]);
+  await second.endTurn();
+  expect(second.ids()).toEqual([["a", "own"], ["c"]]);
+  await second.delivery.close();
+});
+
+test("edits are refused once a message is dispatching", async () => {
+  const daemon = openDaemon(await createHome(), { running: false, neverAnswers: true });
+  await queue(daemon.delivery, "a");
+  await daemon.tick();
+  expect(daemon.ids()).toEqual([["a"]]);
+  await expect(daemon.delivery.setBatchable("parent", "a", false)).resolves.toBe(
+    "already_dispatching",
+  );
+  await expect(daemon.delivery.move("parent", "a", "down", "message")).resolves.toBe(
+    "already_dispatching",
+  );
+});

@@ -7,6 +7,11 @@ import {
 } from "./workspace-tab-layout.js";
 import { AgentMessageSchema } from "./agent-message.js";
 import { AgentQueueCollection } from "./sync/resources.js";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import {
+  AgentQueueEditRequestMessageSchema,
+  AgentQueueEditResponseMessageSchema,
+} from "./ypaseo/agent-queue-edit.js";
 import {
   DAEMON_PERMISSIONS,
   DaemonPermissionSchema,
@@ -2384,6 +2389,10 @@ export const QueuedAgentMessagePayloadSchema = z.object({
   state: z.enum(["queued", "dispatching"]),
   // The message moves the agent to this provider before it runs.
   providerSwitch: QueuedProviderSwitchSchema.optional(),
+  // YPaseo fork: see YPASEO.md (queue-batch-ui). Absent from hosts before it; the delivery plan
+  // reads both.
+  batchable: z.boolean().optional(),
+  sessionMode: z.string().optional(),
 });
 
 export type QueuedAgentMessagePayload = z.infer<typeof QueuedAgentMessagePayloadSchema>;
@@ -2397,6 +2406,11 @@ export const AgentQueueSummarySchema = z.object({
       state: z.enum(["queued", "dispatching", "held"]),
       source: QueuedMessageSenderSchema,
       firstLine: z.string(),
+      // YPaseo fork: see YPASEO.md (queue-batch-ui). Its turn in the delivery plan, and how many
+      // messages go in that turn.
+      batchable: z.boolean().optional(),
+      turn: z.number().int().positive().optional(),
+      turnSize: z.number().int().positive().optional(),
     }),
   ),
 });
@@ -4075,6 +4089,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   AgentQueueWithdrawRequestMessageSchema,
   AgentQueuePromoteRequestMessageSchema,
   AgentQueueResumeRequestMessageSchema,
+  AgentQueueEditRequestMessageSchema, // YPaseo fork: see YPASEO.md (queue-batch-ui).
   ProviderSubagentTimelineRequestMessageSchema,
   SetAgentTimelineSubscriptionRequestMessageSchema,
   AgentForkContextRequestMessageSchema,
@@ -4636,6 +4651,8 @@ export const ServerInfoStatusPayloadSchema = z
         agentQueueBatchable: z.boolean().optional(),
         // YPaseo fork: see YPASEO.md (queue-cli-view). The host has agent.queue.resume.
         agentQueueResume: z.boolean().optional(),
+        // YPaseo fork: see YPASEO.md (queue-batch-ui). The host has agent.queue.edit.
+        agentQueueEdit: z.boolean().optional(),
         // COMPAT(agentTurnIdentity): accept peers that observed pre-release v0.2.6 through 2027-01-31.
         agentTurnIdentity: z.boolean().optional(),
         // COMPAT(stableProjectIdentity): added in v0.1.109, remove gate after 2027-01-15.
@@ -8535,6 +8552,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   AgentQueueWithdrawResponseMessageSchema,
   AgentQueuePromoteResponseMessageSchema,
   AgentQueueResumeResponseMessageSchema,
+  AgentQueueEditResponseMessageSchema, // YPaseo fork: see YPASEO.md (queue-batch-ui).
   AgentQueueUpdateMessageSchema,
   SetAgentTimelineSubscriptionResponseMessageSchema,
   AgentAttentionRequiredMessageSchema,

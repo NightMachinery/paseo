@@ -13,6 +13,8 @@ import {
   type WithdrawStoreResult,
 } from "../store.js";
 import { assertValidRecipientId, cloneQueuedMessage, sortQueuedMessages } from "./queue-state.js";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import { sqliteQueueEdits } from "./ypaseo-queue-edits.js";
 
 /**
  * Tables of the agent message queue store.
@@ -314,6 +316,17 @@ export function createSqliteAgentMessageQueueStore(
   database: DaemonDatabase,
 ): AgentMessageQueueStore {
   return {
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    ...sqliteQueueEdits(
+      (operation) => database.write(operation),
+      (sql, recipientId) =>
+        sql
+          .all<QueueItemRow>(
+            `SELECT ${ITEM_COLUMNS} FROM agent_message_queue_items WHERE recipient_id = ? ORDER BY seq ASC`,
+            recipientId,
+          )
+          .map(deserializeRow),
+    ),
     async listAll(): Promise<PersistedQueuedMessage[]> {
       return database.read((sql) =>
         sql

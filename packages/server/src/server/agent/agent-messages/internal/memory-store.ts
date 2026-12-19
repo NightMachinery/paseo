@@ -18,6 +18,8 @@ import {
   type RecipientQueueState,
   type TransitionOutcome,
 } from "./queue-state.js";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import { reorderInQueue, setBatchableInQueue } from "./ypaseo-queue-edits.js";
 
 /** Creates an in-memory `AgentMessageQueueStore` for fast deterministic unit tests. */
 export function createMemoryAgentMessageQueueStore(): AgentMessageQueueStore {
@@ -71,5 +73,9 @@ export function createMemoryAgentMessageQueueStore(): AgentMessageQueueStore {
     withdraw: (recipientId, id) => mutate(recipientId, (current) => withdrawFromQueue(current, id)),
     remove: (recipientId, ids) => mutate(recipientId, (current) => removeFromQueue(current, ids)),
     clearRecipient: (recipientId) => mutate(recipientId, (current) => clearQueue(current)),
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    setBatchable: (recipientId, id, batchable) =>
+      mutate(recipientId, (current) => setBatchableInQueue(current, id, batchable)),
+    reorder: (recipientId, ids) => mutate(recipientId, (current) => reorderInQueue(current, ids)),
   };
 }

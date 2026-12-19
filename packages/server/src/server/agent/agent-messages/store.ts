@@ -57,6 +57,12 @@ export type PromoteStoreResult =
   | { status: "not_found" }
   | { status: "already_dispatching" };
 
+/** YPaseo fork: see YPASEO.md (queue-batch-ui). `items`: the recipient's queue after the edit. */
+export type QueueEditStoreResult =
+  | { status: "edited"; items: PersistedQueuedMessage[] }
+  | { status: "not_found" }
+  | { status: "already_dispatching" };
+
 export type WithdrawStoreResult =
   | { status: "withdrawn"; item: PersistedQueuedMessage }
   | { status: "not_found" }
@@ -86,6 +92,10 @@ export interface AgentMessageQueueStore {
     urgency: QueuedMessageUrgency,
   ): Promise<PromoteStoreResult>;
   withdraw(recipientId: string, id: string): Promise<WithdrawStoreResult>;
+  // YPaseo fork: see YPASEO.md (queue-batch-ui). Refused once a message is dispatching.
+  setBatchable(recipientId: string, id: string, batchable: boolean): Promise<QueueEditStoreResult>;
+  /** YPaseo fork: gives the queued messages `ids` the positions they hold, in the order given. */
+  reorder(recipientId: string, ids: readonly string[]): Promise<QueueEditStoreResult>;
   remove(recipientId: string, ids: readonly string[]): Promise<void>;
   clearRecipient(recipientId: string): Promise<PersistedQueuedMessage[]>;
 }

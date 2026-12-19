@@ -11,6 +11,8 @@
  * their own rules (they jump ahead); the plan covers what waits for the turn to end.
  */
 
+import type { QueuedAgentMessagePayload } from "../messages.js";
+
 /** What the plan needs to know about one queued message. */
 export interface QueuePlanEntry {
   id: string;
@@ -27,6 +29,21 @@ export interface QueuePlanEntry {
 /** Providers read a command from the start of a prompt: a slash and a name with no second slash. */
 export function isQueuedCommand(text: string): boolean {
   return /^\/[^\s/]+(\s|$)/.test(text.trim());
+}
+
+/**
+ * A queue item as a client receives it. A host without `batchable` on its items does not gather
+ * either, so each of its messages counts as a turn of its own.
+ */
+export function planEntryOfQueueItem(item: QueuedAgentMessagePayload): QueuePlanEntry {
+  return {
+    id: item.id,
+    batchable: item.batchable ?? false,
+    sessionMode: item.sessionMode,
+    providerSwitch: Boolean(item.providerSwitch),
+    command: item.sender.kind === "user" && isQueuedCommand(item.text),
+    dispatching: item.state === "dispatching",
+  };
 }
 
 function gathers(entry: QueuePlanEntry): boolean {

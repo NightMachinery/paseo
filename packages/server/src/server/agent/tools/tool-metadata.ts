@@ -67,6 +67,8 @@ export const BUILTIN_TOOL_METADATA = {
   list_agents: { group: "orchestration", scope: "both", permission: "workspace.read" },
   cancel_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
   resume_agent_queue: { group: "orchestration", scope: "both", permission: "workspace.write" },
+  // YPaseo fork: see YPASEO.md (queue-batch-ui).
+  edit_agent_queue: { group: "orchestration", scope: "both", permission: "workspace.write" },
   archive_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
   kill_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },
   update_agent: { group: "orchestration", scope: "both", permission: "workspace.write" },

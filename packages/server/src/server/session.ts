@@ -53,6 +53,8 @@ import equal from "fast-deep-equal";
 import { WorkspaceSetupObservation } from "./workspace-setup-observation.js";
 import { SessionDelivery, type OwnedSubscription } from "./session/owned-subscriptions/index.js";
 import { createAgentQueueBackend, type AgentQueueBackend } from "./session/agent-queue-source.js";
+// YPaseo fork: see YPASEO.md (queue-batch-ui).
+import { handleAgentQueueEditRequest } from "./session/ypaseo-agent-queue-edit.js";
 import { handleSyncRequest } from "./sync/index.js";
 import { legacyWireEpoch, readLegacyWireCursor } from "./session/legacy-rewind-epoch/index.js";
 import { v4 as uuidv4 } from "uuid";
@@ -3474,6 +3476,19 @@ export class Session {
         return this.handleAgentQueuePromoteRequest(msg);
       case "agent.queue.resume.request":
         return this.handleAgentQueueResumeRequest(msg);
+      // YPaseo fork: see YPASEO.md (queue-batch-ui).
+      case "agent.queue.edit.request":
+        return handleAgentQueueEditRequest({
+          msg,
+          agentMessages: this.agentMessages,
+          assertVisible: async (agentId) => {
+            const target = await this.resolveVisibleAgent(agentId);
+            if ("error" in target) throw new Error(target.error);
+          },
+          flush: (agentId) => this.agentQueue.flush({ agentId }),
+          emit: (message) => this.emit(message),
+          describeError: errorToFriendlyMessage,
+        });
       case "agent.provider_subagents.timeline.get.request":
         return this.handleProviderSubagentTimelineRequest(msg, source);
       case "session.events.set_subscription.request": {
