@@ -45,8 +45,6 @@ export interface UseDictationResult {
 }
 
 export const DURATION_TICK_MS = 1000;
-// Long enough to ride out the pauses between words without flickering.
-export const SILENCE_HOLD_MS = 1500;
 export const PCM_DICTATION_FORMAT = "audio/pcm;rate=16000;bits=16";
 
 export const toError = (error: unknown): Error => {

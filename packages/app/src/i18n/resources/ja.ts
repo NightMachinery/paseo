@@ -460,6 +460,7 @@ export const ja: TranslationResources = {
       insertAndSend: "文字起こしを挿入して送信",
       failed: "音声入力に失敗しました: {{error}}",
       failedRetry: "音声入力に失敗しました。再試行をタップしてください。",
+      saveFailed: "この音声入力をこのデバイスに保存できませんでした: {{error}}",
       empty: {
         noAudio: "音声が録音されませんでした。別のアプリがマイクを使用していませんか？",
         silentAudio: "無音しか録音されませんでした。マイクを確認してください。",
