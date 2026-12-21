@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { AgentProvider } from "./agent-types.js";
 import { AgentProviderSchema } from "./provider-manifest.js";
 
+export const ChildAgentSpeedSchema = z.enum(["cheaper", "copy", "never"]);
+
 const ProviderCommandDefaultSchema = z.object({
   mode: z.literal("default"),
 });

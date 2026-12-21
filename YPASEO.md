@@ -146,6 +146,13 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Daily cleanup applies a shared 30-day and 200 MB budget.
   See [Debugging crashes](packages/desktop/README.md#debugging-crashes) for
   paths and retention. Drop when upstream ships equivalent diagnostics.
+- **Child agents copy a Fast speed only when asked.** `create_agent` and agent-created
+  schedules copy the caller's provider options to a same-provider child; the daemon setting
+  `daemon.childAgentSpeed` (`cheaper` by default, `copy`, `never`) now decides whether the
+  speed (Codex `service_tier`, Claude `fast_mode`) comes along. `cheaper` copies only Normal
+  and Flex. Code in `packages/server/src/server/agent/tools/paseo-tools.ts`, config in
+  `persisted-config.ts`, `daemon-config-store.ts` and `@getpaseo/protocol` `provider-config.ts`;
+  docs in `docs/data-model.md`. Upstream PR pending; drop when merged.
 - **Provider login from Paseo.** When a provider's login on a host expires,
   the daemon runs the provider's own login (`claude auth login`, `codex login
 --device-auth`, `agy acp --login` for the built-in Antigravity plugin) with

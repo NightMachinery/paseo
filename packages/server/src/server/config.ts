@@ -589,6 +589,7 @@ function resolveStaticLoadConfigSettings(
     workspaceSplitSync: resolveWorkspaceSplitSync(persisted),
     autoArchiveAfterMerge: persisted.daemon?.autoArchiveAfterMerge ?? false,
     appendSystemPrompt: resolveAppendSystemPrompt(persisted),
+    childAgentSpeed: persisted.daemon?.childAgentSpeed ?? "cheaper",
     ...resolveProfileLists(persisted),
     hostnames: mergeHostnames([
       persisted.daemon?.hostnames,
@@ -622,6 +623,7 @@ export type ResolvedDaemonSettings = Pick<
   | "autoArchiveAfterMerge"
   | "enableTerminalAgentHooks"
   | "appendSystemPrompt"
+  | "childAgentSpeed"
   | "terminalProfiles"
   | "agentProfiles"
   | "skillSelection"
