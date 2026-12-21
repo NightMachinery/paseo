@@ -514,6 +514,12 @@ export class ProviderSnapshotManager {
     return this.pluginProviders.definitions()[provider]?.requiresConfiguration === true;
   }
 
+  // YPaseo fork: see YPASEO.md
+  modelUpgradeBase(provider: string) {
+    const definition = this.generation.definitions[provider];
+    return definition?.enabled ? (definition.derivedFromProviderId ?? provider) : null;
+  }
+
   getProviderLabel(provider: AgentProvider): string {
     return this.generation.definitions[provider]?.label ?? provider;
   }

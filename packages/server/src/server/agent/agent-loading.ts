@@ -142,6 +142,8 @@ export async function ensureAgentLoaded(
         agentId,
         {
           ...extractTimestamps(record),
+          // YPaseo fork: see YPASEO.md
+          fromStoredRecord: true,
           attention: extractAttention(record),
           approveProjectResources: !record.archivedAt,
         },

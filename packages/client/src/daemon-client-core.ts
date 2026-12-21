@@ -7257,6 +7257,25 @@ export class DaemonClientCore {
     });
   }
 
+  // YPaseo fork: see YPASEO.md
+  async previewModelUpgrades(): Promise<import("@getpaseo/protocol/messages").ModelUpgradePreview> {
+    return this.sendCorrelatedSessionRequest({
+      message: { type: "agent.models.preview_upgrades.request" },
+      responseType: "agent.models.preview_upgrades.response",
+      timeout: 60000,
+    });
+  }
+
+  async applyModelUpgrades(
+    selection: import("@getpaseo/protocol/messages").ModelUpgradeSelection,
+  ): Promise<import("@getpaseo/protocol/messages").ModelUpgradeResult> {
+    return this.sendCorrelatedSessionRequest({
+      message: { ...selection, type: "agent.models.apply_upgrades.request" },
+      responseType: "agent.models.apply_upgrades.response",
+      timeout: 300000,
+    });
+  }
+
   async getPluginCatalog(): Promise<PluginCatalogEntry[]> {
     if (this.config.createPluginClientBundleStore && !this.pluginClientBundleStore) {
       const serverInfo = this.getLastServerInfoMessage();

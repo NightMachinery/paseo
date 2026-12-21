@@ -153,6 +153,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   and Flex. Code in `packages/server/src/server/agent/tools/paseo-tools.ts`, config in
   `persisted-config.ts`, `daemon-config-store.ts` and `@getpaseo/protocol` `provider-config.ts`;
   docs in `docs/data-model.md`. Upstream PR #14351; drop when merged.
+- **Update agents to latest models.** [Bulk upgrades](docs/ypaseo-model-upgrade.md)
+  use each host's catalog and keep closed agents asleep. Code under
+  `src/ypaseo/model-upgrade` in the server and app, with protocol, client and CLI
+  entry points. No upstream proposal yet. Drop when upstream supports family
+  selection, saved profiles and schedules without waking closed agents.
 - **Opus 5.6 and Sonnet 5.6 in the Claude model list.** Taken from upstream PR #14371
   (closed unmerged; upstream wants model discovery, discussion #9231). Adds
   `claude-opus-5-6` (the new default) and `claude-sonnet-5-6`, both gated on Claude Code

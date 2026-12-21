@@ -2503,6 +2503,14 @@ export const SetAgentModeResponseMessageSchema = z.object({
   payload: AgentActionResponsePayloadSchema,
 });
 
+// YPaseo fork: see YPASEO.md
+import * as modelUpgrade from "./ypaseo/model-upgrade.js";
+export type {
+  ModelUpgradePreview,
+  ModelUpgradeResult,
+  ModelUpgradeSelection,
+} from "./ypaseo/model-upgrade.js";
+
 export const SetAgentModelRequestMessageSchema = z.object({
   type: z.literal("set_agent_model_request"),
   agentId: z.string(),
@@ -4096,6 +4104,9 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   SetAgentTimelineSubscriptionRequestMessageSchema,
   AgentForkContextRequestMessageSchema,
   SetAgentModeRequestMessageSchema,
+  // YPaseo fork: see YPASEO.md
+  modelUpgrade.previewRequest,
+  modelUpgrade.applyRequest,
   SetAgentModelRequestMessageSchema,
   SetAgentThinkingRequestMessageSchema,
   SetAgentFeatureRequestMessageSchema,
@@ -4637,6 +4648,8 @@ export const ServerInfoStatusPayloadSchema = z
         diffSubscription: z.boolean().optional(),
         binaryChunkingV1: z.boolean().optional(),
         nativeTranscript: z.boolean().optional(),
+        // YPaseo fork: see YPASEO.md
+        modelUpgrade: z.boolean().optional(),
         workspaceSetupObservation: z.boolean().optional(),
         workspaceSortTimes: z.boolean().optional(),
         // COMPAT(canonicalSubmittedPrompts): added in v0.2.6, remove gate after 2027-01-30.
@@ -8586,6 +8599,9 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   ReadProjectConfigResponseMessageSchema,
   WriteProjectConfigResponseMessageSchema,
   SetAgentModeResponseMessageSchema,
+  // YPaseo fork: see YPASEO.md
+  modelUpgrade.previewResponse,
+  modelUpgrade.applyResponse,
   SetAgentModelResponseMessageSchema,
   SetAgentThinkingResponseMessageSchema,
   SetAgentFeatureResponseMessageSchema,

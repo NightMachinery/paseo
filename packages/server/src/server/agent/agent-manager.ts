@@ -11,6 +11,13 @@ import { AgentTurnBusyError, AgentTurnChangedError, assertSteerMode } from "./ag
 import { MODE_APPLIES_NEXT_TURN_NOTICE } from "./provider-notices.js";
 import { TimelineProjection } from "./timeline-projection.js";
 import { lastAssistantMessageText } from "./assistant-message.js";
+// YPaseo fork: see YPASEO.md
+import {
+  modelOf,
+  preferences,
+  upgradeStored,
+  type Upgrade,
+} from "../../ypaseo/model-upgrade/models.js";
 import type { PluginLifecycle } from "../plugins/lifecycle/index.js";
 import { describeHookAgent, publishAgentStream } from "../plugins/lifecycle/index.js";
 import { applyRecordPatch } from "../record-patch.js";
@@ -326,6 +333,8 @@ async function assertUsableWorkingDirectory(cwd: string): Promise<void> {
 }
 
 interface ResumeAgentOptions {
+  // YPaseo fork: see YPASEO.md
+  fromStoredRecord?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
   lastUserMessageAt?: Date | null;
@@ -2310,15 +2319,27 @@ export class AgentManager {
       "resumeAgentFromPersistence",
     );
     return this.trackAgentRegistrationOperation(
-      this.runLifecycleMutation(resolvedAgentId, () =>
-        this.resumeAgentFromPersistenceInternal(
+      // YPaseo fork: see YPASEO.md. A queued upgrade can replace the record before this load.
+      this.runLifecycleMutation(resolvedAgentId, async () => {
+        if (options?.fromStoredRecord) {
+          const current = await this.registry?.get(resolvedAgentId);
+          if (
+            current?.persistence &&
+            current.provider === handle.provider &&
+            current.persistence.sessionId === handle.sessionId
+          ) {
+            handle = toPersistenceHandle(current.persistence);
+            overrides = toResumeConfigFromStored(current);
+          }
+        }
+        return this.resumeAgentFromPersistenceInternal(
           handle,
           overrides,
           resolvedAgentId,
           options,
           resumeOptions,
-        ),
-      ),
+        );
+      }),
     );
   }
 
@@ -3920,20 +3941,70 @@ export class AgentManager {
     this.emitState(agent);
   }
 
+  // YPaseo fork: see YPASEO.md. The ordinary picker still opens a closed agent.
   async setAgentModel(
     agentId: string,
     modelId: string | null,
-    options?: { expectedProvider?: AgentProvider },
+    options?: { expectedProvider?: AgentProvider; upgrade?: Upgrade },
   ): Promise<void> {
+    const upgrade = options?.upgrade;
+    const checkSwitch = () => {
+      if (
+        upgrade &&
+        (this.hasActiveProviderSwitch(agentId) || this.hasOtherProviderSwitchReservation(agentId))
+      )
+        throw new Error("Provider switch in progress");
+    };
+    checkSwitch();
     this.assertSettingsMutationAllowedDuringSwitch(agentId, options);
-    return this.runLifecycleMutation(agentId, () =>
-      this.withLiveInteractiveSessionUnlocked(
+    return this.runLifecycleMutation(agentId, async () => {
+      if (upgrade) {
+        checkSwitch();
+        const registry = this.requireRegistry();
+        const record = await registry.get(agentId);
+        const live = this.agents.get(agentId);
+        if (record?.archivedAt || record?.internal || live?.internal)
+          throw new Error("Agent is archived or internal");
+        const current = live
+          ? (live.config.model ?? live.runtimeInfo?.model)
+          : record && modelOf(record);
+        if (
+          (live ?? record)?.provider !== options.expectedProvider ||
+          current !== upgrade.current.id
+        )
+          throw new Error("Agent changed during update");
+        if (!live) {
+          if (!record) throw new AgentNotFoundError(agentId);
+          const next = upgradeStored(
+            record,
+            upgrade,
+            this.effectiveOptionsFor(record.provider, record.config?.providerOptions ?? undefined),
+          );
+          await registry.upsert(next);
+          this.dispatchStoredAgentState(next);
+          return;
+        }
+      }
+      return this.withLiveInteractiveSessionUnlocked(
         agentId,
         async (agent) => {
           const normalizedModelId =
             typeof modelId === "string" && modelId.trim().length > 0 ? modelId : null;
 
           const selection = await agent.session.setModel?.(normalizedModelId);
+          // YPaseo fork: see YPASEO.md. Provider setModel already drops unsupported Fast.
+          if (upgrade) {
+            const { thinkingChange } = preferences(
+              upgrade,
+              agent.config.thinkingOptionId ?? agent.runtimeInfo?.thinkingOptionId,
+            );
+            if (thinkingChange) {
+              await agent.session.setThinkingOption?.(thinkingChange.to);
+              agent.config.thinkingOptionId = thinkingChange.to ?? undefined;
+              if (agent.runtimeInfo)
+                agent.runtimeInfo = { ...agent.runtimeInfo, thinkingOptionId: thinkingChange.to };
+            }
+          }
           await this.drainSessionEvents(agentId);
 
           // A reset clears the preference even when the provider retains its active model.
@@ -3949,8 +4020,8 @@ export class AgentManager {
           this.emitState(agent);
         },
         options,
-      ),
-    );
+      );
+    });
   }
 
   async setAgentThinkingOption(

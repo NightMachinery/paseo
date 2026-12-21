@@ -216,6 +216,75 @@ class TestAgentClient implements AgentClient {
   }
 }
 
+// YPaseo fork: see YPASEO.md
+test("model upgrade preserves closed state, resumes the new model and uses the live picker", async () => {
+  const { catalog } = await import("../../ypaseo/model-upgrade/models.js");
+  const cwd = mkdtempSync(join(tmpdir(), "model-upgrade-"));
+  const client = new TestAgentClient();
+  const storage = new AgentStorage(join(cwd, "agents"), logger);
+  const manager = new AgentManager({ clients: { codex: client }, registry: storage, logger });
+  const provider = "codex";
+  const old = "gpt-6.0-sol";
+  const next = "gpt-6.1-sol";
+  const upgrade = catalog(provider, [{ id: next, label: "Sol", provider }])(old)!;
+  const id = randomUUID();
+  const stamp = "2025-01-02T00:00:00.000Z";
+  const state = {
+    createdAt: stamp,
+    updatedAt: stamp,
+    lastActivityAt: stamp,
+    requiresAttention: true,
+    attentionReason: "finished" as const,
+    attentionTimestamp: stamp,
+  };
+  await storage.upsert({
+    id,
+    cwd,
+    provider,
+    ...state,
+    labels: {},
+    metadata: {},
+    lastStatus: "closed",
+    config: { model: old },
+    runtimeInfo: { provider, sessionId: id, model: old, extra: { runtimeModel: old } },
+    persistence: { provider, sessionId: id, metadata: { model: old } },
+  });
+  try {
+    const options = { expectedProvider: provider, upgrade };
+    await manager.setAgentModel(id, next, options);
+    expect(client.resumeOverrides).toHaveLength(0);
+    expect(client.createdConfigs).toHaveLength(0);
+    expect(manager.getAgent(id)).toBeNull();
+    expect(await storage.get(id)).toMatchObject({
+      ...state,
+      config: { model: next },
+      runtimeInfo: { model: next, extra: {} },
+      persistence: { metadata: { model: next } },
+    });
+    const live = await ensureAgentLoaded(id, {
+      agentManager: manager,
+      agentStorage: storage,
+      logger,
+    });
+    expect(client.resumeOverrides[0]?.model).toBe(next);
+    const setModel = vi.fn(async () => undefined);
+    if (!live.session) throw new Error("Missing session");
+    live.session.setModel = setModel;
+    const last = "gpt-6.2-sol";
+    const another = catalog(provider, [{ id: last, label: "Sol", provider }])(next)!;
+    await manager.setAgentModel(id, last, { ...options, upgrade: another });
+    expect(setModel).toHaveBeenCalledWith(last);
+    const switching = manager
+      .switchAgentProvider(id, { toProvider: "absent", prompt: "switch", messageId: "switch" })
+      .catch(() => undefined);
+    await expect(manager.setAgentModel(id, last, options)).rejects.toThrow("Provider switch");
+    await switching;
+  } finally {
+    if (manager.getAgent(id)) await manager.closeAgent(id);
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 class SessionRecordingAgentClient extends TestAgentClient {
   readonly sessions: TestAgentSession[] = [];
 

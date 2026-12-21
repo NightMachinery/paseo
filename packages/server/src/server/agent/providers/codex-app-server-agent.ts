@@ -9135,6 +9135,8 @@ function buildCodexModelDefinition(
     metadata: {
       model: model.model,
       defaultReasoningEffort: model.defaultReasoningEffort,
+      // YPaseo fork: see YPASEO.md
+      ...(model.serviceTiers ? { serviceTiers: model.serviceTiers.map((tier) => tier.id) } : {}),
       supportedReasoningEfforts: model.supportedReasoningEfforts,
     },
   };

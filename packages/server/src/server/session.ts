@@ -306,6 +306,8 @@ import type { CheckoutDiffManager } from "./checkout-diff-manager.js";
 import type { Resolvable } from "./speech/provider-resolver.js";
 import type { SpeechReadinessSnapshot } from "./speech/speech-runtime.js";
 import type pino from "pino";
+// YPaseo fork: see YPASEO.md
+import { modelUpgradeRequest } from "../ypaseo/model-upgrade/service.js";
 import { ScheduleService } from "./schedule/service.js";
 import {
   createGitHubService,
@@ -999,6 +1001,8 @@ export class Session {
   private readonly voiceSessions: VoiceSessions;
   private readonly checkoutSession: CheckoutSession;
   private readonly diffSession: DiffSession;
+  // YPaseo fork: see YPASEO.md
+  private readonly modelUpgradeSchedules: ScheduleService;
   private readonly scheduleSession: ScheduleSession;
   private readonly providerCatalogSession: ProviderCatalogSession;
   private readonly usageSession: UsageSession;
@@ -1247,6 +1251,8 @@ export class Session {
       onBranchChanged,
       logger: this.sessionLogger,
     });
+    // YPaseo fork: see YPASEO.md
+    this.modelUpgradeSchedules = scheduleService;
     this.scheduleSession = new ScheduleSession({
       host: { emit: (msg) => this.emit(msg) },
       scheduleService,
@@ -3607,6 +3613,19 @@ export class Session {
     switch (msg.type) {
       case "set_agent_mode_request":
         return this.agentConfigSession.handleSetAgentModeRequest(msg);
+      // YPaseo fork: see YPASEO.md
+      case "agent.models.preview_upgrades.request":
+      case "agent.models.apply_upgrades.request":
+        return modelUpgradeRequest(msg, {
+          manager: this.agentManager,
+          storage: this.agentStorage,
+          providers: this.providerSnapshotManager,
+          schedules: this.modelUpgradeSchedules,
+          config: this.daemonConfigStore,
+          profilesAllowed:
+            this.allowsPermission("daemon.manage") && this.allowsPermission("daemon.read"),
+          schedulesAllowed: this.allowsPermission("automation.manage"),
+        }).then((response) => this.emit(response));
       case "set_agent_model_request":
         return this.agentConfigSession.handleSetAgentModelRequest(msg);
       case "set_agent_feature_request":

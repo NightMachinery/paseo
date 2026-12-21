@@ -490,6 +490,11 @@ export class ScheduleService {
     return requireSchedule(resumed, id);
   }
 
+  // YPaseo fork: see YPASEO.md. Recheck status and target under the schedule write lock.
+  async updateModel(id: string, update: (schedule: StoredSchedule) => StoredSchedule) {
+    return requireSchedule(await this.store.update(id, update), id);
+  }
+
   async update(input: UpdateScheduleInput): Promise<StoredSchedule> {
     const next = await this.store.update(input.id, async (schedule) => {
       const now = this.now();
