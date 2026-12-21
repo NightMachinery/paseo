@@ -939,7 +939,11 @@ export interface AgentSession {
    * rejection leaves the outcome unknown, and Paseo judges it later from the prompts `streamHistory`
    * replays once the session is resumed.
    */
-  revertConversation?(input: { messageId: string }): Promise<ConversationRewindResult | void>;
+  revertConversation?(input: {
+    messageId: string;
+    /** False requires a cut at the target. Leave the old session active if that fails. */
+    allowWiderCut?: boolean;
+  }): Promise<ConversationRewindResult | void>;
   revertFiles?(input: { messageId: string }): Promise<void>;
   /** `revertConversation` plus file changes, with the same outcome contract. */
   revertBoth?(input: { messageId: string }): Promise<ConversationRewindResult | void>;

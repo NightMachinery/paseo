@@ -3656,7 +3656,19 @@ describe("Codex app-server provider", () => {
       );
       expect(forks).toBe(0);
       expect(injected).toEqual([]);
-      const result = session.revertConversation({ messageId: "second" });
+      if (scenario === "missing event" || scenario === "partial") {
+        await expect(
+          session.revertConversation({ messageId: "second", allowWiderCut: false }),
+        ).rejects.toMatchObject({ name: "RewindNotAppliedError" });
+        expect(session.id).toBe("original");
+        expect(forks).toBe(unavailable ? 0 : 1);
+        expect(snapshots).toEqual(["original"]);
+        return;
+      }
+      const result = session.revertConversation({
+        messageId: "second",
+        ...(scenario === "exact" ? { allowWiderCut: false } : {}),
+      });
       if (scenario === "failed fallback") {
         await expect(result).rejects.toThrow("no fresh fork");
         expect(session.id).toBe("original");

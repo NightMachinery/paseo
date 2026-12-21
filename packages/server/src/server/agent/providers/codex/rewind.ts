@@ -10,7 +10,7 @@ import {
 } from "./app-server-transport.js";
 import { type CodexRewindPrefix, readRewindItems, verifyRewindItems } from "./rewind-prefix.js";
 import { readCodexThreadHistoryMode } from "./thread-history.js";
-import type { ConversationRewindCut } from "../../agent-sdk-types.js";
+import { type ConversationRewindCut, RewindNotAppliedError } from "../../agent-sdk-types.js";
 
 export interface CodexRewindClient {
   forkThread?(params: CodexThreadForkParams): Promise<CodexThreadForkResponse>;
@@ -151,6 +151,7 @@ export async function previewCodexRewind(input: CodexRewindTarget): Promise<Conv
 
 export async function revertCodexConversation(
   input: CodexRewindTarget & {
+    allowWiderCut?: boolean;
     cwd?: string | null;
     model?: string | null;
     serviceTier?: string | null;
@@ -165,6 +166,9 @@ export async function revertCodexConversation(
   },
 ): Promise<ConversationRewindCut> {
   const plan = await planCodexRewind(input);
+  if (input.allowWiderCut === false && !plan.replay && plan.cut.kind === "after") {
+    throw new RewindNotAppliedError("Codex could only rewind to the start of the turn");
+  }
   // Codex does not carry the parent thread's config into a fork; without it the
   // forked thread falls back to the default model provider.
   const forkParams: CodexThreadForkParams = {
@@ -195,6 +199,7 @@ export async function revertCodexConversation(
         );
         return { kind: "at_target" };
       } catch (error) {
+        if (input.allowWiderCut === false) throw RewindNotAppliedError.from(error);
         input.onReplayFailure?.(error);
         // Even a rejected RPC may have persisted part of its request. Only
         // a fresh fork is eligible for the whole-turn fallback.

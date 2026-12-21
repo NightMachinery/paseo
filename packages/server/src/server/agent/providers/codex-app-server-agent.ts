@@ -5820,7 +5820,10 @@ export class CodexAppServerAgentSession implements AgentSession {
       : this.withHistoryClient(preview);
   }
 
-  async revertConversation(input: { messageId: string }): Promise<ConversationRewindResult> {
+  async revertConversation(input: {
+    messageId: string;
+    allowWiderCut?: boolean;
+  }): Promise<ConversationRewindResult> {
     let threadBefore: string | null;
     let client: CodexAppServerClient;
     try {
@@ -5849,6 +5852,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       cut = await revertCodexConversation({
         client,
         threadId: threadBefore,
+        allowWiderCut: input.allowWiderCut,
         messageId: input.messageId,
         cwd: this.config.cwd ?? null,
         model: this.config.model ?? null,
