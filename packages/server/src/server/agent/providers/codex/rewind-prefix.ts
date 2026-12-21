@@ -11,18 +11,22 @@ import {
 
 // Injected items live in the model context but have no thread/items/list rows.
 // Keep pointers into the immutable source turns, never raw model data in a Paseo handle.
-export const CodexRewindPrefixes = z
-  .array(
-    z.object({
-      threadId: z.string(),
-      turnId: z.string(),
-      beforeMessageId: z.string(),
-      position: z.number().int().nonnegative(),
-      messageIds: z.array(z.string()).nonempty(),
-    }),
-  )
-  .default([]);
-export type CodexRewindPrefix = z.infer<typeof CodexRewindPrefixes>[number];
+const Prefix = z.object({
+  threadId: z.string(),
+  turnId: z.string(),
+  beforeMessageId: z.string(),
+  position: z.number().int().nonnegative(),
+  messageIds: z.array(z.string()).nonempty(),
+});
+export type CodexRewindPrefix = z.infer<typeof Prefix> & {
+  // A compaction replaces the entire context. Its display starts at the
+  // beginning of the source thread, including any earlier rewinds.
+  sourcePrefixes?: CodexRewindPrefix[];
+};
+const PrefixTree: z.ZodType<CodexRewindPrefix> = Prefix.extend({
+  sourcePrefixes: z.lazy(() => z.array(PrefixTree)).optional(),
+});
+export const CodexRewindPrefixes = z.array(PrefixTree).default([]);
 
 const Row = z.object({
   ordinal: z.number().int(),
@@ -43,11 +47,13 @@ function userId(item: unknown) {
     : null;
 }
 
-// Bound both preview I/O and the single inject request. A missing start marker
-// (including a turn inherited by reference from another rollout) means no replay.
-const MAX_BYTES = 16 * 1024 * 1024;
+// Bound the replay request and individual records, independent of the distance
+// from the end of the rollout. Yield null for oversized records so a later
+// unrelated turn cannot prevent us from finding an earlier target.
+const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
+const CHUNK_BYTES = 512 * 1024;
 
-async function readTail(client: CodexThreadHistoryClient, threadId: string) {
+async function* reverseRollout(client: CodexThreadHistoryClient, threadId: string) {
   const { thread } = z
     .object({
       thread: z.object({
@@ -62,14 +68,31 @@ async function readTail(client: CodexThreadHistoryClient, threadId: string) {
   }
   const file = await open(thread.path, "r");
   try {
-    const { size } = await file.stat();
-    const length = Math.min(size, MAX_BYTES);
-    const buffer = Buffer.alloc(length);
-    const { bytesRead } = await file.read(buffer, 0, length, size - length);
-    if (bytesRead !== length) throw new Error("Incomplete Codex rollout");
-    const lines = buffer.toString("utf8").trimEnd().split("\n");
-    if (size > length) lines.shift();
-    return lines;
+    const stats = await file.stat();
+    if (!stats.isFile()) throw new Error("Missing Codex rollout");
+    let end = stats.size;
+    let pieces: Buffer[] = [];
+    let bytes = 0;
+    while (end > 0) {
+      const length = Math.min(end, CHUNK_BYTES);
+      const chunk = Buffer.allocUnsafe(length);
+      end -= length;
+      const { bytesRead } = await file.read(chunk, 0, length, end);
+      if (bytesRead !== length) throw new Error("Incomplete Codex rollout");
+      let right = length;
+      while (right > 0) {
+        const at = chunk.lastIndexOf(10, right - 1);
+        const piece = chunk.subarray(at + 1, right);
+        bytes += piece.length;
+        if (piece.length && bytes <= MAX_REPLAY_BYTES) pieces.push(piece);
+        right = at;
+        if ((at < 0 && end !== 0) || bytes === 0) continue;
+        if (bytes > MAX_REPLAY_BYTES) yield null;
+        else yield pieces.length === 1 ? pieces[0]! : Buffer.concat(pieces.toReversed());
+        bytes = 0;
+        pieces = [];
+      }
+    }
   } finally {
     await file.close();
   }
@@ -110,6 +133,7 @@ function completeItems(items: RawItem[]): boolean {
           return false;
         pending.delete(item.call_id);
         break;
+      case "compaction":
       case "reasoning":
         if (typeof item.encrypted_content !== "string" || !item.encrypted_content) return false;
         break;
@@ -125,77 +149,149 @@ function completeItems(items: RawItem[]): boolean {
   return pending.size === 0;
 }
 
-function* turnRows(lines: string[], turnId: string) {
-  let nextOrdinal: number | undefined;
-  for (const line of lines) {
-    if (nextOrdinal === undefined && !line.includes(turnId)) continue;
-    const row = Row.parse(JSON.parse(line));
-    const { payload } = row;
-    if (nextOrdinal === undefined) {
-      if (row.type === "event_msg" && payload.type === "task_started" && payload.turn_id === turnId)
-        nextOrdinal = row.ordinal + 1;
+type RolloutRow = z.infer<typeof Row>;
+
+function completedUser(row: RolloutRow) {
+  if (row.type !== "event_msg" || row.payload.type !== "item_completed") return null;
+  return UserEvent.safeParse(row.payload.item).data?.id ?? null;
+}
+
+function isRawUser(row: RolloutRow) {
+  return (
+    row.type === "response_item" &&
+    row.payload.type === "message" &&
+    row.payload.role === "user" &&
+    row.metadata?.user_input_order !== undefined
+  );
+}
+
+/** Start at the display event for the target. Its preceding raw user item
+ * has a different id and must be excluded, even for identical prompts. */
+async function* beforeTarget(client: CodexThreadHistoryClient, prefix: CodexRewindPrefix) {
+  const marker = Buffer.from(prefix.beforeMessageId);
+  let ordinal: number | undefined;
+  let target = true;
+  let bytes = 0;
+  for await (const line of reverseRollout(client, prefix.threadId)) {
+    if (ordinal === undefined) {
+      if (!line?.includes(marker)) continue;
+      const row = Row.parse(JSON.parse(line.toString()));
+      if (completedUser(row) !== prefix.beforeMessageId) continue;
+      if (row.payload.turn_id !== prefix.turnId) return;
+      ordinal = row.ordinal;
       continue;
     }
-    if (row.ordinal !== nextOrdinal++) return;
-    switch (row.type) {
-      case "event_msg":
-        if (
-          payload.type === "task_started" ||
-          payload.type === "task_complete" ||
-          payload.type === "turn_aborted"
-        )
-          return;
-        break;
-      case "response_item":
-      case "turn_context":
-      case "token_usage_record":
-      case "world_state":
-        break;
-      default:
-        // A compaction replaces model history. Appending its summary to the fork
-        // cannot reproduce that replacement.
-        return;
+    if (!line) return;
+    const row = Row.parse(JSON.parse(line.toString()));
+    if (row.ordinal !== --ordinal) return;
+    if (target) {
+      if (!isRawUser(row)) return;
+      target = false;
+      continue;
     }
-    yield row;
+    if (row.type === "response_item") {
+      bytes += Buffer.byteLength(JSON.stringify(row.payload)) + 1;
+      if (bytes > MAX_REPLAY_BYTES) return;
+    }
+    yield { row, remainingBytes: MAX_REPLAY_BYTES - bytes };
   }
 }
 
-/** Raw user message ids differ from display ids. The paired completion event
- * supplies the native id, even when two consecutive prompts have identical text. */
+function boundary(row: RolloutRow) {
+  if (row.type === "compacted") return "compacted";
+  if (row.type === "event_msg") {
+    if (row.payload.type === "task_started") return "start";
+    if (row.payload.type === "task_complete" || row.payload.type === "turn_aborted")
+      return "invalid";
+    return null;
+  }
+  return ["response_item", "turn_context", "token_usage_record", "world_state"].includes(row.type)
+    ? null
+    : "invalid";
+}
+
+const Replacement = z.object({
+  replacement_history: z.array(Row.shape.payload),
+  replacement_history_metadata: z.array(
+    z.object({
+      user_input_order: z.number().optional(),
+      retained_source: z.unknown().optional(),
+      client_authored: z.boolean(),
+    }),
+  ),
+});
+
+interface Replay {
+  items: RawItem[];
+  // A fork before the first turn regenerates these items on its first injection.
+  bootstrap?: RawItem[];
+}
+
+function compactedReplay(
+  payload: RawItem,
+  later: RawItem[],
+  remainingBytes: number,
+): Replay | null {
+  const { replacement_history: history, replacement_history_metadata: metadata } =
+    Replacement.parse(payload);
+  if (history.length !== metadata.length || history.at(-1)?.type !== "compaction") return null;
+  const bootstrap: RawItem[] = [];
+  const items: RawItem[] = [];
+  // The replacement interleaves Codex setup with retained user prompts.
+  // Some environment messages also use the user role, but have no input order.
+  for (const [index, item] of history.entries()) {
+    const meta = metadata[index]!;
+    if (
+      item.type === "additional_tools" ||
+      (item.type === "message" &&
+        (item.role === "user" || item.role === "developer") &&
+        meta.user_input_order === undefined &&
+        !meta.retained_source &&
+        !meta.client_authored)
+    ) {
+      bootstrap.push(item);
+    } else {
+      items.push(item);
+    }
+  }
+  if (
+    bootstrap[0]?.type !== "additional_tools" ||
+    Buffer.byteLength(JSON.stringify(items)) > remainingBytes
+  )
+    return null;
+  const replay = items.concat(later.toReversed());
+  return completeItems(replay) ? { items: replay, bootstrap } : null;
+}
+
 export async function readRewindItems(
   client: CodexThreadHistoryClient,
   prefix: CodexRewindPrefix,
-): Promise<RawItem[] | null> {
+): Promise<Replay | null> {
   try {
-    const lines = await readTail(client, prefix.threadId);
     const items: RawItem[] = [];
-    let userIndex = 0;
-    let pendingUser = false;
-    for (const row of turnRows(lines, prefix.turnId)) {
-      const { payload } = row;
-      const user =
-        row.type === "event_msg" && payload.type === "item_completed"
-          ? UserEvent.safeParse(payload.item)
-          : null;
-      if (user?.success) {
-        if (!pendingUser || payload.turn_id !== prefix.turnId) return null;
-        if (user.data.id === prefix.beforeMessageId) {
-          items.pop();
-          return userIndex === prefix.messageIds.length && completeItems(items) ? items : null;
-        }
-        if (user.data.id !== prefix.messageIds[userIndex++]) return null;
-        pendingUser = false;
-        continue;
+    let index = prefix.messageIds.length;
+    let expectRawUser = false;
+    let fromFirstUser = 0;
+    for await (const { row, remainingBytes } of beforeTarget(client, prefix)) {
+      if (expectRawUser !== isRawUser(row)) return null;
+      const stop = boundary(row);
+      if (stop === "start") {
+        if (index !== 0 || row.payload.turn_id !== prefix.turnId) return null;
+        items.reverse();
+        const initial = items.splice(0, items.length - fromFirstUser);
+        stripBootstrap(initial, prefix.position);
+        const replay = initial.concat(items);
+        return completeItems(replay) ? { items: replay } : null;
       }
-      if (pendingUser) return null;
-      if (row.type === "response_item") {
-        pendingUser =
-          payload.type === "message" &&
-          payload.role === "user" &&
-          row.metadata?.user_input_order !== undefined;
-        if (pendingUser && userIndex === 0) stripBootstrap(items, prefix.position);
-        items.push(payload);
+      if (stop === "compacted") return compactedReplay(row.payload, items, remainingBytes);
+      if (stop) return null;
+      const id = completedUser(row);
+      if (id !== null) {
+        if (row.payload.turn_id !== prefix.turnId || prefix.messageIds[--index] !== id) return null;
       }
+      if (row.type === "response_item") items.push(row.payload);
+      if (expectRawUser) fromFirstUser = items.length;
+      expectRawUser = id !== null;
     }
   } catch {
     // Older, remote, oversized or unavailable rollouts only support whole turns.
@@ -211,29 +307,52 @@ function persistedForm(item: RawItem) {
 export async function verifyRewindItems(
   client: CodexThreadHistoryClient,
   threadId: string,
-  items: RawItem[],
+  { items, bootstrap }: Replay,
 ) {
-  const lines = await readTail(client, threadId);
-  const saved = lines.slice(-items.length).map((line) => Row.parse(JSON.parse(line)));
-  if (
-    saved.length !== items.length ||
-    saved.some(
-      (row, i) =>
+  let remaining = items.length;
+  let setup = bootstrap?.length ?? 0;
+  for await (const line of reverseRollout(client, threadId)) {
+    if (!line) break;
+    const row = Row.parse(JSON.parse(line.toString()));
+    if (remaining > 0) {
+      if (
         row.type !== "response_item" ||
-        !isDeepStrictEqual(persistedForm(row.payload), persistedForm(items[i]!)),
-    )
-  ) {
-    throw new Error("Codex did not persist the complete rewind prefix");
+        !isDeepStrictEqual(persistedForm(row.payload), persistedForm(items[remaining - 1]!))
+      )
+        break;
+      if (--remaining === 0 && !bootstrap) return;
+    } else if (row.type === "response_item") {
+      // IDs and dynamic environment fields can change on a new thread.
+      const expected = bootstrap?.[--setup];
+      if (!expected || row.payload.type !== expected.type || row.payload.role !== expected.role)
+        break;
+    } else if (row.type === "session_meta" && setup === 0) return;
   }
+  throw new Error("Codex did not persist the complete rewind prefix");
 }
 
-async function* readPrefixRows(client: CodexThreadHistoryClient, prefix: CodexRewindPrefix) {
+async function* readPrefixRows(
+  client: CodexThreadHistoryClient,
+  prefix: CodexRewindPrefix,
+): AsyncGenerator<CodexHistoryRow> {
   let index = 0;
-  for await (const row of readPaginatedHistory(client, prefix.threadId, prefix.turnId)) {
-    if (row.turnId !== prefix.turnId) break;
+  const rows = prefix.sourcePrefixes
+    ? withRewindPrefixes(
+        client,
+        readPaginatedHistory(client, prefix.threadId),
+        prefix.sourcePrefixes,
+      )
+    : readPaginatedHistory(client, prefix.threadId, prefix.turnId);
+  for await (const row of rows) {
+    if (!prefix.sourcePrefixes && row.turnId !== prefix.turnId) break;
     const id = userId(row.item);
     if (id !== null) {
-      if (id === prefix.beforeMessageId && index === prefix.messageIds.length) return;
+      if (
+        id === prefix.beforeMessageId &&
+        row.turnId === prefix.turnId &&
+        index === prefix.messageIds.length
+      )
+        return;
       if (id !== prefix.messageIds[index++]) break;
     }
     yield row;
@@ -245,18 +364,19 @@ export async function* withRewindPrefixes(
   client: CodexThreadHistoryClient,
   rows: AsyncIterable<CodexHistoryRow> | Iterable<CodexHistoryRow>,
   prefixes: readonly CodexRewindPrefix[],
-) {
+): AsyncGenerator<CodexHistoryRow> {
   let position = 0;
   let index = 0;
   for await (const row of rows) {
-    if (userId(row.item) !== null) {
+    const user = userId(row.item) !== null;
+    if (user || position === 0) {
       while (prefixes[index]?.position === position) {
         const prefix = prefixes[index++]!;
         yield* readPrefixRows(client, prefix);
         position += prefix.messageIds.length;
       }
-      position++;
     }
+    if (user) position++;
     yield row;
   }
   for (const prefix of prefixes.slice(index)) {

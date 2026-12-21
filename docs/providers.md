@@ -181,13 +181,17 @@ Active-turn steering is an optional `AgentSession.steerActiveTurn` operation. Th
 
 Codex can fork only at a turn boundary. To rewind a steer within a turn, Paseo needs the local
 paginated rollout. Display pages omit encrypted reasoning and exact tool calls, and live events
-cannot recover a turn after restart. If the prefix cannot be verified or compaction replaced it
-before the steer, the cut moves to the start of the turn. Compaction after the steer is discarded
-with it. A queued batch shares one native message ID and stays together.
+cannot recover a turn after restart. A queued batch shares one native message ID and stays together.
 
-Keep the original thread. Codex accepts replayed items as model context but omits them from
-display pages. Paseo uses the source turn and message IDs in the session handle to recover
-those rows after resume and to rewind again into that turn.
+If Codex compacted the turn before the steer, its last replacement history already covers earlier
+turns. Restore it on an empty fork and omit the setup Codex regenerates. Otherwise the model
+sees duplicate history or instructions. The new thread starts its own compaction window numbering.
+Keep the source threads available. Codex omits injected items from display pages, so Paseo uses
+the original turns to show the full chat and rewind again after resume.
+
+Pass `allowWiderCut: false` when only the exact cut was confirmed. If replay cannot be verified,
+the session stays on the old thread and `RewindNotAppliedError.widerCut` describes the available
+turn boundary. Without that constraint Codex can fall back to a clean whole-turn fork.
 
 A steering adapter also owes its interrupt: stopping a turn must discard the steers the provider has not read yet, or one of them resumes the turn the user just stopped. Codex clears pending input when it aborts a turn; Claude does not, so its adapter cancels the SDK messages it queued before calling `query.interrupt()`. It calls `query.interrupt()` only while a main-session turn is in flight (between `system/init` and that turn's `result`): with the main session idle, an interrupt reaches only background subagents and no result follows it, so the adapter withdraws its unstarted messages and stops there. The adapter also declares `perTaskStopAffordance`, because without it the CLI kills every background subagent on interrupt. Pi requires `clear_queue` before `abort`; older binaries without that RPC retain their native queue behavior until the pi compatibility floor reaches 0.84.4.
 

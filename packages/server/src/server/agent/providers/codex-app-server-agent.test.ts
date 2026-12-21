@@ -3479,7 +3479,7 @@ describe("Codex app-server provider", () => {
     "opening turn",
     "altered reasoning",
     "changed prompt",
-    "compacted before",
+    "unusable compaction",
     "compacted after",
     "missing output",
     "missing event",
@@ -3542,7 +3542,7 @@ describe("Codex app-server provider", () => {
             }),
           ]),
       ...message("first"),
-      ...(scenario === "compacted before" ? [compacted] : []),
+      ...(scenario === "unusable compaction" ? [compacted] : []),
       raw({ type: "message", role: "assistant", content: [{ type: "output_text", text: "kept" }] }),
       ...message("second").slice(0, scenario === "missing event" ? 1 : 2),
       ...(scenario === "compacted after" ? [compacted] : []),
@@ -3652,7 +3652,7 @@ describe("Codex app-server provider", () => {
       }
       await session.connect();
       const whole = { kind: "after", retainedMessageId: "prior" };
-      const unavailable = ["compacted before", "missing output", "missing event"].includes(
+      const unavailable = ["unusable compaction", "missing output", "missing event"].includes(
         scenario,
       );
       expect(await session.previewRewindConversation("second")).toEqual(
@@ -3720,6 +3720,176 @@ describe("Codex app-server provider", () => {
       expect(await history()).toEqual(kept.slice(0, -2));
       expect(injected[1]).toEqual(injected[0]!.slice(0, -2));
       expect(snapshots).toEqual(["original", "fork-1", "fork-2"]);
+    } finally {
+      await session.close();
+      rmSync(directory, { recursive: true, force: true });
+      server.assertNoErrors();
+    }
+  });
+
+  test("rewinds across two compactions and restores the source thread's own replay after resume", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "codex-compaction-"));
+    const pathFor = (id: string) => path.join(directory, `rollout-${id}.jsonl`);
+    const write = (id: string, rows: object[]) =>
+      writeFileSync(
+        pathFor(id),
+        rows.map((entry, ordinal) => JSON.stringify({ ordinal, ...entry })).join("\n") + "\n",
+      );
+    const page = (turnId: string, id: string) => ({
+      turnId,
+      item: { type: "userMessage", id, content: [{ type: "text", text: id }] },
+    });
+    const message = (id: string) => ({
+      type: "message",
+      role: "user",
+      content: [{ type: "input_text", text: id }],
+    });
+    const raw = (payload: unknown) => ({ type: "response_item", payload });
+    const prompt = (id: string) => [
+      { ...raw(message(id)), metadata: { user_input_order: 1 } },
+      {
+        type: "event_msg",
+        payload: { type: "item_completed", turn_id: "working", item: { type: "UserMessage", id } },
+      },
+    ];
+    const tools = { type: "additional_tools", tools: [] };
+    const instructions = { type: "message", role: "developer", content: [] };
+    const setup = { client_authored: false };
+    const summary = (encrypted_content: string) => ({ type: "compaction", encrypted_content });
+    const compact = (key: string) => ({
+      type: "compacted",
+      payload: {
+        replacement_history: [
+          tools,
+          message("older"),
+          instructions,
+          message("start"),
+          summary(key),
+        ],
+        replacement_history_metadata: [
+          setup,
+          { ...setup, user_input_order: 0 },
+          setup,
+          { ...setup, user_input_order: 2 },
+          setup,
+        ],
+      },
+    });
+    write("original", [
+      { type: "event_msg", payload: { type: "task_started", turn_id: "working" } },
+      ...prompt("start"),
+      compact("obsolete"),
+      raw({ type: "reasoning", encrypted_content: "obsolete" }),
+      compact("latest"),
+      ...prompt("first"),
+      ...prompt("second"),
+      compact("discarded"),
+    ]);
+    const replays: unknown[][] = [];
+    let next = 0;
+    const fake = () =>
+      createFakeCodexAppServer({
+        initialize: () => ({ userAgent: "codex/0.177.4" }),
+        "thread/read": (params) => {
+          const { threadId: id } = params as { threadId: string };
+          return { thread: { id, historyMode: "paginated", path: pathFor(id) } };
+        },
+        "thread/turns/list": () => ({ data: [{ id: "old-turn" }] }),
+        "thread/items/list": (params) => {
+          const { threadId } = params as { threadId: string };
+          if (threadId === "old")
+            return { data: [page("old-turn", "older"), page("old-turn", "removed")] };
+          if (threadId === "original")
+            return {
+              data: [page("working", "start"), page("working", "first"), page("working", "second")],
+            };
+          return { data: [] };
+        },
+        "thread/fork": () => ({
+          thread: { id: "fork-" + ++next },
+          model: "gpt-5.4",
+          modelProvider: "openai",
+          serviceTier: null,
+          cwd: directory,
+          approvalPolicy: "never",
+          approvalsReviewer: null,
+          sandbox: { type: "readOnly" },
+        }),
+        "thread/inject_items": (params) => {
+          const { threadId, items } = params as { threadId: string; items: unknown[] };
+          if (items.length > 1) {
+            replays.push(items);
+            write(threadId, [
+              { type: "session_meta", payload: { id: threadId } },
+              raw(tools),
+              raw(instructions),
+              ...items.map(raw),
+            ]);
+          }
+          return {};
+        },
+      });
+    let server = fake();
+    const makeSession = (handle: { sessionId: string; metadata?: Record<string, unknown> }) =>
+      new CodexAppServerAgentSession(
+        createConfig({ cwd: directory }),
+        handle,
+        createTestLogger(),
+        async () => server.child,
+      );
+    let session = makeSession({
+      sessionId: "original",
+      metadata: {
+        codexRewindPrefixes: [
+          {
+            threadId: "old",
+            turnId: "old-turn",
+            position: 0,
+            messageIds: ["older"],
+            beforeMessageId: "removed",
+          },
+        ],
+      },
+    });
+    const displayed = async () =>
+      (await Array.fromAsync(session.streamHistory())).flatMap((event) =>
+        event.type === "timeline" && event.item.type === "user_message"
+          ? [event.item.messageId]
+          : [],
+      );
+    try {
+      await session.connect();
+      expect(await session.previewRewindConversation("second")).toEqual({ kind: "at_target" });
+      expect(
+        await session.revertConversation({ messageId: "second", allowWiderCut: false }),
+      ).toEqual({ kind: "at_target" });
+      expect(server.requests().find((r) => r.method === "thread/fork")?.params).toMatchObject({
+        threadId: "old",
+        beforeTurnId: "old-turn",
+      });
+      const base = [message("older"), message("start"), summary("latest")];
+      expect(replays).toEqual([[...base, message("first")]]);
+      expect(await displayed()).toEqual(["older", "start", "first"]);
+      const saved = session.describePersistence()!;
+      await session.close();
+      server.assertNoErrors();
+      server = fake();
+      session = makeSession(saved);
+      await session.connect();
+      expect(await displayed()).toEqual(["older", "start", "first"]);
+      expect(
+        await session.revertConversation({ messageId: "first", allowWiderCut: false }),
+      ).toEqual({ kind: "at_target" });
+      expect(replays[1]).toEqual(base);
+      expect(await displayed()).toEqual(["older", "start"]);
+      expect(
+        await session.revertConversation({ messageId: "older", allowWiderCut: false }),
+      ).toEqual({ kind: "at_target" });
+      expect(server.requests().findLast((r) => r.method === "thread/fork")?.params).toMatchObject({
+        threadId: "old",
+        beforeTurnId: "old-turn",
+      });
+      expect(await displayed()).toEqual([]);
     } finally {
       await session.close();
       rmSync(directory, { recursive: true, force: true });
