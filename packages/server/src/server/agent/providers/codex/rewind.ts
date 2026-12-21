@@ -167,7 +167,9 @@ export async function revertCodexConversation(
 ): Promise<ConversationRewindCut> {
   const plan = await planCodexRewind(input);
   if (input.allowWiderCut === false && !plan.replay && plan.cut.kind === "after") {
-    throw new RewindNotAppliedError("Codex could only rewind to the start of the turn");
+    throw new RewindNotAppliedError("Codex could only rewind to the start of the turn", {
+      widerCut: plan.cut,
+    });
   }
   // Codex does not carry the parent thread's config into a fork; without it the
   // forked thread falls back to the default model provider.
@@ -199,7 +201,12 @@ export async function revertCodexConversation(
         );
         return { kind: "at_target" };
       } catch (error) {
-        if (input.allowWiderCut === false) throw RewindNotAppliedError.from(error);
+        if (input.allowWiderCut === false) {
+          throw new RewindNotAppliedError("Codex could not restore the turn before the target", {
+            cause: error,
+            widerCut: plan.cut,
+          });
+        }
         input.onReplayFailure?.(error);
         // Even a rejected RPC may have persisted part of its request. Only
         // a fresh fork is eligible for the whole-turn fallback.

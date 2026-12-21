@@ -3483,11 +3483,15 @@ describe("Codex app-server provider", () => {
     "compacted after",
     "missing output",
     "missing event",
+    "missing event (strict)",
     "rejected",
     "partial",
+    "partial (strict)",
     "missing page",
     "failed fallback",
-  ])("steer rewind with %s replay", async (scenario) => {
+  ])("steer rewind with %s replay", async (testCase) => {
+    const strict = testCase.endsWith(" (strict)");
+    const scenario = testCase.replace(" (strict)", "");
     const directory = await mkdtemp(path.join(tmpdir(), "codex-rewind-"));
     const rollout = (id: string) => path.join(directory, `rollout-${id}.jsonl`);
     const user = (id: string) => ({
@@ -3656,10 +3660,10 @@ describe("Codex app-server provider", () => {
       );
       expect(forks).toBe(0);
       expect(injected).toEqual([]);
-      if (scenario === "missing event" || scenario === "partial") {
+      if (strict) {
         await expect(
           session.revertConversation({ messageId: "second", allowWiderCut: false }),
-        ).rejects.toMatchObject({ name: "RewindNotAppliedError" });
+        ).rejects.toMatchObject({ name: "RewindNotAppliedError", widerCut: whole });
         expect(session.id).toBe("original");
         expect(forks).toBe(unavailable ? 0 : 1);
         expect(snapshots).toEqual(["original"]);

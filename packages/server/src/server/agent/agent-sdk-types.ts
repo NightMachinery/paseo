@@ -709,8 +709,12 @@ export type ConversationRewindResult = ConversationRewindCut | { kind: "unreport
 
 /** The provider conversation is known to be unchanged; the rewind can be abandoned. */
 export class RewindNotAppliedError extends Error {
-  constructor(message: string, options?: { cause?: unknown }) {
+  /** The cut available if the caller confirms a wider rewind. */
+  readonly widerCut?: ConversationRewindCut;
+
+  constructor(message: string, options?: { cause?: unknown; widerCut?: ConversationRewindCut }) {
     super(message, options);
+    this.widerCut = options?.widerCut;
     this.name = "RewindNotAppliedError";
   }
 
