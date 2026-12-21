@@ -4,7 +4,11 @@ import type { AgentTimelineFetchOptions } from "../agent-timeline-store-types.js
 import type { ProviderSubagentDescriptor } from "../provider-subagents/store.js";
 import type { DaemonDatabase, ReadSql, WriteSql } from "../../database/index.js";
 import { MemoryTimelineBackend } from "./internal/memory-backend.js";
-import { SqliteTimelineBackend } from "./internal/sqlite-backend.js";
+// YPaseo fork: see YPASEO.md
+import { ypaseoRewindUndoSchema } from "../../../ypaseo/rewind-schema.js";
+import { createTestLogger } from "../../../test-utils/test-logger.js";
+import { openDaemonDatabase, type SchemaModule } from "../../database/index.js";
+import { SqliteTimelineBackend, timelineSchema } from "./internal/sqlite-backend.js";
 import { nextTestDatabasePath } from "../../test-utils/test-database-path.js";
 import { DeferredTimelineBackend, openTestTimelineDatabase } from "./testing.js";
 import {
@@ -228,6 +232,51 @@ function expectSameHistory(
 
 describe("SQLite timeline durability", () => {
   // YPaseo fork: see YPASEO.md
+  it("leaves upstream migration three available and cascades scope deletion to saved handles", async () => {
+    const file = nextTestDatabasePath();
+    const database = openTestTimelineDatabase(file);
+    const timeline = new AgentTimeline(new SqliteTimelineBackend(database));
+    await timeline.create(scope, {
+      entries: [entry({ type: "user_message", messageId: "one", text: "first" })],
+    });
+    const intent = await timeline.beginRewind(scope, "one", {
+      provider: "claude",
+      sessionId: "old",
+    });
+    await timeline.recordRewindCut(scope, intent.id, { kind: "at_target" });
+    await timeline.completeRewind(scope, intent.id);
+    database.close();
+    expect(timelineSchema.migrations).toHaveLength(2);
+    const upstream: SchemaModule = {
+      ...timelineSchema,
+      migrations: [
+        ...timelineSchema.migrations,
+        {
+          up: (sql) => sql.exec("ALTER TABLE timeline_retirements ADD COLUMN future_upstream TEXT"),
+        },
+      ],
+    };
+    const reopened = openDaemonDatabase({
+      path: file,
+      modules: [upstream, ypaseoRewindUndoSchema],
+      logger: createTestLogger(),
+    });
+    try {
+      const columns = reopened.read((sql) =>
+        sql.all<{ name: string }>("PRAGMA table_info(timeline_retirements)"),
+      );
+      const names = columns.map((column) => column.name);
+      expect(names).toContain("future_upstream");
+      expect(names).not.toContain("undo");
+      const backend = new SqliteTimelineBackend(reopened);
+      expect(backend.latestRetirement(scope)?.intent.previous?.sessionId).toBe("old");
+      backend.delete(scope);
+      expect(reopened.read((sql) => sql.all("SELECT seq FROM ypaseo_rewind_undo"))).toEqual([]);
+    } finally {
+      reopened.close();
+    }
+  });
+
   it("reopens every durable step of undo and restores ranges and identities atomically", async () => {
     const file = nextTestDatabasePath();
     let database = openTestTimelineDatabase(file);
@@ -302,6 +351,7 @@ describe("SQLite timeline durability", () => {
         ),
       ).toEqual([]);
       expect(sql.all("SELECT key FROM timeline_retired_keys")).toEqual([]);
+      expect(sql.all("SELECT seq FROM ypaseo_rewind_undo")).toEqual([]);
     });
   });
   it("keeps rows, turns, metrics, provider ids, rewinds, and children across a restart", async () => {

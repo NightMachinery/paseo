@@ -123,6 +123,7 @@ import {
   timelineSchema,
   type AgentTimeline,
 } from "./agent/timeline/index.js";
+import { ypaseoRewindUndoSchema } from "../ypaseo/rewind-schema.js"; // YPaseo fork: see YPASEO.md
 import { openDaemonDatabase, type DaemonDatabase } from "./database/index.js";
 import { AgentStorage } from "./agent/agent-storage.js";
 import { attachAgentStoragePersistence } from "./persistence-hooks.js";
@@ -632,7 +633,12 @@ export async function createPaseoDaemon(
   await mkdir(config.paseoHome, { recursive: true });
   const database = openDaemonDatabase({
     path: path.join(config.paseoHome, "paseo.db"),
-    modules: [timelineSchema, agentMessageQueueSchema, ypaseoAgentMessageQueueBatchableSchema],
+    modules: [
+      timelineSchema,
+      ypaseoRewindUndoSchema,
+      agentMessageQueueSchema,
+      ypaseoAgentMessageQueueBatchableSchema,
+    ], // YPaseo fork: see YPASEO.md
     logger: rootLogger.child({ module: "database" }),
   });
   const timeline = createStoredAgentTimeline(database);

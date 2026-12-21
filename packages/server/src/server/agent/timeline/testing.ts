@@ -27,6 +27,7 @@ import type {
   TimelineSeed,
 } from "./internal/backend.js";
 import { MemoryTimelineBackend } from "./internal/memory-backend.js";
+import { ypaseoRewindUndoSchema } from "../../../ypaseo/rewind-schema.js"; // YPaseo fork: see YPASEO.md
 import { SqliteTimelineBackend, timelineSchema } from "./internal/sqlite-backend.js";
 
 /**
@@ -58,7 +59,7 @@ export const TIMELINE_CONTRACT_BACKENDS: ReadonlyArray<{
 export function openTestTimelineDatabase(file?: string): DaemonDatabase {
   const database = openDaemonDatabase({
     path: file ?? nextTestDatabasePath(),
-    modules: [timelineSchema],
+    modules: [timelineSchema, ypaseoRewindUndoSchema], // YPaseo fork: see YPASEO.md
     logger: createTestLogger(),
   });
   onTestFinished(() => database.close());

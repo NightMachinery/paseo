@@ -31,7 +31,7 @@ export {
 } from "./internal/agent-timeline.js";
 export { timelineSchema } from "./internal/sqlite-backend.js";
 
-/** The daemon's timeline, stored in the daemon database. Open the database with `timelineSchema`. */
+/** YPaseo fork: see YPASEO.md. Open with `timelineSchema`, then `ypaseoRewindUndoSchema`. */
 export function createStoredAgentTimeline(database: DaemonDatabase): AgentTimeline {
   return new AgentTimeline(new SqliteTimelineBackend(database));
 }

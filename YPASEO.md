@@ -143,6 +143,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Preview and undo a rewind.** [Usage and recovery](docs/ypaseo-rewind-undo.md).
   The timeline stores the original session handle with each restorable
   retirement. The app and CLI use the daemon's preview and undo operations.
+  Open the fork's `ypaseoRewindUndoSchema` after `timelineSchema` to leave
+  upstream migration numbers free. An upstream PR would use a normal timeline migration.
   Candidate for upstream. Drop when upstream confirms wider cuts and restores
   conversation rewinds with later messages intact.
 

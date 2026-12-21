@@ -142,8 +142,6 @@ export const timelineSchema: SchemaModule = {
   migrations: [
     { up: (sql) => sql.exec(SCHEMA_V1) },
     { breaking: true, up: (sql) => sql.exec(SCHEMA_V2) },
-    // YPaseo fork: see YPASEO.md
-    { up: (sql) => sql.exec("ALTER TABLE timeline_retirements ADD COLUMN undo TEXT") },
   ],
 };
 
@@ -385,7 +383,7 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
       const intent = describe(record).rewind;
       if (intent?.previous)
         sql.run(
-          "UPDATE timeline_retirements SET undo=? WHERE scope_id=? AND seq=?",
+          "INSERT INTO ypaseo_rewind_undo (undo,scope_id,seq) VALUES (?,?,?)",
           JSON.stringify({ intent, childIds: retiredChildIds }),
           record.id,
           retirement.seq,
@@ -631,7 +629,9 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
 // YPaseo fork: see YPASEO.md
 function readRetirement(sql: ReadSql, id: number): StoredRetirement | null {
   const latest = sql.get<{ seq: number; undo: string | null }>(
-    "SELECT seq,undo FROM timeline_retirements WHERE scope_id=? ORDER BY seq DESC LIMIT 1",
+    "SELECT r.seq, u.undo FROM timeline_retirements r " +
+      "LEFT JOIN ypaseo_rewind_undo u USING (scope_id, seq) " +
+      "WHERE r.scope_id=? ORDER BY r.seq DESC LIMIT 1",
     id,
   );
   if (!latest?.undo) return null;
