@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { ensureAgentLoaded, loadAgentHistory } from "../agent-loading.js";
@@ -290,6 +290,42 @@ describe("AgentManager conversation rewind", () => {
     expect(manager.getAgent(agentId)?.persistence?.sessionId).toBe("fake-rewind-session");
   });
 
+  // YPaseo fork: see YPASEO.md
+  test.each(["before submission", "on rejection"])(
+    "failed replay %s warns and leaves the restored conversation usable",
+    async (stage) => {
+      const h = await createConversationHarness();
+      const { manager, agentId, backend, client, session } = h;
+      await h.prompt("A");
+      session.sessionIdAfterRewind = "fork";
+      await manager.rewind(agentId, "A", "conversation");
+      await h.prompt("B");
+      client.resumeSession = async (handle) => {
+        session.persistedSessionId = handle.sessionId;
+        session.history = [{ type: "user_message", text: "A", messageId: "provider-1" }];
+        return session;
+      };
+      if (stage === "before submission")
+        vi.spyOn(manager, "runAgent").mockRejectedValueOnce(new Error("not started"));
+      else vi.spyOn(session, "startTurn").mockRejectedValueOnce(new Error("not accepted"));
+      await manager.undoRewind(agentId, (await manager.previewRewind(agentId)).token);
+      await manager.flush();
+      expect((await backend.head({ agentId }))?.rewind).toBeNull();
+      const rows = await backend.readRows({ agentId });
+      expect(rows.filter((row) => row.item.type === "notification").map((row) => row.item)).toEqual(
+        [
+          expect.objectContaining({
+            level: "warning",
+            message: expect.stringContaining("were not passed along"),
+          }),
+        ],
+      );
+      await h.prompt("C");
+      const texts = await h.activeTexts();
+      expect(texts.slice(0, 4)).toEqual(["A", "reply to A", "B", "reply to B"]);
+      expect(texts.slice(-2)).toEqual(["C", "reply to C"]);
+    },
+  );
   test("undo interrupts an active turn and passes intervening messages and final replies once", async () => {
     const h = await createConversationHarness();
     const { session, agentId, manager, client } = h;

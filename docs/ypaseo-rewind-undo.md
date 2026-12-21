@@ -13,7 +13,9 @@ Undo stops a running turn. Repeat to undo the previous rewind.
 
 The later conversation stays visible. When it contains user messages, the
 agent gets one new prompt quoting them and its final replies. With no later
-messages, undo leaves the agent idle. File changes cannot be undone here.
+messages, undo leaves the agent idle. If delivery fails, the chat warns you.
+The restored conversation stays open so you can send the missing context yourself.
+File changes cannot be undone here.
 
 Codex and Claude keep the original conversation when they fork. Undo needs
 that conversation and a saved handle tied to the retirement. A provider

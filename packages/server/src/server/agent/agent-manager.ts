@@ -6263,23 +6263,45 @@ export class AgentManager {
       });
     }
     if (intent.replay) {
-      if (await this.timeline.findSubmittedPrompt(scope, intent.id)) {
+      const recorded = await this.timeline.findSubmittedPrompt(scope, intent.id);
+      if (recorded) {
         await this.timeline.abandonRewind(scope, intent.id);
+        if (recorded.rejected) await this.notifyFailedReplay(agentId);
       } else {
         this.trackBackgroundTask(
-          this.runAgent(agentId, intent.replay, { clientMessageId: intent.id }).then(
-            () => undefined,
-            (error) => {
-              this.logger.error(
-                { err: error, agentId },
-                "Failed to pass along messages after undo",
-              );
-            },
-          ),
+          this.passAlongAfterUndo(agentId, intent.id, intent.replay).catch((error) => {
+            this.logger.error({ err: error, agentId }, "Failed to settle rewind delivery");
+          }),
         );
       }
     }
     return "restored";
+  }
+
+  // YPaseo fork: see YPASEO.md
+  private async passAlongAfterUndo(agentId: string, id: string, prompt: string) {
+    try {
+      await this.runAgent(agentId, prompt, { clientMessageId: id });
+    } catch (error) {
+      this.logger.error({ err: error, agentId }, "Turn after undo failed");
+      // A failure after acceptance is an ordinary failed turn. Only an
+      // undelivered replay needs a warning. Never roll back the restored rows.
+      const scope = { agentId };
+      const pending = (await this.timeline.describe(scope))?.rewind;
+      if (pending?.id !== id) return;
+      const recorded = await this.timeline.findSubmittedPrompt(scope, id);
+      await this.timeline.abandonRewind(scope, id);
+      if (!recorded || recorded.rejected) await this.notifyFailedReplay(agentId);
+    }
+  }
+
+  private notifyFailedReplay(agentId: string) {
+    return this.appendTimelineItem(agentId, {
+      type: "notification",
+      level: "warning",
+      message:
+        "The rewind was undone, but the messages sent since the rewind were not passed along to the agent.",
+    });
   }
 
   async rewind(
