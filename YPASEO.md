@@ -153,6 +153,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   and Flex. Code in `packages/server/src/server/agent/tools/paseo-tools.ts`, config in
   `persisted-config.ts`, `daemon-config-store.ts` and `@getpaseo/protocol` `provider-config.ts`;
   docs in `docs/data-model.md`. Upstream PR #14351; drop when merged.
+- **Opus 5.6 and Sonnet 5.6 in the Claude model list.** Taken from upstream PR #14371
+  (closed unmerged; upstream wants model discovery, discussion #9231). Adds
+  `claude-opus-5-6` (the new default) and `claude-sonnet-5-6`, both gated on Claude Code
+  2.1.354, and moves Opus 5.5 and Sonnet 5.5 under Previous release. Code in
+  `packages/server/src/server/agent/providers/claude/model-manifest.ts`. Drop when upstream
+  lists both models.
 - **Provider login from Paseo.** When a provider's login on a host expires,
   the daemon runs the provider's own login (`claude auth login`, `codex login
 --device-auth`, `agy acp --login` for the built-in Antigravity plugin) with
