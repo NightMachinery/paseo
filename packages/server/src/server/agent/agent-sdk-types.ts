@@ -929,6 +929,8 @@ export interface AgentSession {
    * ended, so the stored options still match what runs.
    */
   applyOptions?(options: ProviderOptions): Promise<Record<string, unknown> | void>;
+  /** Predict the cut without changing the provider conversation. */
+  previewRewindConversation?(messageId: string): Promise<ConversationRewindCut>;
   /**
    * Rewinds the provider conversation to before the prompt `messageId`. Resolves with what the
    * provider actually removed; `void` means exactly the target and everything after it. Rejects

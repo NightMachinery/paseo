@@ -118,7 +118,11 @@ import {
   type CodexAppServerTraceContext,
 } from "./codex/app-server-transport.js";
 import { codexAppServerStartup } from "./codex/app-server-startup.js";
-import { type CodexUserMessageTurnIndex, revertCodexConversation } from "./codex/rewind.js";
+import {
+  type CodexUserMessageTurnIndex,
+  previewCodexRewind,
+  revertCodexConversation,
+} from "./codex/rewind.js";
 import {
   LUNA_RESERVE_CONTINUE_PROMPT,
   LUNA_RESERVE_MODEL,
@@ -5767,6 +5771,19 @@ export class CodexAppServerAgentSession implements AgentSession {
     return this.currentThreadId !== null && this.currentThreadId === this.savedThreadId
       ? this.currentThreadId
       : null;
+  }
+
+  async previewRewindConversation(messageId: string): Promise<ConversationRewindCut> {
+    await this.connect();
+    if (!this.client) throw new Error("Codex client is not initialized");
+    await this.ensureHistoryIndexed();
+    return previewCodexRewind({
+      client: this.client,
+      threadId: this.currentThreadId,
+      messageId,
+      userMessageTurns: this.codexUserMessageTurns(),
+      threadRollbackAvailable: this.threadRollbackAvailable,
+    });
   }
 
   async revertConversation(input: { messageId: string }): Promise<ConversationRewindResult> {

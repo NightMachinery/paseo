@@ -3517,6 +3517,14 @@ describe("Codex app-server provider", () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     await new Promise<void>((resolve) => setImmediate(resolve));
 
+    await expect(session.previewRewindConversation("codex-first")).resolves.toEqual({
+      kind: "at_target",
+    });
+    await expect(session.previewRewindConversation("codex-second")).resolves.toEqual({
+      kind: "after",
+      retainedMessageId: "codex-zero",
+    });
+    expect(appServer.requests().some(({ method }) => method === "thread/fork")).toBe(false);
     const cut = await session.revertConversation({ messageId: "codex-second" });
 
     expect(
