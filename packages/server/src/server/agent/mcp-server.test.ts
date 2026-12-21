@@ -5539,17 +5539,17 @@ describe("message order for one recipient", () => {
       recipient.session.finishTurn();
       recipient.advance(2000);
       await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(2));
-      expect(recipient.prompt(1)).toEqual([{ from: recipient.senderId, text: "First report" }]);
-      recipient.session.finishTurn();
-      recipient.advance(2000);
-      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(3));
-      expect(recipient.prompt(2)).toEqual([
-        { from: recipient.senderId, text: "Needs its own turn" },
+      // The batch gathers every batchable message at the first one's place (YPASEO.md, Gather).
+      expect(recipient.prompt(1)).toEqual([
+        { from: recipient.senderId, text: "First report" },
+        { from: recipient.senderId, text: "Second report" },
       ]);
       recipient.session.finishTurn();
       recipient.advance(2000);
       await recipient.settled();
-      expect(recipient.prompt(3)).toEqual([{ from: recipient.senderId, text: "Second report" }]);
+      expect(recipient.prompt(2)).toEqual([
+        { from: recipient.senderId, text: "Needs its own turn" },
+      ]);
     } finally {
       await recipient.cleanup();
     }
