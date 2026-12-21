@@ -140,6 +140,11 @@ and run the upstream merge automatically are kept outside this repository.
 
 Each entry: what it is, where it lives, upstream link, when to drop it.
 
+- **Rewind across a queued batch.** Keep every prompt and the reply when the
+  provider retains a batch. Recovery compares one provider ID per batch in
+  `timeline/internal/agent-timeline.ts`. Candidate for upstream. Drop when
+  upstream handles batched prompts in rewind recovery and retirement.
+
 - **Rewind a steered Codex message.** Keep the earlier part of a turn when Codex
   can replay it and Paseo can verify the result, including across compaction.
   If only an exact cut was confirmed, refuse a wider cut and report the available
@@ -149,6 +154,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   and `codex/thread-history.ts`. Tests in `codex-app-server-agent.test.ts` and
   `codex/rewind.test.ts`. Candidate for upstream, not yet proposed.
   Drop when upstream preserves steered history across rewind and resume.
+
 - **Desktop crash diagnostics.** Electron writes lifecycle and memory samples
   to `main.log`, native V8 failure text to `chromium.log`, Node reports to
   `reports/`, and local native minidumps to the profile's `Crashpad/` directory.
