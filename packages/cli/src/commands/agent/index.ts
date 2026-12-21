@@ -1,4 +1,6 @@
 import { Command } from "commander";
+// YPaseo fork: see YPASEO.md
+import { createUpgradeModelsCommand } from "../../ypaseo/model-upgrade.js";
 import { runModeCommand } from "./mode.js";
 import { createQueueCommand } from "./queue.js";
 import { addArchiveOptions, runArchiveCommand } from "./archive.js";
@@ -76,6 +78,8 @@ export function createAgentCommand(): Command {
     withOutput(runWaitCommand),
   );
 
+  // YPaseo fork: see YPASEO.md
+  agent.addCommand(createUpgradeModelsCommand());
   agent.addCommand(createQueueCommand());
 
   // Advanced agent commands (less common operations)
