@@ -2392,6 +2392,31 @@ export const es: TranslationResources = {
     },
   },
   rewind: {
+    // YPaseo fork: see YPASEO.md
+    undo: "Deshacer rebobinado",
+    undoQuestion: "¿Deshacer el último rebobinado?",
+    undoHint: "Restaura la conversación y conserva los mensajes posteriores.",
+    filesWarning: "Los cambios en los archivos no se pueden deshacer.",
+    reversible: "Puedes deshacer el rebobinado de la conversación.",
+    checking: "Calculando cuánto se eliminará…",
+    unavailable:
+      "El servidor no pudo comprobar cuánto se eliminará. Podrías perder mensajes anteriores.",
+    earlier: "También se eliminarán mensajes anteriores al seleccionado.",
+    question: "¿Rebobinar esta conversación?",
+    confirm: "Rebobinar",
+    removes: "Se eliminarán {{messages}} y {{minutes}} de trabajo.",
+    restores: "Se recuperarán {{messages}} y {{minutes}} de trabajo.",
+    message_one: "{{count}} mensaje",
+    message: "{{count}} mensajes",
+    minute_one: "{{count}} minuto",
+    minute: "{{count}} minutos",
+    short: "menos de un minuto",
+    later_one:
+      "Se enviará {{count}} mensaje posterior junto con las respuestas finales del agente.",
+    later:
+      "Se enviarán {{count}} mensajes posteriores junto con las respuestas finales del agente.",
+    stopped: "Se detendrá el turno en curso.",
+    turnStopped: "El turno en curso se detuvo.",
     tooltip: "Rebobinar a este mensaje",
     warning: "Esta acción no se puede deshacer.",
     actions: {

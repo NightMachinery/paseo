@@ -1,7 +1,7 @@
 import { createInstance, type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
 import { observeI18nInit } from "./init";
-import { en, rewindCopy } from "./resources/en";
+import { en } from "./resources/en";
 
 // Literal requires keep every locale bundled for offline use, while evaluating
 // its resource module only when selected. Synchronous reads preserve the language
@@ -56,7 +56,7 @@ observeI18nInit(
       lng: "en",
       partialBundledLanguages: true,
       resources: {
-        en: { translation: { ...en, rewind: { ...en.rewind, ...rewindCopy } } }, // YPaseo fork: see YPASEO.md
+        en: { translation: en },
       },
       interpolation: {
         escapeValue: false,

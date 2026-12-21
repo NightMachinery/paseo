@@ -1,6 +1,6 @@
 // YPaseo fork: see YPASEO.md
 import { createInstance } from "i18next";
-import { rewindCopy } from "@/i18n/resources/en";
+import { en } from "@/i18n/resources/en";
 import {
   requestConversationRewind,
   clearRewoundText,
@@ -55,7 +55,7 @@ describe("conversation rewind preview", () => {
     const i18n = createInstance();
     const t = await i18n.init({
       lng: "en",
-      resources: { en: { translation: { rewind: rewindCopy } } },
+      resources: { en: { translation: en } },
     });
     expect(rewindSummary(t, preview)).toBe("Removes 27 messages and 43 minutes of work.");
     expect(rewindConfirmation(t, "conversation", preview)).toContain("before the one you selected");
@@ -69,7 +69,7 @@ describe("conversation rewind preview", () => {
     async (consent) => {
       const t = await createInstance().init({
         lng: "en",
-        resources: { en: { translation: { rewind: rewindCopy } } },
+        resources: { en: { translation: en } },
       });
       const calls: string[] = [];
       const questions: string[] = [];
@@ -101,7 +101,7 @@ describe("conversation rewind preview", () => {
   test("a plain provider refusal never offers a wider cut", async () => {
     const t = await createInstance().init({
       lng: "en",
-      resources: { en: { translation: { rewind: rewindCopy } } },
+      resources: { en: { translation: en } },
     });
     await expect(
       requestConversationRewind({

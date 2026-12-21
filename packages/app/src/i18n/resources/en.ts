@@ -2366,6 +2366,28 @@ export const en = {
     },
   },
   rewind: {
+    // YPaseo fork: see YPASEO.md
+    undo: "Undo rewind",
+    undoQuestion: "Undo the last rewind?",
+    undoHint: "Restore the conversation and keep later messages.",
+    filesWarning: "File changes cannot be undone.",
+    reversible: "You can undo the conversation rewind.",
+    checking: "Checking how much will be removed…",
+    unavailable: "The host could not check how much will be removed. Earlier messages may be lost.",
+    earlier: "This also removes messages before the one you selected.",
+    question: "Rewind this conversation?",
+    confirm: "Rewind",
+    removes: "Removes {{messages}} and {{minutes}} of work.",
+    restores: "Restores {{messages}} and {{minutes}} of work.",
+    message_one: "{{count}} message",
+    message: "{{count}} messages",
+    minute_one: "{{count}} minute",
+    minute: "{{count}} minutes",
+    short: "less than a minute",
+    later_one: "{{count}} message since then will be passed along with the agent’s final replies.",
+    later: "{{count}} messages since then will be passed along with the agent’s final replies.",
+    stopped: "Any running turn will stop.",
+    turnStopped: "The running turn was stopped.",
     tooltip: "Rewind to this message",
     warning: "This action cannot be undone",
     actions: {
@@ -3973,6 +3995,9 @@ type AgoPluralKey = `${"daysAgo" | "hoursAgo" | "minutesAgo"}_${PluralCategory}`
 // i18next plural categories differ by locale, so locale catalogs may add the
 // explicit v4 suffixes they need while retaining the canonical fallback keys.
 export type TranslationResources = TranslationResourcesBase & {
+  // YPaseo fork: see YPASEO.md
+  rewind: TranslationResourcesBase["rewind"] &
+    Partial<Record<`${"message" | "minute" | "later"}_${PluralCategory}`, string>>;
   providerUsage: TranslationResourcesBase["providerUsage"] & {
     duration: TranslationResourcesBase["providerUsage"]["duration"] &
       Partial<Record<DurationPluralKey, string>>;
@@ -3980,27 +4005,3 @@ export type TranslationResources = TranslationResourcesBase & {
       Partial<Record<AgoPluralKey, string>>;
   };
 };
-
-// YPaseo fork: see YPASEO.md
-export const rewindCopy = {
-  undo: "Undo rewind",
-  undoQuestion: "Undo the last rewind?",
-  undoHint: "Restore the conversation and keep later messages.",
-  filesWarning: "File changes cannot be undone.",
-  reversible: "You can undo the conversation rewind.",
-  checking: "Checking how much will be removed…",
-  unavailable: "The host could not check how much will be removed. Earlier messages may be lost.",
-  earlier: "This also removes messages before the one you selected.",
-  question: "Rewind this conversation?",
-  confirm: "Rewind",
-  removes: "Removes {{messages}} and {{minutes}} of work.",
-  restores: "Restores {{messages}} and {{minutes}} of work.",
-  message_one: "{{count}} message",
-  message_other: "{{count}} messages",
-  minute_one: "{{count}} minute",
-  minute_other: "{{count}} minutes",
-  short: "less than a minute",
-  later_one: "{{count}} message since then will be passed along with the agent’s final replies.",
-  later_other: "{{count}} messages since then will be passed along with the agent’s final replies.",
-  stopped: "Any running turn will stop.",
-} as const;

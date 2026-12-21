@@ -2389,6 +2389,31 @@ export const fr: TranslationResources = {
     },
   },
   rewind: {
+    // YPaseo fork: see YPASEO.md
+    undo: "Annuler le retour en arrière",
+    undoQuestion: "Annuler le dernier retour en arrière ?",
+    undoHint: "Rétablir la conversation et conserver les messages suivants.",
+    filesWarning: "Les modifications des fichiers sont irréversibles.",
+    reversible: "Vous pourrez annuler le retour en arrière dans la conversation.",
+    checking: "Calcul des éléments à supprimer…",
+    unavailable:
+      "L’hôte n’a pas pu déterminer ce qui sera supprimé. Des messages antérieurs pourraient être perdus.",
+    earlier: "Des messages antérieurs à celui que vous avez choisi seront aussi supprimés.",
+    question: "Revenir en arrière dans cette conversation ?",
+    confirm: "Revenir en arrière",
+    removes: "Supprime {{messages}} et {{minutes}} de travail.",
+    restores: "Rétablit {{messages}} et {{minutes}} de travail.",
+    message_one: "{{count}} message",
+    message: "{{count}} messages",
+    minute_one: "{{count}} minute",
+    minute: "{{count}} minutes",
+    short: "moins d’une minute",
+    later_one:
+      "{{count}} message envoyé depuis sera transmis avec les réponses finales de l’agent.",
+    later:
+      "{{count}} messages envoyés depuis seront transmis avec les réponses finales de l’agent.",
+    stopped: "Le tour en cours sera interrompu.",
+    turnStopped: "Le tour en cours a été interrompu.",
     tooltip: "Revenir à ce message",
     warning: "Cette action est irréversible",
     actions: {
