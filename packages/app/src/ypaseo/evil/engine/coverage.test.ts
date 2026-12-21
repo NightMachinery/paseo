@@ -26,6 +26,7 @@ import {
 } from "../commands/stock";
 import { CONTEXT_MAPS } from "../keymap/keyfile";
 import { DETECTED_CONTEXTS } from "./focus.web";
+import { getEvilAppState, updateEvilAppState } from "./app-state";
 import { getEvilRuntime } from "./runtime.web";
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -278,6 +279,38 @@ function filesCalling(needle: string): string[] {
 // --- the keymap's own references ---------------------------------------------------------------
 
 describe("coverage: the keymap", () => {
+  it("M-x undo-rewind uses the focused chat's live command and its confirmation", () => {
+    const { registry, keymap } = getEvilRuntime();
+    const command = registry.get("undo-rewind")!;
+    expect(keymap.keyless.has(command.id)).toBe(true);
+    const { contributions } = getEvilAppState();
+    let calls = 0;
+    try {
+      updateEvilAppState({ contributions: [] });
+      expect(command.when()).toBe(false);
+      updateEvilAppState({
+        contributions: [
+          {
+            id: "rewind:host:agent:undo-rewind",
+            rank: 0,
+            group: "rewind",
+            groupRank: 1,
+            keywords: [],
+            visibility: "query",
+            presentation: { kind: "action", title: "Undo rewind" },
+            run: () => {
+              calls++;
+            },
+          },
+        ],
+      });
+      expect(command.when()).toBe(true);
+      expect(command.run(1)).toBe(true);
+      expect(calls).toBe(1);
+    } finally {
+      updateEvilAppState({ contributions });
+    }
+  });
   it("lists as keyless only commands that exist", () => {
     const { keymap, registry } = getEvilRuntime();
     expect([...keymap.keyless].filter((id) => !registry.get(id))).toEqual([]);

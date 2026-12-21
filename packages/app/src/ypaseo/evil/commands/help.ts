@@ -43,6 +43,8 @@ export const HELP_TEXT = {
 
 /** Why a command is listed under :keyless, for SPC h f. Unlisted ones get a general reason. */
 const KEYLESS_REASONS: Readonly<Record<string, string>> = {
+  "undo-rewind":
+    "Use the inline button immediately after a rewind, or run this command by name later.",
   "voice-mute-toggle":
     "Stock mutes the voice session with Space, which evil keeps for the leader; M-x runs it",
   "stock-command-center":

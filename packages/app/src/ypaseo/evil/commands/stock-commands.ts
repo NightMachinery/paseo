@@ -7,7 +7,7 @@ import type {
   KeyboardActionDefinition,
   WorkspacePanelTarget,
 } from "@/keyboard/keyboard-action-dispatcher";
-import { isWorkspaceShown } from "../engine/app-state";
+import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
 import { focusedPaneTabCount } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
 import type { EvilCommandDefinition } from "./registry";
@@ -182,7 +182,25 @@ function contribution(
 
 const WORKSPACE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
+function undoRewindAction() {
+  return getEvilAppState().contributions.find(
+    (c) => c.id.startsWith("rewind:") && c.id.endsWith(":undo-rewind"),
+  );
+}
+
 export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
+  {
+    id: "undo-rewind",
+    label: "Undo rewind",
+    need: "a focused agent on a host with rewind undo",
+    when: () => Boolean(undoRewindAction()),
+    run: () => {
+      const action = undoRewindAction();
+      if (!action) return false;
+      void action.run();
+      return true;
+    },
+  },
   {
     id: "update-agent-models",
     label: "Update agents to latest models",

@@ -181,7 +181,7 @@ export const DEFAULT_KEYS = `
                 "c" :row-duplicate  "D" :row-revert}
 
  ; Reached by name (M-x) on purpose.
- :keyless [:voice-mute-toggle
+ :keyless [:undo-rewind :voice-mute-toggle
            ; Bulk edits require the review sheet and are infrequent.
            :update-agent-models
            ; Paseo's own command center; SPC SPC (find) is evil's way in.

@@ -152,6 +152,8 @@ useful keys:
 - These pickers work like `M-x`: words in any order (or initials) narrow the list, `C-n`/`C-p`
   move, `RET` goes, `M-p`/`M-n` walk what you typed before, `ESC` or `C-g` closes and puts
   focus back. Each keeps its own history. A pick keeps the mode you opened it from.
+- Run `M-x undo-rewind` in the focused chat to [restore the previous conversation](ypaseo-rewind-undo.md)
+  even after sending more messages.
 - Paseo's own command center: `M-x` runs it as `stock-command-center`. With modal keys off it
   is on Cmd+K as always.
 
