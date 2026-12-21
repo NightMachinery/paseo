@@ -82,6 +82,7 @@ async function rollbackCodexThread(
   return parseCodexThreadRollbackResponse(await client.request("thread/rollback", params));
 }
 
+// YPaseo fork: see YPASEO.md (Codex rewind)
 interface CodexRewindTarget {
   client: CodexRewindClient;
   threadId: string | null;

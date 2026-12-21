@@ -929,6 +929,7 @@ export interface AgentSession {
    * ended, so the stored options still match what runs.
    */
   applyOptions?(options: ProviderOptions): Promise<Record<string, unknown> | void>;
+  // YPaseo fork: see YPASEO.md (Codex rewind)
   /** Predict the cut without changing the provider conversation. */
   previewRewindConversation?(messageId: string): Promise<ConversationRewindCut>;
   /**

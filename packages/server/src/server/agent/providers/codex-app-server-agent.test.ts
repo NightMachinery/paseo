@@ -3473,6 +3473,7 @@ describe("Codex app-server provider", () => {
     await session.close();
   });
 
+  // YPaseo fork: see YPASEO.md (Codex rewind)
   test.each([
     "exact",
     "opening turn",

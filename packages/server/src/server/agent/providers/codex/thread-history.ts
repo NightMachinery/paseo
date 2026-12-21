@@ -191,6 +191,7 @@ function* readLegacyRows(
   }
 }
 
+// YPaseo fork: see YPASEO.md (Codex rewind)
 export async function* readPaginatedHistory(
   client: CodexThreadHistoryClient,
   threadId: string,

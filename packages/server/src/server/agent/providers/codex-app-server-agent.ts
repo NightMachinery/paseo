@@ -3983,6 +3983,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   private historySubagentEvents: AgentStreamEvent[] | null = null;
   // A resumed thread's earlier turns and sub-agents are known only after reading its history.
   private historyIndexed = true;
+  // YPaseo fork: see YPASEO.md (Codex rewind)
   private rewindPrefixes: CodexRewindPrefix[];
   private pendingPermissions = new Map<string, AgentPermissionRequest>();
   private mcpElicitationPermissionIds = new Map<number, string>();
@@ -5800,6 +5801,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       : null;
   }
 
+  // YPaseo fork: see YPASEO.md (Codex rewind)
   async previewRewindConversation(messageId: string): Promise<ConversationRewindCut> {
     const preview = async (client: CodexAppServerClient, threadRollbackAvailable: boolean) => {
       if (!this.historyIndexed) await this.readThreadHistory(client);
