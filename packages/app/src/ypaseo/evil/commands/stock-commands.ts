@@ -183,6 +183,12 @@ function contribution(
 const WORKSPACE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
+  {
+    id: "update-agent-models",
+    label: "Update agents to latest models",
+    aliases: ["upgrade", "bump", "latest model"],
+    run: () => runContribution("model-upgrade:update-agent-models"),
+  },
   // Pickers and help.
   {
     id: "files-search",

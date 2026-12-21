@@ -112,6 +112,8 @@ import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspac
 import { openSettingsFromSidebar } from "@/navigation/settings-navigation";
 import { UsageSidebarItem, UsageSidebarRoot, useUsageSummary, useOpenSidebarUsage } from "@/usage";
 import { SidebarAgentListSkeleton } from "./sidebar-agent-list-skeleton";
+// YPaseo fork: see YPASEO.md
+import { ModelUpgradeCallout } from "@/ypaseo/model-upgrade/callout";
 import { SidebarCalloutSlot } from "./sidebar-callout-slot";
 import { SidebarWorkspaceList } from "./sidebar-workspace-list";
 
@@ -682,6 +684,8 @@ function MobileSidebar({
             <SidebarSelectionHost active={active} workspaceEntriesByKey={workspaceEntriesByKey} />
           </SidebarToastRegion>
         </SidebarViewSlot>
+        {/* YPaseo fork: see YPASEO.md */}
+        <ModelUpgradeCallout />
 
         <SidebarFooter
           handleOpenProject={handleOpenProject}

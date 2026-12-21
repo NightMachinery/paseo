@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md
+import { UpgradeButton } from "@/ypaseo/model-upgrade/host";
 import { Plus } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -101,6 +103,8 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
         testID="host-page-providers-card"
       >
         {body}
+        {/* YPaseo fork: see YPASEO.md */}
+        {isConnected ? <UpgradeButton serverId={serverId} /> : null}
       </SettingsSection>
       {isConnected ? (
         <AddProviderSheet

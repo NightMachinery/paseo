@@ -231,6 +231,7 @@ describe("coverage: the command center", () => {
       "components/rewind/command-center-registration.tsx": "rewind",
       "plugins/command-center/registration.tsx": "plugins",
       "ypaseo/evil/host.web.tsx": "ypaseo-evil",
+      "ypaseo/model-upgrade/host.tsx": "model-upgrade",
       "ypaseo/open-transcript-host.tsx": "ypaseo-open-transcript",
     };
     const found = filesCalling("useCommandCenterActions({");

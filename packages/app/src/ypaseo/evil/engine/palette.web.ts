@@ -221,7 +221,14 @@ export function paletteEntries(state: EvilPaletteState): PaletteEntry[] {
   }
   const commands = getEvilRuntime()
     .registry.list()
-    .filter((command) => state.purpose === "describe" || command.palette);
+    .filter((command) => {
+      if (
+        command.id === "update-agent-models" &&
+        !getEvilAppState().contributions.some((c) => c.id === "model-upgrade:update-agent-models")
+      )
+        return false;
+      return state.purpose === "describe" || command.palette;
+    });
   const listed = [...commands.map(commandEntry), ...state.stock.map(stockEntry)];
   if (state.purpose === "find") {
     return [...state.places, ...finderCommands(listed, state.places.length, state.history)];

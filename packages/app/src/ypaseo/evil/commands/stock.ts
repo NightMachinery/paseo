@@ -177,6 +177,7 @@ export type StaticContributionId =
   | "workspace:workspace:show-setup"
   | "workspace:workspace:toggle-explorer-sidebar"
   | "workspace:workspace:toggle-focus-mode"
+  | "model-upgrade:update-agent-models"
   | "ypaseo-open-transcript:ypaseo-open-transcript";
 
 export const STATIC_CONTRIBUTION_COMMANDS: Record<StaticContributionId, StockMapping> = {
@@ -199,6 +200,7 @@ export const STATIC_CONTRIBUTION_COMMANDS: Record<StaticContributionId, StockMap
   "workspace:workspace:show-setup": to("workspace-setup"),
   "workspace:workspace:toggle-explorer-sidebar": to("explorer-toggle"),
   "workspace:workspace:toggle-focus-mode": to("focus-mode-toggle"),
+  "model-upgrade:update-agent-models": to("update-agent-models"),
   "ypaseo-open-transcript:ypaseo-open-transcript": to("transcript-open"),
 };
 

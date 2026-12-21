@@ -43,6 +43,8 @@ import { CommandCenterProvider } from "@/command-center/provider";
 import { CommandCenterWorkspaceActions } from "@/command-center/workspace-registration";
 import { PluginCommandCenterActions } from "@/plugins/command-center/registration";
 import { AddProjectFlowHost } from "@/components/add-project-flow-host";
+// YPaseo fork: see YPASEO.md
+import { ModelUpgradeHost } from "@/ypaseo/model-upgrade/host";
 import { WorktreeSetupCalloutSource } from "@/ypaseo/worktree-setup-callout-source";
 import { OpenTranscriptHost } from "@/ypaseo/open-transcript-host";
 import { DownloadToast } from "@/components/download-toast";
@@ -565,6 +567,8 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
         <RosettaCalloutSource />
         <UpdateCalloutSource />
         <LegacyAgentSkillsMigration />
+        {/* YPaseo fork: see YPASEO.md */}
+        <ModelUpgradeHost />
         <WorktreeSetupCalloutSource />
         <CommandCenterRootActions />
         <CommandCenterWorkspaceActions />
