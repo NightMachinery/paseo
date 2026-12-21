@@ -392,6 +392,25 @@ export class AgentStorage {
     await this.queueRecordWrite(record);
   }
 
+  // YPaseo fork: see YPASEO.md. Model changes leave activity and every index key intact.
+  async updateStoredModel(previous: StoredAgentRecord, next: StoredAgentRecord): Promise<void> {
+    await this.queueRecordMutation(
+      previous.id,
+      (current) => {
+        if (current !== previous) throw new Error("Agent changed during update");
+        return {
+          ...current,
+          config: next.config,
+          runtimeInfo: next.runtimeInfo,
+          controls: next.controls,
+          persistence: next.persistence,
+        };
+      },
+      { preserveIndexes: true },
+    );
+    if (this.deleting.has(previous.id)) throw new Error("Agent is being deleted");
+  }
+
   private queueRecordWrite(record: StoredAgentRecord): Promise<void> {
     return this.queueRecordMutation(record.id, () => record);
   }
@@ -399,6 +418,8 @@ export class AgentStorage {
   private queueRecordMutation(
     agentId: string,
     mutate: (existing: StoredAgentRecord | null) => StoredAgentRecord,
+    // YPaseo fork: see YPASEO.md
+    options?: { preserveIndexes: boolean },
   ): Promise<void> {
     const prev = this.pendingWrites.get(agentId) ?? Promise.resolve();
     const next = prev.then(async () => {
@@ -407,7 +428,8 @@ export class AgentStorage {
       }
 
       const record = mutate(this.cache.get(agentId) ?? null);
-      await this.writeRecord(record);
+      // YPaseo fork: see YPASEO.md
+      await this.writeRecord(record, options);
       return undefined;
     });
 
@@ -421,7 +443,11 @@ export class AgentStorage {
     return tracked;
   }
 
-  private async writeRecord(record: StoredAgentRecord): Promise<void> {
+  // YPaseo fork: see YPASEO.md
+  private async writeRecord(
+    record: StoredAgentRecord,
+    options?: { preserveIndexes: boolean },
+  ): Promise<void> {
     const agentId = record.id;
     const nextPath = this.buildRecordPath(record);
     const previousPath = this.pathById.get(agentId);
@@ -447,7 +473,8 @@ export class AgentStorage {
     }
 
     this.cache.set(agentId, record);
-    this.indexOwner(record);
+    // YPaseo fork: see YPASEO.md
+    if (!options?.preserveIndexes) this.indexOwner(record);
     this.pathById.set(agentId, nextPath);
   }
 

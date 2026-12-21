@@ -227,6 +227,7 @@ test("model upgrade preserves closed state, resumes the new model and uses the l
   const old = "gpt-6.0-sol";
   const next = "gpt-6.1-sol";
   const upgrade = catalog(provider, [{ id: next, label: "Sol", provider }])(old)!;
+  const workspaceId = randomUUID();
   const id = randomUUID();
   const stamp = "2025-01-02T00:00:00.000Z";
   const state = {
@@ -242,6 +243,7 @@ test("model upgrade preserves closed state, resumes the new model and uses the l
     cwd,
     provider,
     ...state,
+    workspaceId,
     labels: {},
     metadata: {},
     lastStatus: "closed",
@@ -249,9 +251,22 @@ test("model upgrade preserves closed state, resumes the new model and uses the l
     runtimeInfo: { provider, sessionId: id, model: old, extra: { runtimeModel: old } },
     persistence: { provider, sessionId: id, metadata: { model: old } },
   });
+  const sibling = randomUUID();
+  await storage.upsert({
+    id: sibling,
+    cwd,
+    provider,
+    workspaceId,
+    ...state,
+    labels: {},
+    metadata: {},
+    lastStatus: "closed",
+  });
   try {
     const options = { expectedProvider: provider, upgrade };
     await manager.setAgentModel(id, next, options);
+    expect((await storage.listActive()).map((a) => a.id)).toEqual([id, sibling]);
+    expect((await storage.listByWorkspaces([workspaceId])).map((a) => a.id)).toEqual([id, sibling]);
     expect(client.resumeOverrides).toHaveLength(0);
     expect(client.createdConfigs).toHaveLength(0);
     expect(manager.getAgent(id)).toBeNull();

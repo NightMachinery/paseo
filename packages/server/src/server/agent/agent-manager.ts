@@ -3980,7 +3980,7 @@ export class AgentManager {
             upgrade,
             this.effectiveOptionsFor(record.provider, record.config?.providerOptions ?? undefined),
           );
-          await registry.upsert(next);
+          await registry.updateStoredModel(record, next);
           this.dispatchStoredAgentState(next);
           return;
         }
