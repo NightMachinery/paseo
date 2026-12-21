@@ -141,12 +141,13 @@ and run the upstream merge automatically are kept outside this repository.
 Each entry: what it is, where it lives, upstream link, when to drop it.
 
 - **Rewind a steered Codex message.** Keep the earlier part of a turn when Codex
-  can replay it and Paseo can verify the result. Otherwise report the whole-turn
-  cut. See [provider steering and rewind](docs/providers.md#direct). The preview
+  can replay it and Paseo can verify the result, including across compaction.
+  If only an exact cut was confirmed, refuse a wider cut and report the available
+  boundary. See [provider steering and rewind](docs/providers.md#direct). The preview
   hook lives in `agent-sdk-types.ts` and `provider-registry.ts`. Codex integration
   lives in `codex-app-server-agent.ts`, `codex/rewind.ts`, `codex/rewind-prefix.ts`
-  and `codex/thread-history.ts` with fake-server cases in
-  `codex-app-server-agent.test.ts`. Candidate for upstream, not yet proposed.
+  and `codex/thread-history.ts`. Tests in `codex-app-server-agent.test.ts` and
+  `codex/rewind.test.ts`. Candidate for upstream, not yet proposed.
   Drop when upstream preserves steered history across rewind and resume.
 - **Desktop crash diagnostics.** Electron writes lifecycle and memory samples
   to `main.log`, native V8 failure text to `chromium.log`, Node reports to

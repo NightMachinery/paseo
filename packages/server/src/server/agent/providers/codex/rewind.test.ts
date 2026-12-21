@@ -92,6 +92,7 @@ class CodexMessageTurns implements CodexUserMessageTurnIndex {
 }
 
 describe("Codex Rewind", () => {
+  // YPaseo fork: see YPASEO.md (Codex rewind)
   test("finds a steer in a 25 MiB turn followed by another 125 MiB of rollout", async () => {
     const dir = await mkdtemp(join(tmpdir(), "codex-large-"));
     const path = join(dir, "rollout-source-thread.jsonl");
