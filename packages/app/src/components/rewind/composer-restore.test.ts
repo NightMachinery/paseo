@@ -88,7 +88,10 @@ describe("conversation rewind preview", () => {
           rewindAgent: async (agentId, _target, _mode, token) => {
             calls.push(token!);
             if (calls.length === 1)
-              throw Object.assign(new Error("refused"), { name: "RewindWiderCutError" });
+              throw Object.assign(new Error("refused"), {
+                name: "RewindWiderCutError",
+                turnStopped: true,
+              });
             return { requestId: "request", agentId, ok: true, error: null };
           },
         },
@@ -96,8 +99,34 @@ describe("conversation rewind preview", () => {
       expect(applied).toBe(consent);
       expect(calls).toEqual(consent ? ["exact", "test"] : ["exact"]);
       expect(questions).toEqual([expect.stringContaining("27 messages")]);
+      expect(questions[0]).toContain("turn was stopped");
     },
   );
+  test("an exact rewind submits the original menu token even after streaming and steering", async () => {
+    const t = await createInstance().init({ lng: "en", resources: { en: { translation: en } } });
+    const calls: string[] = [];
+    const result = await requestConversationRewind({
+      agentId: "agent",
+      messageId: "target",
+      mode: "conversation",
+      t,
+      preview: { ...preview, messages: 1, rows: 2, earlier: false },
+      confirm: async () => {
+        throw new Error("unexpected confirmation");
+      },
+      client: {
+        previewRewind: async () => {
+          throw new Error("unexpected refresh");
+        },
+        rewindAgent: async (agentId, _target, _mode, token) => {
+          calls.push(token!);
+          return { requestId: "id", agentId, ok: true, error: null };
+        },
+      },
+    });
+    expect(result).toBe(true);
+    expect(calls).toEqual([preview.token]);
+  });
   test("a plain provider refusal never offers a wider cut", async () => {
     const t = await createInstance().init({
       lng: "en",

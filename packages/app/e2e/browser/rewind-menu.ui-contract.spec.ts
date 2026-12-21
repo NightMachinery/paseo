@@ -169,6 +169,38 @@ async function expectPendingSubmissionNotRestoredAfterReload(page: Page): Promis
 
 test.describe("Rewind sheet", () => {
   // YPaseo fork: see YPASEO.md
+  test("rewinds a working agent after another client steers with the menu open", async ({
+    page,
+  }) => {
+    const first = "Write a long report.";
+    const later = "Include a short summary.";
+    const session = await seedMockAgentWorkspace({
+      repoPrefix: "rewind-busy-",
+      title: "Working rewind",
+      model: "thirty-minute-stream",
+      initialPrompt: first,
+    });
+    try {
+      await openAgentRoute(page, session);
+      await expectComposerVisible(page);
+      const row = userMessage(page, first);
+      await row.getByText(first, { exact: true }).hover();
+      await row.getByTestId("rewind-menu-trigger").click({ timeout: 8000 });
+      await expect(page.getByText(/Removes 1 message/)).toBeVisible();
+      await session.client.sendAgentMessage(session.agentId, later, {
+        activeTurnBehavior: "steer",
+      });
+      await expect(userMessage(page, later)).toHaveCount(1);
+      await selectRewindOption(page, "Rewind conversation");
+      await expectUserMessageCount(page, 0);
+      await expectComposerDraft(page, first);
+      await expect(page.getByTestId("undo-rewind")).toBeVisible();
+      await expect(page.getByTestId("confirm-rewind")).toHaveCount(0);
+    } finally {
+      await session.cleanup();
+    }
+  });
+
   for (const width of [1280, 390]) {
     test(`preview and undo a wider rewind at ${width}px`, async ({ page }) => {
       test.setTimeout(120000);

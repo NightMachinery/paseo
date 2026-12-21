@@ -1,10 +1,17 @@
+import { RewindNotAppliedError } from "../server/agent/agent-sdk-types.js";
 import { createHash } from "node:crypto";
-import type {
-  AgentSession,
-  ConversationRewindCut,
-  RewindNotAppliedError,
-} from "../server/agent/agent-sdk-types.js";
+import type { AgentSession, ConversationRewindCut } from "../server/agent/agent-sdk-types.js";
 import type { ProjectedTimelineRow } from "../server/agent/timeline-projection.js";
+
+export class RewindStoppedError extends RewindNotAppliedError {
+  constructor(error: unknown) {
+    const reason = error instanceof Error ? error.message : "Rewind failed.";
+    super("The running turn was stopped. " + reason, {
+      cause: error,
+      widerCut: error instanceof RewindNotAppliedError ? error.widerCut : undefined,
+    });
+  }
+}
 
 export function reversibleHandle(session: AgentSession) {
   const handle = session.describePersistence();
@@ -56,10 +63,10 @@ export function previewRows(
   const later = since?.rows.filter((r) => r.item.type === "user_message").length ?? 0;
   const earlier = first.seqStart < target;
   const counts = { messages, rows: rows.length, minutes, earlier, undoable, later };
-  // Bind confirmation to this branch, target and extent. An untrusted client
-  // never gets to supply the daemon's boundary or counts.
+  // The target includes everything that follows it, even output or steers
+  // arriving while the menu is open. Only a different boundary needs consent.
   const token = createHash("sha256")
-    .update(JSON.stringify([epoch, target, first.seqStart, last.seqStart, since?.seq, counts]))
+    .update(JSON.stringify(since ? [epoch, since.seq] : [epoch, target, first.seqStart]))
     .digest("hex");
   return { ...counts, token };
 }

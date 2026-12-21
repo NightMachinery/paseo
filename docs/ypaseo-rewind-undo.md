@@ -3,8 +3,11 @@
 Open Rewind on a user message to see how many messages and minutes would
 leave the chat. The count includes the selected message. If the provider
 would also remove earlier messages, review the total before confirming.
-A batch delivered as one prompt must stay together. If the conversation
-changes while the menu is open, open it again for a fresh count.
+A batch delivered as one prompt must stay together. Rewind includes new
+messages and replies that arrive while the menu is open. If the start of
+the cut changes, open the menu again to review it. The daemon checks this
+before stopping the turn. If the provider then refuses an exact rewind,
+the turn stays stopped even if you decline a wider cut.
 
 Choose **Undo rewind** above the composer before sending another prompt.
 Later, use **Undo rewind** in the command center or run

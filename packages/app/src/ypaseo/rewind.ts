@@ -49,7 +49,9 @@ export async function requestConversationRewind(input: {
     const updated = await read();
     if (!updated?.earlier || updated.token === preview?.token) throw error;
     const question = rewindConfirmation(t, mode, updated) ?? rewindSummary(t, updated);
-    if (!(await confirm(question))) return false;
+    const stopped = "turnStopped" in error && error.turnStopped === true;
+    if (!(await confirm(stopped ? [t("rewind.turnStopped"), question].join(" ") : question)))
+      return false;
     await client.rewindAgent(agentId, messageId, mode, updated.token);
   }
   return true;

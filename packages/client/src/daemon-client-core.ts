@@ -4910,6 +4910,7 @@ export class DaemonClientCore {
       // YPaseo fork: see YPASEO.md
       const error = new Error(payload.error ?? "Agent rewind failed");
       if (payload.widerCutAvailable) error.name = "RewindWiderCutError";
+      if (payload.turnStopped) Object.assign(error, { turnStopped: true });
       throw error;
     }
     return payload;

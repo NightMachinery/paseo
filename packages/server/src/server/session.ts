@@ -1,3 +1,4 @@
+import { RewindStoppedError } from "../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
 import { RewindNotAppliedError } from "./agent/agent-sdk-types.js"; // YPaseo fork: see YPASEO.md
 import { syncsWorkspaceSplits } from "@getpaseo/protocol/workspace-tab-layout";
 import { NativeTranscriptError, NativeTranscriptSnapshots } from "./agent/native-transcript.js";
@@ -5964,6 +5965,7 @@ export class Session {
             requestId: msg.requestId,
             agentId: msg.agentId,
             ok: false,
+            turnStopped: error instanceof RewindStoppedError, // YPaseo fork: see YPASEO.md
             widerCutAvailable: error instanceof RewindNotAppliedError && !!error.widerCut, // YPaseo fork: see YPASEO.md
             error: error instanceof Error ? error.message : "Failed to rewind agent",
           },

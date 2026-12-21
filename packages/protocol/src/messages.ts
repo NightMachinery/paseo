@@ -2652,6 +2652,7 @@ export const AgentRewindRequestMessageSchema = z.object({
 export const AgentRewindResponseMessageSchema = z.object({
   type: z.literal("agent.rewind.response"),
   payload: z.object({
+    turnStopped: z.boolean().optional(), // YPaseo fork: see YPASEO.md
     widerCutAvailable: z.boolean().optional(), // YPaseo fork: see YPASEO.md
     requestId: z.string(),
     agentId: z.string(),

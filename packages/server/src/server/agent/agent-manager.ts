@@ -10,6 +10,7 @@ import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
 import { AgentTurnBusyError, AgentTurnChangedError, assertSteerMode } from "./agent-prompt.js";
 import { MODE_APPLIES_NEXT_TURN_NOTICE } from "./provider-notices.js";
 import {
+  RewindStoppedError,
   clearRefusal,
   rememberRefusal,
   previewCut,
@@ -6304,6 +6305,27 @@ export class AgentManager {
     });
   }
 
+  // YPaseo fork: see YPASEO.md
+  private async checkRewindConsent(
+    agent: ActiveManagedAgent,
+    intent: TimelineRewindIntent,
+    providerMessageId: string,
+    confirmation?: string,
+  ) {
+    const cut = await previewCut(agent.session, providerMessageId);
+    const preview = await this.timeline.previewRewind(
+      { agentId: agent.id },
+      intent.messageId,
+      cut,
+      !!intent.previous,
+    );
+    if ((confirmation !== undefined || preview.earlier) && preview.token !== confirmation) {
+      throw new RewindNotAppliedError("The rewind boundary changed. Preview and confirm again.");
+    }
+    // Consent for an indivisible batch does not extend to an earlier native turn.
+    return preview.earlier && cut.kind === "after";
+  }
+
   async rewind(
     agentId: string,
     messageId: string,
@@ -6316,7 +6338,9 @@ export class AgentManager {
     }
     // An interactive session acquires its rewind lock without yielding: without an active run,
     // the rewind holds the run from its call, so no prompt starts while it reads the history.
-    const heldFromCall = this.hasInFlightRun(agentId) ? null : this.runs.createPendingRun(agentId);
+    // YPaseo fork: see YPASEO.md
+    let lock = this.hasInFlightRun(agentId) ? null : this.runs.createPendingRun(agentId);
+    let stopped = false;
     const scope: TimelineScope = { agentId };
     let providerMessageId: string;
     let allowWiderCut = false; // YPaseo fork: see YPASEO.md
@@ -6335,25 +6359,29 @@ export class AgentManager {
           messageId,
           agent.internal ? undefined : reversibleHandle(agent.session),
         );
-      if (!heldFromCall) await this.cancelAgentRunBefore(agentId, "rewind");
-      if (intent) {
-        const cut = await previewCut(agent.session, providerMessageId);
-        const preview = await this.timeline.previewRewind(scope, messageId, cut, !!intent.previous);
-        if ((confirmation !== undefined || preview.earlier) && preview.token !== confirmation)
-          throw new RewindNotAppliedError(
-            "The rewind would remove more history or the conversation changed. Preview and confirm again.",
-          );
-        // A selected row inside a batch needs consent even for at_target.
-        // That consent does not extend to an earlier native turn.
-        allowWiderCut = preview.earlier && cut.kind === "after";
+      // Refuse stale consent while the turn can still continue. After interrupt,
+      // check the final provider boundary again with the foreground slot held.
+      if (!lock) {
+        if (intent) await this.checkRewindConsent(agent, intent, providerMessageId, confirmation);
+        const running = this.hasInFlightRun(agentId);
+        await this.cancelAgentRunBefore(agentId, "rewind");
+        stopped = running;
+        lock = this.runs.createPendingRun(agentId);
       }
+      if (intent)
+        allowWiderCut = await this.checkRewindConsent(
+          agent,
+          intent,
+          providerMessageId,
+          confirmation,
+        );
     } catch (error) {
+      if (lock) this.runs.settleForegroundRun(agentId, lock.token);
       if (intent) await this.timeline.abandonRewind(scope, intent.id);
-      if (heldFromCall) this.runs.settleForegroundRun(agentId, heldFromCall.token);
+      if (stopped) throw new RewindStoppedError(error);
       throw error;
     }
 
-    const lock = heldFromCall ?? this.runs.createPendingRun(agentId);
     try {
       this.logger.info(
         { agentId, provider: agent.provider, messageId, mode },
@@ -6389,6 +6417,8 @@ export class AgentManager {
         { err: error, agentId, provider: agent.provider, messageId, mode },
         "agent.rewind.failed",
       );
+      // YPaseo fork: see YPASEO.md
+      if (stopped && error instanceof RewindNotAppliedError) throw new RewindStoppedError(error);
       throw error;
     }
   }

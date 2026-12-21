@@ -129,7 +129,7 @@ async function createConversationHarness(options: { registry?: AgentStorage } = 
 
 describe("AgentManager conversation rewind", () => {
   // YPaseo fork: see YPASEO.md
-  test("requires confirmation for an earlier boundary and refuses a stale confirmation", async () => {
+  test("confirmation follows the first removed prompt while the rest of the turn grows", async () => {
     const h = await createConversationHarness();
     const { manager, agentId, session } = h;
     await h.prompt("A");
@@ -140,19 +140,83 @@ describe("AgentManager conversation rewind", () => {
     const preview = await manager.previewRewind(agentId, "B");
     expect(preview).toMatchObject({ messages: 2, rows: 4, earlier: true });
     await expect(manager.rewind(agentId, "B", "conversation")).rejects.toThrow("confirm");
-    await h.prompt("C");
+    expect(session.recordedRewinds).toHaveLength(0);
+    session.holdTurns = true;
+    const run = manager.streamAgent(agentId, "C", { clientMessageId: "C" });
+    await run.next();
+    await manager.appendTimelineItem(agentId, { type: "assistant_message", text: "more work" });
+    Object.assign(session, {
+      steerActiveTurn: async () => ({ status: "accepted", providerMessageId: "steer-id" }),
+    });
+    expect(await manager.steerAgentRun(agentId, "D", { clientMessageId: "D" })).toMatchObject({
+      status: "accepted",
+    });
+    expect(await manager.previewRewind(agentId, "B")).toMatchObject({
+      messages: 4,
+      token: preview.token,
+    });
+    await manager.rewind(agentId, "B", "conversation", preview.token);
+    expect(session.aborted).toBe(true);
+    expect(await h.activeTexts()).toEqual([]);
+  });
+
+  test("refusing a changed boundary leaves the turn running", async () => {
+    const h = await createConversationHarness();
+    const { manager, agentId, session, backend } = h;
+    await h.prompt("A");
+    await h.prompt("B");
+    const preview = await manager.previewRewind(agentId, "B");
+    session.holdTurns = true;
+    await manager.streamAgent(agentId, "C", { clientMessageId: "C" }).next();
+    Object.assign(session, {
+      previewRewindConversation: async () => ({ kind: "after", retainedMessageId: null }),
+    });
     await expect(manager.rewind(agentId, "B", "conversation", preview.token)).rejects.toThrow(
       "confirm",
     );
+    expect(session.aborted).toBe(false);
+    expect(manager.getAgent(agentId)?.lifecycle).toBe("running");
+    expect((await backend.head({ agentId }))?.rewind).toBeNull();
     expect(session.recordedRewinds).toHaveLength(0);
-    await manager.rewind(
-      agentId,
-      "B",
-      "conversation",
-      (await manager.previewRewind(agentId, "B")).token,
-    );
-    expect(await h.activeTexts()).toEqual([]);
+    await session.interrupt();
   });
+
+  test.each(["changed boundary", "refused replay"])(
+    "reports a stopped turn on a post-cancel %s",
+    async (reason) => {
+      const h = await createConversationHarness();
+      const { manager, agentId, session, backend } = h;
+      await h.prompt("A");
+      await h.prompt("B");
+      const preview = await manager.previewRewind(agentId, "B");
+      session.holdTurns = true;
+      await manager.streamAgent(agentId, "C", { clientMessageId: "C" }).next();
+      const widerCut = { kind: "after", retainedMessageId: null } as const;
+      const checks: boolean[] = [];
+      Object.assign(session, {
+        previewRewindConversation: async () => {
+          checks.push(session.aborted);
+          return session.aborted && reason === "changed boundary"
+            ? widerCut
+            : { kind: "at_target" };
+        },
+        revertConversation: async () => {
+          throw new RewindNotAppliedError("replay refused", { widerCut });
+        },
+      });
+      const error = await manager
+        .rewind(agentId, "B", "conversation", preview.token)
+        .catch((e) => e);
+      expect(error).toBeInstanceOf(RewindNotAppliedError);
+      expect(error.message).toContain("turn was stopped");
+      if (reason === "refused replay") expect(error.widerCut).toEqual(widerCut);
+      expect(checks).toEqual([false, true]);
+      expect((await backend.head({ agentId }))?.rewind).toBeNull();
+      expect((await h.activeTexts()).slice(0, 4)).toEqual(["A", "reply to A", "B", "reply to B"]);
+      session.holdTurns = false;
+      await h.prompt("after");
+    },
+  );
 
   test.each(["at_target", "after"])(
     "an exact replay failure requires wider confirmation and applies the reported %s boundary",
@@ -344,13 +408,21 @@ describe("AgentManager conversation rewind", () => {
     await run.next();
     const preview = await manager.previewRewind(agentId);
     expect(preview.later).toBe(2);
+    await manager.appendTimelineItem(agentId, { type: "assistant_message", text: "streaming" });
+    Object.assign(session, {
+      steerActiveTurn: async () => ({ status: "accepted", providerMessageId: "steer-id" }),
+    });
+    await manager.steerAgentRun(agentId, "D", { clientMessageId: "D" });
+    expect(await manager.previewRewind(agentId)).toMatchObject({ later: 3, token: preview.token });
     await manager.undoRewind(agentId, preview.token);
     await manager.flush();
     const texts = await h.activeTexts();
     expect(texts.slice(0, 5)).toEqual(["A", "reply to A", "B", "reply to B", "C"]);
     expect(texts.filter((text) => text.startsWith("A rewind was undone"))).toHaveLength(1);
-    expect(texts[5]).toContain('Agent: "reply to B"');
-    expect(texts[5]).toContain('User: "C"');
+    const replay = texts.find((text) => text.startsWith("A rewind was undone"));
+    expect(replay).toContain('Agent: "reply to B"');
+    expect(replay).toContain('User: "C"');
+    expect(replay).toContain('User: "D"');
   });
   test("A, B, rewind B, C keeps A, stores B outside the conversation, and shows C once", async () => {
     const harness = await createConversationHarness();
