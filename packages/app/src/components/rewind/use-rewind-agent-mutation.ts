@@ -11,6 +11,10 @@ import { shouldRestoreComposerForRewindMode } from "./rewind-mode";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { hostSupportsFeature } from "@/runtime/host-features";
 
+// YPaseo fork: see YPASEO.md
+import { confirmDialog } from "@/utils/confirm-dialog";
+import { requestConversationRewind, type Preview } from "@/ypaseo/rewind";
+
 interface UseRewindAgentMutationInput {
   serverId?: string;
   agentId?: string;
@@ -21,6 +25,7 @@ interface UseRewindAgentMutationInput {
 interface RewindAgentInput {
   mode: RewindMode;
   rewoundText: string;
+  preview?: Preview | null; // YPaseo fork: see YPASEO.md
 }
 
 export function useRewindAgentMutation(input: UseRewindAgentMutationInput): {
@@ -38,11 +43,32 @@ export function useRewindAgentMutation(input: UseRewindAgentMutationInput): {
   const isPending = useIsMutating({ mutationKey, exact: true }) > 0;
   const { mutateAsync } = useMutation({
     mutationKey,
-    mutationFn: async ({ mode }: RewindAgentInput) => {
+    mutationFn: async ({ mode, preview }: RewindAgentInput) => {
       if (!input.client || !input.agentId || !input.messageId) {
         throw new Error(t("common.errors.daemonClientUnavailable"));
       }
-      await input.client.rewindAgent(input.agentId, input.messageId, mode);
+      // YPaseo fork: see YPASEO.md
+      if (
+        mode !== "files" &&
+        hostSupportsFeature(input.client.getLastServerInfoMessage(), "rewindUndo")
+      ) {
+        const applied = await requestConversationRewind({
+          client: input.client,
+          agentId: input.agentId,
+          messageId: input.messageId,
+          mode,
+          preview,
+          t,
+          confirm: (message) =>
+            (composerRestore?.confirm ?? confirmDialog)({
+              title: t("rewind.question"),
+              message,
+              confirmLabel: t("rewind.confirm"),
+              destructive: true,
+            }),
+        });
+        if (!applied) return false;
+      } else await input.client.rewindAgent(input.agentId, input.messageId, mode);
       // COMPAT(timelineRewindOperations): added in v0.18.0, remove after 2027-05-25. A daemon with
       // the feature delivers the rewind on the live timeline; an older one replaced the timeline
       // and this client has to read it again.
@@ -66,7 +92,7 @@ export function useRewindAgentMutation(input: UseRewindAgentMutationInput): {
       }
     },
     onSuccess: (_data, variables) => {
-      if (!shouldRestoreComposerForRewindMode(variables.mode)) {
+      if (_data === false || !shouldRestoreComposerForRewindMode(variables.mode)) {
         return;
       }
       composerRestore?.completeRewind(variables.rewoundText);

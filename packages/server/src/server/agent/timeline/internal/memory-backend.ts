@@ -19,6 +19,7 @@ import type {
   TimelineProviderSwitchIntent,
   TimelineRewindIntent,
   TimelineScope,
+  StoredRetirement, // YPaseo fork: see YPASEO.md
   TimelineSeed,
 } from "./backend.js";
 import { UnknownTimelineError } from "./backend.js";
@@ -31,7 +32,7 @@ interface MemoryTimelineState {
   minSeq: number;
   nextSeq: number;
   /** Rows rewinds took out of the active conversation, in retirement order. */
-  retired: ProjectedTimelineRow[];
+  retired: StoredRetirement[]; // YPaseo fork: see YPASEO.md
   retirementCount: number;
   rewind: TimelineRewindIntent | null;
   providerSwitch: TimelineProviderSwitchIntent | null;
@@ -198,7 +199,13 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
       const child = this.states.get(scopeKey({ agentId: scope.agentId, subagentId }));
       if (child) child.childRetired = true;
     }
-    state.retired.push(...retiredRows);
+    // YPaseo fork: see YPASEO.md
+    state.retired.push({
+      seq: retirement.seq,
+      intent: state.rewind ?? { id: "", messageId: "", targetSeq: input.retireFromSeq },
+      childIds: retiredChildIds,
+      rows: retiredRows,
+    });
     state.nextSeq = retirement.seq + 1;
     if (state.minSeq === 0) state.minSeq = retirement.seq;
     state.retirementCount += 1;
@@ -211,9 +218,30 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
     };
   }
 
+  // YPaseo fork: see YPASEO.md
+  latestRetirement(scope: TimelineScope) {
+    return this.requireState(scope).retired.at(-1) ?? null;
+  }
+  restore(scope: TimelineScope, seq: number) {
+    const state = this.requireState(scope);
+    const latest = state.retired.at(-1);
+    if (!latest || latest.seq !== seq || state.rewind?.undoSeq !== seq)
+      throw new Error("Rewind changed");
+    state.projection.restore(seq, latest.rows);
+    for (const id of latest.childIds) {
+      const child = this.states.get(scopeKey({ agentId: scope.agentId, subagentId: id }));
+      if (child) child.childRetired = false;
+    }
+    state.retired.pop();
+    state.retirementCount--;
+    state.rewind = state.rewind.replay ? { ...state.rewind, restored: true } : null;
+    state.epoch = randomUUID();
+    return this.describe(state);
+  }
+
   /** Retired rows, oldest retirement first. Not part of the backend contract; tests read it. */
   retiredRows(scope: TimelineScope): ProjectedTimelineRow[] {
-    return this.requireState(scope).retired.map(cloneRow);
+    return this.requireState(scope).retired.flatMap((entry) => entry.rows.map(cloneRow));
   }
 
   attachProviderMessageId(
@@ -264,8 +292,11 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
     });
   }
 
-  readRows(scope: TimelineScope): ProjectedTimelineRow[] {
-    return this.requireState(scope).projection.getRows().map(cloneRow);
+  readRows(scope: TimelineScope, fromSeq?: number): ProjectedTimelineRow[] {
+    return this.requireState(scope)
+      .projection.getRows()
+      .filter((row) => fromSeq === undefined || row.seqStart >= fromSeq)
+      .map(cloneRow);
   }
 
   lastItem(scope: TimelineScope): AgentTimelineItem | null {

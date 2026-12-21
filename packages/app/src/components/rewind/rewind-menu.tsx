@@ -14,10 +14,23 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { type RewindMode, useRewindMenuItems } from "./use-rewind-capabilities";
 import type { AgentCapabilityFlags } from "@getpaseo/protocol/agent-types";
 
+// YPaseo fork: see YPASEO.md
+import { useFetchQuery } from "@/data/query";
+import { rewindSummary, type Preview } from "@/ypaseo/rewind";
+import { useHostFeature } from "@/runtime/host-features";
+import { useSessionStore } from "@/stores/session-store";
+
 interface RewindMenuProps {
+  serverId?: string;
+  agentId?: string;
+  messageId?: string;
   capabilities: AgentCapabilityFlags;
   rewoundText: string;
-  onRewind: (input: { mode: RewindMode; rewoundText: string }) => Promise<void> | void;
+  onRewind: (input: {
+    mode: RewindMode;
+    rewoundText: string;
+    preview?: Preview | null;
+  }) => Promise<void> | void;
   isPending?: boolean;
   testID?: string;
 }
@@ -34,6 +47,9 @@ function getIcon(mode: RewindMode, color: string): ReactElement {
 }
 
 export const RewindMenu = memo(function RewindMenu({
+  serverId,
+  agentId,
+  messageId, // YPaseo fork: see YPASEO.md
   capabilities,
   rewoundText,
   onRewind,
@@ -45,7 +61,27 @@ export const RewindMenu = memo(function RewindMenu({
   const items = useRewindMenuItems(capabilities);
   const [isOpen, setIsOpen] = useState(false);
   const [pendingMode, setPendingMode] = useState<RewindMode | null>(null);
-  const isLocked = isPendingProp || pendingMode !== null;
+  // YPaseo fork: see YPASEO.md
+  const supports = useHostFeature(serverId, "rewindUndo") && items.some((i) => i.mode !== "files");
+  const { data, isFetching, isError } = useFetchQuery({
+    dataShape: "value",
+    staleTimeMs: 0,
+    queryKey: ["rewind-preview", serverId, agentId, messageId],
+    enabled: isOpen && supports,
+    retry: false,
+    queryFn: async () => {
+      const client = serverId ? useSessionStore.getState().sessions[serverId]?.client : null;
+      if (!client || !agentId || !messageId)
+        throw new Error(t("common.errors.daemonClientUnavailable"));
+      return client.previewRewind(agentId, messageId);
+    },
+  });
+  const preview = isError ? null : data;
+  let warning = t("rewind.warning");
+  if (isFetching) warning = t("rewind.checking");
+  else if (!preview) warning = t("rewind.unavailable");
+  else if (preview.undoable) warning = t("rewind.reversible");
+  const isLocked = isPendingProp || pendingMode !== null || isFetching;
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -58,9 +94,10 @@ export const RewindMenu = memo(function RewindMenu({
   const handleSelect = useCallback(
     (mode: RewindMode) => async () => {
       if (isLocked) return;
+      if (mode !== "files" && supports && (!preview || preview.earlier)) setIsOpen(false);
       setPendingMode(mode);
       try {
-        await onRewind({ mode, rewoundText });
+        await onRewind({ mode, rewoundText, preview }); // YPaseo fork: see YPASEO.md
       } catch {
         // useRewindAgentMutation owns the toast; the menu only owns flow state.
       } finally {
@@ -68,7 +105,7 @@ export const RewindMenu = memo(function RewindMenu({
         setIsOpen(false);
       }
     },
-    [isLocked, onRewind, rewoundText],
+    [isLocked, onRewind, rewoundText, preview, supports],
   );
 
   const triggerStyle = useCallback(
@@ -114,7 +151,20 @@ export const RewindMenu = memo(function RewindMenu({
       </Tooltip>
       <DropdownMenuContent align="end" minWidth={220} side="bottom" testID={`${testID}-content`}>
         <View style={styles.warningHeader}>
-          <Text style={styles.warningText}>{t("rewind.warning")}</Text>
+          {/* YPaseo fork: see YPASEO.md */}
+          {supports ? (
+            <View style={styles.summary}>
+              <Text style={styles.warningText}>{warning}</Text>
+              {items.some((i) => i.mode !== "conversation") ? (
+                <Text style={styles.warningText}>{t("rewind.filesWarning")}</Text>
+              ) : null}
+              {!isFetching && preview ? (
+                <Text style={styles.counts}>{rewindSummary(t, preview)}</Text>
+              ) : null}
+            </View>
+          ) : (
+            <Text style={styles.warningText}>{t("rewind.warning")}</Text>
+          )}
         </View>
         <DropdownMenuSeparator />
         {items.map((item) => (
@@ -158,6 +208,9 @@ const styles = StyleSheet.create((theme) => ({
     paddingTop: theme.spacing[2],
     paddingBottom: theme.spacing[2],
   },
+  // YPaseo fork: see YPASEO.md
+  summary: { maxWidth: 265, gap: theme.spacing[1] },
+  counts: { color: theme.colors.foreground, fontSize: theme.fontSize.sm },
   warningText: {
     color: theme.colors.foregroundMuted,
     fontSize: theme.fontSize.sm,

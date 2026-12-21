@@ -12,6 +12,7 @@ import {
   selectHasActiveMessageSubmission,
   useSessionStore,
 } from "@/stores/session-store";
+import { useUndoRewind } from "@/ypaseo/undo-rewind"; // YPaseo fork: see YPASEO.md
 import { useRewindAgentMutation } from "./use-rewind-agent-mutation";
 import {
   isPromptInActiveSegment,
@@ -63,33 +64,59 @@ export function RewindCommandCenterRegistration({
     messageId: message?.messageId,
   });
   const items = useRewindMenuItems(capabilities);
+  // YPaseo fork: see YPASEO.md
+  const { supported, undo } = useUndoRewind({ agentId, serverId });
   const actions = useMemo<CommandCenterContribution[]>(() => {
-    if (!message || !isRewindableMessage(message.messageId, message.text)) return [];
-    return items.map((item, rank) => ({
-      id: `rewind:${item.mode}`,
-      group: "rewind",
-      groupRank: 1.5,
-      rank,
-      visibility: "query",
-      keywords: ["rewind last turn", ...(item.mode === "files" ? [] : ["rewind chat"])],
-      presentation: {
-        kind: "action",
-        title: item.label,
-        subtitle: t("rewind.warning"),
-        icon: getCommandCenterIcon(Undo2),
-      },
-      run: async () => {
-        const dismiss = toast.show(`${item.label}…`, { durationMs: null });
-        try {
-          await rewindAgent({ mode: item.mode, rewoundText: message.text });
-        } catch {
-          // The mutation reports the failure through the app toast.
-        } finally {
-          dismiss();
-        }
-      },
-    }));
-  }, [items, message, rewindAgent, t, toast]);
+    const restore: CommandCenterContribution[] = supported
+      ? [
+          {
+            id: "undo-rewind",
+            group: "rewind",
+            groupRank: 1.5,
+            rank: -1,
+            visibility: "query",
+            presentation: {
+              kind: "action",
+              title: t("rewind.undo"),
+              subtitle: t("rewind.undoHint"),
+              icon: getCommandCenterIcon(Undo2),
+            },
+            keywords: ["undo rewind", "restore conversation"],
+            run: () => undo(),
+          },
+        ]
+      : [];
+    if (!message || !isRewindableMessage(message.messageId, message.text)) return restore;
+    const conversationHint = supported ? t("rewind.tooltip") : t("rewind.warning");
+    return restore.concat(
+      items.map(
+        (item, rank): CommandCenterContribution => ({
+          id: `rewind:${item.mode}`,
+          group: "rewind",
+          groupRank: 1.5,
+          rank,
+          visibility: "query",
+          keywords: ["rewind last turn", ...(item.mode === "files" ? [] : ["rewind chat"])],
+          presentation: {
+            kind: "action",
+            title: item.label,
+            subtitle: item.mode === "conversation" ? conversationHint : t("rewind.filesWarning"),
+            icon: getCommandCenterIcon(Undo2),
+          },
+          run: async () => {
+            const dismiss = toast.show(`${item.label}…`, { durationMs: null });
+            try {
+              await rewindAgent({ mode: item.mode, rewoundText: message.text });
+            } catch {
+              // The mutation reports the failure through the app toast.
+            } finally {
+              dismiss();
+            }
+          },
+        }),
+      ),
+    );
+  }, [items, message, rewindAgent, t, toast, supported, undo]);
 
   useCommandCenterActions({
     sourceId: `rewind:${serverId}:${agentId}`,

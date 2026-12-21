@@ -580,6 +580,38 @@ export class TimelineProjection {
     return retired;
   }
 
+  // YPaseo fork: see YPASEO.md
+  restore(seq: number, restored: readonly ProjectedTimelineRow[]): void {
+    if (this.retirements.at(-1)?.seq !== seq) throw new Error("Rewind changed");
+    this.retirements.pop();
+    // Keep source coverage (including the now inert retirement seq). Refolding would
+    // merge already projected rows across the branch boundary.
+    this.rows.push(...restored);
+    this.rows.sort((a, b) => a.seqStart - b.seqStart);
+    this.identities.clear();
+    this.spans.length = 0;
+    const indexes = new Map<number, number>();
+    for (const [index, row] of this.rows.entries()) {
+      indexes.set(row.seqStart, index);
+      if (row.seqStart > this.activeSegmentStartSeq) {
+        const id = timelineItemIdentity(row.item);
+        if (id !== null) {
+          this.identities.set(id, index);
+          this.retiredIdentities.delete(id);
+        }
+        if (row.turnId !== undefined) this.retiredTurnIds.delete(row.turnId);
+      }
+      const last = this.spans.at(-1);
+      if (last && last.endSeq >= row.seqStart) last.endSeq = Math.max(last.endSeq, row.seqEnd);
+      else this.spans.push({ start: index, endSeq: row.seqEnd });
+    }
+    const byStart = new Map<number, number>();
+    for (const row of this.rows)
+      for (const range of row.sourceSeqRanges) byStart.set(range.startSeq, row.seqStart);
+    for (const range of this.sourceRanges)
+      range.rowIndex = indexes.get(byStart.get(range.startSeq) ?? -1) ?? -1;
+  }
+
   private firstRowAnchoredAtOrAfter(seq: number): number {
     let low = 0;
     let high = this.rows.length;

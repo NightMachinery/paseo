@@ -2600,17 +2600,59 @@ export const AgentDetachResponseMessageSchema = z.object({
 
 export const AgentRewindModeSchema = z.enum(["conversation", "files", "both"]);
 
+// YPaseo fork: see YPASEO.md
+const RewindPreviewSchema = z.object({
+  messages: z.number(),
+  rows: z.number(),
+  minutes: z.number(),
+  earlier: z.boolean(),
+  undoable: z.boolean(),
+  later: z.number(),
+  token: z.string(),
+});
+const PreviewRewindRequest = z.object({
+  type: z.literal("agent.rewind.preview.request"),
+  agentId: z.string(),
+  requestId: z.string(),
+  // Without a target, preview undo of the latest retirement.
+  messageId: z.string().optional(),
+});
+const PreviewRewindResponse = z.object({
+  type: z.literal("agent.rewind.preview.response"),
+  payload: z.object({
+    requestId: z.string(),
+    preview: RewindPreviewSchema.nullable(),
+    error: z.string().nullable(),
+  }),
+});
+const UndoRewindRequest = z.object({
+  type: z.literal("agent.rewind.undo.request"),
+  agentId: z.string(),
+  requestId: z.string(),
+  token: z.string(),
+});
+const UndoRewindResponse = z.object({
+  type: z.literal("agent.rewind.undo.response"),
+  payload: z.object({
+    requestId: z.string(),
+    error: z.string().nullable(),
+    rewoundText: z.string().nullable(),
+  }),
+});
+
 export const AgentRewindRequestMessageSchema = z.object({
   type: z.literal("agent.rewind.request"),
   agentId: z.string(),
   messageId: z.string(),
   mode: AgentRewindModeSchema,
+  confirmation: z.string().optional(), // YPaseo fork: see YPASEO.md
   requestId: z.string(),
 });
 
 export const AgentRewindResponseMessageSchema = z.object({
   type: z.literal("agent.rewind.response"),
   payload: z.object({
+    widerCutAvailable: z.boolean().optional(), // YPaseo fork: see YPASEO.md
     requestId: z.string(),
     agentId: z.string(),
     ok: z.boolean(),
@@ -4112,6 +4154,9 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   SetAgentFeatureRequestMessageSchema,
   AgentConfigApplyRequestMessageSchema,
   AgentDetachRequestMessageSchema,
+  // YPaseo fork: see YPASEO.md
+  PreviewRewindRequest,
+  UndoRewindRequest,
   AgentRewindRequestMessageSchema,
   AgentPermissionResponseMessageSchema,
   DiffSubscribeRequestSchema,
@@ -4536,6 +4581,7 @@ export const ServerInfoStatusPayloadSchema = z
         rewind: z.boolean().optional(),
         // COMPAT(timelineRewindOperations): added in v0.18.0, remove gate after 2027-05-25.
         // A conversation rewind arrives as `agent.timeline.rewind`, not a replacement.
+        rewindUndo: z.boolean().optional(), // YPaseo fork: see YPASEO.md
         timelineRewindOperations: z.boolean().optional(),
         // COMPAT(providerSwitching): added in v0.18.0, remove gate after 2027-05-25.
         providerSwitching: z.boolean().optional(),
@@ -8607,6 +8653,9 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   SetAgentFeatureResponseMessageSchema,
   AgentConfigApplyResponseMessageSchema,
   AgentDetachResponseMessageSchema,
+  // YPaseo fork: see YPASEO.md
+  PreviewRewindResponse,
+  UndoRewindResponse,
   AgentRewindResponseMessageSchema,
   UpdateAgentResponseMessageSchema,
   ProjectRenameResponseSchema,

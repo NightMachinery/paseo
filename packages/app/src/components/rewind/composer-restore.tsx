@@ -1,8 +1,12 @@
 import type { ComposerTextSource } from "@/composer/text-source";
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { useRewindDialog } from "@/ypaseo/rewind-dialog"; // YPaseo fork: see YPASEO.md
+import { clearRewoundText } from "@/ypaseo/rewind"; // YPaseo fork: see YPASEO.md
+import { useRef, createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 
 interface RewindComposerRestoreContextValue {
   completeRewind: (text: string) => void;
+  confirm: ReturnType<typeof useRewindDialog>["confirm"];
+  completeUndo: (text: string | null) => void; // YPaseo fork: see YPASEO.md
 }
 
 interface RewindComposerRestoreProviderProps {
@@ -30,6 +34,15 @@ export function RewindComposerRestoreProvider({
   onRewindComplete,
   children,
 }: RewindComposerRestoreProviderProps) {
+  // YPaseo fork: see YPASEO.md
+  const inserted = useRef<string | null>(null);
+  const completeUndo = useCallback(
+    (text: string | null) => {
+      if (clearRewoundText(textSource.getSnapshot(), inserted.current, text)) setText("");
+      inserted.current = null;
+    },
+    [textSource, setText],
+  );
   const completeRewind = useCallback(
     (rewoundText: string) => {
       const currentText = textSource.getSnapshot();
@@ -38,6 +51,7 @@ export function RewindComposerRestoreProvider({
         rewoundText,
       });
       const restoredComposerText = nextText !== currentText;
+      inserted.current = restoredComposerText ? nextText : null; // YPaseo fork: see YPASEO.md
       if (restoredComposerText) {
         setText(nextText);
       }
@@ -46,11 +60,16 @@ export function RewindComposerRestoreProvider({
     [onRewindComplete, setText, textSource],
   );
 
-  const value = useMemo(() => ({ completeRewind }), [completeRewind]);
+  const { confirm, sheet } = useRewindDialog();
+  const value = useMemo(
+    () => ({ completeRewind, completeUndo, confirm }),
+    [completeRewind, completeUndo, confirm],
+  );
 
   return (
     <RewindComposerRestoreContext.Provider value={value}>
       {children}
+      {sheet}
     </RewindComposerRestoreContext.Provider>
   );
 }

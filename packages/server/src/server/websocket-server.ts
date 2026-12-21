@@ -2453,6 +2453,7 @@ export class VoiceAssistantWebSocketServer {
         // COMPAT(rewind): added in v0.1.X, drop the gate when floor >= v0.1.X.
         rewind: true,
         // COMPAT(timelineRewindOperations): added in v0.18.0, remove gate after 2027-05-25.
+        rewindUndo: true, // YPaseo fork: see YPASEO.md
         timelineRewindOperations: true,
         // COMPAT(providerSwitching): added in v0.18.0, remove gate after 2027-05-25.
         providerSwitching: true,

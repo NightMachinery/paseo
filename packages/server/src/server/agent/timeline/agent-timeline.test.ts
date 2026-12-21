@@ -841,6 +841,77 @@ describe.each(TIMELINE_CONTRACT_BACKENDS)(
       return rows.map((row) => ("text" in row.item ? row.item.text : row.item.type));
     }
 
+    // YPaseo fork: see YPASEO.md
+    it.each([
+      ["before", 4, false],
+      ["a", 3, false],
+      ["b", 3, true],
+      ["after", 1, false],
+    ] as const)(
+      "previews and restores the entire batch for target %s",
+      async (messageId, messages, earlier) => {
+        const timeline = new AgentTimeline(createBackend());
+        await timeline.create(scope, {
+          entries: [
+            prompt("before", "t0"),
+            { ...prompt("a", "t1"), providerMessageId: "batch" },
+            { ...prompt("b", "t1"), providerMessageId: "batch" },
+            reply("AB", "t1"),
+            prompt("after", "t2"),
+          ],
+        });
+        const cut = { kind: "at_target" } as const;
+        const preview = await timeline.previewRewind(scope, messageId, cut, true);
+        expect(preview).toMatchObject({ messages, earlier });
+        const intent = await timeline.beginRewind(scope, messageId, {
+          provider: "codex",
+          sessionId: "old",
+        });
+        await timeline.recordRewindCut(scope, intent.id, cut);
+        await timeline.completeRewind(scope, intent.id);
+        const undo = await timeline.inspectUndo(scope);
+        expect(undo.preview).toMatchObject({ messages, earlier, rows: preview.rows });
+        await timeline.inspectUndo(scope, undo.preview.token);
+        await timeline.restoreRewind(scope, 6);
+        expect(texts(await timeline.readRows(scope))).toEqual(["before", "a", "b", "AB", "after"]);
+      },
+    );
+    it("restores anchors, coverage, identities and later turns across two undos", async () => {
+      const { timeline, backend } = await conversation();
+      const cut = { kind: "at_target" } as const;
+      const previous = { provider: "claude", sessionId: "original" };
+      expect(await timeline.previewRewind(scope, "b", cut, true)).toMatchObject({
+        messages: 1,
+        rows: 3,
+        earlier: false,
+      });
+      for (const id of ["b", "a"]) {
+        const intent = await timeline.beginRewind(scope, id, previous);
+        await timeline.recordRewindCut(scope, intent.id, cut);
+        await timeline.completeRewind(scope, intent.id);
+      }
+      await timeline.append(scope, [prompt("c", "t3"), reply("C", "t3")]);
+      for (const seq of [7, 6]) {
+        const { preview } = await timeline.inspectUndo(scope);
+        expect(preview.later).toBe(1);
+        await timeline.inspectUndo(scope, preview.token);
+        const intent = (await timeline.describe(scope))!.rewind!;
+        await timeline.restoreRewind(scope, seq);
+        expect((await timeline.describe(scope))?.rewind?.restored).toBe(true);
+        await timeline.abandonRewind(scope, intent.id);
+      }
+      expect(backend.retiredRows(scope)).toEqual([]);
+      const page = await timeline.fetch(scope, { limit: 0 });
+      expect(page.epoch).not.toBe("e");
+      expect(page.retirements).toEqual([]);
+      expect(page.gap).toBe(false);
+      expect(texts(page.rows)).toEqual(["a", "A", "b", "tool_call", "B", "c", "C"]);
+      await timeline.append(scope, [tool("call-b", "t2", "completed")]);
+      expect(
+        (await timeline.readRows(scope)).filter((r) => r.item.type === "tool_call"),
+      ).toHaveLength(1);
+    });
+
     it("retires the rewound turn from active history and keeps it stored", async () => {
       const { backend, timeline } = await conversation();
       const published: TimelineRetirementCommit[] = [];

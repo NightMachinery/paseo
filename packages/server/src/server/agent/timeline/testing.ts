@@ -113,6 +113,13 @@ export class DeferredTimelineBackend implements AgentTimelineBackend {
   promptRows(scope: TimelineScope): Promise<ProjectedTimelineRow[]> {
     return this.defer(() => this.inner.promptRows(scope));
   }
+  // YPaseo fork: see YPASEO.md
+  latestRetirement(scope: TimelineScope) {
+    return this.defer(() => this.inner.latestRetirement(scope));
+  }
+  restore(scope: TimelineScope, seq: number) {
+    return this.defer(() => this.inner.restore(scope, seq));
+  }
   setRewind(scope: TimelineScope, rewind: TimelineRewindIntent | null): Promise<TimelineHead> {
     return this.defer(() => this.inner.setRewind(scope, rewind));
   }
@@ -191,9 +198,9 @@ export class DeferredTimelineBackend implements AgentTimelineBackend {
   ): Promise<AgentTimelineFetchResult> {
     return this.defer(() => this.inner.fetch(scope, options));
   }
-  readRows(scope: TimelineScope): Promise<ProjectedTimelineRow[]> {
+  readRows(scope: TimelineScope, fromSeq?: number): Promise<ProjectedTimelineRow[]> {
     this.readRowsCalls += 1;
-    return this.defer(() => this.inner.readRows(scope));
+    return this.defer(() => this.inner.readRows(scope, fromSeq));
   }
   lastItem(scope: TimelineScope): Promise<AgentTimelineItem | null> {
     return this.defer(() => this.inner.lastItem(scope));

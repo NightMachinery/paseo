@@ -4855,14 +4855,38 @@ export class DaemonClientCore {
     });
   }
 
+  // YPaseo fork: see YPASEO.md
+  async previewRewind(agentId: string, messageId?: string) {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"agent.rewind.preview.response">({
+        message: { type: "agent.rewind.preview.request", agentId, messageId },
+        timeout: 30000,
+      });
+    if (!payload.preview) throw new Error(payload.error ?? "Rewind preview unavailable");
+    return payload.preview;
+  }
+
+  async undoRewind(agentId: string, token: string) {
+    const payload = await this.sendNamespacedCorrelatedSessionRequest<"agent.rewind.undo.response">(
+      {
+        message: { type: "agent.rewind.undo.request", agentId, token },
+        timeout: 60000,
+      },
+    );
+    if (payload.error) throw new Error(payload.error);
+    return payload.rewoundText;
+  }
+
   async rewindAgent(
     agentId: string,
     messageId: string,
     mode: "conversation" | "files" | "both",
+    confirmation?: string, // YPaseo fork: see YPASEO.md
   ): Promise<AgentRewindResponseMessage["payload"]> {
     const requestId = this.createRequestId();
     const message = this.codec.parseInbound({
       type: "agent.rewind.request",
+      confirmation, // YPaseo fork: see YPASEO.md
       requestId,
       agentId,
       messageId,
@@ -4883,7 +4907,10 @@ export class DaemonClientCore {
       },
     });
     if (!payload.ok) {
-      throw new Error(payload.error ?? "Agent rewind failed");
+      // YPaseo fork: see YPASEO.md
+      const error = new Error(payload.error ?? "Agent rewind failed");
+      if (payload.widerCutAvailable) error.name = "RewindWiderCutError";
+      throw error;
     }
     return payload;
   }

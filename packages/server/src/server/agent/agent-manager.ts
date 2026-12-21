@@ -9,6 +9,13 @@ import type { RuntimeCleanupCandidate } from "./idle-runtime-cleanup/index.js";
 import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
 import { AgentTurnBusyError, AgentTurnChangedError, assertSteerMode } from "./agent-prompt.js";
 import { MODE_APPLIES_NEXT_TURN_NOTICE } from "./provider-notices.js";
+import {
+  clearRefusal,
+  rememberRefusal,
+  previewCut,
+  reversibleHandle,
+  verifyUndoSession,
+} from "../../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
 import { TimelineProjection } from "./timeline-projection.js";
 import { lastAssistantMessageText } from "./assistant-message.js";
 // YPaseo fork: see YPASEO.md
@@ -201,7 +208,7 @@ const STORED_AGENT_CAPABILITIES: AgentCapabilityFlags = {
 type TimeoutResult = "completed" | "timed_out";
 
 /** How settling an open rewind ended: nothing open, retired, abandoned unchanged, or still open. */
-type RewindSettlement = "none" | "retired" | "abandoned" | "open";
+type RewindSettlement = "restored" | "none" | "retired" | "abandoned" | "open";
 
 function submittedPromptText(prompt: AgentPromptInput): string {
   if (typeof prompt === "string") {
@@ -452,6 +459,7 @@ export type AgentManagerEvent =
   | {
       /** Active rows anchored in `[retireFromSeq, seq)` left the conversation; they stay stored. */
       type: "timeline_retirement";
+      restored?: boolean; // YPaseo fork: see YPASEO.md
       agentId: string;
       epoch: string;
       seq: number;
@@ -3145,7 +3153,11 @@ export class AgentManager {
   private reloadSession(
     agentId: string,
     overrides?: Partial<AgentSessionConfig>,
-    options?: { rehydrateFromDisk?: boolean; requireVoiceSpeak?: boolean },
+    options?: {
+      rehydrateFromDisk?: boolean;
+      requireVoiceSpeak?: boolean;
+      undoHandle?: AgentPersistenceHandle;
+    }, // YPaseo fork: see YPASEO.md
   ): Promise<{ agent: ManagedAgent; rewind: RewindSettlement }> {
     return this.launchAgent(agentId, () => this.reopenAgentSession(agentId, overrides, options));
   }
@@ -3167,7 +3179,11 @@ export class AgentManager {
   private async reopenAgentSession(
     agentId: string,
     overrides?: Partial<AgentSessionConfig>,
-    options?: { rehydrateFromDisk?: boolean; requireVoiceSpeak?: boolean },
+    options?: {
+      rehydrateFromDisk?: boolean;
+      requireVoiceSpeak?: boolean;
+      undoHandle?: AgentPersistenceHandle;
+    }, // YPaseo fork: see YPASEO.md
   ): Promise<{ agent: ManagedAgent; rewind: RewindSettlement }> {
     this.assertAcceptingAgentRegistrations();
     let existing = this.requireSessionAgent(agentId);
@@ -3181,7 +3197,7 @@ export class AgentManager {
     const preservedSessionMetrics = existing.sessionMetrics;
     const preservedLastError = existing.lastError;
     const preservedAttention = existing.attention;
-    const handle = existing.persistence;
+    const handle = options?.undoHandle ?? existing.persistence; // YPaseo fork: see YPASEO.md
     const provider = handle?.provider ?? existing.provider;
     const client = this.requireClient(provider);
     const refreshConfig = {
@@ -3239,6 +3255,8 @@ export class AgentManager {
       session = handle
         ? await client.resumeSession(handle, providerLaunchConfig, launchContext)
         : await client.createSession(providerLaunchConfig, launchContext);
+      // YPaseo fork: see YPASEO.md
+      await verifyUndoSession(session, options);
       await this.requireExternalMcpSupport(session, providerLaunchConfig, launchContext);
       this.assertVoiceSpeakSupportIfRequired(session, providerLaunchConfig, launchContext, options);
       this.assertAcceptingAgentRegistrations();
@@ -5067,7 +5085,8 @@ export class AgentManager {
     let effectivePrompt = prompt;
     try {
       // A rewind still open from an earlier failure must settle before the conversation moves on.
-      await this.settleOpenRewind(agent, { judge: false });
+      // YPaseo fork: see YPASEO.md
+      await this.settleOpenRewind(agent, { judge: false, replayId: options?.clientMessageId });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
       if (this.sessionsWithFailedModeRestore.has(agent.session)) {
         throw new Error(
@@ -5369,9 +5388,17 @@ export class AgentManager {
                 ? stagedSubmittedPromptEcho.item.text
                 : renderProviderPromptText(effectivePrompt),
           },
-        ).finally(() => {
-          this.pendingSubmittedPrompts.delete(clientMessageId);
-        });
+        )
+          .then(async () => {
+            // YPaseo fork: see YPASEO.md
+            const pending = (await this.timeline.describe({ agentId }))?.rewind;
+            if (pending?.restored && pending.id === clientMessageId)
+              await this.timeline.abandonRewind({ agentId }, clientMessageId);
+            return undefined;
+          })
+          .finally(() => {
+            this.pendingSubmittedPrompts.delete(clientMessageId);
+          });
         this.trackTimelineWrite(agent.id, write);
       }
       for (const stagedEvent of pendingRun.stagedEvents.splice(0)) {
@@ -6155,7 +6182,112 @@ export class AgentManager {
     return iterator.done ? null : iterator.value;
   }
 
-  async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
+  // YPaseo fork: see YPASEO.md
+  async previewRewind(agentId: string, messageId?: string) {
+    const scope = { agentId };
+    if (messageId === undefined) {
+      const { previous, preview } = await this.timeline.inspectUndo(scope);
+      if (this.getAgent(agentId)?.persistence?.sessionId === previous.sessionId)
+        throw new Error("This provider did not preserve the old conversation.");
+      return preview;
+    }
+    const agent = this.requireSessionAgent(agentId);
+    const id = await this.resolveRewindTarget(agentId, messageId);
+    const cut = await previewCut(agent.session, id);
+    return this.timeline.previewRewind(
+      scope,
+      messageId,
+      cut,
+      !agent.internal && !!reversibleHandle(agent.session),
+    );
+  }
+
+  async undoRewind(agentId: string, token: string) {
+    return this.trackAgentRegistrationOperation(
+      this.runLifecycleMutation(agentId, async () => {
+        const scope = { agentId };
+        const agent = this.requireSessionAgent(agentId);
+        const before = await this.timeline.inspectUndo(scope);
+        if (before.previous.provider !== agent.provider)
+          throw new Error("Cannot undo after a provider switch.");
+        if (before.previous.sessionId === agent.persistence?.sessionId)
+          throw new Error("This provider did not preserve the old conversation.");
+        if (before.preview.token !== token)
+          throw new Error("The conversation changed. Preview undo again.");
+        if (this.hasInFlightRun(agentId)) await this.cancelAgentRunBefore(agentId, "rewind");
+        await this.drainSessionEvents(agentId);
+        const { previous, text } = await this.timeline.inspectUndo(scope, token);
+        // reload persists the current session on close. Only registration of
+        // the replacement commits the old handle, the decision point for recovery.
+        const result = await this.reloadSession(agentId, undefined, { undoHandle: previous }).catch(
+          async (error: unknown) => {
+            // Failure before registration (e.g. a missing transcript) left
+            // the fork on disk. A failure after registration needs recovery.
+            if (!this.agents.has(agentId)) {
+              const pending = (await this.timeline.describe(scope))?.rewind;
+              if (pending?.undoSeq !== undefined)
+                await this.timeline.abandonRewind(scope, pending.id);
+            }
+            throw error;
+          },
+        );
+        if (result.rewind !== "restored")
+          throw new Error("Could not resume the saved conversation. Reload the agent to recover.");
+        return text;
+      }),
+    );
+  }
+
+  private async settleUndo(
+    agent: ActiveManagedAgent,
+    intent: TimelineRewindIntent,
+  ): Promise<RewindSettlement> {
+    const agentId = agent.id;
+    const scope = { agentId };
+    if (!intent.previous || intent.undoSeq === undefined)
+      throw new Error("Incomplete rewind record");
+    if (agent.persistence?.sessionId !== intent.previous.sessionId) {
+      await this.timeline.abandonRewind(scope, intent.id);
+      return "abandoned";
+    }
+    if (!intent.restored) {
+      const head = await this.timeline.restoreRewind(scope, intent.undoSeq);
+      this.dispatch({
+        type: "timeline_retirement",
+        restored: true,
+        agentId,
+        epoch: head.epoch,
+        seq: head.seq,
+        retireFromSeq: intent.targetSeq,
+        retirementCount: head.retirementCount,
+      });
+    }
+    if (intent.replay) {
+      if (await this.timeline.findSubmittedPrompt(scope, intent.id)) {
+        await this.timeline.abandonRewind(scope, intent.id);
+      } else {
+        this.trackBackgroundTask(
+          this.runAgent(agentId, intent.replay, { clientMessageId: intent.id }).then(
+            () => undefined,
+            (error) => {
+              this.logger.error(
+                { err: error, agentId },
+                "Failed to pass along messages after undo",
+              );
+            },
+          ),
+        );
+      }
+    }
+    return "restored";
+  }
+
+  async rewind(
+    agentId: string,
+    messageId: string,
+    mode: RewindMode,
+    confirmation?: string,
+  ): Promise<void> {
     let agent = this.requireSessionAgent(agentId);
     if (this.historySessions.has(agent.session)) {
       agent = await this.ensureInteractiveSession(agentId);
@@ -6165,6 +6297,7 @@ export class AgentManager {
     const heldFromCall = this.hasInFlightRun(agentId) ? null : this.runs.createPendingRun(agentId);
     const scope: TimelineScope = { agentId };
     let providerMessageId: string;
+    let allowWiderCut = false; // YPaseo fork: see YPASEO.md
     // Opening the rewind checks its target is active, before a running turn is canceled for it.
     let intent: TimelineRewindIntent | null = null;
     try {
@@ -6173,8 +6306,25 @@ export class AgentManager {
       if (mode !== "files") await this.settleOpenRewind(agent, { judge: false });
       else await this.timeline.assertRewindTargetInActiveSegment(scope, messageId);
       providerMessageId = await this.resolveRewindTarget(agentId, messageId);
-      if (mode !== "files") intent = await this.timeline.beginRewind(scope, messageId);
+      // YPaseo fork: see YPASEO.md
+      if (mode !== "files")
+        intent = await this.timeline.beginRewind(
+          scope,
+          messageId,
+          agent.internal ? undefined : reversibleHandle(agent.session),
+        );
       if (!heldFromCall) await this.cancelAgentRunBefore(agentId, "rewind");
+      if (intent) {
+        const cut = await previewCut(agent.session, providerMessageId);
+        const preview = await this.timeline.previewRewind(scope, messageId, cut, !!intent.previous);
+        if ((confirmation !== undefined || preview.earlier) && preview.token !== confirmation)
+          throw new RewindNotAppliedError(
+            "The rewind would remove more history or the conversation changed. Preview and confirm again.",
+          );
+        // A selected row inside a batch needs consent even for at_target.
+        // That consent does not extend to an earlier native turn.
+        allowWiderCut = preview.earlier && cut.kind === "after";
+      }
     } catch (error) {
       if (intent) await this.timeline.abandonRewind(scope, intent.id);
       if (heldFromCall) this.runs.settleForegroundRun(agentId, heldFromCall.token);
@@ -6190,7 +6340,11 @@ export class AgentManager {
       let outcome: "retired" | "unreported" = "retired";
       try {
         if (intent) {
-          outcome = await this.rewindConversation(agent, intent, { providerMessageId, mode });
+          outcome = await this.rewindConversation(agent, intent, {
+            providerMessageId,
+            mode,
+            allowWiderCut,
+          });
         } else {
           await invokeRewindCapability(agent.session, { messageId: providerMessageId, mode });
           await this.persistRewoundSession(agent);
@@ -6225,7 +6379,7 @@ export class AgentManager {
   private async rewindConversation(
     agent: ActiveManagedAgent,
     intent: TimelineRewindIntent,
-    target: { providerMessageId: string; mode: RewindMode },
+    target: { providerMessageId: string; mode: RewindMode; allowWiderCut: boolean }, // YPaseo fork: see YPASEO.md
   ): Promise<"retired" | "unreported"> {
     const scope: TimelineScope = { agentId: agent.id };
     let result: ConversationRewindResult;
@@ -6233,9 +6387,11 @@ export class AgentManager {
       result = (await invokeRewindCapability(agent.session, {
         messageId: target.providerMessageId,
         mode: target.mode,
+        allowWiderCut: target.allowWiderCut, // YPaseo fork: see YPASEO.md
       })) ?? { kind: "at_target" };
     } catch (error) {
       if (error instanceof RewindNotAppliedError) {
+        rememberRefusal(agent.session, target.providerMessageId, error); // YPaseo fork: see YPASEO.md
         await this.timeline.abandonRewind(scope, intent.id);
         throw error;
       }
@@ -6246,6 +6402,7 @@ export class AgentManager {
       }
       throw new RewindOutcomeUnknownError({ cause: error });
     }
+    clearRefusal(agent.session); // YPaseo fork: see YPASEO.md
     if (result.kind === "unreported") {
       await this.persistRewoundSession(agent);
       return "unreported";
@@ -6303,11 +6460,17 @@ export class AgentManager {
    */
   private async settleOpenRewind(
     agent: ActiveManagedAgent,
-    options: { judge: boolean },
+    options: { judge: boolean; replayId?: string },
   ): Promise<RewindSettlement> {
     const scope: TimelineScope = { agentId: agent.id };
     const intent = (await this.timeline.describe(scope))?.rewind;
     if (!intent) return "none";
+    // YPaseo fork: see YPASEO.md
+    if (intent.undoSeq !== undefined) {
+      if (intent.restored && intent.id === options.replayId) return "restored";
+      if (!options.judge) throw new RewindOutcomeUnknownError();
+      return this.settleUndo(agent, intent);
+    }
     if (intent.cut) {
       await this.completeRewind(agent, intent.id);
       return "retired";

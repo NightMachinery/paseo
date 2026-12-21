@@ -34,6 +34,9 @@ const INBOUND_PERMISSION = {
   "agent.queue.edit.request": ["workspace.write", "hub.execute"],
   "agent.provider_subagents.timeline.get.request": "workspace.read",
   "agent.provider.switch.request": "workspace.write",
+  // YPaseo fork: see YPASEO.md
+  "agent.rewind.preview.request": "workspace.read",
+  "agent.rewind.undo.request": "workspace.write",
   "agent.rewind.request": "workspace.write",
   "agent.skills.get_status.request": "daemon.read",
   "agent.skills.import_legacy_selection.request": "daemon.manage",
@@ -310,6 +313,9 @@ const OUTBOUND_PERMISSION = {
   // YPaseo fork: see YPASEO.md (queue-batch-ui).
   "agent.queue.edit.response": ["workspace.write", "hub.execute"],
   "agent.queue.update": "workspace.read",
+  // YPaseo fork: see YPASEO.md
+  "agent.rewind.preview.response": "workspace.read",
+  "agent.rewind.undo.response": "workspace.write",
   "agent.rewind.response": "workspace.write",
   "agent.skills.get_status.response": "daemon.read",
   "agent.skills.import_legacy_selection.response": "daemon.manage",

@@ -1,3 +1,4 @@
+import { RewindNotAppliedError } from "./agent/agent-sdk-types.js"; // YPaseo fork: see YPASEO.md
 import { syncsWorkspaceSplits } from "@getpaseo/protocol/workspace-tab-layout";
 import { NativeTranscriptError, NativeTranscriptSnapshots } from "./agent/native-transcript.js";
 import {
@@ -3437,6 +3438,10 @@ export class Session {
     source?: object,
   ): Promise<void> | undefined {
     switch (msg.type) {
+      // YPaseo fork: see YPASEO.md
+      case "agent.rewind.preview.request":
+      case "agent.rewind.undo.request":
+        return this.handleRewindHistory(msg, source);
       case "agent.rewind.request":
         return this.handleAgentRewindRequest(msg, source);
       case "agent.provider.switch.request":
@@ -5875,13 +5880,70 @@ export class Session {
     }
   }
 
+  // YPaseo fork: see YPASEO.md
+  private async handleRewindHistory(
+    msg: Extract<
+      SessionInboundMessage,
+      { type: "agent.rewind.preview.request" | "agent.rewind.undo.request" }
+    >,
+    source?: object,
+  ) {
+    const { agentId, requestId } = msg;
+    if (msg.type === "agent.rewind.preview.request") {
+      try {
+        const preview = await this.agentManager.previewRewind(agentId, msg.messageId);
+        this.emitForSource(
+          { type: "agent.rewind.preview.response", payload: { requestId, preview, error: null } },
+          source,
+        );
+      } catch (error) {
+        this.emitForSource(
+          {
+            type: "agent.rewind.preview.response",
+            payload: {
+              requestId,
+              preview: null,
+              error: error instanceof Error ? error.message : "Rewind preview unavailable",
+            },
+          },
+          source,
+        );
+      }
+      return;
+    }
+    try {
+      await ensureAgentLoaded(agentId, {
+        agentManager: this.agentManager,
+        agentStorage: this.agentStorage,
+        logger: this.sessionLogger,
+      });
+      const rewoundText = await this.agentManager.undoRewind(agentId, msg.token);
+      this.emitForSource(
+        { type: "agent.rewind.undo.response", payload: { requestId, rewoundText, error: null } },
+        source,
+      );
+    } catch (error) {
+      this.emitForSource(
+        {
+          type: "agent.rewind.undo.response",
+          payload: {
+            requestId,
+            rewoundText: null,
+            error: error instanceof Error ? error.message : "Could not undo rewind",
+          },
+        },
+        source,
+      );
+    }
+  }
+
   private async handleAgentRewindRequest(
     msg: Extract<SessionInboundMessage, { type: "agent.rewind.request" }>,
     source?: object,
   ): Promise<void> {
     try {
       this.rewindInitiators.set(msg.agentId, source);
-      await this.agentManager.rewind(msg.agentId, msg.messageId, msg.mode);
+      await this.agentManager.rewind(msg.agentId, msg.messageId, msg.mode, msg.confirmation); // YPaseo fork: see YPASEO.md
       this.emitForSource(
         {
           type: "agent.rewind.response",
@@ -5902,6 +5964,7 @@ export class Session {
             requestId: msg.requestId,
             agentId: msg.agentId,
             ok: false,
+            widerCutAvailable: error instanceof RewindNotAppliedError && !!error.widerCut, // YPaseo fork: see YPASEO.md
             error: error instanceof Error ? error.message : "Failed to rewind agent",
           },
         },
@@ -5919,10 +5982,13 @@ export class Session {
     const { agentId, epoch, seq, retireFromSeq, retirementCount } = retirement;
     const agent = this.agentManager.getAgent(agentId);
     if (!agent) return;
-    const rewind: SessionOutboundMessage = {
-      type: "agent.timeline.rewind",
-      payload: { agentId, epoch, seq, retireFromSeq },
-    };
+    // YPaseo fork: see YPASEO.md
+    const rewind: SessionOutboundMessage = retirement.restored
+      ? { type: "agent.timeline.replacement", payload: { agentId, epoch } }
+      : {
+          type: "agent.timeline.rewind",
+          payload: { agentId, epoch, seq, retireFromSeq },
+        };
     const legacyEpoch = legacyWireEpoch(epoch, retirementCount);
     const replacement: SessionOutboundMessage = {
       type: "agent.timeline.replacement",

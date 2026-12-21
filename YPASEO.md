@@ -140,6 +140,12 @@ and run the upstream merge automatically are kept outside this repository.
 
 Each entry: what it is, where it lives, upstream link, when to drop it.
 
+- **Preview and undo a rewind.** [Usage and recovery](docs/ypaseo-rewind-undo.md).
+  The timeline stores the original session handle with each restorable
+  retirement. The app and CLI use the daemon's preview and undo operations.
+  Candidate for upstream. Drop when upstream confirms wider cuts and restores
+  conversation rewinds with later messages intact.
+
 - **Rewind across a queued batch.** Keep every prompt and the reply when the
   provider retains a batch. Recovery compares one provider ID per batch in
   `timeline/internal/agent-timeline.ts`. Candidate for upstream. Drop when

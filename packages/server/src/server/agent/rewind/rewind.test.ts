@@ -128,6 +128,194 @@ async function createConversationHarness(options: { registry?: AgentStorage } = 
 }
 
 describe("AgentManager conversation rewind", () => {
+  // YPaseo fork: see YPASEO.md
+  test("requires confirmation for an earlier boundary and refuses a stale confirmation", async () => {
+    const h = await createConversationHarness();
+    const { manager, agentId, session } = h;
+    await h.prompt("A");
+    await h.prompt("B");
+    const cut = { kind: "after", retainedMessageId: null } as const;
+    Object.assign(session, { previewRewindConversation: async () => cut });
+    session.nextRewind = { kind: "applied", cut };
+    const preview = await manager.previewRewind(agentId, "B");
+    expect(preview).toMatchObject({ messages: 2, rows: 4, earlier: true });
+    await expect(manager.rewind(agentId, "B", "conversation")).rejects.toThrow("confirm");
+    await h.prompt("C");
+    await expect(manager.rewind(agentId, "B", "conversation", preview.token)).rejects.toThrow(
+      "confirm",
+    );
+    expect(session.recordedRewinds).toHaveLength(0);
+    await manager.rewind(
+      agentId,
+      "B",
+      "conversation",
+      (await manager.previewRewind(agentId, "B")).token,
+    );
+    expect(await h.activeTexts()).toEqual([]);
+  });
+
+  test.each(["at_target", "after"])(
+    "an exact replay failure requires wider confirmation and applies the reported %s boundary",
+    async (result) => {
+      const h = await createConversationHarness();
+      const { manager, agentId, session, backend } = h;
+      await h.prompt("A");
+      await h.prompt("B");
+      const widerCut = { kind: "after", retainedMessageId: null } as const;
+      const permissions: boolean[] = [];
+      Object.assign(session, {
+        previewRewindConversation: async () => ({ kind: "at_target" }),
+        revertConversation: async (input: { allowWiderCut?: boolean }) => {
+          permissions.push(input.allowWiderCut === true);
+          if (!input.allowWiderCut) throw new RewindNotAppliedError("replay failed", { widerCut });
+          return result === "after" ? widerCut : { kind: "at_target" };
+        },
+      });
+      const exact = await manager.previewRewind(agentId, "B");
+      await expect(manager.rewind(agentId, "B", "conversation", exact.token)).rejects.toThrow(
+        "replay failed",
+      );
+      expect((await backend.head({ agentId }))?.rewind).toBeNull();
+      expect(await h.activeTexts()).toEqual(["A", "reply to A", "B", "reply to B"]);
+      const wider = await manager.previewRewind(agentId, "B");
+      expect(wider).toMatchObject({ earlier: true, messages: 2 });
+      await manager.rewind(agentId, "B", "conversation", wider.token);
+      expect(permissions).toEqual([false, true]);
+      expect(await h.activeTexts()).toEqual(result === "after" ? [] : ["A", "reply to A"]);
+    },
+  );
+
+  test("a missing transcript leaves the current branch intact", async () => {
+    const h = await createConversationHarness();
+    const { manager, session, agentId, client, backend } = h;
+    await h.prompt("A");
+    session.sessionIdAfterRewind = "fork";
+    await manager.rewind(agentId, "A", "conversation");
+    client.resumeSession = async (handle) => {
+      session.persistedSessionId = handle.sessionId;
+      session.history = [];
+      return session;
+    };
+    await expect(
+      manager.undoRewind(agentId, (await manager.previewRewind(agentId)).token),
+    ).rejects.toThrow("no longer available");
+    expect(await backend.readRows({ agentId })).toEqual([]);
+    expect(backend.retiredRows({ agentId })).toHaveLength(2);
+  });
+
+  test.each(["before handle save", "after handle save", "after restore", "after replay"] as const)(
+    "restarts undo %s with the persisted conversation and no duplicate replay",
+    async (step) => {
+      const registry = await createFlakyStorage();
+      const h = await createConversationHarness({ registry });
+      const { manager, agentId, client, session, backend } = h;
+      await h.prompt("A");
+      session.sessionIdAfterRewind = "fork";
+      await manager.rewind(agentId, "A", "conversation");
+      await h.prompt("B");
+      const scope = { agentId };
+      const timeline = new AgentTimeline(backend);
+      const { preview, previous } = await timeline.inspectUndo(scope);
+      await timeline.inspectUndo(scope, preview.token);
+      const pending = (await timeline.describe(scope))!.rewind!;
+      await manager.closeAgent(agentId);
+      await manager.flush();
+      const record = (await registry.get(agentId))!;
+      if (step !== "before handle save")
+        await registry.upsert({ ...record, persistence: previous });
+      if (step === "after restore" || step === "after replay")
+        await timeline.restoreRewind(scope, pending.undoSeq!);
+      if (step === "after replay")
+        await timeline.append(scope, [
+          {
+            item: {
+              type: "user_message",
+              text: pending.replay!,
+              messageId: pending.id,
+              clientMessageId: pending.id,
+            },
+          },
+        ]);
+      client.resumeSession = async (handle) => {
+        session.persistedSessionId = handle.sessionId;
+        return session;
+      };
+      const restarted = new AgentManager({
+        registry,
+        timeline: new AgentTimeline(backend),
+        clients: { claude: client },
+        logger: createTestLogger(),
+      });
+      await ensureAgentLoaded(agentId, {
+        agentManager: restarted,
+        agentStorage: registry,
+        logger: createTestLogger(),
+      });
+      await restarted.flush();
+      const prompts = (await restarted.fetchTimeline(agentId, { limit: 0 })).rows.flatMap((r) =>
+        r.item.type === "user_message" ? [r.item.text] : [],
+      );
+      expect(prompts).toEqual(step === "before handle save" ? ["B"] : ["A", "B", pending.replay]);
+      expect((await backend.head(scope))?.rewind).toBeNull();
+      expect(restarted.getAgent(agentId)?.persistence?.sessionId).toBe(
+        step === "before handle save" ? "fork" : previous.sessionId,
+      );
+      await restarted.closeAgent(agentId);
+      await restarted.flush();
+      await registry.flush();
+    },
+  );
+  test("undo after reload restores twice and starts no turn", async () => {
+    const h = await createConversationHarness();
+    const { session, agentId, manager, client } = h;
+    client.resumeSession = async (handle) => {
+      session.persistedSessionId = handle.sessionId;
+      session.history = [{ type: "user_message", text: "A", messageId: "provider-1" }];
+      return session;
+    };
+    await h.prompt("A");
+    await h.prompt("B");
+    for (const id of ["B", "A"]) {
+      session.sessionIdAfterRewind = "fork-" + id;
+      await manager.rewind(agentId, id, "conversation");
+    }
+    await manager.reloadAgentSession(agentId);
+    for (const id of ["A", "B"]) {
+      const preview = await manager.previewRewind(agentId);
+      expect(preview.later).toBe(0);
+      expect(await manager.undoRewind(agentId, preview.token)).toBe(id);
+    }
+    expect(await h.activeTexts()).toEqual(["A", "reply to A", "B", "reply to B"]);
+    expect(manager.getAgent(agentId)?.lifecycle).toBe("idle");
+    expect(manager.getAgent(agentId)?.persistence?.sessionId).toBe("fake-rewind-session");
+  });
+
+  test("undo interrupts an active turn and passes intervening messages and final replies once", async () => {
+    const h = await createConversationHarness();
+    const { session, agentId, manager, client } = h;
+    client.resumeSession = async (handle) => {
+      session.persistedSessionId = handle.sessionId;
+      session.history = [{ type: "user_message", text: "A", messageId: "provider-1" }];
+      session.holdTurns = false;
+      return session;
+    };
+    await h.prompt("A");
+    session.sessionIdAfterRewind = "fork";
+    await manager.rewind(agentId, "A", "conversation");
+    await h.prompt("B");
+    session.holdTurns = true;
+    const run = manager.streamAgent(agentId, "C", { clientMessageId: "C" });
+    await run.next();
+    const preview = await manager.previewRewind(agentId);
+    expect(preview.later).toBe(2);
+    await manager.undoRewind(agentId, preview.token);
+    await manager.flush();
+    const texts = await h.activeTexts();
+    expect(texts.slice(0, 5)).toEqual(["A", "reply to A", "B", "reply to B", "C"]);
+    expect(texts.filter((text) => text.startsWith("A rewind was undone"))).toHaveLength(1);
+    expect(texts[5]).toContain('Agent: "reply to B"');
+    expect(texts[5]).toContain('User: "C"');
+  });
   test("A, B, rewind B, C keeps A, stores B outside the conversation, and shows C once", async () => {
     const harness = await createConversationHarness();
     const { manager, agentId, session, backend } = harness;

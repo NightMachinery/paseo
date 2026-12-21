@@ -3649,6 +3649,13 @@ class ClaudeAgentSession implements AgentSession {
     return Array.from(commandMap.values()).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // YPaseo fork: see YPASEO.md
+  async previewRewindConversation(messageId: string): Promise<ConversationRewindCut> {
+    await this.ensureHistoryReady();
+    const target = await this.resolveConversationRewindTarget(messageId);
+    return target.kind === "fork" ? target.cut : { kind: "after", retainedMessageId: null };
+  }
+
   async revertConversation(input: { messageId: string }): Promise<ConversationRewindCut> {
     let target: ClaudeConversationRewindTarget;
     try {

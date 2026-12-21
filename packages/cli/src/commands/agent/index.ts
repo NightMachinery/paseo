@@ -1,5 +1,6 @@
 import { Command } from "commander";
 // YPaseo fork: see YPASEO.md
+import { undoRewind } from "../../ypaseo/undo-rewind.js";
 import { createUpgradeModelsCommand } from "../../ypaseo/model-upgrade.js";
 import { runModeCommand } from "./mode.js";
 import { createQueueCommand } from "./queue.js";
@@ -80,6 +81,13 @@ export function createAgentCommand(): Command {
 
   // YPaseo fork: see YPASEO.md
   agent.addCommand(createUpgradeModelsCommand());
+  addDaemonHostOption(
+    agent
+      .command("undo-rewind")
+      .description("Restore the conversation before the last rewind")
+      .argument("<id>", "Agent ID, prefix, or name")
+      .option("-y, --yes", "Confirm without prompting"),
+  ).action(withGlobalOptions(undoRewind));
   agent.addCommand(createQueueCommand());
 
   // Advanced agent commands (less common operations)

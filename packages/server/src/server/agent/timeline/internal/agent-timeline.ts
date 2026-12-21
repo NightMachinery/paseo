@@ -1,3 +1,4 @@
+import { previewRows, quoteLater } from "../../../../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
 import { randomUUID } from "node:crypto";
 import type {
   AgentMetric,
@@ -565,11 +566,85 @@ export class AgentTimeline {
     });
   }
 
+  // YPaseo fork: see YPASEO.md
+  previewRewind(
+    scope: TimelineScope,
+    messageId: string,
+    cut: ConversationRewindCut,
+    undoable: boolean,
+  ) {
+    return this.run(scope, async () => {
+      const head = await this.requireHead(scope);
+      const prompts = activeSegmentPrompts(await this.prompts(scope), head.activeSegmentStartSeq);
+      const target = prompts.find((p) => p.messageId === messageId);
+      if (!target) throw new TimelineRewindTargetError(messageId);
+      const intent = { id: "preview", messageId, targetSeq: target.seqStart, cut };
+      const from = resolveRetireFromSeq(intent, prompts);
+      if (from === null) throw new TimelineRewindBoundaryError(intent);
+      return previewRows(
+        head.epoch,
+        target.seqStart,
+        await this.backendFor(scope).readRows(scope, from),
+        undoable,
+      );
+    });
+  }
+
+  inspectUndo(scope: TimelineScope, token?: string) {
+    return this.run(scope, async () => {
+      const head = await this.requireHead(scope);
+      if (head.rewind) throw new TimelineRewindPendingError(head.rewind);
+      if (head.providerSwitch) throw new TimelineProviderSwitchPendingError(head.providerSwitch);
+      const backend = this.backendFor(scope);
+      const latest = await backend.latestRetirement(scope);
+      if (!latest?.intent.previous)
+        throw new Error("No rewind with a saved conversation is available.");
+      if (latest.seq <= head.activeSegmentStartSeq)
+        throw new Error("Cannot undo a rewind across a provider switch.");
+      // Status reads (including opening the chat) never need the text of
+      // intervening replies. Only a confirmed undo quotes them.
+      const later =
+        token === undefined
+          ? (await backend.promptRows(scope)).filter((row) => row.seqStart > latest.seq)
+          : await backend.readRows(scope, latest.seq + 1);
+      const target = latest.rows.find((r) => r.seqStart === latest.intent.targetSeq);
+      if (target?.item.type !== "user_message") throw new Error("The retired prompt is missing.");
+      const preview = previewRows(head.epoch, target.seqStart, latest.rows, true, {
+        seq: latest.seq,
+        rows: later,
+      });
+      const previous = latest.intent.previous;
+      if (token !== undefined) {
+        if (token !== preview.token)
+          throw new Error("The conversation changed. Preview undo again.");
+        await backend.setRewind(scope, {
+          id: randomUUID(),
+          targetSeq: target.seqStart,
+          messageId: latest.intent.messageId,
+          previous,
+          undoSeq: latest.seq,
+          replay: quoteLater(later),
+        });
+      }
+      return { preview, previous, text: target.item.text };
+    });
+  }
+
+  restoreRewind(scope: TimelineScope, seq: number) {
+    return this.run(scope, async () =>
+      this.track(scope, await this.backendFor(scope).restore(scope, seq)),
+    );
+  }
+
   /**
    * Opens a rewind to before the active prompt `messageId`. While it is open, `describe` reports it,
    * and a second rewind is refused until this one completes or is abandoned.
    */
-  beginRewind(scope: TimelineScope, messageId: string): Promise<TimelineRewindIntent> {
+  beginRewind(
+    scope: TimelineScope,
+    messageId: string,
+    previous?: AgentPersistenceHandle,
+  ): Promise<TimelineRewindIntent> {
     return this.run(scope, async () => {
       const head = await this.requireHead(scope);
       if (head.rewind) throw new TimelineRewindPendingError(head.rewind);
@@ -583,6 +658,7 @@ export class AgentTimeline {
         id: randomUUID(),
         messageId,
         targetSeq: target.seqStart,
+        ...(previous ? { previous } : {}), // YPaseo fork: see YPASEO.md
       };
       await this.backendFor(scope).setRewind(scope, intent);
       return intent;
@@ -807,7 +883,10 @@ function resolveRetireFromSeq(
   if (!cut) return null;
   let retireFromSeq: number | undefined;
   if (cut.kind === "at_target") {
-    retireFromSeq = intent.targetSeq;
+    // YPaseo fork: see YPASEO.md
+    const index = prompts.findIndex((prompt) => prompt.seqStart === intent.targetSeq);
+    const group = providerGroups(prompts).find((g) => g.first <= index && index <= g.last);
+    retireFromSeq = group ? prompts[group.first]?.seqStart : undefined;
   } else if (cut.retainedMessageId === null) {
     retireFromSeq = prompts[0]?.seqStart;
   } else {

@@ -227,6 +227,83 @@ function expectSameHistory(
 }
 
 describe("SQLite timeline durability", () => {
+  // YPaseo fork: see YPASEO.md
+  it("reopens every durable step of undo and restores ranges and identities atomically", async () => {
+    const file = nextTestDatabasePath();
+    let database = openTestTimelineDatabase(file);
+    let timeline = new AgentTimeline(new SqliteTimelineBackend(database));
+    async function restart() {
+      await timeline.close();
+      database.close();
+      database = openTestTimelineDatabase(file);
+      timeline = new AgentTimeline(new SqliteTimelineBackend(database));
+    }
+    await timeline.create(scope, {
+      epoch: "before",
+      entries: [
+        entry({ type: "user_message", messageId: "one", text: "first" }),
+        entry(tool("old", "running"), { turnId: "t1" }),
+        entry({ type: "assistant_message", text: "before" }),
+        entry(tool("old", "completed"), { turnId: "t1" }),
+        entry(
+          { type: "assistant_message", text: "the end" },
+          { timestamp: "2026-11-25T10:43:00.000Z" },
+        ),
+      ],
+    });
+    const old = { provider: "claude", sessionId: "session-1" };
+    const cut = { kind: "at_target" } as const;
+    expect(await timeline.previewRewind(scope, "one", cut, true)).toMatchObject({
+      minutes: 43,
+      messages: 1,
+      rows: 4,
+    });
+    const intent = await timeline.beginRewind(scope, "one", old);
+    await restart();
+    expect((await timeline.describe(scope))?.rewind?.previous).toEqual(old);
+    await timeline.recordRewindCut(scope, intent.id, cut);
+    await restart();
+    await timeline.completeRewind(scope, intent.id);
+    await restart();
+    await timeline.append(scope, [
+      entry({ type: "user_message", text: "second", messageId: "two" }),
+      entry(tool("old", "completed"), { turnId: "t2" }),
+    ]);
+    const { preview } = await timeline.inspectUndo(scope);
+    await timeline.inspectUndo(scope, preview.token);
+    await restart();
+    const pending = (await timeline.describe(scope))!.rewind!;
+    expect(pending.previous).toEqual(old);
+    expect(pending.replay).toContain("second");
+    database.write((sql) =>
+      sql.exec(
+        "CREATE TRIGGER fail_undo BEFORE DELETE ON timeline_retirements BEGIN SELECT RAISE(ABORT,'crash'); END;",
+      ),
+    );
+    await expect(timeline.restoreRewind(scope, pending.undoSeq!)).rejects.toThrow("crash");
+    await restart();
+    expect(await timeline.readRows(scope)).toHaveLength(2);
+    database.write((sql) => sql.exec("DROP TRIGGER fail_undo"));
+    await timeline.restoreRewind(scope, pending.undoSeq!);
+    await restart();
+    const page = await timeline.fetch(scope, { limit: 0 });
+    expect(page.epoch).not.toBe("before");
+    expect(page.gap).toBe(false);
+    expect(page.rows).toHaveLength(6);
+    expect(page.retirements).toEqual([]);
+    expect((await timeline.describe(scope))?.rewind?.restored).toBe(true);
+    database.read((sql) => {
+      expect(
+        sql.all("SELECT start_seq FROM timeline_source_ranges WHERE row_seq_start IS NULL"),
+      ).toEqual([{ start_seq: pending.undoSeq }]);
+      expect(
+        sql.all(
+          "SELECT identity FROM timeline_rows WHERE identity_live=1 GROUP BY identity HAVING count(*)>1",
+        ),
+      ).toEqual([]);
+      expect(sql.all("SELECT key FROM timeline_retired_keys")).toEqual([]);
+    });
+  });
   it("keeps rows, turns, metrics, provider ids, rewinds, and children across a restart", async () => {
     const file = nextTestDatabasePath();
     let database = openTestTimelineDatabase(file);

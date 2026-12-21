@@ -54,7 +54,10 @@ async function searchRewindActions(page: Page): Promise<Locator> {
 }
 
 function rewindAction(palette: Locator, name: string): Locator {
-  return palette.getByRole("button", { name: `${name} This action cannot be undone`, exact: true });
+  // YPaseo fork: see YPASEO.md
+  const hint =
+    name === "Rewind conversation" ? "Rewind to this message" : "File changes cannot be undone.";
+  return palette.getByRole("button", { name: `${name} ${hint}`, exact: true });
 }
 
 async function rewriteCachedMessageAsLegacyRow(
@@ -165,6 +168,92 @@ async function expectPendingSubmissionNotRestoredAfterReload(page: Page): Promis
 }
 
 test.describe("Rewind sheet", () => {
+  // YPaseo fork: see YPASEO.md
+  for (const width of [1280, 390]) {
+    test(`preview and undo a wider rewind at ${width}px`, async ({ page }) => {
+      test.setTimeout(120000);
+      const dir = process.env.REWIND_EVIDENCE;
+      await page.setViewportSize({ width: 1280, height: 844 });
+      const first = "Compare the two proposals.";
+      const second = "Summarize the tradeoffs.";
+      const session = await seedMockAgentWorkspace({
+        repoPrefix: "rewind-proof-",
+        title: "Review proposals",
+        initialPrompt: first,
+        featureValues: {
+          mockRewindToStart: true,
+          mockAssistantResponse: "The first option is faster. The second keeps the full history.",
+        },
+      });
+      try {
+        await openAgentRoute(page, session);
+        await expectComposerVisible(page);
+        await expectUserMessageVisible(page, first);
+        await session.client.waitForFinish(session.agentId);
+        await submitMessage(page, second);
+        await expectUserMessageVisible(page, second);
+        await session.client.waitForFinish(session.agentId);
+        await page.setViewportSize({ width, height: 844 });
+        const row = userMessage(page, second);
+        await row.getByText(second, { exact: true }).hover();
+        await row.getByTestId("rewind-menu-trigger").click({ timeout: 8000 });
+        const clip = width === 390 ? undefined : { x: 320, y: 0, width: 960, height: 844 };
+        await expect(page.getByText(/Removes 2 messages/)).toBeVisible();
+        if (dir)
+          await page.screenshot({ clip, path: `${dir}/menu-${width}.png`, animations: "disabled" });
+        await selectRewindOption(page, "Rewind conversation");
+        await expect(page.getByText(/also removes messages before/)).toBeVisible();
+        await expect(page.getByTestId("confirm-rewind")).toBeInViewport();
+        if (dir)
+          await page.screenshot({
+            clip,
+            path: `${dir}/dialog-${width}.png`,
+            animations: "disabled",
+          });
+        await page.getByTestId("confirm-rewind").click();
+        await expectUserMessageCount(page, 0);
+        await expectComposerDraft(page, second);
+        await expect(page.getByTestId("confirm-rewind")).toHaveCount(0);
+        await expect(page.getByTestId("undo-rewind")).toBeInViewport({ ratio: 1 });
+        await page.getByTestId("undo-rewind").click({ trial: true });
+        if (dir)
+          await page.screenshot({
+            clip,
+            path: `${dir}/inline-${width}.png`,
+            animations: "disabled",
+          });
+        await page.getByTestId("undo-rewind").click();
+        await expectUserMessageCount(page, 2);
+        await expectComposerDraft(page, "");
+        await expect(page.getByTestId("undo-rewind")).toHaveCount(0);
+        if (width === 1280) {
+          await userMessage(page, first).getByText(first, { exact: true }).hover();
+          await userMessage(page, first)
+            .getByTestId("rewind-menu-trigger")
+            .click({ timeout: 8000 });
+          await selectRewindOption(page, "Rewind conversation");
+          await expect(page.getByTestId("undo-rewind")).toBeVisible();
+          await submitMessageWithButton(page, "A later message.");
+          await expectUserMessageVisible(page, "A later message.");
+          await expect(page.getByTestId("undo-rewind")).toHaveCount(0);
+          await session.client.waitForFinish(session.agentId);
+          const palette = await openCommandCenter(page);
+          await selectCommandCenterTab(palette, "Actions");
+          await palette.getByRole("textbox").fill("Undo rewind");
+          await palette
+            .getByRole("button", { name: /Undo rewind Restore the conversation/ })
+            .click({ timeout: 8000 });
+          await expect(page.getByText(/1 message since then will be passed along/)).toBeVisible();
+          await page.getByTestId("confirm-rewind").click();
+          await expectUserMessageVisible(page, first);
+          await expectUserMessageVisible(page, second);
+          await expectUserMessageCount(page, 4);
+        }
+      } finally {
+        await session.cleanup();
+      }
+    });
+  }
   test("does not restore a local-only submission from the display cache", async ({ page }) => {
     await expectPendingSubmissionNotRestoredAfterReload(page);
   });
@@ -228,7 +317,7 @@ test.describe("Rewind sheet", () => {
       const rewindSheet = page.getByTestId("rewind-menu-content");
       await expect(rewindSheet).toBeVisible();
       await expect(
-        rewindSheet.getByText("This action cannot be undone", { exact: true }),
+        rewindSheet.getByText("You can undo the conversation rewind.", { exact: true }),
       ).toBeVisible();
       await selectRewindOption(page, "Rewind conversation");
 
@@ -406,7 +495,7 @@ test.describe("Rewind sheet", () => {
       const rewindSheet = page.getByTestId("rewind-menu-content");
       await expect(rewindSheet).toBeVisible();
       await expect(
-        rewindSheet.getByText("This action cannot be undone", { exact: true }),
+        rewindSheet.getByText("You can undo the conversation rewind.", { exact: true }),
       ).toBeVisible();
       await page.getByTestId("rewind-menu-conversation").click();
 

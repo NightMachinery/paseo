@@ -764,6 +764,7 @@ export class MockLoadTestAgentClient implements AgentClient {
       config,
       sessionId,
       history,
+      histories: this.sessionHistories, // YPaseo fork: see YPASEO.md
       logger: this.logger,
     });
   }
@@ -788,6 +789,7 @@ export class MockLoadTestAgentClient implements AgentClient {
       },
       sessionId: handle.sessionId,
       history,
+      histories: this.sessionHistories, // YPaseo fork: see YPASEO.md
       logger: this.logger,
     });
   }
@@ -833,11 +835,13 @@ export class MockLoadTestAgentSession implements AgentSession {
   readonly provider: AgentProvider = MOCK_LOAD_TEST_PROVIDER_ID;
   readonly capabilities = CAPABILITIES;
   readonly controls: AgentOptionControl[] = [];
-  readonly id: string;
+  id: string; // YPaseo fork: see YPASEO.md
   private readonly usageSessionKey = randomUUID();
 
   private readonly listeners = new Set<(event: AgentStreamEvent) => void>();
-  private readonly history: AgentStreamEvent[];
+  // YPaseo fork: see YPASEO.md
+  private history: AgentStreamEvent[];
+  private readonly histories?: Map<string, AgentStreamEvent[]>;
   private readonly logger?: Logger;
   private activeTurn: ActiveTurn | null = null;
   private pendingPermissions = new Map<string, AgentPermissionRequest>();
@@ -847,6 +851,7 @@ export class MockLoadTestAgentSession implements AgentSession {
   private readonly assistantResponses: string[];
   private readonly streamingAssistantResponse: string | null;
   private readonly streamingAssistantIntervalMs: number;
+  private readonly rewindToStart: boolean; // YPaseo fork: see YPASEO.md
   private readonly rewindError: string | null;
   private remainingPromptRejections: number;
   private remainingSteerFailures: number;
@@ -855,10 +860,12 @@ export class MockLoadTestAgentSession implements AgentSession {
     config: AgentSessionConfig;
     sessionId: string;
     history?: AgentStreamEvent[];
+    histories?: Map<string, AgentStreamEvent[]>; // YPaseo fork: see YPASEO.md
     logger?: Logger;
   }) {
     this.id = options.sessionId;
     this.history = options.history ?? [];
+    this.histories = options.histories; // YPaseo fork: see YPASEO.md
     this.logger = options.logger;
     this.modeId = options.config.modeId ?? MOCK_LOAD_TEST_MODE_ID;
     this.modelId = options.config.model ?? MOCK_LOAD_TEST_DEFAULT_MODEL_ID;
@@ -881,10 +888,11 @@ export class MockLoadTestAgentSession implements AgentSession {
       requestedStreamingInterval >= 1
         ? Math.min(requestedStreamingInterval, 1_000)
         : MOCK_LOAD_TEST_INTERVAL_MS;
-    this.rewindError =
-      typeof options.config.providerOptions?.mockRewindError === "string"
-        ? options.config.providerOptions.mockRewindError
-        : null;
+    // YPaseo fork: see YPASEO.md
+    const { mockRewindToStart, mockRewindError: rewindError } =
+      options.config.providerOptions ?? {};
+    this.rewindToStart = mockRewindToStart === true;
+    this.rewindError = typeof rewindError === "string" ? rewindError : null;
     const requestedPromptRejections = options.config.providerOptions?.mockPromptRejections;
     this.remainingPromptRejections =
       typeof requestedPromptRejections === "number" &&
@@ -1188,11 +1196,16 @@ export class MockLoadTestAgentSession implements AgentSession {
     this.listeners.clear();
   }
 
+  // YPaseo fork: see YPASEO.md
+  async previewRewindConversation(): Promise<ConversationRewindCut> {
+    return this.rewindToStart ? { kind: "after", retainedMessageId: null } : { kind: "at_target" };
+  }
+
   async revertConversation(input: { messageId: string }): Promise<ConversationRewindCut> {
     this.failConfiguredRewind();
     this.validateRewindTarget(input.messageId);
     this.keepHistoryBefore(input.messageId);
-    return { kind: "at_target" };
+    return this.previewRewindConversation(); // YPaseo fork: see YPASEO.md
   }
 
   async revertFiles(input: { messageId: string }): Promise<void> {
@@ -1204,7 +1217,7 @@ export class MockLoadTestAgentSession implements AgentSession {
     this.failConfiguredRewind();
     this.validateRewindTarget(input.messageId);
     this.keepHistoryBefore(input.messageId);
-    return { kind: "at_target" };
+    return this.previewRewindConversation(); // YPaseo fork: see YPASEO.md
   }
 
   async setModel(modelId: string | null): Promise<void> {
@@ -1849,13 +1862,20 @@ export class MockLoadTestAgentSession implements AgentSession {
   }
 
   private keepHistoryBefore(messageId: string): void {
-    const targetIndex = this.history.findIndex(
-      (event) =>
-        event.type === "timeline" &&
-        event.item.type === "user_message" &&
-        event.item.messageId === messageId,
-    );
-    this.history.length = targetIndex;
+    const targetIndex = this.rewindToStart
+      ? 0
+      : this.history.findIndex(
+          (event) =>
+            event.type === "timeline" &&
+            event.item.type === "user_message" &&
+            event.item.messageId === messageId,
+        );
+    // YPaseo fork: see YPASEO.md
+    if (this.histories) {
+      this.id = randomUUID();
+      this.history = this.history.slice(0, targetIndex);
+      this.histories.set(this.id, this.history);
+    } else this.history.length = targetIndex;
   }
 
   private clearTurnTimer(turn: ActiveTurn): void {

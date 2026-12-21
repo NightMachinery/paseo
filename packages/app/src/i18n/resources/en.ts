@@ -3980,3 +3980,27 @@ export type TranslationResources = TranslationResourcesBase & {
       Partial<Record<AgoPluralKey, string>>;
   };
 };
+
+// YPaseo fork: see YPASEO.md
+export const rewindCopy = {
+  undo: "Undo rewind",
+  undoQuestion: "Undo the last rewind?",
+  undoHint: "Restore the conversation and keep later messages.",
+  filesWarning: "File changes cannot be undone.",
+  reversible: "You can undo the conversation rewind.",
+  checking: "Checking how much will be removed…",
+  unavailable: "The host could not check how much will be removed. Earlier messages may be lost.",
+  earlier: "This also removes messages before the one you selected.",
+  question: "Rewind this conversation?",
+  confirm: "Rewind",
+  removes: "Removes {{messages}} and {{minutes}} of work.",
+  restores: "Restores {{messages}} and {{minutes}} of work.",
+  message_one: "{{count}} message",
+  message_other: "{{count}} messages",
+  minute_one: "{{count}} minute",
+  minute_other: "{{count}} minutes",
+  short: "less than a minute",
+  later_one: "{{count}} message since then will be passed along with the agent’s final replies.",
+  later_other: "{{count}} messages since then will be passed along with the agent’s final replies.",
+  stopped: "Any running turn will stop.",
+} as const;

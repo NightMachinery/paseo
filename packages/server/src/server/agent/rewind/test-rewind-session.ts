@@ -77,11 +77,13 @@ export class FakeRewindSession implements AgentSession {
   ): Promise<{ turnId: string }> {
     this.aborted = false;
     if (this.holdTurns) {
-      this.activeTurnId = "turn-1";
+      // YPaseo fork: see YPASEO.md
+      const turnId = `turn-${++this.promptCount}`;
+      this.activeTurnId = turnId;
       queueMicrotask(() => {
-        this.emit({ type: "turn_started", provider: this.provider, turnId: "turn-1" });
+        this.emit({ type: "turn_started", provider: this.provider, turnId });
       });
-      return { turnId: "turn-1" };
+      return { turnId };
     }
     this.promptCount += 1;
     const turnId = `turn-${this.promptCount}`;

@@ -46,6 +46,7 @@ import {
   RewindCommandCenterRegistration,
   RewindComposerRestoreProvider,
 } from "@/components/rewind";
+import { UndoRewindRow } from "@/ypaseo/undo-rewind"; // YPaseo fork: see YPASEO.md
 import { useAgentDescriptor } from "@/agent-presentation";
 import {
   useToastHost,
@@ -1325,6 +1326,8 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
   const dockContent = (
     <View style={styles.contentContainer} pointerEvents="box-none">
       {streamContent}
+      {/* YPaseo fork: see YPASEO.md */}
+      <UndoRewindRow enabled={hasAgentComposer} agentId={agentId} serverId={serverId} />
 
       {showHistorySyncError ? (
         <TimelineSyncErrorCallout isRetrying={isRetryingHistorySync} onRetry={retryTimelineSync} />

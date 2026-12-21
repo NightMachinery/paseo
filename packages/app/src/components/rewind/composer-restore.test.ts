@@ -1,3 +1,13 @@
+// YPaseo fork: see YPASEO.md
+import { createInstance } from "i18next";
+import { rewindCopy } from "@/i18n/resources/en";
+import {
+  requestConversationRewind,
+  clearRewoundText,
+  rewindConfirmation,
+  rewindSummary,
+  showUndo,
+} from "@/ypaseo/rewind";
 import { describe, expect, test } from "vitest";
 import { restoreComposerTextIfEmpty } from "./composer-restore";
 import { shouldRestoreComposerForRewindMode } from "./rewind-mode";
@@ -27,5 +37,103 @@ describe("shouldRestoreComposerForRewindMode", () => {
     expect(shouldRestoreComposerForRewindMode("conversation")).toBe(true);
     expect(shouldRestoreComposerForRewindMode("files")).toBe(false);
     expect(shouldRestoreComposerForRewindMode("both")).toBe(true);
+  });
+});
+
+// YPaseo fork: see YPASEO.md
+describe("conversation rewind preview", () => {
+  const preview = {
+    messages: 27,
+    minutes: 43,
+    rows: 100,
+    earlier: true,
+    later: 0,
+    token: "test",
+    undoable: true,
+  };
+  test("explains earlier cuts and asks for an unavailable preview only for conversation modes", async () => {
+    const i18n = createInstance();
+    const t = await i18n.init({
+      lng: "en",
+      resources: { en: { translation: { rewind: rewindCopy } } },
+    });
+    expect(rewindSummary(t, preview)).toBe("Removes 27 messages and 43 minutes of work.");
+    expect(rewindConfirmation(t, "conversation", preview)).toContain("before the one you selected");
+    expect(rewindConfirmation(t, "conversation", { ...preview, earlier: false })).toBeNull();
+    expect(rewindConfirmation(t, "both", preview)).toContain("File changes cannot be undone.");
+    expect(rewindConfirmation(t, "conversation", null)).toContain("could not check");
+    expect(rewindConfirmation(t, "files", null)).toBeNull();
+  });
+  test.each([true, false])(
+    "asks again with the wider count before a retry, consent %s",
+    async (consent) => {
+      const t = await createInstance().init({
+        lng: "en",
+        resources: { en: { translation: { rewind: rewindCopy } } },
+      });
+      const calls: string[] = [];
+      const questions: string[] = [];
+      const applied = await requestConversationRewind({
+        t,
+        agentId: "agent",
+        messageId: "message",
+        mode: "conversation",
+        preview: { ...preview, earlier: false, messages: 1, token: "exact" },
+        confirm: async (message) => {
+          questions.push(message);
+          return consent;
+        },
+        client: {
+          previewRewind: async () => preview,
+          rewindAgent: async (agentId, _target, _mode, token) => {
+            calls.push(token!);
+            if (calls.length === 1)
+              throw Object.assign(new Error("refused"), { name: "RewindWiderCutError" });
+            return { requestId: "request", agentId, ok: true, error: null };
+          },
+        },
+      });
+      expect(applied).toBe(consent);
+      expect(calls).toEqual(consent ? ["exact", "test"] : ["exact"]);
+      expect(questions).toEqual([expect.stringContaining("27 messages")]);
+    },
+  );
+  test("a plain provider refusal never offers a wider cut", async () => {
+    const t = await createInstance().init({
+      lng: "en",
+      resources: { en: { translation: { rewind: rewindCopy } } },
+    });
+    await expect(
+      requestConversationRewind({
+        t,
+        agentId: "agent",
+        messageId: "message",
+        mode: "conversation",
+        preview: { ...preview, earlier: false },
+        confirm: async () => {
+          throw new Error("unexpected confirmation");
+        },
+        client: {
+          previewRewind: async () => {
+            throw new Error("unexpected preview");
+          },
+          rewindAgent: async () => {
+            throw new Error("missing transcript");
+          },
+        },
+      }),
+    ).rejects.toThrow("missing transcript");
+  });
+  test("inline undo expires on a later prompt", () => {
+    expect(showUndo(preview)).toBe(true);
+    expect(showUndo({ ...preview, later: 1 })).toBe(false);
+    expect(showUndo({ ...preview, undoable: false })).toBe(false);
+    expect(showUndo(undefined)).toBe(false);
+  });
+  test("only clears the unedited text put there by this rewind", () => {
+    expect(clearRewoundText("B", "B", "B")).toBe(true);
+    expect(clearRewoundText("B", null, "B")).toBe(false);
+    expect(clearRewoundText("B changed", "B", "B")).toBe(false);
+    expect(clearRewoundText("B", "B", "A")).toBe(false);
   });
 });

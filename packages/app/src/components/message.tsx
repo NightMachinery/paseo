@@ -592,6 +592,10 @@ export const UserMessage = memo(function UserMessage({
             </Text>
             {capabilities && isRewindableMessage(messageId, message) ? (
               <RewindMenu
+                // YPaseo fork: see YPASEO.md
+                serverId={serverId}
+                agentId={agentId}
+                messageId={messageId}
                 capabilities={capabilities}
                 isPending={rewindMutation.isPending}
                 rewoundText={message}

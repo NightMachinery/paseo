@@ -16,14 +16,19 @@ export class RewindCapabilityError extends RewindNotAppliedError {
 
 export async function invokeRewindCapability(
   session: AgentSession,
-  input: { messageId: string; mode: RewindMode },
+  input: { messageId: string; mode: RewindMode; allowWiderCut?: boolean }, // YPaseo fork: see YPASEO.md
 ): Promise<ConversationRewindResult | void> {
   switch (input.mode) {
-    case "conversation":
+    case "conversation": {
       if (!session.capabilities.supportsRewindConversation || !session.revertConversation) {
         throw new RewindCapabilityError(input.mode);
       }
-      return session.revertConversation({ messageId: input.messageId });
+      // YPaseo fork: see YPASEO.md
+      return session.revertConversation({
+        messageId: input.messageId,
+        allowWiderCut: input.allowWiderCut === true,
+      });
+    }
     case "files":
       if (!session.capabilities.supportsRewindFiles || !session.revertFiles) {
         throw new RewindCapabilityError(input.mode);

@@ -85,6 +85,11 @@ export interface TimelineProviderSwitchIntent {
  * rewind and only the local commit is outstanding.
  */
 export interface TimelineRewindIntent {
+  // YPaseo fork: see YPASEO.md
+  previous?: AgentPersistenceHandle;
+  undoSeq?: number;
+  replay?: string;
+  restored?: boolean;
   id: string;
   /** The rewound prompt's `messageId`. */
   messageId: string;
@@ -124,6 +129,14 @@ export interface TimelineBackendAppendResult {
   head: TimelineHead;
 }
 
+// YPaseo fork: see YPASEO.md
+export interface StoredRetirement {
+  seq: number;
+  intent: TimelineRewindIntent;
+  childIds: string[];
+  rows: ProjectedTimelineRow[];
+}
+
 export interface TimelineBackendRetireResult {
   retirement: TimelineRetirement;
   /** The rows that left the active conversation. They stay stored. */
@@ -147,6 +160,9 @@ export type MaybePromise<T> = T | Promise<T>;
  * see a backend.
  */
 export interface AgentTimelineBackend {
+  // YPaseo fork: see YPASEO.md
+  latestRetirement(scope: TimelineScope): MaybePromise<StoredRetirement | null>;
+  restore(scope: TimelineScope, seq: number): MaybePromise<TimelineHead>;
   create(scope: TimelineScope, seed: TimelineSeed): MaybePromise<TimelineHead>;
   /** Deleting a root scope deletes every child scope of the agent too, retired ones included. */
   delete(scope: TimelineScope): MaybePromise<void>;
@@ -211,7 +227,7 @@ export interface AgentTimelineBackend {
     scope: TimelineScope,
     options: AgentTimelineFetchOptions,
   ): MaybePromise<AgentTimelineFetchResult>;
-  readRows(scope: TimelineScope): MaybePromise<ProjectedTimelineRow[]>;
+  readRows(scope: TimelineScope, fromSeq?: number): MaybePromise<ProjectedTimelineRow[]>;
   lastItem(scope: TimelineScope): MaybePromise<AgentTimelineItem | null>;
   /** The trailing run of assistant messages joined, skipping later non-assistant rows. */
   lastAssistantMessage(scope: TimelineScope): MaybePromise<string | null>;

@@ -34,6 +34,7 @@ import type {
   TimelineProviderSwitchIntent,
   TimelineRewindIntent,
   TimelineScope,
+  StoredRetirement, // YPaseo fork: see YPASEO.md
   TimelineSeed,
 } from "./backend.js";
 import { UnknownTimelineError } from "./backend.js";
@@ -141,6 +142,8 @@ export const timelineSchema: SchemaModule = {
   migrations: [
     { up: (sql) => sql.exec(SCHEMA_V1) },
     { breaking: true, up: (sql) => sql.exec(SCHEMA_V2) },
+    // YPaseo fork: see YPASEO.md
+    { up: (sql) => sql.exec("ALTER TABLE timeline_retirements ADD COLUMN undo TEXT") },
   ],
 };
 
@@ -378,6 +381,15 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
           subagentId,
         );
       }
+      // YPaseo fork: see YPASEO.md
+      const intent = describe(record).rewind;
+      if (intent?.previous)
+        sql.run(
+          "UPDATE timeline_retirements SET undo=? WHERE scope_id=? AND seq=?",
+          JSON.stringify({ intent, childIds: retiredChildIds }),
+          record.id,
+          retirement.seq,
+        );
       record.next_seq = retirement.seq + 1;
       if (record.min_seq === 0) record.min_seq = retirement.seq;
       record.retirement_count += 1;
@@ -481,8 +493,10 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
     });
   }
 
-  readRows(scope: TimelineScope): ProjectedTimelineRow[] {
-    return this.database.read((sql) => readActiveRows(sql, requireScope(sql, scope).id, {}));
+  readRows(scope: TimelineScope, fromSeq?: number): ProjectedTimelineRow[] {
+    return this.database.read((sql) =>
+      readActiveRows(sql, requireScope(sql, scope).id, { fromSeq }),
+    );
   }
 
   lastItem(scope: TimelineScope): AgentTimelineItem | null {
@@ -522,6 +536,83 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
     });
   }
 
+  // YPaseo fork: see YPASEO.md
+  latestRetirement(scope: TimelineScope) {
+    return this.database.read((sql) => readRetirement(sql, requireScope(sql, scope).id));
+  }
+
+  restore(scope: TimelineScope, seq: number) {
+    return this.database.write((sql) => {
+      const record = requireScope(sql, scope);
+      const id = record.id;
+      const latest = readRetirement(sql, id);
+      if (!latest || latest.seq !== seq || describe(record).rewind?.undoSeq !== seq)
+        throw new Error("Rewind changed");
+      const identities = new Map<string, number>();
+      for (const row of latest.rows) {
+        for (const range of row.sourceSeqRanges) {
+          sql.run(
+            "UPDATE timeline_source_ranges SET row_seq_start=? WHERE scope_id=? AND row_seq_start IS NULL AND start_seq>=? AND end_seq<=?",
+            row.seqStart,
+            id,
+            range.startSeq,
+            range.endSeq,
+          );
+        }
+        const identity = timelineItemIdentity(row.item);
+        if (identity !== null) identities.set(identity, row.seqStart);
+        if (row.item.type === "tool_call")
+          sql.run(
+            "DELETE FROM timeline_retired_keys WHERE scope_id=? AND kind='identity' AND key=?",
+            id,
+            row.item.callId,
+          );
+        if (row.turnId !== undefined)
+          sql.run(
+            "DELETE FROM timeline_retired_keys WHERE scope_id=? AND kind='turn' AND key=?",
+            id,
+            row.turnId,
+          );
+      }
+      sql.run(
+        "UPDATE timeline_rows SET retired_by=NULL WHERE scope_id=? AND retired_by=?",
+        id,
+        seq,
+      );
+      for (const [identity, anchor] of identities) {
+        sql.run(
+          "UPDATE timeline_rows SET identity_live=1 WHERE scope_id=? AND seq_start=? AND NOT EXISTS (SELECT 1 FROM timeline_rows WHERE scope_id=? AND identity=? AND identity_live=1)",
+          id,
+          anchor,
+          id,
+          identity,
+        );
+      }
+      for (const child of latest.childIds)
+        sql.run(
+          "UPDATE timeline_scopes SET child_retired=0 WHERE agent_id=? AND subagent_id=?",
+          scope.agentId,
+          child,
+        );
+      // The retirement's own source range stays covered without an active row.
+      sql.run("DELETE FROM timeline_retirements WHERE scope_id=? AND seq=?", id, seq);
+      record.retirement_count--;
+      record.active_count += latest.rows.length;
+      record.active_max_seq_end = activeMaxSeqEnd(sql, id);
+      record.epoch = randomUUID();
+      const pending = describe(record).rewind;
+      record.rewind = pending?.replay ? JSON.stringify({ ...pending, restored: true }) : null;
+      saveScopeCounters(sql, record);
+      sql.run(
+        "UPDATE timeline_scopes SET epoch=?,rewind=? WHERE id=?",
+        record.epoch,
+        record.rewind,
+        id,
+      );
+      return describe(record);
+    });
+  }
+
   /** Retired rows, oldest retirement first. Not part of the backend contract; tests read it. */
   retiredRows(scope: TimelineScope): ProjectedTimelineRow[] {
     return this.database.read((sql) => {
@@ -535,6 +626,27 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
         .map((record) => withText(sql, id, parseRow(record)));
     });
   }
+}
+
+// YPaseo fork: see YPASEO.md
+function readRetirement(sql: ReadSql, id: number): StoredRetirement | null {
+  const latest = sql.get<{ seq: number; undo: string | null }>(
+    "SELECT seq,undo FROM timeline_retirements WHERE scope_id=? ORDER BY seq DESC LIMIT 1",
+    id,
+  );
+  if (!latest?.undo) return null;
+  const { intent, childIds } = JSON.parse(latest.undo) as Pick<
+    StoredRetirement,
+    "intent" | "childIds"
+  >;
+  const rows = sql
+    .all<RowRecord>(
+      "SELECT seq_start,item_type,row FROM timeline_rows WHERE scope_id=? AND retired_by=? ORDER BY seq_start",
+      id,
+      latest.seq,
+    )
+    .map(parseRow);
+  return { seq: latest.seq, intent, childIds, rows };
 }
 
 function describe(record: ScopeRecord): TimelineHead {

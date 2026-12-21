@@ -227,6 +227,10 @@ rejected it; changing steer-event ordering would also put new assistant output b
 
 ## Rewind retires rows
 
+<!-- YPaseo fork: see YPASEO.md -->
+
+See [Preview and undo a rewind](ypaseo-rewind-undo.md) for fork recovery.
+
 A conversation rewind commits a retirement `{ seq, retireFromSeq }`: active rows anchored in
 `[retireFromSeq, seq)` leave the conversation, and `seq` is the retirement's own position in the
 sequence. The provider children spawned by retired tool calls, and their descendants, are retired
