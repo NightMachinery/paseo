@@ -119,6 +119,11 @@ import {
 } from "./codex/app-server-transport.js";
 import { codexAppServerStartup } from "./codex/app-server-startup.js";
 import {
+  CodexRewindPrefixes,
+  type CodexRewindPrefix,
+  withRewindPrefixes,
+} from "./codex/rewind-prefix.js";
+import {
   type CodexUserMessageTurnIndex,
   previewCodexRewind,
   revertCodexConversation,
@@ -2416,6 +2421,7 @@ async function loadCodexThreadHistoryTimeline(params: {
   threadId: string;
   cwd: string | null;
   readLatestTurn?: boolean;
+  prefixes?: readonly CodexRewindPrefix[];
 }): Promise<CodexThreadHistoryProjection> {
   const timeline: PersistedTimelineEntry[] = [];
   const subAgentsByThreadId = new Map<string, HistoricalCodexSubAgent>();
@@ -2426,14 +2432,19 @@ async function loadCodexThreadHistoryTimeline(params: {
     });
     status = history.status;
     await projectCodexThreadHistory(
-      { cwd: params.cwd, rows: history.rows },
+      {
+        cwd: params.cwd,
+        rows: params.prefixes?.length
+          ? withRewindPrefixes(params.client, history.rows, params.prefixes)
+          : history.rows,
+      },
       {
         timeline,
         subAgentsByThreadId,
       },
     );
   } catch (error) {
-    if (!(error instanceof CodexThreadHistoryTooLargeError)) throw error;
+    if (params.prefixes?.length || !(error instanceof CodexThreadHistoryTooLargeError)) throw error;
     // The session stays usable; the row says why the history stops here.
     timeline.push({ item: { type: "notification", level: "warning", message: error.message } });
   }
@@ -3972,6 +3983,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   private historySubagentEvents: AgentStreamEvent[] | null = null;
   // A resumed thread's earlier turns and sub-agents are known only after reading its history.
   private historyIndexed = true;
+  private rewindPrefixes: CodexRewindPrefix[];
   private pendingPermissions = new Map<string, AgentPermissionRequest>();
   private mcpElicitationPermissionIds = new Map<number, string>();
   private pendingPermissionHandlers = new Map<string, CodexPendingPermissionHandler>();
@@ -4098,6 +4110,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     );
     this.harnessEnvironment = deps.environment ?? buildCodexAppServerEnv();
     this.asyncQuestions = new CodexAsyncQuestions(resumeHandle?.metadata?.asyncQuestions);
+    this.rewindPrefixes = CodexRewindPrefixes.parse(resumeHandle?.metadata?.codexRewindPrefixes);
     this.codexHome = deps.codexHome ?? resolveCodexHomeDir(process.env);
     this.config.thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
     this.requestedServiceTier = readCodexServiceTier(this.providerOptions);
@@ -4579,7 +4592,13 @@ export class CodexAppServerAgentSession implements AgentSession {
   }
 
   private async readArchivedHistory(): Promise<CodexThreadHistory> {
-    const { client } = await codexAppServerStartup.start({
+    return this.withHistoryClient((client) => this.readThreadHistory(client));
+  }
+
+  private async withHistoryClient<T>(
+    read: (client: CodexAppServerClient, rollbackAvailable: boolean) => Promise<T>,
+  ): Promise<T> {
+    const { client, initialized } = await codexAppServerStartup.start({
       stateDirKey: codexStartupStateDirKey(this.harnessEnvironment),
       spawn: this.spawnAppServer,
       createClient: (child) =>
@@ -4589,7 +4608,10 @@ export class CodexAppServerAgentSession implements AgentSession {
       signal: this.startupAbort.signal,
     });
     try {
-      return await this.readThreadHistory(client);
+      return await read(
+        client,
+        codexServerHasThreadRollback(toObjectRecord(initialized)?.userAgent),
+      );
     } finally {
       await client.dispose();
     }
@@ -4599,15 +4621,19 @@ export class CodexAppServerAgentSession implements AgentSession {
   // sub-agent routes. The caller owns the returned history; nothing retains it.
   private async readThreadHistory(
     client: CodexAppServerClientLike | null,
+    prepared?: CodexThreadHistoryProjection,
   ): Promise<CodexThreadHistory> {
     if (!client || !this.currentThreadId) {
       return { timeline: [], providerSubagentEvents: [] };
     }
-    const { timeline, subAgentRoutes } = await loadCodexThreadHistoryTimeline({
-      client,
-      threadId: this.currentThreadId,
-      cwd: this.config.cwd ?? null,
-    });
+    const { timeline, subAgentRoutes } =
+      prepared ??
+      (await loadCodexThreadHistoryTimeline({
+        client,
+        prefixes: this.rewindPrefixes,
+        threadId: this.currentThreadId,
+        cwd: this.config.cwd ?? null,
+      }));
     this.subAgentCallsByCallId.clear();
     this.subAgentCallIdByChildThreadId.clear();
     this.pendingSubAgentNotificationsByThreadId.clear();
@@ -5760,6 +5786,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         systemPrompt: this.config.systemPrompt,
         mcpServers: this.config.mcpServers,
         asyncQuestions: this.asyncQuestions.serialize(),
+        ...(this.rewindPrefixes.length ? { codexRewindPrefixes: this.rewindPrefixes } : {}),
         ...(this.instructionSnapshot.describe(threadId)
           ? { paseoInstructionReceipt: this.instructionSnapshot.describe(threadId) }
           : {}),
@@ -5774,16 +5801,21 @@ export class CodexAppServerAgentSession implements AgentSession {
   }
 
   async previewRewindConversation(messageId: string): Promise<ConversationRewindCut> {
-    await this.connect();
-    if (!this.client) throw new Error("Codex client is not initialized");
-    await this.ensureHistoryIndexed();
-    return previewCodexRewind({
-      client: this.client,
-      threadId: this.currentThreadId,
-      messageId,
-      userMessageTurns: this.codexUserMessageTurns(),
-      threadRollbackAvailable: this.threadRollbackAvailable,
-    });
+    const preview = async (client: CodexAppServerClient, threadRollbackAvailable: boolean) => {
+      if (!this.historyIndexed) await this.readThreadHistory(client);
+      return previewCodexRewind({
+        client,
+        threadId: this.currentThreadId,
+        messageId,
+        userMessageTurns: this.codexUserMessageTurns(),
+        prefixes: this.rewindPrefixes,
+        threadRollbackAvailable,
+      });
+    };
+    // Connecting a dormant session resumes the thread and can inject instructions.
+    return this.client
+      ? preview(this.client, this.threadRollbackAvailable)
+      : this.withHistoryClient(preview);
   }
 
   async revertConversation(input: { messageId: string }): Promise<ConversationRewindResult> {
@@ -5810,6 +5842,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     // continues the fork.
     let failure: unknown = null;
     let cut: ConversationRewindCut | null = null;
+    let prepared: CodexThreadHistoryProjection | undefined;
     try {
       cut = await revertCodexConversation({
         client,
@@ -5821,22 +5854,50 @@ export class CodexAppServerAgentSession implements AgentSession {
         config: this.buildCodexInnerConfig(),
         developerInstructions: this.threadDeveloperInstructions(),
         userMessageTurns: this.codexUserMessageTurns(),
+        prefixes: this.rewindPrefixes,
         threadRollbackAvailable: this.threadRollbackAvailable,
-        setThreadId: async (threadId) => {
+        onReplayFailure: () =>
+          this.logger.warn(
+            "Codex rewind prefix could not be verified, retrying at the turn boundary",
+          ),
+        setThreadId: async (threadId, prefixes, expectedPromptCount) => {
+          prepared = prefixes.length
+            ? await loadCodexThreadHistoryTimeline({
+                client,
+                threadId,
+                prefixes,
+                cwd: this.config.cwd ?? null,
+              })
+            : undefined;
+          if (prepared && expectedPromptCount !== undefined) {
+            const ids = prepared.timeline.flatMap(({ item }) =>
+              item.type === "user_message" ? [item.messageId] : [],
+            );
+            if (
+              ids.length !== expectedPromptCount ||
+              ids.some((id, i) => id !== this.userMessageTurnIds[i])
+            ) {
+              throw new Error("Codex rewind changed the retained prompts");
+            }
+          }
           await this.instructionSnapshot.apply(
             threadId,
             client.request.bind(client),
             this.supportsInstructionSnapshots,
           );
           this.currentThreadId = threadId;
+          this.rewindPrefixes = prefixes;
           // Codex writes a forked thread's rollout when it forks it, even before any turn.
           this.savedThreadId = threadId;
           this.cachedRuntimeInfo = null;
-          this.stagedHistory = await this.readThreadHistory(client);
-          this.reconcileAsyncQuestionsAfterRewind(this.stagedHistory.timeline);
+          this.stagedHistory = null;
+          this.historyIndexed = false;
         },
       });
+      this.stagedHistory = await this.readThreadHistory(client, prepared);
+      this.reconcileAsyncQuestionsAfterRewind(this.stagedHistory.timeline);
     } catch (error) {
+      cut = null;
       failure = error;
     }
     if (this.currentThreadId === threadBefore) {
