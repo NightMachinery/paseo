@@ -148,6 +148,15 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Candidate for upstream. Drop when upstream confirms wider cuts and restores
   conversation rewinds with later messages intact.
 
+- **Prompts sent during a rewind.** From the moment a rewind or an undo is
+  requested, a new prompt waits for it to end and joins the conversation it
+  leaves. Stop and reload wait too. Without this, a prompt could start in the
+  old conversation and vanish from the chat and from the agent's memory. The
+  gate is `packages/server/src/ypaseo/rewind-gate.ts`, called from
+  `agent-manager.ts`. Tests: `agent/rewind/rewind-prompt-race.test.ts`.
+  Candidate for upstream, not yet proposed. Drop when upstream makes prompts
+  wait for a rewind.
+
 - **Rewind across a queued batch.** Keep every prompt and the reply when the
   provider retains a batch. Recovery compares one provider ID per batch in
   `timeline/internal/agent-timeline.ts`. Candidate for upstream. Drop when

@@ -9,6 +9,10 @@ the cut changes, open the menu again to review it. The daemon checks this
 before stopping the turn. If the provider then refuses an exact rewind,
 the turn stays stopped even if you decline a wider cut.
 
+A message sent after you start the rewind, or an undo, waits for it to end.
+It then goes to the conversation that is left. Stop also waits, because
+interrupting a rewind halfway could lose the next message.
+
 Choose **Undo rewind** above the composer before sending another prompt.
 Later, use **Undo rewind** in the command center or run
 `paseo agent undo-rewind <id>`. Confirm after reading the restored count.

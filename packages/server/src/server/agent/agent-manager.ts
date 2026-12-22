@@ -17,6 +17,7 @@ import {
   reversibleHandle,
   verifyUndoSession,
 } from "../../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
+import { RewindGates, type RewindGate } from "../../ypaseo/rewind-gate.js"; // YPaseo fork: see YPASEO.md
 import { TimelineProjection } from "./timeline-projection.js";
 import { lastAssistantMessageText } from "./assistant-message.js";
 // YPaseo fork: see YPASEO.md
@@ -1279,6 +1280,7 @@ export class AgentManager {
   private readonly foregroundMutationTails = new Map<string, Promise<void>>();
   private readonly replacementMutationTails = new Map<string, Promise<void>>();
   private readonly runs = new AgentRunState();
+  private readonly rewindGates = new RewindGates(); // YPaseo fork: see YPASEO.md
   private readonly sessionsWithFailedModeRestore = new WeakSet<AgentSession>();
   private readonly subscribers = new Set<SubscriptionRecord>();
   private readonly stopListeners = new Set<(agentId: string) => void>();
@@ -1749,7 +1751,8 @@ export class AgentManager {
       agent.lifecycle === "running" ||
       agent.pendingReplacement ||
       Boolean(agent.activeForegroundTurnId) ||
-      this.runs.hasRun(agentId)
+      this.runs.hasRun(agentId) ||
+      this.rewindGates.holdsRun(agentId) // YPaseo fork: see YPASEO.md
     );
   }
 
@@ -4767,6 +4770,7 @@ export class AgentManager {
     options?: AgentPromptSubmissionOptions,
     onAccepted?: () => void | Promise<void>,
   ): Promise<boolean> {
+    await this.rewindGates.waitUntilOpen(agentId); // YPaseo fork: see YPASEO.md
     const agent = await this.findOutOfBandRecipient(agentId);
     if (!agent || this.sessionsWithFailedModeRestore.has(agent.session)) return false;
     // Providers parse slash commands from the raw text, so a command another agent sent
@@ -5464,6 +5468,7 @@ export class AgentManager {
       existingAgent.activeForegroundTurnId ||
       (existingAgent.pendingReplacement && !isReplacement) ||
       this.runs.hasRun(agentId) ||
+      this.rewindGates.holdsRun(agentId) || // YPaseo fork: see YPASEO.md
       this.hasOtherProviderSwitchReservation(agentId, switchReservationToken)
     ) {
       this.logger.trace(
@@ -5572,6 +5577,7 @@ export class AgentManager {
     prompt: AgentPromptInput,
     options?: AgentPromptSteerOptions,
   ): Promise<SteerResult> {
+    await this.rewindGates.waitUntilOpen(agentId); // YPaseo fork: see YPASEO.md
     const agent = this.requireSessionAgent(agentId);
     refuseUnacceptedAudio(agent.session, prompt);
     const expectedTurnId = agent.activeForegroundTurnId ?? agent.activeTurnId;
@@ -5610,6 +5616,8 @@ export class AgentManager {
     promptStart?: ForegroundPromptStart,
   ): Promise<ActiveTurnSteerDispatchResult> {
     const allowReplace = options?.allowReplace ?? true;
+    // YPaseo fork: see YPASEO.md. A steer into the turn a rewind is about to stop would be lost.
+    await this.rewindGates.waitUntilOpen(agentId);
     // A turn that is still starting has no id to steer yet. Replacing it would drop its
     // prompt, so wait until it is accepted (or fails) and steer the turn it became.
     await this.runs.waitForForegroundStart(agentId);
@@ -5780,7 +5788,10 @@ export class AgentManager {
   ): Promise<AsyncGenerator<AgentStreamEvent>> {
     let stalledStart: PendingForegroundRun | null = null;
     for (;;) {
+      await this.rewindGates.waitUntilOpen(agentId); // YPaseo fork: see YPASEO.md
       const admission = await this.runForegroundMutation(agentId, async () => {
+        // YPaseo fork: see YPASEO.md. A rewind that began while this send waited for the lane.
+        if (this.rewindGates.isClosed(agentId)) return { status: "rewinding" as const };
         // Resolve the agent inside the lane: a reload while this send waited replaces it.
         const agent = this.requireSessionAgent(agentId);
         // A run that is still starting has no turn to interrupt yet. Canceling it would drop
@@ -5824,6 +5835,7 @@ export class AgentManager {
       if (admission.status === "reserved") {
         return admission.iterator;
       }
+      if (admission.status === "rewinding") continue; // YPaseo fork: see YPASEO.md
       const started = await this.waitWithTimeout({
         operation: Promise.race([admission.run.turnStartedPromise, admission.run.settledPromise]),
         timeoutMs: Math.min(
@@ -6026,10 +6038,17 @@ export class AgentManager {
   private async cancelRun(
     agentId: string,
     cause: RunCancellationCause,
+    onSettled?: () => void, // YPaseo fork: see YPASEO.md
   ): Promise<AgentRunCancellationResult> {
-    const cancellation = this.runForegroundMutation(agentId, () => {
+    // YPaseo fork: see YPASEO.md. A rewind has no turn to stop, and freeing its slot early would
+    // let a prompt start in the conversation the rewind is about to leave.
+    if (cause !== "rewind" && this.rewindGates.holdsRun(agentId))
+      await this.rewindGates.waitUntilRunReleased(agentId);
+    const cancellation = this.runForegroundMutation(agentId, async () => {
       this.requireSessionAgent(agentId).pendingReplacement = false;
-      return this.cancelAgentRunNow(agentId, cause);
+      const result = await this.cancelAgentRunNow(agentId, cause);
+      if (result.status !== "refused") onSettled?.();
+      return result;
     });
     this.pendingCancellations.set(agentId, cancellation);
     try {
@@ -6139,8 +6158,9 @@ export class AgentManager {
   private async cancelAgentRunBefore(
     agentId: string,
     action: "reload" | "rewind" | "switch",
+    onSettled?: () => void, // YPaseo fork: see YPASEO.md
   ): Promise<void> {
-    const result = await this.cancelRun(agentId, action);
+    const result = await this.cancelRun(agentId, action, onSettled);
     if (result.status === "refused") {
       throw new AgentRunCancellationError(agentId, action);
     }
@@ -6204,6 +6224,10 @@ export class AgentManager {
   }
 
   async undoRewind(agentId: string, token: string) {
+    return this.rewindGates.run(agentId, () => this.undoRewindGated(agentId, token));
+  }
+
+  private async undoRewindGated(agentId: string, token: string) {
     return this.trackAgentRegistrationOperation(
       this.runLifecycleMutation(agentId, async () => {
         const scope = { agentId };
@@ -6332,6 +6356,20 @@ export class AgentManager {
     mode: RewindMode,
     confirmation?: string,
   ): Promise<void> {
+    // YPaseo fork: see YPASEO.md. Prompts sent from here on wait and join the rewound conversation.
+    return this.rewindGates.run(agentId, (gate) =>
+      this.rewindGated({ agentId, messageId, mode, confirmation, gate }),
+    );
+  }
+
+  private async rewindGated(input: {
+    agentId: string;
+    messageId: string;
+    mode: RewindMode;
+    confirmation?: string;
+    gate: RewindGate;
+  }): Promise<void> {
+    const { agentId, messageId, mode, confirmation, gate } = input;
     let agent = this.requireSessionAgent(agentId);
     if (this.historySessions.has(agent.session)) {
       agent = await this.ensureInteractiveSession(agentId);
@@ -6348,6 +6386,8 @@ export class AgentManager {
     let intent: TimelineRewindIntent | null = null;
     try {
       await this.reconcilePendingProviderSwitch(agentId);
+      // After the lifecycle lane, where a reload may be waiting for this run to be released.
+      gate.holdRun();
       agent = this.requireSessionAgent(agentId);
       if (mode !== "files") await this.settleOpenRewind(agent, { judge: false });
       else await this.timeline.assertRewindTargetInActiveSegment(scope, messageId);
@@ -6363,10 +6403,12 @@ export class AgentManager {
       // check the final provider boundary again with the foreground slot held.
       if (!lock) {
         if (intent) await this.checkRewindConsent(agent, intent, providerMessageId, confirmation);
-        const running = this.hasInFlightRun(agentId);
-        await this.cancelAgentRunBefore(agentId, "rewind");
+        const running = this.runs.hasRun(agentId) || agent.lifecycle === "running";
+        // Taken in the lane that stopped the turn, so nothing starts between the two.
+        await this.cancelAgentRunBefore(agentId, "rewind", () => {
+          lock = this.runs.createPendingRun(agentId);
+        });
         stopped = running;
-        lock = this.runs.createPendingRun(agentId);
       }
       if (intent)
         allowWiderCut = await this.checkRewindConsent(
@@ -6377,6 +6419,7 @@ export class AgentManager {
         );
     } catch (error) {
       if (lock) this.runs.settleForegroundRun(agentId, lock.token);
+      gate.releaseRun();
       if (intent) await this.timeline.abandonRewind(scope, intent.id);
       if (stopped) throw new RewindStoppedError(error);
       throw error;
@@ -6400,7 +6443,8 @@ export class AgentManager {
           await this.persistRewoundSession(agent);
         }
       } finally {
-        this.runs.settleForegroundRun(agentId, lock.token);
+        if (lock) this.runs.settleForegroundRun(agentId, lock.token);
+        gate.releaseRun();
       }
       // Reloading takes the agent's lifecycle lane, so it runs after the rewind releases the run.
       if (outcome === "unreported") await this.settleUnreportedRewind(agent);
