@@ -4853,7 +4853,9 @@ export class Session {
       const updated = await this.workspaceRegistry.update(workspaceId, (existing) => ({
         ...existing,
         pinnedAt: nextPinnedAt,
-        pinnedSortKey: undefined,
+        // YPaseo fork: see YPASEO.md (Shared pinned workspace order). Unpinning keeps the place,
+        // which is the pin time until someone drags, so pinning again puts the workspace back.
+        pinnedSortKey: existing.pinnedSortKey ?? existing.pinnedAt ?? undefined,
         updatedAt,
       }));
       if (!updated) {

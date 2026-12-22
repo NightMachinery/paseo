@@ -407,6 +407,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `workspace-header-pin`; related Discussion #8644); drop when upstream merges it.
 - **Shared pinned workspace order.** Sort keys follow each workspace across clients and put pins
   from different hosts in the same order. The daemon converts existing host ranks on load.
+  Unpinning keeps the key, so pinning again restores the place (the fork only; #10204 puts it on
+  top). Archiving still clears it.
   Upstream [#10204](https://github.com/getpaseo/paseo/pull/10204). Drop the shared implementation
   when it merges and keep the fork migration while earlier YPaseo data can still be opened.
 - **Workspace tabs follow the host across clients.** The daemon shares open

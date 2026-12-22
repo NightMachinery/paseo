@@ -8592,7 +8592,7 @@ test("workspace.pin.set.request stores the pin timestamp and emits an updated de
   });
 });
 
-test("a sort key update reaches a second session and re-pinning clears the key", async () => {
+test("a sort key update reaches a second session and re-pinning restores the place", async () => {
   const paseoHome = mkdtempSync(path.join(tmpdir(), "paseo-pin-order-"));
   const logger = createTestLogger();
   const projectRegistry = new FileBackedProjectRegistry(
@@ -8629,7 +8629,7 @@ test("a sort key update reaches a second session and re-pinning clears the key",
         updatedAt: pinnedAt,
       }),
     );
-    for (const workspaceId of ["ws-first", "ws-second"]) {
+    for (const workspaceId of ["ws-first", "ws-second", "ws-never-dragged", "ws-new"]) {
       await workspaceRegistry.upsert(
         createPersistedWorkspaceRecord({
           workspaceId,
@@ -8639,7 +8639,7 @@ test("a sort key update reaches a second session and re-pinning clears the key",
           displayName: workspaceId,
           createdAt: pinnedAt,
           updatedAt: pinnedAt,
-          pinnedAt,
+          pinnedAt: workspaceId === "ws-new" ? null : pinnedAt,
         }),
       );
     }
@@ -8676,18 +8676,28 @@ test("a sort key update reaches a second session and re-pinning clears the key",
       ]),
     );
 
-    for (const pinned of [false, true]) {
-      await writer.handleMessage({
+    const setPinned = (workspaceId: string, pinned: boolean) =>
+      writer.handleMessage({
         type: "workspace.pin.set.request",
-        workspaceId: "ws-first",
+        workspaceId,
         pinned,
-        requestId: pinned ? "repin" : "unpin",
+        requestId: `${workspaceId}-${pinned}`,
+      });
+    for (const [workspaceId, place] of [
+      ["ws-first", `${pinnedAt}G`],
+      ["ws-never-dragged", pinnedAt],
+    ]) {
+      await setPinned(workspaceId!, false);
+      expect((await workspaceRegistry.get(workspaceId!))?.pinnedAt).toBeNull();
+      await setPinned(workspaceId!, true);
+      expect(await workspaceRegistry.get(workspaceId!)).toMatchObject({
+        pinnedAt: expect.any(String),
+        pinnedSortKey: place,
       });
     }
-    expect(await workspaceRegistry.get("ws-first")).toMatchObject({
-      pinnedAt: expect.any(String),
-      pinnedSortKey: undefined,
-    });
+    // A first pin has no saved place, so its pin time puts it on top.
+    await setPinned("ws-new", true);
+    expect((await workspaceRegistry.get("ws-new"))?.pinnedSortKey).toBeUndefined();
     expect(await workspaceRegistry.get("ws-second")).toMatchObject({
       pinnedAt,
       pinnedSortKey: `${pinnedAt}P`,
