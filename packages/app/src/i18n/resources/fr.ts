@@ -2390,6 +2390,9 @@ export const fr: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "Conserver {{messages}} des autres agents et des automatisations",
+    keepHint: "Ces messages restent en file d’attente jusqu’à votre prochain message.",
+    // YPaseo fork: see YPASEO.md
     undo: "Annuler le retour en arrière",
     undoQuestion: "Annuler le dernier retour en arrière ?",
     undoHint: "Rétablir la conversation et conserver les messages suivants.",

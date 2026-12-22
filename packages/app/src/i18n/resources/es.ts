@@ -2393,6 +2393,9 @@ export const es: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "Conservar {{messages}} de otros agentes y automatizaciones",
+    keepHint: "Esperarán en la cola hasta tu próximo mensaje.",
+    // YPaseo fork: see YPASEO.md
     undo: "Deshacer rebobinado",
     undoQuestion: "¿Deshacer el último rebobinado?",
     undoHint: "Restaura la conversación y conserva los mensajes posteriores.",

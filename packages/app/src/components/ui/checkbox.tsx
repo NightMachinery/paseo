@@ -28,6 +28,7 @@ interface HoverState {
  */
 export function CheckboxRow({
   checked,
+  dataSet, // YPaseo fork: see YPASEO.md
   onToggle,
   accessibilityLabel,
   disabled = false,
@@ -36,6 +37,7 @@ export function CheckboxRow({
   children,
 }: {
   checked: boolean;
+  dataSet?: Record<string, string>; // YPaseo fork: see YPASEO.md
   onToggle: () => void;
   accessibilityLabel: string;
   disabled?: boolean;
@@ -70,6 +72,7 @@ export function CheckboxRow({
       accessibilityRole="checkbox"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
+      dataSet={dataSet} // YPaseo fork: see YPASEO.md
       aria-checked={checked}
       testID={testID}
       {...keyProps}

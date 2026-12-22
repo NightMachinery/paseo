@@ -1,3 +1,5 @@
+import { daemonWsRoutePattern } from "../support/helpers/daemon-port"; // YPaseo fork: see YPASEO.md
+import { queuedRows } from "../support/helpers/composer-queue"; // YPaseo fork: see YPASEO.md
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
@@ -167,8 +169,183 @@ async function expectPendingSubmissionNotRestoredAfterReload(page: Page): Promis
   }
 }
 
+// YPaseo fork: see YPASEO.md
+async function omitKeepFeature(page: Page) {
+  await page.routeWebSocket(daemonWsRoutePattern(), (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      if (typeof message === "string" && message.includes("rewindKeep")) {
+        socket.send(
+          JSON.stringify(JSON.parse(message), (key, value: unknown) =>
+            key === "rewindKeep" ? undefined : value,
+          ),
+        );
+      } else socket.send(message);
+    });
+  });
+}
+
 test.describe("Rewind sheet", () => {
   // YPaseo fork: see YPASEO.md
+  for (const supported of [true, false]) {
+    test("keep messages from command center with rewindKeep " + supported, async ({ page }) => {
+      if (!supported) await omitKeepFeature(page);
+      const prompt = "Check the draft.";
+      const session = await seedMockAgentWorkspace({
+        repoPrefix: "keep-command-",
+        title: "Draft",
+        initialPrompt: prompt,
+        featureValues: { mockAssistantResponse: "Ready." },
+      });
+      try {
+        await openAgentRoute(page, session);
+        await expectComposerVisible(page);
+        await session.client.waitForFinish(session.agentId);
+        const sender = await session.client.createAgent({
+          provider: "mock",
+          cwd: session.cwd,
+          workspaceId: session.workspaceId,
+          title: "Reviewer",
+          modeId: "load-test",
+          model: "e2e-fast-stream",
+        });
+        await session.client.sendAgentMessage(session.agentId, "Review complete.", {
+          sourceAgentId: sender.id,
+          activeTurnBehavior: "interrupt",
+        });
+        await expect(page.getByText("Review complete.", { exact: true }).first()).toBeVisible();
+        await session.client.waitForFinish(session.agentId);
+        if (!supported) {
+          const row = userMessage(page, prompt);
+          await row.getByText(prompt, { exact: true }).hover();
+          await row.getByTestId("rewind-menu-trigger").click();
+          await expect(page.getByText(/Removes 2 messages/)).toBeVisible();
+          await expect(page.getByTestId("rewind-keep")).toHaveCount(0);
+          await page.keyboard.press("Escape");
+        }
+        const palette = await searchRewindActions(page);
+        await rewindAction(palette, "Rewind conversation").click();
+        if (supported) {
+          const keep = page.getByTestId("rewind-keep");
+          await expect(keep).toBeChecked();
+          await keep.click();
+          await expect(keep).not.toBeChecked();
+          await page.getByTestId("confirm-rewind").click();
+        }
+        await expect(page.getByTestId("undo-rewind")).toBeVisible();
+        await expect(queuedRows(page)).toHaveCount(0);
+      } finally {
+        await session.cleanup();
+      }
+    });
+  }
+
+  for (const theme of ["light", "dark"] as const) {
+    test("keep messages in rewind menu and dialog (" + theme + ")", async ({ page }) => {
+      test.setTimeout(120000);
+      const dir = process.env.REWIND_EVIDENCE;
+      await page.addInitScript(
+        (color) =>
+          localStorage.setItem(
+            "@paseo:app-settings",
+            JSON.stringify({ theme: color, chatDisplay: "full" }),
+          ),
+        theme,
+      );
+      const prompt = "Summarize the tradeoffs.";
+      const session = await seedMockAgentWorkspace({
+        repoPrefix: "rewind-keep-",
+        title: "Review proposals",
+        initialPrompt: "Compare the two proposals.",
+        featureValues: {
+          mockRewindToStart: true,
+          mockAssistantResponse: "The first option is faster. The second keeps the full history.",
+        },
+      });
+      try {
+        await openAgentRoute(page, session);
+        await expectComposerVisible(page);
+        await session.client.waitForFinish(session.agentId);
+        await submitMessage(page, prompt);
+        await session.client.waitForFinish(session.agentId);
+        const row = userMessage(page, prompt);
+        const open = async (count: number) => {
+          await row.getByText(prompt, { exact: true }).hover();
+          await row.getByTestId("rewind-menu-trigger").click();
+          await expect(page.getByText("Removes " + count + " messages")).toBeVisible();
+        };
+        await open(2);
+        const keep = page.getByTestId("rewind-keep");
+        await expect(keep).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("rewind-menu-content")).toHaveCount(0);
+        const sender = await session.client.createAgent({
+          provider: "mock",
+          cwd: session.cwd,
+          workspaceId: session.workspaceId,
+          title: "Reviewer",
+          modeId: "load-test",
+          model: "e2e-fast-stream",
+        });
+        await session.client.sendAgentMessage(session.agentId, "Both checks passed.", {
+          sourceAgentId: sender.id,
+          activeTurnBehavior: "interrupt",
+        });
+        await expect(page.getByText("Both checks passed.", { exact: true }).first()).toBeVisible({
+          timeout: 20000,
+        });
+        await session.client.waitForFinish(session.agentId);
+        for (const width of [1280, 390]) {
+          await page.setViewportSize({ width, height: 844 });
+          const clip = width === 390 ? undefined : { x: 320, y: 0, width: 960, height: 844 };
+          const capture = async (name: string) => {
+            await expect(keep).toBeInViewport({ ratio: 1 });
+            if (dir)
+              await page.screenshot({
+                clip,
+                path: dir + "/" + theme + "-" + width + "-" + name + ".png",
+                animations: "disabled",
+              });
+          };
+          await open(3);
+          await expect(keep).toHaveAccessibleName(
+            /Keep 1 message from other agents and automations/,
+          );
+          await expect(keep).toBeChecked();
+          await capture("menu");
+          if (width === 1280) {
+            await page.getByTestId("rewind-menu-conversation").press("ArrowUp");
+            await expect(keep).toBeFocused();
+            await page.keyboard.press("Space");
+          } else await keep.click();
+          await expect(keep).not.toBeChecked();
+          await keep.click();
+          await expect(keep).toBeChecked();
+          await selectRewindOption(page, "Rewind conversation");
+          await expect(page.getByTestId("confirm-rewind")).toBeInViewport();
+          await expect(keep).toBeChecked();
+          await capture("dialog");
+          if (width === 1280) {
+            await keep.click();
+            await expect(keep).not.toBeChecked();
+            await page.getByText("Cancel", { exact: true }).last().click();
+            await expect(page.getByTestId("confirm-rewind")).toHaveCount(0);
+          }
+        }
+        await page.getByTestId("confirm-rewind").click();
+        await expectUserMessageCount(page, 0);
+        await expect(page.getByTestId("undo-rewind")).toBeVisible();
+        await expect(queuedRows(page)).toHaveCount(1);
+        await expect(queuedRows(page).first()).toContainText("Both checks passed.");
+        await page.getByTestId("undo-rewind").click();
+        await expectUserMessageCount(page, 3);
+        await expect(queuedRows(page)).toHaveCount(0);
+      } finally {
+        await session.cleanup();
+      }
+    });
+  }
+
   test("rewinds a working agent after another client steers with the menu open", async ({
     page,
   }) => {

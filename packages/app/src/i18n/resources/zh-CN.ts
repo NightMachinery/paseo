@@ -2313,6 +2313,9 @@ export const zhCN: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "保留其他智能体和自动化任务发来的{{messages}}",
+    keepHint: "这些消息会在队列中等到你发送下一条消息。",
+    // YPaseo fork: see YPASEO.md
     undo: "撤销回退",
     undoQuestion: "撤销上次回退？",
     undoHint: "恢复对话并保留之后的消息。",

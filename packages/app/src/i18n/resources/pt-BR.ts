@@ -2377,6 +2377,9 @@ export const ptBR: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "Manter {{messages}} de outros agentes e automações",
+    keepHint: "As mensagens aguardam na fila até você enviar a próxima mensagem.",
+    // YPaseo fork: see YPASEO.md
     undo: "Desfazer reversão",
     undoQuestion: "Desfazer a última reversão?",
     undoHint: "Restaura a conversa e mantém as mensagens posteriores.",

@@ -2377,6 +2377,9 @@ export const ru: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "Сохранить {{messages}} от других агентов и автоматизаций",
+    keepHint: "Они останутся в очереди до вашего следующего сообщения.",
+    // YPaseo fork: see YPASEO.md
     undo: "Отменить откат",
     undoQuestion: "Отменить последний откат?",
     undoHint: "Восстановить диалог и сохранить последующие сообщения.",

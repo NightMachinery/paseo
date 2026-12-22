@@ -2337,6 +2337,9 @@ export const ar: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "الاحتفاظ بـ{{messages}} من الوكلاء الآخرين وعمليات الأتمتة",
+    keepHint: "تنتظر في قائمة الانتظار حتى ترسل رسالتك التالية.",
+    // YPaseo fork: see YPASEO.md
     undo: "التراجع عن الترجيع",
     undoQuestion: "هل تريد التراجع عن آخر ترجيع؟",
     undoHint: "استعادة المحادثة مع الاحتفاظ بالرسائل اللاحقة.",

@@ -2367,6 +2367,9 @@ export const en = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "Keep {{messages}} from other agents and automations",
+    keepHint: "They wait in the queue until your next message.",
+    // YPaseo fork: see YPASEO.md
     undo: "Undo rewind",
     undoQuestion: "Undo the last rewind?",
     undoHint: "Restore the conversation and keep later messages.",

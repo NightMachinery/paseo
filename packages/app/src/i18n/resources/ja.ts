@@ -2360,6 +2360,9 @@ export const ja: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "他のエージェントや自動処理からの{{messages}}を保持",
+    keepHint: "次のメッセージを送信するまでキューで待機します。",
+    // YPaseo fork: see YPASEO.md
     undo: "巻き戻しを取り消す",
     undoQuestion: "直前の巻き戻しを取り消しますか？",
     undoHint: "会話を復元し、その後のメッセージも残します。",

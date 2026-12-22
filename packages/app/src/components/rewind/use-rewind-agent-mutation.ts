@@ -25,6 +25,7 @@ interface UseRewindAgentMutationInput {
 interface RewindAgentInput {
   mode: RewindMode;
   rewoundText: string;
+  keepMessages?: boolean; // YPaseo fork: see YPASEO.md
   preview?: Preview | null; // YPaseo fork: see YPASEO.md
 }
 
@@ -43,7 +44,7 @@ export function useRewindAgentMutation(input: UseRewindAgentMutationInput): {
   const isPending = useIsMutating({ mutationKey, exact: true }) > 0;
   const { mutateAsync } = useMutation({
     mutationKey,
-    mutationFn: async ({ mode, preview }: RewindAgentInput) => {
+    mutationFn: async ({ mode, preview, keepMessages }: RewindAgentInput) => {
       if (!input.client || !input.agentId || !input.messageId) {
         throw new Error(t("common.errors.daemonClientUnavailable"));
       }
@@ -59,8 +60,11 @@ export function useRewindAgentMutation(input: UseRewindAgentMutationInput): {
           mode,
           preview,
           t,
-          confirm: (message) =>
+          supportsKeep: hostSupportsFeature(input.client.getLastServerInfoMessage(), "rewindKeep"),
+          keepMessages,
+          confirm: (message, keep) =>
             (composerRestore?.confirm ?? confirmDialog)({
+              ...(keep ? { keep } : {}),
               title: t("rewind.question"),
               message,
               confirmLabel: t("rewind.confirm"),

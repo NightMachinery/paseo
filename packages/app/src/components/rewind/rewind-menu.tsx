@@ -16,6 +16,7 @@ import type { AgentCapabilityFlags } from "@getpaseo/protocol/agent-types";
 
 // YPaseo fork: see YPASEO.md
 import { useFetchQuery } from "@/data/query";
+import { RewindKeep } from "@/ypaseo/rewind-keep";
 import { rewindSummary, type Preview } from "@/ypaseo/rewind";
 import { useHostFeature } from "@/runtime/host-features";
 import { useSessionStore } from "@/stores/session-store";
@@ -30,6 +31,7 @@ interface RewindMenuProps {
     mode: RewindMode;
     rewoundText: string;
     preview?: Preview | null;
+    keepMessages?: boolean; // YPaseo fork: see YPASEO.md
   }) => Promise<void> | void;
   isPending?: boolean;
   testID?: string;
@@ -62,6 +64,8 @@ export const RewindMenu = memo(function RewindMenu({
   const [isOpen, setIsOpen] = useState(false);
   const [pendingMode, setPendingMode] = useState<RewindMode | null>(null);
   // YPaseo fork: see YPASEO.md
+  const [keepMessages, setKeepMessages] = useState(true);
+  const supportsKeep = useHostFeature(serverId, "rewindKeep");
   const supports = useHostFeature(serverId, "rewindUndo") && items.some((i) => i.mode !== "files");
   const { data, isFetching, isError } = useFetchQuery({
     dataShape: "value",
@@ -86,6 +90,7 @@ export const RewindMenu = memo(function RewindMenu({
   const handleOpenChange = useCallback(
     (next: boolean) => {
       if (!next && pendingMode !== null) return;
+      if (next) setKeepMessages(true); // YPaseo fork: see YPASEO.md
       setIsOpen(next);
     },
     [pendingMode],
@@ -97,7 +102,12 @@ export const RewindMenu = memo(function RewindMenu({
       if (mode !== "files" && supports && (!preview || preview.earlier)) setIsOpen(false);
       setPendingMode(mode);
       try {
-        await onRewind({ mode, rewoundText, preview }); // YPaseo fork: see YPASEO.md
+        await onRewind({
+          mode,
+          rewoundText,
+          preview,
+          ...(mode !== "files" && supportsKeep ? { keepMessages } : {}),
+        }); // YPaseo fork: see YPASEO.md
       } catch {
         // useRewindAgentMutation owns the toast; the menu only owns flow state.
       } finally {
@@ -105,7 +115,7 @@ export const RewindMenu = memo(function RewindMenu({
         setIsOpen(false);
       }
     },
-    [isLocked, onRewind, rewoundText, preview, supports],
+    [isLocked, onRewind, rewoundText, preview, supports, supportsKeep, keepMessages],
   );
 
   const triggerStyle = useCallback(
@@ -159,7 +169,17 @@ export const RewindMenu = memo(function RewindMenu({
                 <Text style={styles.warningText}>{t("rewind.filesWarning")}</Text>
               ) : null}
               {!isFetching && preview ? (
-                <Text style={styles.counts}>{rewindSummary(t, preview)}</Text>
+                <>
+                  <Text style={styles.counts}>{rewindSummary(t, preview)}</Text>
+                  {supportsKeep ? (
+                    <RewindKeep
+                      inMenu
+                      count={preview.keepCount ?? 0}
+                      checked={keepMessages}
+                      onChange={setKeepMessages}
+                    />
+                  ) : null}
+                </>
               ) : null}
             </View>
           ) : (

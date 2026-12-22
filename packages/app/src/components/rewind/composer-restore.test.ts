@@ -127,6 +127,41 @@ describe("conversation rewind preview", () => {
     expect(result).toBe(true);
     expect(calls).toEqual([preview.token]);
   });
+  test.each([
+    { supportsKeep: true, keepCount: 3, expected: false },
+    { supportsKeep: true, keepCount: 0, expected: true },
+    { supportsKeep: false, keepCount: 3, expected: undefined },
+  ])(
+    "command center uses a dialog only for a supported choice ($supportsKeep, $keepCount)",
+    async ({ supportsKeep, keepCount, expected }) => {
+      const t = await createInstance().init({ lng: "en", resources: { en: { translation: en } } });
+      const requests: Array<boolean | undefined> = [];
+      let confirmed = false;
+      await requestConversationRewind({
+        t,
+        agentId: "agent",
+        messageId: "target",
+        mode: "both",
+        supportsKeep,
+        confirm: async (message, keep) => {
+          confirmed = true;
+          expect(message).toContain("File changes cannot be undone.");
+          expect(keep).toMatchObject({ checked: true, count: 3 });
+          keep?.onChange(false);
+          return true;
+        },
+        client: {
+          previewRewind: async () => ({ ...preview, earlier: false, keepCount }),
+          rewindAgent: async (agentId, _target, _mode, _token, keep) => {
+            requests.push(keep);
+            return { requestId: "id", agentId, ok: true, error: null };
+          },
+        },
+      });
+      expect(confirmed).toBe(supportsKeep && keepCount > 0);
+      expect(requests).toEqual([expected]);
+    },
+  );
   test("a plain provider refusal never offers a wider cut", async () => {
     const t = await createInstance().init({
       lng: "en",

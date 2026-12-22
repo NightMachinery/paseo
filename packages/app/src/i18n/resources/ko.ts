@@ -2349,6 +2349,9 @@ export const ko: TranslationResources = {
   },
   rewind: {
     // YPaseo fork: see YPASEO.md
+    keep: "다른 에이전트와 자동화에서 보낸 {{messages}} 유지",
+    keepHint: "다음 메시지를 보낼 때까지 대기열에 보관됩니다.",
+    // YPaseo fork: see YPASEO.md
     undo: "되감기 취소",
     undoQuestion: "마지막 되감기를 취소할까요?",
     undoHint: "대화를 복원하고 이후 메시지를 유지합니다.",
