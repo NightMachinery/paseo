@@ -84,7 +84,7 @@ export function addSendOptions(cmd: Command): Command {
       .addOption(
         new Option(
           "--behavior <behavior>",
-          `Queue by default; use steer for something the recipient must see now. Default: $${SEND_BEHAVIOR_ENV} if set, else the daemon's agents.defaultSendBehavior (queue unless set) from an agent (PASEO_AGENT_ID set) and steer from a person. queue: run after the running turn and earlier queued messages. steer: join the running turn now. interrupt: replace it`,
+          `Queue by default; use steer for something the recipient must see now. Default: $${SEND_BEHAVIOR_ENV} if set, else the recipient setting, then agents.defaultSendBehavior (queue unless set) from an agent (PASEO_AGENT_ID set) and steer from a person. queue: run after the running turn and earlier queued messages. steer: join the running turn now. interrupt: replace it`,
         ).choices([...SEND_BEHAVIORS]),
       )
       // YPaseo fork: see YPASEO.md (queue-own-turn).

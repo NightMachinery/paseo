@@ -2176,6 +2176,9 @@ describe("create_agent MCP tool", () => {
       initialPrompt: "Do work",
       provider: "codex/gpt-5.4",
       settings: { modeId: "auto", thinkingOptionId: "think-hard" },
+      // YPaseo fork: see YPASEO.md (message delivery).
+      agentSendBehavior: "queue",
+      instantDelivery: "off",
       labels: { source: "mcp" },
     });
 
@@ -2186,10 +2189,11 @@ describe("create_agent MCP tool", () => {
         provider: "codex",
         model: "gpt-5.4",
         thinkingOptionId: "think-hard",
+        providerOptions: { instant_delivery: false },
       }),
       undefined,
       {
-        labels: { source: "mcp" },
+        labels: { source: "mcp", "ypaseo.agent-send-behavior": "queue" },
         workspaceId: "workspace-created",
         background: false,
       },
@@ -3480,7 +3484,9 @@ describe("create_agent MCP tool", () => {
     async (policy, provider, speed, copy) => {
       const { agentManager, agentStorage, spies } = createTestDeps();
       const otherOptions = provider === "codex" ? { sandbox_mode: "workspace-write" } : undefined;
-      const providerOptions = { ...otherOptions, ...speed };
+      // YPaseo fork: see YPASEO.md (message delivery).
+      const delivery = provider === "codex" ? { instant_delivery: true } : {};
+      const providerOptions = { ...otherOptions, ...speed, ...delivery };
       spies.agentManager.getAgent.mockReturnValue({
         id: "parent-agent",
         cwd: existingCwd,
@@ -3488,6 +3494,7 @@ describe("create_agent MCP tool", () => {
         provider,
         currentModeId: null,
         config: { providerOptions },
+        labels: { "ypaseo.agent-send-behavior": "interrupt" },
       } as ManagedAgent);
       spies.agentManager.createAgent.mockResolvedValue({
         id: "child-agent",
@@ -3522,6 +3529,9 @@ describe("create_agent MCP tool", () => {
       const expected = copy ? { ...otherOptions, ...speed } : otherOptions;
       expect(spies.agentManager.createAgent).toHaveBeenCalledTimes(1);
       expect(spies.agentManager.createAgent.mock.calls[0][0].providerOptions).toEqual(expected);
+      expect(spies.agentManager.createAgent.mock.calls[0][2]?.labels).not.toHaveProperty(
+        "ypaseo.agent-send-behavior",
+      );
 
       const response = await registeredTool(server, "create_schedule").handler({
         prompt: "Do work",
@@ -3531,7 +3541,7 @@ describe("create_agent MCP tool", () => {
         type: "new-agent",
         config: { provider, cwd: existingCwd, providerOptions: expected },
       });
-      expect(providerOptions).toEqual({ ...otherOptions, ...speed });
+      expect(providerOptions).toEqual({ ...otherOptions, ...speed, ...delivery });
     },
   );
 
@@ -4407,6 +4417,15 @@ describe("send_agent_prompt MCP tool", () => {
       expect(configured.structuredContent).toMatchObject({ activeTurnBehavior: "steer" });
       expect(childSession.steeredPrompts).toHaveLength(1);
 
+      // YPaseo fork: see YPASEO.md (message delivery).
+      await manager.setLabels(child.id, { "ypaseo.agent-send-behavior": "queue" });
+      const recipient = await invokeToolWithParsedInput(
+        tool,
+        { agentId: child.id, prompt: "Recipient queues", batchable: false, notifyOnFinish: false },
+        false,
+      );
+      expect(recipient.structuredContent).toMatchObject({ activeTurnBehavior: "queue" });
+      await manager.setLabels(child.id, { "ypaseo.agent-send-behavior": "steer" });
       const explicit = await invokeToolWithParsedInput(
         tool,
         { agentId: child.id, prompt: "Queued explicitly", activeTurnBehavior: "queue" },
@@ -4417,6 +4436,8 @@ describe("send_agent_prompt MCP tool", () => {
 
       childSession.finishTurn();
       await vi.waitFor(() => expect(childSession.prompts).toHaveLength(2));
+      childSession.finishTurn();
+      await vi.waitFor(() => expect(childSession.prompts).toHaveLength(3));
       childSession.finishTurn();
       // The finish notices wait for the parent's turn to end instead of steering into it.
       await vi.waitFor(
@@ -6382,6 +6403,40 @@ describe("update_agent MCP tool", () => {
     });
 
     expect(lookupTool(server, "set_agent_feature")).toBeUndefined();
+  });
+
+  // YPaseo fork: see YPASEO.md (message delivery).
+  it("sets and resets both delivery settings and refuses instant delivery for other providers", async () => {
+    const { agentManager, agentStorage, spies } = createTestDeps();
+    const server = await createAgentMcpServer({
+      agentManager,
+      agentStorage,
+      providerSnapshotManager: createOpenCodeManager().manager,
+      logger,
+    });
+    const tool = registeredTool(server, "update_agent");
+    spies.agentManager.getAgent.mockReturnValue({ provider: "codex" } as ManagedAgent);
+    const input = { agentId: "agent-1", agentSendBehavior: "steer", instantDelivery: "on" };
+    await invokeToolWithParsedInput(tool, input);
+    expect(spies.agentManager.setAgentOptions).toHaveBeenCalledWith("agent-1", {
+      instant_delivery: true,
+    });
+    expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledWith("agent-1", {
+      labels: { "ypaseo.agent-send-behavior": "steer" },
+    });
+    await invokeToolWithParsedInput(tool, {
+      ...input,
+      agentSendBehavior: "default",
+      instantDelivery: "default",
+    });
+    expect(spies.agentManager.setAgentOptions).toHaveBeenCalledWith("agent-1", {
+      instant_delivery: null,
+    });
+    expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledWith("agent-1", {
+      labels: { "ypaseo.agent-send-behavior": "default" },
+    });
+    spies.agentManager.getAgent.mockReturnValue({ provider: "claude" } as ManagedAgent);
+    await expect(tool.handler(input)).rejects.toThrow("Instant delivery requires a Codex agent.");
   });
 
   it("updates runtime settings before metadata", async () => {

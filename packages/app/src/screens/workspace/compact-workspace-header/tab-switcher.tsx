@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { useMessageDelivery } from "@/ypaseo/message-delivery";
 import { workspaceTabSwitcherPopoverLayout } from "../workspace-tab-layout";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, Text, View } from "react-native";
@@ -203,7 +205,14 @@ function MobileWorkspaceTabOption({
     [t],
   );
   const menuTestIDBase = `workspace-tab-menu-${tab.tabId}`;
+  const delivery = useMessageDelivery(normalizedServerId); // YPaseo fork: see YPASEO.md
   const menuEntries = buildWorkspaceTabMenuEntries({
+    onMessageDelivery: delivery
+      ? (id) => {
+          onDismissSwitcher();
+          delivery(id);
+        }
+      : undefined,
     surface: "mobile",
     tab,
     index: tabIndex,

@@ -44,6 +44,17 @@ describe("resolveAgentSendBehavior", () => {
     expect(resolveAgentSendBehavior(undefined, () => "interrupt")).toBe("interrupt");
   });
 
+  test("the recipient overrides the daemon unless the sender specifies a behavior", () => {
+    const labels = { "ypaseo.agent-send-behavior": "interrupt" };
+    expect(resolveAgentSendBehavior("queue", () => "steer", labels)).toBe("queue");
+    expect(resolveAgentSendBehavior(undefined, () => "steer", labels)).toBe("interrupt");
+    for (const bad of ["default", "unknown", true]) {
+      const invalid = { "ypaseo.agent-send-behavior": bad };
+      expect(resolveAgentSendBehavior(undefined, () => "steer", invalid)).toBe("steer");
+      expect(resolveAgentSendBehavior(undefined, undefined, invalid)).toBe("queue");
+    }
+  });
+
   test("without either, an agent's send queues", () => {
     expect(resolveAgentSendBehavior(undefined, undefined)).toBe("queue");
   });

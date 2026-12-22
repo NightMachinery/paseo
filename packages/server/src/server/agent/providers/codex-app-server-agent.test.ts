@@ -3382,7 +3382,7 @@ describe("Codex app-server provider", () => {
   test("rewinds the conversation to a freshly emitted Codex user message id", async () => {
     const appServer = createFakeCodexAppServer();
     const session = new CodexAppServerAgentSession(
-      createConfig({ cwd: "/workspace/project" }),
+      createConfig({ cwd: "/workspace/project", providerOptions: { instant_delivery: true } }), // YPaseo fork: see YPASEO.md (message delivery).
       null,
       createTestLogger(),
       async () => appServer.child,
@@ -3401,6 +3401,10 @@ describe("Codex app-server provider", () => {
 
     await session.revertConversation({ messageId: "codex-first" });
 
+    // YPaseo fork: see YPASEO.md (message delivery).
+    expect(appServer.requests().find((r) => r.method === "thread/fork")?.params).toMatchObject({
+      config: { "features.instant_interrupt": true },
+    });
     expect(appServer.recordedRollbacks).toEqual([{ threadId: "forked-thread", numTurns: 2 }]);
     await expect(session.getRuntimeInfo()).resolves.toMatchObject({
       sessionId: "forked-thread",

@@ -333,9 +333,23 @@ paseo send <id> --behavior interrupt "stop and do this instead"
 paseo send <id> --behavior queue "when you are done, update the changelog"
 ```
 
-Queue by default; use steer for something the recipient must see now. Without `--behavior`, `paseo send` uses `$PASEO_SEND_BEHAVIOR` when it is set (`interrupt`, `steer` or `queue`; any other value is an error and nothing is sent). Otherwise a send from an agent (`PASEO_AGENT_ID` set) names no behavior and the daemon applies its `agents.defaultSendBehavior` setting (`queue` unless set), and a send from a person steers. These defaults are YPaseo's: upstream Paseo steers an agent's send and interrupts a person's, and an interrupt that lands during a Claude tool call makes Claude Code tell the agent its tool call was rejected and to stop. An explicit steer joins the running turn now. If the provider cannot steer, an agent's steer waits for the turn to end, and a person's steer interrupts and replaces the running turn, as the client does.
+Queue by default; use steer for something the recipient must see now. Without `--behavior`, `paseo send` uses `$PASEO_SEND_BEHAVIOR` when it is set (`interrupt`, `steer` or `queue`; any other value is an error and nothing is sent). Otherwise a send from an agent (`PASEO_AGENT_ID` set) names no behavior and the daemon uses the recipient's setting, then `agents.defaultSendBehavior`, then `queue`, and a send from a person steers. These defaults are YPaseo's: upstream Paseo steers an agent's send and interrupts a person's, and an interrupt that lands during a Claude tool call makes Claude Code tell the agent its tool call was rejected and to stop. An explicit steer joins the running turn now. If the provider cannot steer, an agent's steer waits for the turn to end, and a person's steer interrupts and replaces the running turn, as the client does.
 
-To change what an agent's send without a behavior does on one daemon, set `agents.defaultSendBehavior` in its `config.json` to `queue`, `steer` or `interrupt`, for example `paseo daemon config set agents.defaultSendBehavior steer --home ~/.paseo`, which saves and reloads the running daemon (after editing the file by hand, run `paseo daemon reload`). The setting covers agent sends through the CLI and MCP `send_agent_prompt`. An explicit `--behavior`, `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior` still wins, a person's sends are unchanged, and finish notifications and change-request updates always wait for the recipient's turn to end. Any other value logs a warning on the daemon and queues.
+### Message delivery
+
+Open **Message delivery** on the receiving agent's tab or run the command of the same name. An envelope beside the composer controls opens the same settings while either override is set.
+
+```bash
+paseo agent update <id> --agent-send-behavior steer --instant-delivery on
+paseo inspect <id>
+paseo agent update <id> --agent-send-behavior default --instant-delivery default
+```
+
+Both flags also work on `paseo run`. Use `--agent-send-behavior default|queue|steer|interrupt` for messages from other agents. The sender's explicit choice wins. A person's send behavior and automatic notifications are unchanged.
+
+Codex accepts `--instant-delivery default|on|off`. On reads every steer immediately, including yours, even during a command. It can cut off an answer Codex is writing. Off waits for the current step. Default follows `[features] instant_interrupt` in Codex config.toml. Changes wait for the turn and background work to finish. If Codex cannot resume with the change, the menu shows a warning. Select a setting to retry. Children inherit neither override. Forks and rewinds keep both.
+
+To change the default for recipients without an override, set `agents.defaultSendBehavior` in the daemon’s `config.json` to `queue`, `steer` or `interrupt`, for example `paseo daemon config set agents.defaultSendBehavior steer --home ~/.paseo`, which saves and reloads the running daemon (after editing the file by hand, run `paseo daemon reload`). The setting covers agent sends through the CLI and MCP `send_agent_prompt`. An explicit `--behavior`, `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior` still wins, a person's sends are unchanged, and finish notifications and change-request updates always wait for the recipient's turn to end. Any other value logs a warning on the daemon and queues.
 
 `--behavior queue` leaves the running turn alone. The host holds the message and starts it as its own turn once the running turn ends, whether it finished, failed or was stopped. Several queued messages run in the order they were sent, one turn each. An idle agent starts the message at once. Queued messages survive a host restart and are shown in `paseo inspect <id>` (`Queue` in `--json`). Archiving the agent drops them. Without `--no-wait`, `paseo send` waits until the last queued message's turn ends.
 

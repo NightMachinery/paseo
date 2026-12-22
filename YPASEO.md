@@ -98,15 +98,17 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   a batch moves inside it. The stored order is the truth and the plan follows
   from it, so a person can put a message that is not batchable above the
   batch. Edits are refused once a message is dispatching.
-- **Agent to agent:** an agent's send without a behaviour is queued and runs
-  after the recipient's turn. An explicit `steer` (flag,
+- **Agent to agent:** honour the sender's explicit choice, then the receiving
+  agent's **Messages from agents** setting, then the daemon default. A `steer` (flag,
   `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior`) joins the running turn
   now, an explicit `interrupt` replaces it. A client without the capability
   keeps upstream's rule: its steer is the default send.
 - **Configurable default** (decided 2026-12-17): the daemon key
   `agents.defaultSendBehavior` (`queue`, `steer` or `interrupt`) sets what an
-  agent's send without a behaviour does, through the CLI and MCP alike.
-  Unset is `queue`; any other value logs a warning and is `queue`. An explicit
+  agent's send does when neither side chooses a behaviour, through CLI and MCP.
+  Codex **Instant delivery** controls when a steer is read, including a person's.
+  Its default follows `features.instant_interrupt` in Codex config.toml.
+  An unset or invalid daemon default queues. An explicit
   behaviour always wins, a person's sends are unchanged, and automatic notices
   queue whatever it says. `paseo daemon reload` applies a change.
 - **A person's send:** `paseo send` steers by default or follows
@@ -507,10 +509,19 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   the running turn. The `--behavior` and MCP help, `public-docs/cli.md`, `cli.zh-CN.md`,
   `docs/agent-lifecycle.md`, `docs/glossary.md` and `skills/paseo/SKILL.md` say so.
   Permanent while this fork exists.
+- **Per-agent message delivery.** The agent tab menu, command centre and
+  M-x `message-delivery` open the same sheet. A mail icon appears beside agent
+  controls for overrides. Gate these on `server_info.features.messageDelivery`.
+  Preserve the recipient label and Codex option across forks and rewinds.
+  Children start with their own defaults. Codex ignores a turn override and
+  a resume while subscribed. Unsubscribing loses background terminals, so
+  defer until idle with no background work. See [the CLI guide](public-docs/cli.md#message-delivery)
+  and [the lifecycle notes](docs/agent-lifecycle.md). Fork only. Drop when
+  upstream supports both settings and live changes.
 - **An agent's default send behaviour is a daemon setting.** `agents.defaultSendBehavior` in
   `$PASEO_HOME/config.json` (`queue`, the default, `steer` or `interrupt`) decides what an agent's
-  send that names no behaviour does. `packages/server/src/server/ypaseo/send-default.ts` reads and
-  validates it (an invalid value warns once and is `queue`) and resolves explicit > setting >
+  send does when neither side specifies it. `packages/server/src/server/ypaseo/send-default.ts` reads and
+  validates it (an invalid value warns once and is `queue`) and resolves explicit > recipient > daemon >
   `queue`. Upstream files: the schema key in `persisted-config.ts` (a string, so a bad value
   cannot stop the daemon); `DaemonConfigStore.agentSendDefault()` reads the last loaded or
   reloaded config, and the key is listed as reloadable (`daemon-config-store.ts`); the getter is

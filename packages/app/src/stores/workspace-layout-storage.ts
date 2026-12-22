@@ -19,6 +19,7 @@ const WorkspaceDraftTabSetupStorageSchema = z.preprocess(
     model: z.string().nullable(),
     thinkingOptionId: z.string().nullable(),
     providerOptions: z.record(z.string(), z.json()),
+    forkSendBehavior: z.string().optional(), // YPaseo fork: see YPASEO.md (message delivery).
     systemPrompt: z.string().nullable().optional(),
   }),
 );

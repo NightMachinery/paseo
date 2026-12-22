@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import type { CodexProviderOptions } from "./codex/options.js";
 import type { AgentOptionControl, AgentOptionToggleControl } from "../agent-sdk-types.js";
 
 import { z } from "zod";
@@ -72,4 +74,16 @@ export function buildCodexControls(input: {
 export function readCodexServiceTier(options: Record<string, unknown> | undefined): string | null {
   const tier = options?.service_tier;
   return typeof tier === "string" ? tier : null;
+}
+
+// YPaseo fork: see YPASEO.md (message delivery). This setting has its own menu.
+export function codexThreadConfig(options: CodexProviderOptions, instant: boolean | undefined) {
+  const { service_tier: _tier, plan_mode: _plan, instant_delivery: _instant, ...base } = options;
+  const config: Record<string, unknown> = { ...base };
+  if (instant !== undefined) {
+    // A whole features table and a dotted override can overwrite each other in Codex.
+    if (base.features) config.features = { ...base.features, instant_interrupt: instant };
+    else config["features.instant_interrupt"] = instant;
+  }
+  return config;
 }

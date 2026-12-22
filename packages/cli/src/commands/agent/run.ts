@@ -1,3 +1,11 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import {
+  type DeliveryOptions,
+  checkDelivery,
+  behaviorOption,
+  instantOption,
+} from "../../ypaseo/message-delivery.js";
+import { AGENT_SEND_BEHAVIOR_LABEL } from "@getpaseo/protocol/agent-labels";
 import { Command, Option } from "commander";
 import {
   getStructuredAgentResponse,
@@ -46,6 +54,8 @@ export function addRunOptions(cmd: Command): Command {
         "--model <model>",
         "Model to use (e.g., claude-sonnet-4-20250514, claude-3-5-haiku-20241022)",
       )
+      .addOption(behaviorOption())
+      .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
       .option("--thinking <id>", "Thinking option ID to use for this run")
       .option("--mode <mode>", "Provider-specific mode (e.g., plan, default, bypass)")
       .option("--new-workspace <local|worktree>", "Create a separate local or worktree workspace")
@@ -115,7 +125,8 @@ export const agentRunSchema: OutputSchema<AgentRunResult> = {
   ],
 };
 
-export interface AgentRunOptions extends CommandOptions {
+export interface AgentRunOptions extends CommandOptions, DeliveryOptions {
+  // YPaseo fork: see YPASEO.md (message delivery).
   wait?: boolean;
   background?: boolean;
   d?: boolean;
@@ -629,6 +640,20 @@ export interface RunAgentInput {
   connect: () => Promise<RunDaemonClient>;
 }
 
+// YPaseo fork: see YPASEO.md (message delivery).
+function runDelivery(
+  options: DeliveryOptions,
+  provider: string,
+  client: RunDaemonClient,
+  labels: Record<string, string>,
+) {
+  if (!options.instantDelivery && !options.agentSendBehavior) return {};
+  checkDelivery(options, provider, client.getLastServerInfoMessage()?.features?.messageDelivery);
+  if (options.agentSendBehavior) labels[AGENT_SEND_BEHAVIOR_LABEL] = options.agentSendBehavior;
+  return options.instantDelivery && options.instantDelivery !== "default"
+    ? { providerOptions: { instant_delivery: options.instantDelivery === "on" } }
+    : {};
+}
 export async function runAgent(input: RunAgentInput): Promise<SingleResult<AgentRunResult>> {
   const { prompt, options } = input;
   const outputSchema = options.outputSchema ? loadOutputSchema(options.outputSchema) : undefined;
@@ -658,6 +683,8 @@ export async function runAgent(input: RunAgentInput): Promise<SingleResult<Agent
     const images = loadRunImages(options.image);
 
     const labels = parseRunLabels(options.label);
+    // YPaseo fork: see YPASEO.md (message delivery).
+    const delivery = runDelivery(options, resolvedProviderModel.provider, client, labels);
     const env = parseRunEnv(options.env);
     const requestEnv = Object.keys(env).length > 0 ? env : undefined;
 
@@ -666,6 +693,8 @@ export async function runAgent(input: RunAgentInput): Promise<SingleResult<Agent
     const workspace = await resolveRunWorkspace(client, options, cwd, callerAgentId);
     const agentOptions = {
       provider: resolvedProviderModel.provider,
+      // YPaseo fork: see YPASEO.md (message delivery).
+      ...delivery,
       cwd: workspace.cwd,
       workspaceId: workspace.id,
       callerAgentId,

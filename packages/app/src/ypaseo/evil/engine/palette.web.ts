@@ -64,6 +64,7 @@ export const WORKSPACE_CONTRIBUTION_COMMANDS: Readonly<Record<string, string>> =
   "workspace:tab:close-current": "tab-close",
   "workspace:tab:rename-current": "tab-rename",
   "workspace:tab:copy-id": "yank-id",
+  "workspace:tab:message-delivery": "message-delivery",
   "workspace:tab:reload-current": "tab-reload",
   "workspace:tab:copy-resume-command": "yank-resume",
   "workspace:tab:reveal-in-files": "tab-reveal-in-files",

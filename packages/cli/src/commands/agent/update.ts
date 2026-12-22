@@ -1,3 +1,6 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { type DeliveryOptions, checkDelivery } from "../../ypaseo/message-delivery.js";
+import { AGENT_SEND_BEHAVIOR_LABEL, instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
 import type { Command } from "commander";
 import type { AgentProviderNotice } from "@getpaseo/protocol/agent-types";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
@@ -31,7 +34,8 @@ export const updateSchema: OutputSchema<AgentUpdateResult> = {
   ],
 };
 
-export interface AgentUpdateOptions extends CommandOptions {
+export interface AgentUpdateOptions extends CommandOptions, DeliveryOptions {
+  // YPaseo fork: see YPASEO.md (message delivery).
   name?: string;
   label?: string[];
   thinking?: string;
@@ -160,6 +164,8 @@ function parseAgentChanges(options: AgentUpdateOptions): AgentChanges {
   }
 
   const labels = parseLabelOptions(options.label);
+  // YPaseo fork: see YPASEO.md (message delivery).
+  if (options.agentSendBehavior) labels[AGENT_SEND_BEHAVIOR_LABEL] = options.agentSendBehavior;
   const thinkingOptionId = options.thinking?.trim();
   if (options.thinking !== undefined && !thinkingOptionId) {
     throw {
@@ -178,7 +184,7 @@ function parseAgentChanges(options: AgentUpdateOptions): AgentChanges {
       details: "Run separate agent update commands for runtime settings and metadata.",
     } satisfies CommandError;
   }
-  if (!hasMetadataUpdates && !thinkingOptionId) {
+  if (!hasMetadataUpdates && !thinkingOptionId && !options.instantDelivery) {
     throw {
       code: "NO_CHANGES_PROVIDED",
       message: "Nothing to update",
@@ -229,7 +235,22 @@ export async function runUpdateCommand(
     }
     const agentId = fetchResult.agent.id;
 
-    const appliedChanges = await applyAgentChanges(client, agentId, changes);
+    // YPaseo fork: see YPASEO.md (message delivery).
+    if (options.instantDelivery || options.agentSendBehavior) {
+      checkDelivery(
+        options,
+        fetchResult.agent.provider,
+        client.getLastServerInfoMessage()?.features?.messageDelivery,
+      );
+      if (options.instantDelivery)
+        await client.setAgentOptions(agentId, instantDeliveryPatch(options.instantDelivery), {
+          expectedProvider: "codex",
+        });
+    }
+    const appliedChanges =
+      changes.type === "metadata" && !Object.keys(changes.updates).length
+        ? { notice: null }
+        : await applyAgentChanges(client, agentId, changes);
 
     const updatedResult = await client.fetchAgent({ agentId });
     if (!updatedResult) {

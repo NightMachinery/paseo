@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { forkDeliveryLabels } from "@/ypaseo/fork-delivery";
 import type { ComposerOptionControls } from "@/agent-controls/option-controls";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
@@ -137,6 +139,7 @@ function resolveDraftCreateConfig(input: {
 }
 
 async function submitDraftCreateRequest(input: {
+  setup: WorkspaceDraftTabSetup | null; // YPaseo fork: see YPASEO.md (message delivery).
   draftId: string;
   attempt: { clientMessageId: string };
   text: string;
@@ -193,6 +196,7 @@ async function submitDraftCreateRequest(input: {
   const imagePayload = await prepareImageAttachmentsForSend({ client, images });
   const mergedAttachments = [...attachmentsArray, ...(imagePayload.attachments ?? [])];
   const request = {
+    ...forkDeliveryLabels(input.setup), // YPaseo fork: see YPASEO.md (message delivery).
     config,
     workspaceId,
     initialPrompt: text,
@@ -467,6 +471,7 @@ export function WorkspaceDraftComposer({
           return { agentId: result.id, result };
         }
         return submitDraftCreateRequest({
+          setup: draftSetup, // YPaseo fork: see YPASEO.md (message delivery).
           draftId,
           attempt,
           text,

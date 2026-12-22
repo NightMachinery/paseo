@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { useMessageDelivery } from "@/ypaseo/message-delivery";
 import { usesDesktopBindings } from "@/keyboard";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
@@ -162,6 +164,25 @@ function useWorkspaceLabelCatalog(
   return { labelCatalog, toggleLabel };
 }
 
+// YPaseo fork: see YPASEO.md (message delivery).
+function useFocusedDelivery(
+  serverId: string | null,
+  tab?: { target: { kind: string; agentId?: string } },
+) {
+  const open = useMessageDelivery(serverId);
+  const id = tab?.target.kind === "agent" ? tab.target.agentId : undefined;
+  return useMemo(
+    () =>
+      open && id
+        ? () => {
+            clearCommandCenterFocusRestoreElement();
+            open(id);
+          }
+        : undefined,
+    [id, open],
+  );
+}
+
 export function useWorkspaceCommandCenterActions(): void {
   const keyboardActionDispatcher = useKeyboardActionDispatcher();
   const { t } = useTranslation();
@@ -178,6 +199,8 @@ export function useWorkspaceCommandCenterActions(): void {
     ? collectAllTabs(layout.root).filter((tab) => focusedPane?.tabIds.includes(tab.tabId))
     : [];
   const activeTabIndex = focusedTabs.findIndex((tab) => tab.tabId === focusedPane?.focusedTabId);
+  // YPaseo fork: see YPASEO.md (message delivery).
+  const delivery = useFocusedDelivery(serverId, focusedTabs[activeTabIndex]);
   const activeTabKind =
     activeTabIndex >= 0 ? (focusedTabs[activeTabIndex]?.target.kind ?? null) : null;
   // One narrow projection for the workspace management contribution fields. The registry's snapshot
@@ -295,6 +318,7 @@ export function useWorkspaceCommandCenterActions(): void {
           canPin,
           canShowSetup,
         },
+        messageDelivery: delivery, // YPaseo fork: see YPASEO.md
         activeTabKind,
         activeTabIndex,
         activeTabCount: focusedTabs.length,
@@ -312,6 +336,8 @@ export function useWorkspaceCommandCenterActions(): void {
         toggleLabel,
       }),
     [
+      delivery,
+      // YPaseo fork: see YPASEO.md (message delivery).
       activeTabIndex,
       archiveWorkspace,
       activeTabKind,

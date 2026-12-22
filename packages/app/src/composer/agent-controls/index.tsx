@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { MessageDeliveryButton } from "@/ypaseo/message-delivery";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { router } from "expo-router";
@@ -1694,6 +1696,8 @@ export const AgentControls = memo(function AgentControls({
       {showToolbar ? (
         <>
           {profileEditor.element}
+          {/* YPaseo fork: see YPASEO.md (message delivery). */}
+          <MessageDeliveryButton serverId={serverId} agentId={agentId} />
           <ControlledAgentControls
             {...resolvedControlProps}
             modelSelectorProviders={agentModelSelectorProviders}

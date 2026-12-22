@@ -2305,6 +2305,11 @@ test("agents.defaultSendBehavior follows reloads and falls back to queue on a ba
     });
     expect(store.agentSendDefault()).toBe("queue");
 
+    // YPaseo fork: see YPASEO.md (message delivery).
+    const changes: string[] = [];
+    const unsubscribe = store.onAgentSendDefaultChange(() =>
+      changes.push(store.agentSendDefault()),
+    );
     write({ defaultSendBehavior: "steer" });
     const reload = await store.reload();
     expect(reload.appliedPaths).toContain("agents.defaultSendBehavior");
@@ -2315,6 +2320,8 @@ test("agents.defaultSendBehavior follows reloads and falls back to queue on a ba
     await store.reload();
     expect(store.agentSendDefault()).toBe("queue");
     expect(store.agentSendDefault()).toBe("queue");
+    expect(changes).toEqual(["steer", "queue"]);
+    unsubscribe();
     expect(warnings).toEqual([expect.stringContaining('got "loud"')]);
   } finally {
     rmSync(paseoHome, { recursive: true, force: true });

@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { creationDelivery, deliveryFields } from "../../ypaseo/message-delivery.js";
 import { summarizeAgentQueue } from "@getpaseo/protocol/agent-queue";
 import type { AgentStreamEvent } from "../agent-sdk-types.js";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
@@ -184,6 +186,7 @@ export function createToolHosts(hosts: ConnectedHosts): ToolHosts {
 
 const remoteCreate = z
   .object({
+    ...deliveryFields, // YPaseo fork: see YPASEO.md (message delivery).
     provider: z.string().min(1),
     title: z.string().trim().min(1).max(60),
     initialPrompt: z.string().min(1),
@@ -230,6 +233,13 @@ export function createHostResolver(input: {
           async createAgent(args) {
             const parsed = remoteCreate.parse(args);
             const { provider, model } = resolveRequiredProviderModel(parsed.provider);
+            // YPaseo fork: see YPASEO.md (message delivery).
+            const delivery = creationDelivery(provider, parsed);
+            if (
+              (parsed.agentSendBehavior || parsed.instantDelivery) &&
+              !client.getLastServerInfoMessage()?.features?.messageDelivery
+            )
+              throw new Error("Update the host to set message delivery.");
             const caller = input.caller();
             // Same-provider children inherit the caller's mode, as they would on the same host.
             const modeId =
@@ -239,6 +249,7 @@ export function createHostResolver(input: {
             if (!workspace) throw new Error(`Workspace ${parsed.workspaceId} not found`);
             const labels = {
               ...parsed.labels,
+              ...delivery.labels, // YPaseo fork: see YPASEO.md (message delivery).
               ...(input.callerAgentId
                 ? parentAddressLabels({ agentId: input.callerAgentId, serverId: input.serverId })
                 : {}),
@@ -251,7 +262,7 @@ export function createHostResolver(input: {
                 title: parsed.title,
                 modeId,
                 thinkingOptionId: parsed.settings?.thinkingOptionId,
-                featureValues: parsed.settings?.features,
+                featureValues: delivery.providerOptions, // YPaseo fork: see YPASEO.md (message delivery).
               },
               workspaceId: parsed.workspaceId,
               // Older hosts reject any background with a workspaceId, so a visible create omits it.

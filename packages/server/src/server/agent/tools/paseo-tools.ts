@@ -1,3 +1,7 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { creationDelivery, deliveryFields } from "../../ypaseo/message-delivery.js";
+// YPaseo fork: see YPASEO.md (message delivery).
+import { AGENT_SEND_BEHAVIOR_LABEL, instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
 import type { ChangeRequestWatches } from "../change-request-watches/index.js";
 import { changeRequestStatusSchema } from "../../../services/change-request-source.js";
 import { registerPluginTools } from "./plugin-tools.js";
@@ -1003,6 +1007,8 @@ function createToolCatalog(
     }
     const speed = daemonConfigStore?.get().childAgentSpeed ?? "cheaper";
     const providerOptions = { ...callerAgent.config.providerOptions };
+    // YPaseo fork: see YPASEO.md (message delivery).
+    if (selectedProvider === "codex") delete providerOptions.instant_delivery;
     if (speed !== "copy") {
       for (const [key, isNormalOrCheaper] of normalOrCheaper) {
         if (speed === "never" || !isNormalOrCheaper(providerOptions[key])) {
@@ -1319,7 +1325,9 @@ function createToolCatalog(
       .strict()
       .describe("Create a new workspace for the agent."),
   ]);
+  // YPaseo fork: see YPASEO.md (message delivery).
   const commonCreateAgentFields = {
+    ...deliveryFields,
     title: z
       .string()
       .trim()
@@ -1431,7 +1439,7 @@ function createToolCatalog(
         "Whether the message may share a turn with adjacent batchable messages. Default: true for a queued message, false for a steer or interrupt. Set true on a steer or interrupt to carry the batchable messages at the head of the queue along; set false on a queued message that needs its own turn.",
       ),
     activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
-      'Queue by default; use steer for something the recipient must see now. Default "queue" (the daemon setting agents.defaultSendBehavior can change it; the response says which applied): the message runs after the running turn and the messages queued before it. "steer": the message joins the running turn now (or waits until the turn ends if the provider cannot steer). "interrupt": the running turn stops and a new turn starts with the message. A steer or interrupt goes alone and leaves queued messages queued, unless it is sent batchable.',
+      'Queue by default; use steer for something the recipient must see now. Default "queue" (the recipient setting overrides agents.defaultSendBehavior; the response says which applied): the message runs after the running turn and the messages queued before it. "steer": the message joins the running turn now (or waits until the turn ends if the provider cannot steer). "interrupt": the running turn stops and a new turn starts with the message. A steer or interrupt goes alone and leaves queued messages queued, unless it is sent batchable.',
     ),
     notifyOnFinish: z
       .boolean()
@@ -1793,6 +1801,8 @@ function createToolCatalog(
         notifyOnFinish = resolvedArgs.parsedArgs.notifyOnFinish ?? false;
       }
       const selectedProvider = resolveRequiredProviderModel(parsedArgs.provider).provider;
+      // YPaseo fork: see YPASEO.md (message delivery).
+      const delivery = creationDelivery(selectedProvider, parsedArgs);
       const createConfig = resolveCreateAgentConfig(
         selectedProvider,
         parsedArgs.settings?.systemPrompt,
@@ -1821,9 +1831,11 @@ function createToolCatalog(
           cwd: resolvedArgs.cwd,
           workspaceId: resolvedArgs.workspaceId,
           thinking: parsedArgs.settings?.thinkingOptionId,
-          providerOptions: parsedArgs.settings?.features,
+          // YPaseo fork: see YPASEO.md (message delivery).
+          providerOptions: delivery.providerOptions,
           labels: {
             ...parsedArgs.labels,
+            ...delivery.labels,
             ...(callerAgentId && !resolvedArgs.detached && options.serverId
               ? { "paseo.parent-server-id": options.serverId }
               : {}),
@@ -2157,7 +2169,11 @@ function createToolCatalog(
       ...rest
     }) => {
       const batchable = "batchable" in rest ? (rest.batchable as boolean | undefined) : undefined;
-      if (callerAgentId && !agentManager.getAgent(agentId) && !(await agentStorage.get(agentId))) {
+      // YPaseo fork: see YPASEO.md (message delivery).
+      const recipient = callerAgentId
+        ? (agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))
+        : null;
+      if (callerAgentId && !recipient) {
         throw new PaseoToolInputError(`Agent ${agentId} not found`);
       }
       const notifying = Boolean(callerAgentId && notifyOnFinish);
@@ -2221,6 +2237,7 @@ function createToolCatalog(
             activeTurnBehavior: resolveAgentSendBehavior(
               activeTurnBehavior,
               options.agentSendDefault,
+              recipient?.labels,
             ),
             batchable,
             onDispatch: confirmDispatch,
@@ -2570,6 +2587,7 @@ function createToolCatalog(
       title: "Update agent",
       description: "Update an agent name, labels, and/or runtime settings.",
       inputSchema: {
+        ...deliveryFields, // YPaseo fork: see YPASEO.md (message delivery).
         agentId: z.string(),
         name: z.string().optional(),
         labels: z.record(z.string(), z.string()).optional().describe("Labels to set on the agent"),
@@ -2581,7 +2599,13 @@ function createToolCatalog(
         success: z.boolean(),
       },
     },
-    async ({ agentId, name, labels, settings }) => {
+    // YPaseo fork: see YPASEO.md (message delivery).
+    async ({ agentId, name, labels, settings, agentSendBehavior, instantDelivery }) => {
+      if (
+        instantDelivery &&
+        (agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))?.provider !== "codex"
+      )
+        throw new PaseoToolInputError("Instant delivery requires a Codex agent.");
       if (settings?.modeId !== undefined) {
         await agentManager.setAgentMode(agentId, settings.modeId);
       }
@@ -2591,11 +2615,23 @@ function createToolCatalog(
       if (settings?.thinkingOptionId !== undefined) {
         await agentManager.setAgentThinkingOption(agentId, settings.thinkingOptionId);
       }
-      if (settings?.features) {
-        await agentManager.setAgentOptions(agentId, settings.features);
+      // YPaseo fork: see YPASEO.md (message delivery).
+      if (settings?.features || instantDelivery) {
+        await agentManager.setAgentOptions(agentId, {
+          ...settings?.features,
+          ...(instantDelivery ? instantDeliveryPatch(instantDelivery) : {}),
+        });
       }
-
-      await updateAgentCommand({ agentManager }, { agentId, name, labels });
+      await updateAgentCommand(
+        { agentManager },
+        {
+          agentId,
+          name,
+          labels: agentSendBehavior
+            ? { ...labels, [AGENT_SEND_BEHAVIOR_LABEL]: agentSendBehavior }
+            : labels,
+        },
+      );
 
       return {
         content: [],

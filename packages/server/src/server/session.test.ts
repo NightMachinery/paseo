@@ -7908,6 +7908,8 @@ describe("session agent_update and agent_stream ordering", () => {
       },
     });
     const messages: SessionOutboundMessage[] = [];
+    // YPaseo fork: see YPASEO.md (message delivery).
+    const labels = { "ypaseo.agent-send-behavior": "invalid" };
     const session = createSessionForTest({
       messages,
       agentMessages,
@@ -7918,6 +7920,7 @@ describe("session agent_update and agent_stream ordering", () => {
         getAgent: (id: string) =>
           ({
             id,
+            labels,
             status: "running",
             config: { title: id === "sender-1" ? "Sender" : null },
           }) as never,
@@ -7942,6 +7945,25 @@ describe("session agent_update and agent_stream ordering", () => {
         payload: { requestId: "req-configured", accepted: true, activeTurnBehavior: "steer" },
       });
 
+      labels["ypaseo.agent-send-behavior"] = "queue";
+      for (const modern of [true, false]) {
+        session.updateClientCapabilities({ agent_active_turn_behaviors: modern });
+        messages.length = 0;
+        await session.handleMessage({
+          type: "send_agent_message_request",
+          requestId: "label-" + modern,
+          agentId: "agent-1",
+          sourceAgentId: "sender-1",
+          text: "Recipient queues",
+          messageId: "recipient-" + modern,
+          ...(modern ? {} : { activeTurnBehavior: "steer" as const }),
+        });
+        expect(findByType(messages, "send_agent_message_response")).toMatchObject({
+          payload: { accepted: true, activeTurnBehavior: "queue" },
+        });
+      }
+      session.updateClientCapabilities({ agent_active_turn_behaviors: true });
+      labels["ypaseo.agent-send-behavior"] = "interrupt";
       messages.length = 0;
       await session.handleMessage({
         type: "send_agent_message_request",

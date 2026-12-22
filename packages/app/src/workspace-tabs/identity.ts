@@ -96,6 +96,9 @@ export function normalizeWorkspaceDraftTabSetup(
       typeof record.thinkingOptionId === "string" ? record.thinkingOptionId : null,
     ),
     providerOptions: isPlainRecord(record.providerOptions) ? { ...record.providerOptions } : {},
+    ...(typeof record.forkSendBehavior === "string"
+      ? { forkSendBehavior: record.forkSendBehavior }
+      : {}), // YPaseo fork: see YPASEO.md (message delivery).
     ...(systemPrompt ? { systemPrompt } : {}),
   };
 }
@@ -170,6 +173,7 @@ function workspaceDraftTabSetupsEqual(
     return left === right;
   }
   return (
+    left.forkSendBehavior === right.forkSendBehavior && // YPaseo fork: see YPASEO.md (message delivery).
     left.provider === right.provider &&
     left.cwd === right.cwd &&
     left.modeId === right.modeId &&

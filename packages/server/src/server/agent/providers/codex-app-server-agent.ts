@@ -99,6 +99,7 @@ import { createPathEquivalenceMatcher } from "../../../utils/path.js";
 import { spawnProcess, type SpawnProcessOptions } from "../../../utils/spawn.js";
 import { extractCodexTerminalSessionId, nonEmptyString } from "./tool-call-mapper-utils.js";
 import {
+  codexThreadConfig, // YPaseo fork: see YPASEO.md (message delivery).
   buildCodexControls,
   codexSpeedTiers,
   CodexServiceTierSchema,
@@ -3956,7 +3957,12 @@ export class CodexAppServerAgentSession implements AgentSession {
     cancelRequested: boolean;
   } | null = null;
   private client: CodexAppServerClient | null = null;
-  private readonly background = new CodexBackgroundInventory((event) => this.emitEvent(event));
+  // YPaseo fork: see YPASEO.md (message delivery).
+  private readonly background = new CodexBackgroundInventory((event) => {
+    this.emitEvent(event);
+    if (this.deliveryStatus === "background" && event.items?.length === 0)
+      void this.flushDeliveryChange();
+  });
   private threadRollbackAvailable = true;
   private readonly subscribers = new Set<(event: AgentStreamEvent) => void>();
   private startupEvents: AgentStreamEvent[] | null = null;
@@ -4116,6 +4122,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.config.thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
     this.requestedServiceTier = readCodexServiceTier(this.providerOptions);
     this.planModeEnabled = this.providerOptions.plan_mode === true;
+    this.activeInstantDelivery = this.providerOptions.instant_delivery; // YPaseo fork: see YPASEO.md (message delivery).
 
     if (this.resumeHandle?.sessionId) {
       this.currentThreadId = this.resumeHandle.sessionId;
@@ -4745,7 +4752,17 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
   }
 
-  private async ensureThreadLoaded(): Promise<void> {
+  // YPaseo fork: see YPASEO.md (message delivery).
+  private async isThreadLoaded(
+    client: CodexAppServerClientLike,
+    threadId: string,
+    forceResume: boolean,
+  ) {
+    if (forceResume) return false;
+    const loaded = toObjectRecord(await client.request("thread/loaded/list", {}));
+    return Array.isArray(loaded?.data) && loaded.data.includes(threadId);
+  }
+  private async ensureThreadLoaded(forceResume = false): Promise<void> {
     if (!this.client || !this.currentThreadId) return;
     // Paseo reads history only when it replays it; the resume response needs no turns.
     const params: Record<string, unknown> = {
@@ -4762,9 +4779,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       params.config = codexConfig;
     }
     try {
-      const loaded = toObjectRecord(await this.client.request("thread/loaded/list", {}));
-      const ids = Array.isArray(loaded?.data) ? loaded.data : [];
-      if (!ids.includes(this.currentThreadId)) {
+      if (!(await this.isThreadLoaded(this.client, this.currentThreadId, forceResume))) {
         const customConfig = this.deps.customCodexConfig;
         if (customConfig && codexConfig) {
           const metadata = toObjectRecord(
@@ -5103,6 +5118,7 @@ export class CodexAppServerAgentSession implements AgentSession {
 
     try {
       await this.pendingNotifications;
+      await this.flushDeliveryChange(true); // YPaseo fork: see YPASEO.md (message delivery).
       await this.connect();
       if (!this.client) {
         throw new Error("Codex client not initialized");
@@ -5397,6 +5413,13 @@ export class CodexAppServerAgentSession implements AgentSession {
         ? { collaborationMode: this.resolvedCollaborationMode.name }
         : undefined,
     };
+    // YPaseo fork: see YPASEO.md (message delivery).
+    if (this.deliveryStatus)
+      info.extra = {
+        ...info.extra,
+        instantDeliveryStatus: this.deliveryStatus,
+        instantDeliveryActive: this.activeInstantDelivery,
+      };
     this.cachedRuntimeInfo = info;
     return { ...info };
   }
@@ -5465,7 +5488,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       provider: "codex",
       patch: options,
       current: this.providerOptions,
-      live: ["service_tier", "plan_mode"],
+      live: ["service_tier", "plan_mode", "instant_delivery"], // YPaseo fork: see YPASEO.md (message delivery).
     });
     const valid =
       validateProviderOptions(
@@ -5487,10 +5510,110 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.providerOptions = { ...valid, ...(accepted ? { service_tier: accepted } : {}) };
     this.requestedServiceTier = accepted || null;
     if ("plan_mode" in options) this.setPlanMode(options.plan_mode === true);
+    // YPaseo fork: see YPASEO.md (message delivery).
+    if ("instant_delivery" in options) {
+      this.deliveryStatus = "turn";
+      await this.flushDeliveryChange();
+    }
     this.cachedRuntimeInfo = null;
     // The catalog may name the tier differently from the request (`fast` is the Fast tier's id).
     const tier = this.serviceTier;
     return tier !== null && requested !== null && tier !== requested ? { service_tier: tier } : {};
+  }
+
+  // YPaseo fork: see YPASEO.md (message delivery).
+  private activeInstantDelivery: boolean | undefined;
+  private deliveryStatus: "turn" | "background" | "failed" | undefined;
+  private deliveryChange: Promise<void> | undefined;
+
+  private async flushDeliveryChange(starting = false): Promise<void> {
+    // Reserve the foreground slot before waiting so two waiting prompts cannot both start.
+    while (this.deliveryChange) await this.deliveryChange;
+    if (
+      this.closed ||
+      !this.deliveryStatus ||
+      this.deliveryStatus === "failed" ||
+      this.activeForegroundTurnId ||
+      this.currentTurnId ||
+      (this.pendingForegroundStart && !starting)
+    )
+      return;
+    this.deliveryChange = this.applyDeliveryChange();
+    try {
+      await this.deliveryChange;
+    } finally {
+      this.deliveryChange = undefined;
+    }
+  }
+
+  private async deliveryHasBackgroundWork(client: CodexAppServerClientLike, threadId: string) {
+    const terminals = z
+      .object({ data: z.array(z.unknown()), nextCursor: z.string().nullable() })
+      .parse(await client.request("thread/backgroundTerminals/list", { threadId }, 10000));
+    return (
+      terminals.data.length > 0 ||
+      terminals.nextCursor !== null ||
+      Boolean(this.background.snapshot()?.items?.length)
+    );
+  }
+
+  private async applyDeliveryChange() {
+    const next = this.providerOptions.instant_delivery;
+    const previous = this.activeInstantDelivery;
+    const client = this.client;
+    const threadId = this.currentThreadId;
+    let unsubscribed = false;
+    try {
+      this.deliveryStatus = undefined;
+      if (next === previous) return;
+      if (!client || !threadId) {
+        this.activeInstantDelivery = next;
+        return;
+      }
+      // A command may have outlived its turn before the inventory event reached us.
+      if (await this.deliveryHasBackgroundWork(client, threadId)) {
+        this.deliveryStatus = "background";
+        this.background.changed(threadId);
+        return;
+      }
+      if (this.closed || this.client !== client) return;
+      if (this.currentTurnId || this.activeForegroundTurnId) {
+        this.deliveryStatus = "turn";
+        return;
+      }
+      await client.request("thread/unsubscribe", { threadId });
+      unsubscribed = true;
+      this.activeInstantDelivery = next;
+      // A new empty thread has no rollout to resume until its first turn.
+      if (!this.savedCurrentThreadId()) {
+        this.currentThreadId = null;
+        await this.ensureThread();
+      } else {
+        // A loaded thread can be unsubscribed. Keep the existing transport, event drain
+        // and history index, and ask for no turns on resume.
+        await this.ensureThreadLoaded(true);
+      }
+    } catch (error) {
+      this.activeInstantDelivery = previous;
+      this.deliveryStatus = "failed";
+      this.logger.warn({ err: error }, "Could not change Codex instant delivery");
+      if (unsubscribed && !this.closed && this.client === client && this.savedCurrentThreadId()) {
+        try {
+          await this.ensureThreadLoaded(true);
+        } catch (restoreError) {
+          this.logger.warn({ err: restoreError }, "Could not restore Codex subscription");
+        }
+      }
+    } finally {
+      this.cachedRuntimeInfo = null;
+      if (!this.closed && this.client && this.currentThreadId) {
+        this.emitEvent({
+          type: "model_changed",
+          provider: CODEX_PROVIDER,
+          runtimeInfo: await this.getRuntimeInfo(),
+        });
+      }
+    }
   }
 
   private isServiceTierAvailable(tier: string | null): boolean {
@@ -6479,8 +6602,8 @@ export class CodexAppServerAgentSession implements AgentSession {
 
   private buildCodexInnerConfig(): Record<string, unknown> | null {
     const innerConfig: Record<string, unknown> = {};
-    const { service_tier: _tier, plan_mode: _plan, ...codexConfig } = this.providerOptions;
-    Object.assign(innerConfig, codexConfig);
+    // YPaseo fork: see YPASEO.md (message delivery).
+    Object.assign(innerConfig, codexThreadConfig(this.providerOptions, this.activeInstantDelivery));
     if (this.deps.customCodexConfig) {
       Object.assign(innerConfig, this.deps.customCodexConfig);
     }
@@ -7413,6 +7536,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.pendingForegroundTurnIdentification = null;
     this.pendingSubAgentNotificationsByThreadId.clear();
     this.resetTurnTrackingState();
+    await this.flushDeliveryChange(); // YPaseo fork: see YPASEO.md (message delivery).
   }
 
   private onLunaReserve(): boolean {

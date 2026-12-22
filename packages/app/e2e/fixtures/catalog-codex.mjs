@@ -36,6 +36,11 @@ function respond(method, params) {
     case "thread/list":
     case "thread/loaded/list":
       return { data: [] };
+    // YPaseo fork: see YPASEO.md (message delivery).
+    case "thread/unsubscribe":
+      return { status: "unsubscribed" };
+    case "thread/backgroundTerminals/list":
+      return { data: [], nextCursor: null };
     case "thread/start":
       return { thread: { id: randomUUID() }, model: params.model };
     case "thread/resume":

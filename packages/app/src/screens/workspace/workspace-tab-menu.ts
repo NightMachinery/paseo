@@ -79,6 +79,7 @@ interface BuildWorkspaceTabMenuEntriesInput {
   onCopyResumeCommand: (agentId: string) => Promise<void> | void;
   onCopyAgentId: (agentId: string) => Promise<void> | void;
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
+  onMessageDelivery?: (agentId: string) => void; // YPaseo fork: see YPASEO.md (message delivery).
   onReloadAgent: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
@@ -95,6 +96,7 @@ interface BuildWorkspaceDesktopTabActionsInput {
   onCopyResumeCommand: (agentId: string) => Promise<void> | void;
   onCopyAgentId: (agentId: string) => Promise<void> | void;
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
+  onMessageDelivery?: (agentId: string) => void; // YPaseo fork: see YPASEO.md (message delivery).
   onReloadAgent: (agentId: string) => Promise<void> | void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
@@ -292,6 +294,15 @@ export function buildWorkspaceTabMenuEntries(
   });
   if (tab.target.kind === "agent") {
     const { agentId } = tab.target;
+    // YPaseo fork: see YPASEO.md (message delivery).
+    if (input.onMessageDelivery)
+      entries.push({
+        kind: "item",
+        key: "message-delivery",
+        label: "Message delivery",
+        testID: menuTestIDBase + "-message-delivery",
+        onSelect: () => input.onMessageDelivery?.(agentId),
+      });
     entries.push({
       kind: "item",
       key: "reload-agent",
@@ -333,6 +344,7 @@ export function buildWorkspaceDesktopTabActions(
       onCopyResumeCommand: input.onCopyResumeCommand,
       onCopyAgentId: input.onCopyAgentId,
       onCopyTerminalId: input.onCopyTerminalId,
+      onMessageDelivery: input.onMessageDelivery, // YPaseo fork: see YPASEO.md (message delivery).
       onReloadAgent: input.onReloadAgent,
       onRenameTab: input.onRenameTab,
       onCloseTab: input.onCloseTab,

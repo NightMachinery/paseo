@@ -152,7 +152,7 @@ export const DEFAULT_KEYS = `
 
  ; Context maps, after the localleader. Same letter, same idea: m menu, r rename or reload,
  ; y / n yes and no, s stop, D the destructive variant behind its usual confirmation.
- :agent        {"s" :agent-stop  "r" :tab-reload  "R" :tab-rename  "t" :transcript-open
+ :agent        {"d" :message-delivery  "s" :agent-stop  "r" :tab-reload  "R" :tab-rename  "t" :transcript-open
                 "b" :scroll-bottom  "m" :tab-menu}
  :terminal-tab {"R" :tab-rename  "/" :search  "D" :tab-close  "m" :tab-menu  "y" :yank-id}
  :browser-tab  {"r" :browser-reload  "H" :browser-back  "L" :browser-forward

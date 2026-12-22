@@ -10238,20 +10238,22 @@ export class Session {
 
   /**
    * YPaseo fork: see YPASEO.md (Settled decisions, agent to agent; agent send default). An agent
-   * sender's message follows `agents.defaultSendBehavior` (queue unless set); an explicit
+   * sender's message follows the recipient's label, then `agents.defaultSendBehavior` (queue unless set); an explicit
    * behaviour wins.
    */
-  private agentSenderBehavior(
+  private async agentSenderBehavior(
+    agentId: string,
     requested: AgentActiveTurnBehavior | undefined,
-  ): AgentMessageBehavior {
+  ): Promise<AgentMessageBehavior> {
+    const recipient = this.agentManager.getAgent(agentId) ?? (await this.agentStorage.get(agentId));
     // COMPAT(agentActiveTurnBehaviors): added in v0.17.2, remove after 2027-05-22 once client
     // floor >= v0.17.2. Older CLIs and connected hosts send steer for every default agent send,
     // meaning the default send, so only their interrupt stays an interrupt.
     if (!this.supports(CLIENT_CAPS.agentActiveTurnBehaviors))
       return requested === "interrupt"
         ? "interrupt"
-        : resolveAgentSendBehavior(undefined, this.agentSendDefault);
-    return resolveAgentSendBehavior(requested, this.agentSendDefault);
+        : resolveAgentSendBehavior(undefined, this.agentSendDefault, recipient?.labels);
+    return resolveAgentSendBehavior(requested, this.agentSendDefault, recipient?.labels);
   }
 
   private async handleAgentProviderSwitchRequest(
@@ -10571,7 +10573,7 @@ export class Session {
               }
             : {}),
           activeTurnBehavior: msg.sourceAgentId
-            ? this.agentSenderBehavior(requested)
+            ? await this.agentSenderBehavior(agentId, requested)
             : (beforeLoadBehavior(beforeLoad, requested) ?? personQueueBehavior),
           batchable: msg.batchable,
           sessionMode: msg.sessionMode,

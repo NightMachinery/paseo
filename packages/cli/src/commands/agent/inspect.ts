@@ -2,7 +2,11 @@ import { stripVTControlCharacters } from "node:util";
 import type { Command } from "commander";
 import { summarizeAgentQueue } from "@getpaseo/protocol/agent-queue";
 import { queueSourceLabel } from "./queue.js";
-import { PARENT_AGENT_ID_LABEL } from "@getpaseo/protocol/agent-labels";
+import {
+  getAgentSendBehavior,
+  instantDeliveryValue,
+  PARENT_AGENT_ID_LABEL,
+} from "@getpaseo/protocol/agent-labels";
 import type { AgentQueueSummary, AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import { connectToDaemon } from "../../utils/client.js";
 import type { CommandOptions, ListResult, OutputSchema, CommandError } from "../../output/index.js";
@@ -21,6 +25,9 @@ interface AgentInspect {
   Provider: string;
   Model: string;
   Thinking: string;
+  // YPaseo fork: see YPASEO.md (message delivery).
+  AgentSendBehavior: string;
+  InstantDelivery?: string;
   Status: string;
   Archived: boolean;
   ArchivedAt: string | null;
@@ -127,6 +134,11 @@ function toInspectData(snapshot: AgentSnapshotPayload): AgentInspect {
     Provider: snapshot.provider,
     Model: resolveDisplayModel(snapshot) ?? "-",
     Thinking: snapshot.effectiveThinkingOptionId ?? "auto",
+    // YPaseo fork: see YPASEO.md (message delivery).
+    AgentSendBehavior: getAgentSendBehavior(snapshot.labels) ?? "default",
+    ...(snapshot.provider === "codex"
+      ? { InstantDelivery: instantDeliveryValue(snapshot.options?.instant_delivery) }
+      : {}),
     Status: snapshot.status,
     Archived: snapshot.archivedAt != null,
     ArchivedAt: snapshot.archivedAt ?? null,
@@ -156,6 +168,9 @@ function toInspectRows(agent: AgentInspect): InspectRow[] {
     { key: "Provider", value: agent.Provider },
     { key: "Model", value: agent.Model },
     { key: "Thinking", value: agent.Thinking },
+    // YPaseo fork: see YPASEO.md (message delivery).
+    { key: "Messages from agents", value: agent.AgentSendBehavior },
+    ...(agent.InstantDelivery ? [{ key: "Instant delivery", value: agent.InstantDelivery }] : []),
     { key: "Status", value: agent.Status },
     { key: "Archived", value: String(agent.Archived) },
     { key: "ArchivedAt", value: agent.ArchivedAt ?? "null" },

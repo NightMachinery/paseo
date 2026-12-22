@@ -188,7 +188,23 @@ function undoRewindAction() {
   );
 }
 
+function deliveryAction() {
+  return getEvilAppState().contributions.find((c) => c.id === "workspace:tab:message-delivery");
+}
+
 export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
+  {
+    id: "message-delivery",
+    label: "Message delivery",
+    need: "a focused agent on a host with message delivery",
+    when: () => Boolean(deliveryAction()),
+    run: () => {
+      const action = deliveryAction();
+      if (!action) return false;
+      void action.run();
+      return true;
+    },
+  },
   {
     id: "undo-rewind",
     label: "Undo rewind",

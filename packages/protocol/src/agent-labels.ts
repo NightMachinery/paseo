@@ -51,3 +51,21 @@ export function getParentAddressFromLabels(
 export function parentAddressLabels(parent: AgentAddress): Record<string, string> {
   return { [PARENT_AGENT_ID_LABEL]: parent.agentId, [PARENT_SERVER_ID_LABEL]: parent.serverId };
 }
+
+// YPaseo fork: see YPASEO.md (message delivery).
+export const AGENT_SEND_BEHAVIOR_LABEL = "ypaseo.agent-send-behavior";
+export const AGENT_SEND_BEHAVIORS = ["default", "queue", "steer", "interrupt"] as const;
+export const INSTANT_DELIVERY_CHOICES = ["default", "on", "off"] as const;
+
+export function getAgentSendBehavior(labels: AgentLabelSource["labels"]) {
+  const value = labels?.[AGENT_SEND_BEHAVIOR_LABEL];
+  return value === "queue" || value === "steer" || value === "interrupt" ? value : undefined;
+}
+
+export function instantDeliveryValue(value: unknown) {
+  if (typeof value !== "boolean") return "default";
+  return value ? "on" : "off";
+}
+export function instantDeliveryPatch(value: (typeof INSTANT_DELIVERY_CHOICES)[number]) {
+  return { instant_delivery: value === "default" ? null : value === "on" };
+}

@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { forkDeliveryLabels } from "@/ypaseo/fork-delivery";
 import { describe, expect, it, test } from "vitest";
 import {
   buildDeterministicWorkspaceTabId,
@@ -195,4 +197,27 @@ describe("plugin panel tab identity", () => {
     expect(workspace).toBe("plugin_workspace_6_review_7_details");
     expect(agent).toBe("plugin_agent_6_review_7_details_7_agent-1");
   });
+});
+
+// YPaseo fork: see YPASEO.md (message delivery).
+it("keeps delivery settings in a fork draft, separate from ordinary drafts", () => {
+  const target = normalizeWorkspaceTabTarget({
+    kind: "draft",
+    draftId: "fork",
+    setup: {
+      provider: "codex",
+      cwd: "/project",
+      model: null,
+      modeId: null,
+      thinkingOptionId: null,
+      providerOptions: { instant_delivery: false },
+      forkSendBehavior: "steer",
+    },
+  });
+  if (target?.kind !== "draft") throw Error("Missing draft");
+  expect(target.setup?.providerOptions).toEqual({ instant_delivery: false });
+  expect(forkDeliveryLabels(target.setup)).toEqual({
+    labels: { "ypaseo.agent-send-behavior": "steer" },
+  });
+  expect(forkDeliveryLabels()).toEqual({});
 });

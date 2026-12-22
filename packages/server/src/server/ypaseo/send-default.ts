@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { getAgentSendBehavior, type AgentLabelSource } from "@getpaseo/protocol/agent-labels";
 // YPaseo fork: see YPASEO.md ("An agent's default send behaviour is a daemon setting").
 import type { AgentMessageBehavior } from "../agent/agent-messages/guidance.js";
 
@@ -39,10 +41,11 @@ export function createAgentSendDefaultReader(
   };
 }
 
-/** An explicit behaviour wins, then the daemon setting, then `queue`. */
+/** An explicit behaviour wins, then the recipient, then the daemon setting, then `queue`. */
 export function resolveAgentSendBehavior(
   requested: AgentSendDefault | undefined,
   configured: (() => AgentSendDefault) | undefined,
+  labels?: AgentLabelSource["labels"],
 ): AgentSendDefault {
-  return requested ?? configured?.() ?? "queue";
+  return requested ?? getAgentSendBehavior(labels) ?? configured?.() ?? "queue";
 }

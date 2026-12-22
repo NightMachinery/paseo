@@ -1180,3 +1180,134 @@ describe("Codex app-server provider controls", () => {
     });
   });
 });
+
+// YPaseo fork: see YPASEO.md (message delivery).
+describe("Codex instant delivery", () => {
+  test.each([true, false])("starts and resumes with instant delivery %s", async (enabled) => {
+    for (const resume of [false, true]) {
+      const server = createFakeCodexAppServer();
+      const session = new CodexAppServerAgentSession(
+        createConfig({
+          providerOptions: {
+            instant_delivery: enabled,
+            plan_mode: false,
+            features: { multi_agent_v2: true },
+          },
+        }),
+        resume ? { sessionId: "thread-1" } : null,
+        createTestLogger(),
+        async () => server.child,
+      );
+      try {
+        await session.connect();
+        await session.getRuntimeInfo();
+        const params = server
+          .requests()
+          .find((r) => r.method === (resume ? "thread/resume" : "thread/start"))?.params;
+        expect(params).toMatchObject({
+          config: { features: { multi_agent_v2: true, instant_interrupt: enabled } },
+        });
+        expect(params).not.toHaveProperty("config.instant_delivery");
+        server.assertNoErrors();
+      } finally {
+        await session.close();
+      }
+    }
+  });
+  test.each([false, true])(
+    "waits for one resubscribe before the next prompt (failure %s)",
+    async (fail) => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let resumes = 0;
+      const server = createFakeCodexAppServer({
+        "thread/loaded/list": () => ({ data: ["thread-1"] }),
+        "thread/unsubscribe": () => ({ status: "unsubscribed" }),
+        "thread/resume": async () => {
+          resumes++;
+          await gate;
+          if (fail && resumes === 1) throw Error("resume rejected");
+          return {};
+        },
+      });
+      const session = new CodexAppServerAgentSession(
+        createConfig({ providerOptions: { instant_delivery: false } }),
+        null,
+        createTestLogger(),
+        async () => server.child,
+      );
+      const events: string[] = [];
+      session.subscribe((event) => events.push(event.type));
+      try {
+        await session.startTurn("first");
+        server.startsTurn({ threadId: "thread-1" });
+        await vi.waitFor(() => expect(events).toContain("turn_started"));
+        await session.applyOptions({ instant_delivery: true });
+        expect((await session.getRuntimeInfo()).extra?.instantDeliveryStatus).toBe("turn");
+        expect(resumes).toBe(0);
+        server.completeTurn();
+        await server.waitForRequest("thread/resume");
+        const next = session.startTurn("second");
+        await new Promise((resolve) => setImmediate(resolve));
+        const requests = (method: string) => server.requests().filter((r) => r.method === method);
+        expect(requests("turn/start")).toHaveLength(1);
+        release();
+        await next;
+        expect(requests("thread/unsubscribe")).toHaveLength(1);
+        expect(requests("thread/resume")[0]?.params).toMatchObject({
+          excludeTurns: true,
+          config: { "features.instant_interrupt": true },
+        });
+        expect(resumes).toBe(fail ? 2 : 1);
+        if (fail)
+          expect(requests("thread/resume")[1]?.params).toMatchObject({
+            config: { "features.instant_interrupt": false },
+          });
+        expect((await session.getRuntimeInfo()).extra?.instantDeliveryStatus).toBe(
+          fail ? "failed" : undefined,
+        );
+        expect(requests("turn/start")).toHaveLength(2);
+        expect(events.filter((event) => event === "turn_completed")).toHaveLength(1);
+        server.assertNoErrors();
+      } finally {
+        release();
+        await session.close();
+      }
+    },
+  );
+});
+
+// YPaseo fork: see YPASEO.md (message delivery).
+test("leaves a background terminal alive and applies the saved setting when it exits", async () => {
+  let running = true;
+  const server = createFakeCodexAppServer({
+    "thread/backgroundTerminals/list": () => ({
+      data: running ? [{ processId: "1", command: "sleep 35" }] : [],
+      nextCursor: null,
+    }),
+    "thread/unsubscribe": () => ({ status: "unsubscribed" }),
+  });
+  const session = new CodexAppServerAgentSession(
+    createConfig(),
+    { sessionId: "thread-1" },
+    createTestLogger(),
+    async () => server.child,
+  );
+  try {
+    await session.connect();
+    await session.applyOptions({ instant_delivery: false });
+    expect((await session.getRuntimeInfo()).extra?.instantDeliveryStatus).toBe("background");
+    expect(server.requests().some((r) => r.method === "thread/unsubscribe")).toBe(false);
+    running = false;
+    await vi.waitFor(
+      () => expect(server.requests().filter((r) => r.method === "thread/resume")).toHaveLength(2),
+      { timeout: 8000 },
+    );
+    expect((await session.getRuntimeInfo()).extra?.instantDeliveryStatus).toBeUndefined();
+    server.assertNoErrors();
+  } finally {
+    await session.close();
+  }
+}, 12000);

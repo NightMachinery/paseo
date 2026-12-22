@@ -122,6 +122,7 @@ export interface WorkspaceCommandCenterSource {
     /** The workspace has setup commands or a setup error — same gate as the header menu. */
     canShowSetup: boolean;
   };
+  messageDelivery?: () => void; // YPaseo fork: see YPASEO.md (message delivery).
   activeTabKind: WorkspaceTabTarget["kind"] | null;
   activeTabIndex: number;
   activeTabCount: number;
@@ -323,6 +324,22 @@ function buildActiveTabContributions(
     );
   }
   if (source.activeTabKind === "agent") {
+    // YPaseo fork: see YPASEO.md (message delivery).
+    if (source.messageDelivery)
+      contributions.push({
+        id: "tab:message-delivery",
+        group: "workspace",
+        groupRank: -1,
+        rank: 35,
+        keywords: ["agent", "messages", "instant", "delivery", "steer"],
+        visibility: "query",
+        run: source.messageDelivery,
+        presentation: {
+          kind: "action",
+          title: "Message delivery",
+          sectionTitle: source.labels.section,
+        },
+      });
     contributions.push(
       buildQueryAction(source, {
         id: "tab:reload-current",

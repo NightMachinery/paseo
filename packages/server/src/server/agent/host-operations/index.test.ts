@@ -419,3 +419,17 @@ test("remote createWorkspace strips null metadata keys before forwarding", async
   };
   expect(request.metadata).toEqual({ issues: ["#1"] });
 });
+
+// YPaseo fork: see YPASEO.md (message delivery).
+test("a remote agent creation with delivery settings requires a host that applies them", async () => {
+  const { client, socket } = await olderHost();
+  await expect(
+    resolverFor(client, visibleCodexCaller).use("srv_older", (host) =>
+      host.createAgent(
+        { ...createArgs, agentSendBehavior: "steer", instantDelivery: "on" },
+        {} as never,
+      ),
+    ),
+  ).rejects.toThrow("Update the host to set message delivery.");
+  expect(socket.requests.map((request) => request.type)).not.toContain("create_agent_request");
+});

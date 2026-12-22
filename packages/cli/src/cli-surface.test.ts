@@ -109,6 +109,11 @@ describe("canonical CLI surface", () => {
 
     expect(run?.helpInformation()).toContain("--thinking <id>");
     expect(update?.helpInformation()).toContain("--thinking <id>");
+    // YPaseo fork: see YPASEO.md (message delivery).
+    for (const cmd of [run, update]) {
+      expect(cmd?.helpInformation()).toContain("--instant-delivery");
+      expect(cmd?.helpInformation()).toContain("--agent-send-behavior");
+    }
     expect(scheduleCreate?.helpInformation()).toContain("--thinking <id>");
   });
 

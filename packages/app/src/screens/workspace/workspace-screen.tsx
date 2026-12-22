@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md (message delivery).
+import { MessageDeliveryMenu } from "@/ypaseo/message-delivery";
 import {
   AdaptiveWorkspaceChrome,
   type WorkspaceCompactHeaderTabs,
@@ -3532,6 +3534,8 @@ function WorkspaceScreenContent({
           onImportedAgent={handleImportedAgent}
           onImported={navigateToImportedAgent}
         />
+        {/* YPaseo fork: see YPASEO.md (message delivery). */}
+        <MessageDeliveryMenu focused={isRouteFocused} serverId={normalizedServerId} />
         <WorkspaceTabRenameModal
           renamingTab={isRouteFocused ? renamingTab : null}
           onSubmit={handleRenameModalSubmit}

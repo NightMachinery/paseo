@@ -662,6 +662,11 @@ export class DaemonConfigStore {
   }
 
   /** YPaseo fork: see YPASEO.md (agent send default). Follows reloads of config.json. */
+  private readonly deliveryListeners = new Set<() => void>();
+  public onAgentSendDefaultChange(listener: () => void) {
+    this.deliveryListeners.add(listener);
+    return () => this.deliveryListeners.delete(listener);
+  }
   public agentSendDefault(): AgentSendDefault {
     return this.readAgentSendDefault(this.lastKnownPersisted);
   }
@@ -893,7 +898,12 @@ export class DaemonConfigStore {
     );
     const speechChanged = this.speechPersistedChanged(this.lastKnownPersisted, persisted);
     this.applyReplacement(desired, { removedProviders });
+    // YPaseo fork: see YPASEO.md (message delivery). This key lives outside MutableDaemonConfig.
+    const previousDefault = this.agentSendDefault();
     this.lastKnownPersisted = persisted;
+    if (previousDefault !== this.agentSendDefault()) {
+      for (const listener of this.deliveryListeners) listener();
+    }
     if (speechChanged && this.speechOwner) {
       this.speechOwner.apply(persisted);
       appliedPaths.push(

@@ -40,6 +40,7 @@ export const CodexProviderOptionsSchema = z
     // Composer controls, not Codex config: the provider reads them and keeps them out of `config`.
     service_tier: z.string().optional(),
     plan_mode: z.boolean().optional(),
+    instant_delivery: z.boolean().optional(), // YPaseo fork: see YPASEO.md (message delivery).
     approval_policy: ApprovalPolicySchema.optional(),
     sandbox_mode: z.enum(["read-only", "workspace-write", "danger-full-access"]).optional(),
     sandbox_workspace_write: z

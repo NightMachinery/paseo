@@ -4617,6 +4617,10 @@ export const ServerInfoStatusPayloadSchema = z
         agentDetach: z.boolean().optional(),
         // COMPAT(agentThinkingUpdate): added in v0.2.4, remove gate after 2027-01-28.
         agentThinkingUpdate: z.boolean().optional(),
+        // YPaseo fork: see YPASEO.md (message delivery).
+        messageDelivery: z
+          .object({ defaultBehavior: z.enum(["queue", "steer", "interrupt"]) })
+          .optional(),
         // COMPAT(daemonDiagnostics): added in v0.1.100, remove gate after 2026-12-25 once daemon floor >= v0.1.100.
         daemonDiagnostics: z.boolean().optional(),
         // COMPAT(clientLogsUpload): added in v0.17.0, remove gate once the daemon floor supports client log uploads.

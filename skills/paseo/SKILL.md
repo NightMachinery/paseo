@@ -86,7 +86,7 @@ Detach is an explicit user action in the subagents track, not an agent tool. A c
 
 Agent-scoped `create_agent` defaults `notifyOnFinish` to true. Set it to `false` when you want explicit reporting or no completion callback.
 
-**`update_agent`** — `{ agentId, name?, labels?, settings? }`. Use `settings` for runtime changes on an existing agent: `modeId`, `model`, `thinkingOptionId`, and provider-specific `features`. For Codex fast mode, pass `settings: { features: { "fast_mode": true } }`.
+**`update_agent`** — `{ agentId, name?, labels?, settings?, agentSendBehavior?, instantDelivery? }`. Use `settings` for runtime changes on an existing agent: `modeId`, `model`, `thinkingOptionId`, and provider-specific `features`. For Codex fast mode, pass `settings: { features: { "fast_mode": true } }`.
 
 **`list_agents`** — filter by `cwd`, `statuses`, `sinceHours`, `includeArchived`; set `includeBackground: true` to include agents in background workspaces.
 
@@ -98,7 +98,7 @@ Agent-scoped `create_agent` defaults `notifyOnFinish` to true. Set it to `false`
 
 Queue by default; use steer for something the recipient must see now. Leave `activeTurnBehavior` out unless the message cannot wait:
 
-- `queue` (default): the message runs after the agent's running turn, and after the messages queued before it. The daemon owner can change what a send without `activeTurnBehavior` does with the `agents.defaultSendBehavior` config key; the response's `activeTurnBehavior` says which one applied.
+- `queue` (default): the message runs after the agent's running turn, and after the messages queued before it. The recipient's `agentSendBehavior` overrides the daemon's `agents.defaultSendBehavior` when you omit `activeTurnBehavior`. The response's `activeTurnBehavior` says which one applied.
 - `steer`: the agent reads the message at its next step and keeps working. If its provider cannot steer (or refuses steering mid-turn), the message waits until the turn ends instead of interrupting it.
 - `interrupt`: stop the running turn and start a new turn with the message.
 
@@ -147,6 +147,13 @@ If no profile fits, or no profiles are configured, use the provider discovery to
 **`list_models`** — full model list for one provider. Use only when you need model IDs or thinking options; the list can be large.
 
 **`inspect_provider`** — compact provider capability and feature inspection. Required: `provider`; pass `cwd` when you are not in an agent-scoped session. Optional: `settings` with draft `model`, `modeId`, `thinkingOptionId`, and `features`.
+
+On YPaseo, `create_agent` and `update_agent` accept top-level `agentSendBehavior` (`default`, `queue`, `steer`, `interrupt`) for messages the agent receives from other agents. An explicit sender choice wins, then the recipient, then the daemon, then queue. Codex also accepts `instantDelivery` (`default`, `on`, `off`). On reads all steers immediately, including the user's, and can cut off a reply. Off waits for the current step. Default follows config.toml. Changes wait for the turn and background commands. Children inherit neither setting.
+
+```bash
+paseo agent update <id> --agent-send-behavior steer --instant-delivery on
+paseo inspect <id>
+```
 
 Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `fast_mode` and pass `settings: { features: { "fast_mode": true } }` to `create_agent` or `update_agent`.
 
