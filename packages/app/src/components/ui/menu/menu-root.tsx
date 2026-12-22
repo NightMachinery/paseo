@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import {
   forwardRef,
   useCallback,
@@ -117,6 +118,8 @@ export const MenuTrigger = forwardRef<View, MenuTriggerProps>(function MenuTrigg
     <Pressable
       {...props}
       {...webExpandedState}
+      // YPaseo fork: see YPASEO.md
+      dataSet={hintData("menu", props.dataSet)}
       ref={handleTriggerRef}
       collapsable={false}
       disabled={disabled}

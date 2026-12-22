@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import {
   useCallback,
   useMemo,
@@ -407,7 +408,8 @@ function MenuRow({
       aria-checked={selected}
       // Popovers manage focus via arrow keys; compact sheets rely on the browser's Tab order.
       tabIndex={isSheet ? 0 : -1}
-      dataSet={itemDataSet}
+      // YPaseo fork: see YPASEO.md
+      dataSet={hintData(destructive ? "destructive" : undefined, itemDataSet)}
       disabled={isDisabled}
       onPress={handleItemPress}
       style={itemPressableStyle}

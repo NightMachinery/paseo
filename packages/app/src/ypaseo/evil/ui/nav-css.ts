@@ -1,15 +1,15 @@
 // YPaseo fork: see YPASEO.md. Styles for evil's navigation surfaces: link hint tags, the list
 // cursor ring and the status line's list position. Appended to EVIL_CSS by
-// theme-variables.web.tsx; only `--ev-*` tokens, except the hint tags, whose fixed amber is the
-// evilify skill's (it must read the same over light and dark content).
+// theme-variables.web.tsx, which also supplies the family colors.
 
 export const EVIL_NAV_CSS = `
 .ev-hints{position:fixed;inset:0;z-index:30030;pointer-events:none}
-.ev-hint{position:fixed;background:#ffd84a;color:#1c1917;
-  border:1px solid #b89200;border-radius:4px;padding:0 4px;
-  font:700 11px/1.5 var(--ev-mono-font);letter-spacing:0.04em;text-transform:uppercase;
-  box-shadow:0 1px 3px rgba(0,0,0,0.3);white-space:nowrap}
-.ev-hint b{color:#b91c1c;font-weight:700}
+.ev-hint{position:fixed;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  height:18px;color:var(--ev-hint-ink);font:700 11px/1 var(--ev-mono-font);
+  text-transform:uppercase;white-space:nowrap}
+.ev-hint svg{position:absolute;inset:0}
+.ev-hint span{position:relative}
+.ev-hint b{color:var(--ev-hint-prefix);font-weight:700;text-decoration:underline}
 
 .ev-cursor-ring{position:fixed;z-index:25;pointer-events:none;box-sizing:border-box;
   border:1.5px solid var(--ev-accent);border-radius:6px;

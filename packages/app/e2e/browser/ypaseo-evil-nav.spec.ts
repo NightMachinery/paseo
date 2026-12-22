@@ -284,8 +284,16 @@ for (const theme of ["light", "dark"] as const) {
       // DEL steps back, ESC cancels.
       await toNormal(page);
       await page.keyboard.press("f");
+      const original = await tagBoxes(page);
+      const outlines = page.locator(".ev-hints > svg > g > rect");
+      await expect(outlines).toHaveCount(0);
       await page.keyboard.press("a");
+      const remaining = original.filter((tag) => tag.label.startsWith("a"));
+      await expect(outlines).toHaveCount(remaining.length);
+      expect(await tagBoxes(page)).toEqual(remaining);
       await page.keyboard.press("Backspace");
+      await expect(outlines).toHaveCount(0);
+      expect(await tagBoxes(page)).toEqual(original);
       await expect(page.getByTestId("ypaseo-evil-hints")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("ypaseo-evil-hints")).toHaveCount(0);
@@ -296,6 +304,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("Escape");
       await page.keyboard.press("y");
       await page.keyboard.press("f");
+      await expect(page.locator(".ev-hint").first()).toHaveAttribute("data-family", "general");
+      await expect(page.locator('.ev-hint:not([data-family="general"])')).toHaveCount(0);
       await typeLabel(page, await hintLabelFor(page, sidebarRow(page, workspace.workspaceId)));
       await expect(feedback(page)).toContainText("Copied");
 
@@ -303,6 +313,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("Alt+1");
       await page.keyboard.press("Escape");
       await page.keyboard.press("F");
+      await expect(page.locator(".ev-hint").first()).toHaveAttribute("data-family", "menu");
+      await expect(page.locator('.ev-hint:not([data-family="menu"])')).toHaveCount(0);
       await typeLabel(page, await hintLabelFor(page, sidebarRow(page, otherId)));
       const menu = page.getByTestId(`sidebar-workspace-context-menu-${getServerId()}:${otherId}`);
       await expect(menu).toBeVisible();
@@ -737,6 +749,9 @@ interface HintDiagnosticsCopy {
     text: string;
     rect: { left: number; top: number; right: number; bottom: number };
     hinted: boolean;
+    label: string | null;
+    family: string | null;
+    place: import("../../src/ypaseo/evil/ui/hint-placement").HintTagPlace | null;
     miss: string | null;
   }[];
 }
@@ -758,6 +773,7 @@ async function tagBoxes(page: Page) {
     [...document.querySelectorAll<HTMLElement>(".ev-hint")].map((tag) => {
       const rect = tag.getBoundingClientRect();
       return {
+        family: tag.dataset.family,
         label: (tag.dataset.testid ?? "").replace("ypaseo-evil-hint-", ""),
         left: rect.left,
         top: rect.top,
@@ -830,6 +846,8 @@ for (const theme of ["light", "dark"] as const) {
       };
       await expect.poll(misplaced, { timeout: 5_000 }).toEqual([]);
       const tags = await tagBoxes(page);
+      const status = await page.getByTestId("ypaseo-evil-status-line").boundingBox();
+      expect(tags.filter((tag) => tag.bottom > (status?.y ?? 0))).toEqual([]);
       await shoot(page, testInfo, `${theme}-hints-long-transcript`);
       await page.keyboard.press("Escape");
 
@@ -845,16 +863,33 @@ for (const theme of ["light", "dark"] as const) {
       expect(
         report.candidates.filter((c) => c.testId?.startsWith("chat-outline-tick-")).length,
       ).toBeGreaterThanOrEqual(8);
-      // Every tag sits on or beside a target that is hinted.
-      const near = (tag: (typeof tags)[number]) =>
-        hinted.some(
-          ({ rect }) =>
-            tag.left <= rect.right + 4 &&
-            rect.left <= tag.right + 4 &&
-            tag.top <= rect.bottom + 4 &&
-            rect.top <= tag.bottom + 4,
-        );
-      expect(tags.filter((tag) => !near(tag))).toEqual([]);
+      // A displaced tag must point back to its own control within three tag heights.
+      for (const tag of tags) {
+        const candidate = hinted.find((c) => c.label === tag.label);
+        expect(candidate?.family).toBe(tag.family);
+        const place = candidate?.place;
+        expect(place).toBeTruthy();
+        if (!place) continue;
+        const { target, line } = place;
+        if (line) {
+          expect(Math.hypot(line.from.x - line.to.x, line.from.y - line.to.y)).toBeLessThanOrEqual(
+            54,
+          );
+          expect(line.to.x).toBeGreaterThanOrEqual(target.left);
+          expect(line.to.x).toBeLessThanOrEqual(target.right);
+          expect(line.to.y).toBeGreaterThanOrEqual(target.top);
+          expect(line.to.y).toBeLessThanOrEqual(target.bottom);
+          expect(
+            [target.left, target.right].includes(line.to.x) ||
+              [target.top, target.bottom].includes(line.to.y),
+          ).toBe(true);
+        } else {
+          expect(place.x).toBeLessThanOrEqual(target.right);
+          expect(place.x + place.width).toBeGreaterThanOrEqual(target.left);
+          expect(place.y).toBeLessThanOrEqual(target.bottom);
+          expect(place.y + 18).toBeGreaterThanOrEqual(target.top);
+        }
+      }
       // Short labels: the nearest targets get one letter, nothing needs three.
       expect(tags.filter((tag) => tag.label.length === 1).length).toBeGreaterThanOrEqual(6);
       expect(tags.filter((tag) => tag.label.length > 2)).toEqual([]);

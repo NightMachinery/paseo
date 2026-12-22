@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
@@ -403,6 +404,8 @@ export function SheetHeaderIconButton({
     <ToolbarButton
       label={label}
       compact={compact}
+      // YPaseo fork: see YPASEO.md
+      dataSet={hintData(icon === X ? "close" : undefined)}
       disabled={disabled || busy}
       onPress={onPress}
       testID={testID}

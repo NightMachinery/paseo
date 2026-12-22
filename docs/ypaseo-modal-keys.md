@@ -248,13 +248,24 @@ stop, and a capital `D` for the destructive action, behind its usual confirmatio
 
 ## Hints
 
-`f` (or `SPC j`) puts a short yellow tag beside everything that can be clicked. Type a tag's
-letters to click it; nearer targets get one letter. `F` opens the target's context menu instead,
-and `y f` copies its text. Tags follow the page if it scrolls or the window resizes, and inside
-an open menu only the menu's items get tags. A menu that is still fading in (`F`, a tag, then
-`f` at once) is waited for, briefly. `DEL` takes back a letter, `ESC` cancels.
+Press `f` (or `SPC j`) and type a tag’s letters to click its target. Nearer targets get
+shorter labels. The shape and mark tell you what the key will do.
 
-Where tags go:
+- A blue point with a chevron opens a destination, such as a workspace, tab, link or file.
+- A violet speech bubble with a return arrow selects the composer, queues or sends a message.
+- A teal capsule with a dot controls dictation, voice or playback.
+- An amber square with three bars opens a menu or picker, or chooses an ordinary menu item.
+- A heavy rounded red border with a cross closes or dismisses something.
+- A red tag with clipped corners and a cross stops, deletes, archives, discards or rewinds.
+- A neutral rounded tag covers other actions, including Copy and unrecognized controls.
+
+`F` opens a context menu, so all its tags are amber. `y f` copies text, so all its tags are
+neutral. Type the letters only. As you type, matching tags stay put, the typed letters
+are underlined and the remaining targets get outlines. `DEL` takes back a letter.
+`ESC` cancels.
+
+Tags follow scrolling and resizing. In an open menu or dialog, only its own controls
+get tags. You can press `f` while a menu is still fading in.
 
 - Only on what you can see. A target gets a tag when a point inside its visible part (what is
   left of it inside the window and inside every scrolled or clipped box around it) is the
@@ -262,15 +273,19 @@ Where tags go:
   and rewind buttons that appear only when the pointer is over a message), or covered gets one.
 - Not on the chat outline's ticks along the transcript's edge: there is one per prompt, and `J`
   and `K` (or `}` and `{` in a chat) step through the prompts. Not on resize handles, which you drag.
-- Never on top of each other and never past the window's edge. Where targets sit close together
-  (the small buttons under a reply), tags move along the row, or to the line above or below.
+- Follow the short line to the dot on the target when a tag has to move. A row of buttons
+  shares a strip of tags above or below when there is room. In tight spaces a tag can
+  lose its mark but keeps its shape and letters. If there is no clear space, the key
+  stays available even if its tag covers part of the content.
 - Everywhere else in the window, from any region: the sidebar's workspace rows, project rows and
   buttons, the explorer's toolbar and its file tree and changed files rows. Targets in the
   focused region get the shorter tags. A workspace row's tag opens it and keeps the mode.
 
 If tags land on nothing you can see, run "Copy hint diagnostics" from `M-x` (no key on purpose)
 where it happens and paste the result into a bug report: it lists every clickable element the
-hints looked at, whether it got a tag and why not, and what a click at its centre would hit.
+hints looked at, what a click at its centre would hit, and why any target was skipped.
+For each tag it includes the family, placement and line endpoints. The fallback counts
+show how often tags used blank space inside a control, covered text or covered an icon.
 
 ## `M-x` and the help views
 

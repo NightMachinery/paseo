@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { useCallback, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable } from "react-native";
@@ -43,6 +44,8 @@ function DesktopBackHeader({ title, rightContent, onBack }: BackHeaderProps) {
       left={
         <>
           <Pressable
+            // YPaseo fork: see YPASEO.md
+            dataSet={hintData("navigate")}
             onPress={handleBack}
             style={styles.backButton}
             accessibilityRole="button"

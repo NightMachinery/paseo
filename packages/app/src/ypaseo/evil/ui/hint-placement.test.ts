@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   HINT_TAG_HEIGHT,
   hintTagWidth,
+  linesMeet,
   placeHintTags,
   type HintBox,
   type HintTarget,
@@ -173,5 +174,129 @@ describe("placeHintTags", () => {
     const places = placeHintTags({ targets, labels, bounds: VIEWPORT });
     expect(places.every((place) => place !== null)).toBe(true);
     expectApart(places, labels, VIEWPORT);
+  });
+});
+
+describe("hint connectors", () => {
+  it("keeps a shuffled toolbar in visual order with short arrows at the button edge", () => {
+    const targets = [160, 100, 130, 190].map((x) => target(x, 100, 24, 24));
+    const places = placeHintTags({ targets, labels: ["aa", "s", "d", "ff"], bounds: VIEWPORT });
+    const sorted = [1, 2, 0, 3].map((i) => places[i]!);
+    expect(new Set(sorted.map((p) => p.y)).size).toBe(1);
+    for (const [i, p] of sorted.entries()) {
+      if (i) expect(p.x).toBeGreaterThanOrEqual(sorted[i - 1].x + sorted[i - 1].width);
+      expect(p.line?.to).toEqual({ x: 112 + i * 30, y: 100 });
+      expect(p.line!.from.y).toBe(p.y + HINT_TAG_HEIGHT);
+      expect(p.line!.to.y - p.line!.from.y).toBeLessThanOrEqual(3 * HINT_TAG_HEIGHT);
+      if (i) expect(p.line!.from.x).toBeGreaterThan(sorted[i - 1].line!.from.x);
+    }
+  });
+
+  it("avoids a band of words and icons and uses compact tags when necessary", () => {
+    const targets = [0, 24, 48].map((x) => target(x, 36, 22, 22));
+    const places = placeHintTags({
+      targets,
+      labels: ["aa", "bb", "cc"],
+      bounds: { left: 0, top: 0, right: 72, bottom: 100 },
+      text: [{ left: 0, top: 0, right: 72, bottom: 34 }],
+      icons: [{ left: 0, top: 80, right: 72, bottom: 100 }],
+      marked: [true, true, true],
+    });
+    for (const [i, p] of places.entries()) {
+      expect(p!.compact).toBe(true);
+      expect(p!.y).toBeGreaterThanOrEqual(58);
+      expect(p!.y + HINT_TAG_HEIGHT).toBeLessThanOrEqual(80);
+      expect(p!.line!.to.y).toBe(58);
+      expect(p!.fallback).toBeNull();
+      if (i) expect(p!.x).toBeGreaterThanOrEqual(places[i - 1]!.x + places[i - 1]!.width);
+    }
+  });
+
+  it("mirrors the leading margin and protects status dots", () => {
+    const [p] = placeHintTags({
+      targets: [target(160, 20, 200, 26)],
+      labels: ["as"],
+      bounds: VIEWPORT,
+      rtl: true,
+      icons: [{ left: 341, top: 24, right: 353, bottom: 41 }],
+    });
+    expect(p!.x).toBeGreaterThanOrEqual(353);
+    expect(p!.x).toBeLessThanOrEqual(360);
+  });
+
+  it("keeps a toolbar against the top edge clear of the branch name below it", () => {
+    const targets = [76, 105, 134, 163].map((x) => target(x, 10.5, 27, 26));
+    const places = placeHintTags({
+      targets: [...targets, target(0, 48, 200, 30, 27)],
+      bounds: { left: 0, top: 0, right: 200, bottom: 120 },
+      labels: ["dd", "dc", "fd", "fj", "ds"],
+      marked: [false, false, true, true, true],
+      text: [{ left: 27, top: 55, right: 152, bottom: 71 }],
+      icons: [{ left: 5, top: 56, right: 20, bottom: 71 }],
+    });
+    const buttons = places.slice(0, 4);
+    expect(new Set(buttons.map((p) => p!.y)).size).toBe(1);
+    for (const [i, p] of buttons.entries()) {
+      expect(p!.y).toBeGreaterThanOrEqual(36.5);
+      expect(p!.y + HINT_TAG_HEIGHT).toBeLessThanOrEqual(55);
+      expect(p!.line?.to.y).toBe(36.5);
+      expect(p!.fallback).toBe("plain");
+      if (i) expect(p!.x).toBeGreaterThanOrEqual(buttons[i - 1]!.x + buttons[i - 1]!.width);
+    }
+  });
+
+  it("retains targets in a full menu and reports when text or icons must be covered", () => {
+    const bounds = { left: 0, top: 0, right: 28, bottom: 40 };
+    const targets = [target(0, 0, 28, 20, 0), target(0, 20, 28, 20)];
+    const places = placeHintTags({
+      targets,
+      bounds,
+      labels: ["a", "b"],
+      text: [targets[0].box],
+      icons: [targets[1].box],
+    });
+    expect(places.map((p) => p?.fallback)).toEqual(["text", "icon"]);
+    expect(places[1]!.y - places[0]!.y).toBeGreaterThanOrEqual(HINT_TAG_HEIGHT);
+  });
+});
+
+describe("line collisions", () => {
+  it("rejects crossing, touching and overlapping connectors but accepts separate parallel lines", () => {
+    const a = { from: { x: 1, y: 0 }, to: { x: 9, y: 8 } };
+    expect(linesMeet(a, { from: { x: 9, y: 0 }, to: { x: 1, y: 8 } })).toBe(true);
+    expect(linesMeet(a, { from: { x: 9, y: 8 }, to: { x: 9, y: 10 } })).toBe(true);
+    expect(linesMeet(a, { from: { x: 3, y: 2 }, to: { x: 6, y: 5 } })).toBe(true);
+    expect(linesMeet(a, { from: { x: 2, y: 0 }, to: { x: 10, y: 8 } })).toBe(false);
+  });
+
+  it("keeps every corner target reachable and every leader separate", () => {
+    const targets = [
+      target(0, 0, 20, 20),
+      target(110, 0, 20, 20),
+      target(0, 74, 20, 20),
+      target(110, 74, 20, 20),
+      target(26, 35, 18, 18),
+      target(48, 35, 18, 18),
+      target(70, 35, 18, 18),
+    ];
+    const places = placeHintTags({
+      targets,
+      labels: ["aa", "bb", "cc", "dd", "ee", "ff", "gg"],
+      bounds: { left: 0, top: 0, right: 130, bottom: 94 },
+      marked: targets.map(() => true),
+    });
+    for (const [i, p] of places.entries()) {
+      expect(p).not.toBeNull();
+      expect(p!.x).toBeGreaterThanOrEqual(0);
+      expect(p!.x + p!.width).toBeLessThanOrEqual(130);
+      for (const q of places.slice(i + 1)) {
+        expect(
+          p!.x + p!.width <= q!.x ||
+            q!.x + q!.width <= p!.x ||
+            Math.abs(p!.y - q!.y) >= HINT_TAG_HEIGHT,
+        ).toBe(true);
+        if (p?.line && q?.line) expect(linesMeet(p.line, q.line)).toBe(false);
+      }
+    }
   });
 });

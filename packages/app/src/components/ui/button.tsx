@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { AppearanceText as Text } from "@/appearance/text";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useContainedControlSize } from "@/components/ui/control-size";
@@ -256,6 +257,8 @@ export function Button({
   return (
     <Pressable
       {...props}
+      // YPaseo fork: see YPASEO.md
+      dataSet={hintData(variant === "destructive" ? "destructive" : undefined, props.dataSet)}
       accessibilityRole={accessibilityRole ?? "button"}
       accessibilityState={accessibilityState}
       disabled={isDisabled}

@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import {
   useComposerEditingSession,
   useComposerFullscreen,
@@ -1118,6 +1119,8 @@ function ComposerCancelButton({
   return (
     <Tooltip delayDuration={0} enabledOnDesktop enabledOnMobile={false}>
       <TooltipTrigger
+        // YPaseo fork: see YPASEO.md
+        dataSet={hintData("destructive")}
         onPress={handleCancelAgent}
         disabled={!isConnected || isCancellingAgent}
         accessibilityLabel={accessibilityLabel}
@@ -1193,6 +1196,8 @@ function ComposerVoiceModeButton({
   return (
     <Tooltip delayDuration={0} enabledOnDesktop enabledOnMobile={false}>
       <TooltipTrigger
+        // YPaseo fork: see YPASEO.md
+        dataSet={hintData("media")}
         onPress={handleToggleRealtimeVoice}
         disabled={!isConnected || isVoiceSwitching}
         accessibilityLabel={t("composer.voice.enableVoiceMode")}

@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -283,6 +284,8 @@ function QueueRow({
         ) : null}
         {row.canEdit ? (
           <ToolbarButton
+            // YPaseo fork: see YPASEO.md
+            dataSet={hintData("compose")}
             label={t("composer.queue.edit")}
             tooltipSide="top"
             compact={isCompact}
@@ -293,6 +296,8 @@ function QueueRow({
           </ToolbarButton>
         ) : null}
         <ToolbarButton
+          // YPaseo fork: see YPASEO.md
+          dataSet={hintData("compose")}
           label={t("composer.queue.sendNow")}
           tooltipSide="top"
           compact={isCompact}
@@ -302,6 +307,8 @@ function QueueRow({
           <ThemedArrowUp size={iconSize} uniProps={mutedIconColorMapping} />
         </ToolbarButton>
         <ToolbarButton
+          // YPaseo fork: see YPASEO.md
+          dataSet={hintData("destructive")}
           label={t("composer.queue.cancel")}
           tooltipSide="top"
           compact={isCompact}

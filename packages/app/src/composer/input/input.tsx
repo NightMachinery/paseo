@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { useKeyboardFocusSurface } from "@/keyboard";
 import type { SendShortcut } from "@/hooks/use-settings";
 import {
@@ -865,6 +866,8 @@ function VoiceButtonTooltip({
   return (
     <Tooltip delayDuration={0} enabledOnDesktop enabledOnMobile={false}>
       <TooltipTrigger
+        // YPaseo fork: see YPASEO.md
+        dataSet={hintData("media")}
         onPress={onVoicePress}
         disabled={!isDictationStartEnabled}
         accessibilityRole="button"
@@ -925,6 +928,8 @@ function SendButtonTooltip({
         accessibilityLabel={submitAccessibilityLabel}
         accessibilityHint={submitAccessibilityHint}
         accessibilityRole="button"
+        // YPaseo fork: see YPASEO.md
+        dataSet={hintData(canPressLoadingButton ? "destructive" : "compose")}
         testID={submitButtonTestID}
         style={sendButtonCombinedStyle}
       >

@@ -2,6 +2,8 @@
 // which row by key) and the open link hints. Kept out of components so the React Compiler cannot
 // cache it; the cursor ring and the hint tags render from here.
 
+import type { HintFamily } from "../commands/hint-family";
+import type { HintTagPlace } from "../ui/hint-placement";
 import { create } from "zustand";
 
 /** The lists evil keeps a cursor in. */
@@ -16,13 +18,17 @@ export interface EvilListCursor {
 
 export interface EvilHintMark {
   label: string;
-  /** The tag's top-left corner, in viewport pixels. */
+  element: HTMLElement;
+  family: HintFamily;
+  /** Initial target position, kept stable for the whole capture. */
   x: number;
   y: number;
 }
 
 export interface EvilHintsState {
   typed: string;
+  rtl: boolean;
+  places: readonly (HintTagPlace | null)[];
   marks: readonly EvilHintMark[];
 }
 

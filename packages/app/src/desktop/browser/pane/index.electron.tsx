@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { DEFAULT_BROWSER_PROFILE_SLUG, useBrowserProfileCatalog } from "../profiles";
 import { ProfileSelector } from "./profile-selector.electron";
 import {
@@ -450,6 +451,7 @@ function isDesktopBrowserShortcutEvent(payload: unknown): payload is DesktopBrow
 }
 
 function ToolbarButton({
+  hint, // YPaseo fork: see YPASEO.md
   label,
   children,
   active,
@@ -457,6 +459,7 @@ function ToolbarButton({
   onPress,
   style,
 }: {
+  hint?: "navigate" | "destructive"; // YPaseo fork: see YPASEO.md
   label: string;
   children: ReactNode;
   active?: boolean;
@@ -473,6 +476,8 @@ function ToolbarButton({
       <TooltipTrigger asChild disabled={disabled}>
         <Pressable
           accessibilityRole="button"
+          // YPaseo fork: see YPASEO.md
+          dataSet={hintData(hint)}
           accessibilityLabel={label}
           accessibilityState={accessibilityState}
           disabled={disabled}
@@ -1755,6 +1760,8 @@ export function BrowserPane({
       <View style={styles.chromeRow}>
         <View style={styles.chromeLeft}>
           <ToolbarButton
+            // YPaseo fork: see YPASEO.md
+            hint="navigate"
             label={t("workspace.browser.controls.back")}
             disabled={!browser?.canGoBack}
             onPress={handleBack}
@@ -1763,6 +1770,8 @@ export function BrowserPane({
             <ArrowLeft size={16} color={theme.colors.foregroundMuted} />
           </ToolbarButton>
           <ToolbarButton
+            // YPaseo fork: see YPASEO.md
+            hint="navigate"
             label={t("workspace.browser.controls.forward")}
             disabled={!browser?.canGoForward}
             onPress={handleForward}
@@ -1771,6 +1780,8 @@ export function BrowserPane({
             <ArrowRight size={16} color={theme.colors.foregroundMuted} />
           </ToolbarButton>
           <ToolbarButton
+            // YPaseo fork: see YPASEO.md
+            hint={browser?.isLoading ? "destructive" : undefined}
             label={
               browser?.isLoading
                 ? t("workspace.browser.controls.stopLoading")

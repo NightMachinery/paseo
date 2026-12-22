@@ -11,7 +11,7 @@ import { copyToClipboard } from "@/utils/copy-to-clipboard";
 import { beginEvilCapture, endEvilCapture, type EvilCapture } from "../engine/capture";
 import { isTextBox, isVisible, regionElement, stockDialogElement } from "../engine/focus.web";
 import { noteInsertAsked } from "../engine/keep-normal.web";
-import { useEvilNavStore } from "../engine/nav-store";
+import { useEvilNavStore, type EvilHintMark } from "../engine/nav-store";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import { hintLabels, hintOrder, hintStep, type HintCandidate, type HintPoint } from "./hint-labels";
 import {
@@ -23,8 +23,10 @@ import {
 } from "./hint-visibility";
 import { openContextMenuAt } from "./list-adapters.web";
 import type { EvilCommandDefinition } from "./registry";
-
-export type HintAction = "click" | "menu" | "copy";
+import { hintFamily, type HintAction, type HintFamily } from "./hint-family";
+import { measureHintTags } from "../ui/hint-tags.web";
+import type { HintTagPlace } from "../ui/hint-placement";
+export type { HintAction } from "./hint-family";
 
 const CLICKABLE = [
   "button",
@@ -183,12 +185,12 @@ export function isHintTarget(element: HTMLElement): boolean {
   return hintVerdict(element, layerReader()).ok;
 }
 
-function sameBox(a: DOMRect, b: DOMRect): boolean {
+function sameBox(a: HintRect, b: HintRect): boolean {
   return (
     Math.abs(a.left - b.left) < 2 &&
     Math.abs(a.top - b.top) < 2 &&
-    Math.abs(a.width - b.width) < 2 &&
-    Math.abs(a.height - b.height) < 2
+    Math.abs(a.right - a.left - (b.right - b.left)) < 2 &&
+    Math.abs(a.bottom - a.top - (b.bottom - b.top)) < 2
   );
 }
 
@@ -199,8 +201,7 @@ interface HintTarget {
 
 /** The targets in a scope, one per clickable thing: a wrapper and the button filling it count once
  * (the inner one, which owns the handler). */
-export function collectHintTargets(scope: HintScope): HintTarget[] {
-  const read = layerReader();
+export function collectHintTargets(scope: HintScope, read = layerReader()): HintTarget[] {
   const found: HintTarget[] = [];
   for (const element of scope.root.querySelectorAll<HTMLElement>(CLICKABLE)) {
     if (scope.skip(element) || element.closest(HINT_SKIP)) continue;
@@ -208,12 +209,10 @@ export function collectHintTargets(scope: HintScope): HintTarget[] {
     if (verdict.ok) found.push({ element, centre: verdict.centre });
   }
   return found.filter(({ element }) => {
-    const rect = element.getBoundingClientRect();
+    const rect = read(element).rect;
     return !found.some(
       ({ element: other }) =>
-        other !== element &&
-        element.contains(other) &&
-        sameBox(rect, other.getBoundingClientRect()),
+        other !== element && element.contains(other) && sameBox(rect, read(other).rect),
     );
   });
 }
@@ -226,6 +225,9 @@ interface HintDiagnostic {
   text: string;
   rect: HintRect;
   hinted: boolean;
+  label: string | null;
+  family: HintFamily | null;
+  place: HintTagPlace | null;
   /** Why not, when it is not hinted. */
   miss: string | null;
   /** The element the hit test returns at the centre of the candidate's visible rectangle. */
@@ -250,10 +252,20 @@ export function hintDiagnostics(): {
   scope: string;
   viewport: HintRect;
   candidates: HintDiagnostic[];
+  fallbacks: Record<"plain" | "text" | "icon", number>;
 } {
   const scope = hintScope();
   const read = layerReader();
-  const hinted = new Set(collectHintTargets(scope).map((target) => target.element));
+  const marks = makeMarks(scope, collectHintTargets(scope, read), "click", read);
+  const { places } = measureHintTags(marks, scope.overlay, read);
+  const hinted = new Map(
+    marks.map((mark, i) => [
+      mark.element,
+      { label: mark.label, family: mark.family, place: places[i] },
+    ]),
+  );
+  const fallbacks = { plain: 0, text: 0, icon: 0 };
+  for (const place of places) if (place?.fallback) fallbacks[place.fallback]++;
   const candidates = [...scope.root.querySelectorAll<HTMLElement>(CLICKABLE)].flatMap((element) => {
     if (!isVisible(element)) return [];
     const { rect } = read(element);
@@ -279,12 +291,15 @@ export function hintDiagnostics(): {
           bottom: Math.round(rect.bottom),
         },
         hinted: hinted.has(element),
+        label: hinted.get(element)?.label ?? null,
+        family: hinted.get(element)?.family ?? null,
+        place: hinted.get(element)?.place ?? null,
         miss: miss ?? (hinted.has(element) ? null : "inside-another-target"),
         hit: describeElement(document.elementFromPoint(x, y)),
       },
     ];
   });
-  return { scope: scope.name, viewport: viewportRect(), candidates };
+  return { scope: scope.name, viewport: viewportRect(), candidates, fallbacks };
 }
 
 async function copyHintDiagnostics(): Promise<void> {
@@ -305,18 +320,11 @@ function anchorPoint(scope: HTMLElement | null): HintPoint {
   return { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) };
 }
 
-interface OpenHint {
-  label: string;
-  element: HTMLElement;
-}
-
-let open: OpenHint[] = [];
 let action: HintAction = "click";
 /** The open menu or dialog being labelled, if any. */
 let hintedOverlay: HTMLElement | null = null;
 
 function closeHints(): void {
-  open = [];
   hintedOverlay = null;
   useEvilNavStore.setState({ hints: null });
 }
@@ -377,7 +385,7 @@ const HINTS_CAPTURE: EvilCapture = {
       return true;
     }
     const step = hintStep({
-      labels: open.map((hint) => hint.label),
+      labels: hints.marks.map((hint) => hint.label),
       typed: hints.typed,
       stroke,
     });
@@ -389,7 +397,7 @@ const HINTS_CAPTURE: EvilCapture = {
     } else if (step.kind === "miss") {
       showEvilFeedback(HINT_TEXT.miss(step.tried));
     } else if (step.kind === "pick") {
-      const picked = open.find((hint) => hint.label === step.label);
+      const picked = hints.marks.find((hint) => hint.label === step.label);
       const kind = action;
       endEvilCapture(HINTS_CAPTURE);
       closeHints();
@@ -405,9 +413,11 @@ const HINTS_CAPTURE: EvilCapture = {
   contains: (target) => target instanceof Node && (hintedOverlay?.contains(target) ?? false),
 };
 
-/** The open hints' targets by label, for the tags to follow (ui/hint-tags.web.ts). */
-export function openHintTargets(): ReadonlyMap<string, HTMLElement> {
-  return new Map(open.map((hint) => [hint.label, hint.element]));
+export function repositionHints(): void {
+  const { hints } = useEvilNavStore.getState();
+  if (!hints) return;
+  const layout = measureHintTags(hints.marks, hintedOverlay, layerReader());
+  useEvilNavStore.setState({ hints: { ...hints, ...layout } });
 }
 
 /** Labels every target in the hint scope (hintScope). Says so when there is none. */
@@ -429,9 +439,10 @@ function awaitOverlay(scope: HintScope, kind: HintAction, pickLone: boolean, unt
   overlayWait = requestAnimationFrame(() => {
     overlayWait = 0;
     if (!scope.overlay?.isConnected) return;
-    const targets = collectHintTargets(scope);
+    const read = layerReader();
+    const targets = collectHintTargets(scope, read);
     if (targets.length > 0) {
-      labelTargets(scope, targets, kind, pickLone);
+      labelTargets(scope, targets, kind, pickLone, read);
     } else if (performance.now() < until) {
       awaitOverlay(scope, kind, pickLone, until);
     } else {
@@ -447,9 +458,10 @@ function awaitOverlay(scope: HintScope, kind: HintAction, pickLone: boolean, unt
 export function startHintsIn(scope: HintScope, kind: HintAction, pickLone = false): boolean {
   cancelAnimationFrame(overlayWait);
   overlayWait = 0;
-  const targets = collectHintTargets(scope);
+  const read = layerReader();
+  const targets = collectHintTargets(scope, read);
   if (targets.length > 0) {
-    labelTargets(scope, targets, kind, pickLone);
+    labelTargets(scope, targets, kind, pickLone, read);
   } else if (scope.overlay) {
     awaitOverlay(scope, kind, pickLone, performance.now() + OVERLAY_FADE_MS);
   } else {
@@ -463,33 +475,57 @@ function labelTargets(
   targets: readonly HintTarget[],
   kind: HintAction,
   pickLone: boolean,
+  read: (element: Element) => HintLayer,
 ): void {
   if (pickLone && targets.length === 1) {
     activateHint(targets[0].element, kind);
     return;
   }
+  const marks = makeMarks(scope, targets, kind, read);
+  const layout = measureHintTags(marks, scope.overlay, read);
+  action = kind;
+  hintedOverlay = scope.overlay;
+  beginEvilCapture(HINTS_CAPTURE);
+  useEvilNavStore.setState({ hints: { typed: "", marks, ...layout } });
+}
+
+function makeMarks(
+  scope: HintScope,
+  targets: readonly HintTarget[],
+  kind: HintAction,
+  read: (element: Element) => HintLayer,
+): EvilHintMark[] {
   const candidates: HintCandidate[] = targets.map((target) => ({
     centre: target.centre,
     preferred: scope.preferred?.contains(target.element) ?? false,
   }));
   const order = hintOrder(candidates, anchorPoint(scope.preferred));
   const labels = hintLabels(targets.length);
-  open = order.map((targetIndex, rank) => ({
-    label: labels[rank],
-    element: targets[targetIndex].element,
-  }));
-  action = kind;
-  hintedOverlay = scope.overlay;
-  const marks = open.map((hint) => {
-    const rect = hint.element.getBoundingClientRect();
+  return order.map((index, rank) => {
+    const { element } = targets[index];
+    const rect = read(element).rect;
+    const popup = element.getAttribute("aria-haspopup");
+    const family = hintFamily(
+      {
+        role: element.getAttribute("role"),
+        popup: (Boolean(popup) && popup !== "false") || element.matches("select"),
+        menuItem: element.matches('[data-menu-item="true"],[data-combobox-option-index]'),
+        expanded: element.getAttribute("aria-expanded") === "true",
+        marker: element.dataset.ypaseoHint,
+        testId: element.dataset.testid,
+        link: element.matches("a[href]"),
+        textBox: isTextBox(element),
+      },
+      kind,
+    );
     return {
-      label: hint.label,
+      element,
+      family,
+      label: labels[rank],
       x: Math.min(Math.max(0, rect.left), window.innerWidth - 24),
       y: Math.min(Math.max(0, rect.top), window.innerHeight - 18),
     };
   });
-  beginEvilCapture(HINTS_CAPTURE);
-  useEvilNavStore.setState({ hints: { typed: "", marks } });
 }
 
 export const HINT_COMMANDS: readonly EvilCommandDefinition[] = [

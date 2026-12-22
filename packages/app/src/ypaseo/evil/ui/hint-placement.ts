@@ -1,15 +1,6 @@
-// YPaseo fork: see YPASEO.md. Where each link hint tag goes, as a pure function of rectangles, so
-// it is unit-tested without a DOM. The evilify skill wants a tag anchored at its target's leading
-// edge without hiding the target's label where there is room. So a tag tries, in order:
-//   1. beside the target, just outside its leading edge (it overlaps the edge by a few pixels);
-//   2. straddling the leading edge, when that leaves the label clear;
-//   3. inside the target, in front of its label (over the icon, if any, never the label);
-//   4. the target's top-left corner (or in front of its label), slid along the row past the tags
-//      already there, then on the line above or below the target, and further out.
-// No tag ever overlaps another or leaves the bounds: a tag that finds no free place at all is
-// dropped (null), which on a real page does not happen. Steps 1 and 2 also keep clear of other
-// targets. Targets come nearest first (the order of the labels), so the nearest targets get the
-// best places.
+// YPaseo fork: see YPASEO.md. All geometry is in viewport pixels. Label order
+// is fixed by the command, independently of the order in which we reserve space.
+import type { HintPoint } from "../commands/hint-labels";
 
 export interface HintBox {
   left: number;
@@ -17,166 +8,397 @@ export interface HintBox {
   right: number;
   bottom: number;
 }
-
 export interface HintTarget {
-  /** The target's visible rectangle, in viewport pixels. */
   box: HintBox;
-  /** Where the target's own text begins (x), when it has text; null when it has none. */
   textLeft: number | null;
 }
-
+interface Line {
+  from: HintPoint;
+  to: HintPoint;
+}
 export interface HintTagPlace {
   x: number;
   y: number;
+  width: number;
+  compact: boolean;
+  target: HintBox;
+  line: Line | null;
+  fallback: "plain" | "text" | "icon" | null;
 }
 
-/** The tag's height: 11 px text at line height 1.5 plus a 1 px border each side. */
 export const HINT_TAG_HEIGHT = 18;
-/** How far a tag beside its target overlaps the target's edge, so it reads as attached. */
-const BESIDE_OVERLAP = 3;
-/** Space kept between a tag and the label it stands in front of. */
-const LABEL_GAP = 2;
-/** Space kept between two tags. */
-const TAG_GAP = 2;
-/** How many rows above and below the target the last step tries. */
-const FALLBACK_ROWS = 6;
-
-/** The tag's width for a label: 11 px bold monospace capitals, 4 px padding, 1 px borders. */
+const H = HINT_TAG_HEIGHT;
+const reach = 3 * H;
+const gap = 2;
 export function hintTagWidth(label: string): number {
-  return Math.ceil(label.length * 7 + 10);
+  return label.length * 7 + 10;
 }
 
-function intersects(a: HintBox, b: HintBox): boolean {
+function intersects(a: HintBox, b: HintBox) {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
-
-function contains(outer: HintBox, inner: HintBox): boolean {
+function contains(a: HintBox, b: HintBox) {
+  return a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom;
+}
+function grow(b: HintBox, n: number) {
+  return { left: b.left - n, right: b.right + n, top: b.top - n, bottom: b.bottom + n };
+}
+function clamp(x: number, min: number, max: number) {
+  return Math.max(min, Math.min(x, max));
+}
+function center(b: HintBox) {
+  return { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
+}
+function nearest(b: HintBox, p: HintPoint) {
+  return { x: clamp(p.x, b.left, b.right), y: clamp(p.y, b.top, b.bottom) };
+}
+function boxAt(x: number, y: number, width: number): HintBox {
+  return { left: x, right: x + width, top: y, bottom: y + H };
+}
+function side({ from: a, to: b }: Line, p: HintPoint) {
+  return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+}
+function extent({ from: a, to: b }: Line) {
+  return {
+    left: Math.min(a.x, b.x),
+    right: Math.max(a.x, b.x),
+    top: Math.min(a.y, b.y),
+    bottom: Math.max(a.y, b.y),
+  };
+}
+export function linesMeet(a: Line, b: Line) {
   return (
-    outer.left <= inner.left &&
-    outer.top <= inner.top &&
-    outer.right >= inner.right &&
-    outer.bottom >= inner.bottom
+    intersects(grow(extent(a), 0.01), extent(b)) &&
+    side(a, b.from) * side(a, b.to) <= 0 &&
+    side(b, a.from) * side(b, a.to) <= 0
   );
 }
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(Math.max(value, low), Math.max(low, high));
+function hits(line: Line, b: HintBox) {
+  // Separating axes of a rectangle and a segment: x, y and the segment normal.
+  if (!intersects(extent(line), b)) return false;
+  const dx = Math.abs(line.to.x - line.from.x);
+  const dy = Math.abs(line.to.y - line.from.y);
+  return 2 * Math.abs(side(line, center(b))) <= dy * (b.right - b.left) + dx * (b.bottom - b.top);
 }
 
-function tagBox(x: number, y: number, width: number, height: number): HintBox {
-  return { left: x, top: y, right: x + width, bottom: y + height };
+interface Item {
+  index: number;
+  box: HintBox;
+  width: number;
+  marked: boolean;
+  textLeft: number | null;
+  icon: boolean;
+}
+interface Reserved {
+  box: HintBox;
+  line: Line | null;
 }
 
-function grown(box: HintBox, by: number): HintBox {
-  return { left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by };
-}
-
-/** The tag's top: centred on a short target, on the first line of a tall one. */
-function tagTop(box: HintBox, bounds: HintBox, tagHeight: number): number {
-  const height = box.bottom - box.top;
-  const top = height <= tagHeight * 2 ? box.top + (height - tagHeight) / 2 : box.top + 4;
-  return clamp(Math.round(top), bounds.top, bounds.bottom - Math.ceil(tagHeight));
-}
-
-/**
- * Places one tag per target, or null for a target outside the bounds. `labels[i]` belongs to
- * `targets[i]`; both come nearest first.
- */
 export function placeHintTags(input: {
   targets: readonly (HintTarget | null)[];
   labels: readonly string[];
   bounds: HintBox;
-  /** Whether a box outside every target shows no text (the DOM side reads the page); a tag
-   * beside its target must not hide a neighbour's words. Defaults to always free. */
+  text?: readonly HintBox[];
+  icons?: readonly HintBox[];
+  marked?: readonly boolean[];
+  rtl?: boolean;
   isFree?: (box: HintBox) => boolean;
-  /** The tag's rendered size for a label (the DOM side measures it); defaults to the estimate. */
-  tagSize?: (label: string) => { width: number; height: number };
 }): (HintTagPlace | null)[] {
-  const { targets, labels, bounds, isFree = () => true } = input;
-  const sizeOf =
-    input.tagSize ?? ((label: string) => ({ width: hintTagWidth(label), height: HINT_TAG_HEIGHT }));
-  const placed: HintBox[] = [];
-  const others = targets.map((target) => target?.box ?? null);
-
-  function isClear(candidate: HintBox, own: HintBox): boolean {
-    if (candidate.left < bounds.left || candidate.right > bounds.right) return false;
-    if (placed.some((tag) => intersects(grown(tag, TAG_GAP), candidate))) return false;
-    // Only the part of the tag outside its own target can hide another target. A target that
-    // holds this one (a row around its button) does not count.
-    const outside = { ...candidate, right: Math.min(candidate.right, own.left) };
-    if (outside.right <= outside.left) return true;
-    const hidesTarget = others.some(
-      (other) =>
-        other !== null && other !== own && !contains(other, own) && intersects(other, outside),
-    );
-    return !hidesTarget && isFree(outside);
+  const { targets, labels, bounds, rtl = false, text = [], icons = [] } = input;
+  const result: (HintTagPlace | null)[] = targets.map(() => null);
+  const items: Item[] = targets.flatMap((t, index) => {
+    if (!t || !intersects(t.box, bounds)) return [];
+    const { box, textLeft } = t;
+    return [
+      {
+        index,
+        box,
+        textLeft,
+        width: hintTagWidth(labels[index]),
+        marked: input.marked?.[index] ?? false,
+        icon: textLeft === null && box.right - box.left <= 44 && box.bottom - box.top <= 44,
+      },
+    ];
+  });
+  const reserved: Reserved[] = [];
+  function reserve(item: Item, p: HintTagPlace) {
+    result[item.index] = p;
+    reserved.push({ box: grow(boxAt(p.x, p.y, p.width), gap), line: p.line });
+  }
+  function widthOf(item: Item, compact: boolean) {
+    if (!item.marked) return item.width;
+    return item.width + (compact ? -4 : 4);
   }
 
-  return targets.map((target, index) => {
-    if (!target || !intersects(target.box, bounds)) {
-      return null;
-    }
-    const { box, textLeft } = target;
-    const { width, height } = sizeOf(labels[index] ?? "");
-    const y = tagTop(box, bounds, height);
-    const labelClear = (x: number) => textLeft === null || x + width < textLeft;
-    // Beside the target, ending before its text when the text starts right at its edge.
-    const beside = Math.min(
-      box.left - width + BESIDE_OVERLAP,
-      textLeft === null ? Number.POSITIVE_INFINITY : textLeft - width - 1,
+  // Cull once per target. Even a failed search in a crowded toolbar only
+  // checks nearby obstacles, and never needs to query the page.
+  function search(item: Item) {
+    const { box: own, textLeft } = item;
+    const vicinity = grow(own, reach + item.width + H);
+    const words = text.filter((b) => intersects(vicinity, b));
+    const glyphs = icons.filter((b) => intersects(vicinity, b));
+    const controls = items
+      .filter((o) => o !== item && intersects(vicinity, o.box) && !contains(o.box, own))
+      .map((o) => o.box);
+    const near = reserved.filter(
+      (r) => intersects(vicinity, r.box) || (r.line && hits(r.line, vicinity)),
     );
-    for (const x of [Math.round(beside), Math.round(box.left - width / 2)]) {
-      const tag = tagBox(x, y, width, height);
-      if (labelClear(x) && isClear(tag, box)) {
-        placed.push(tag);
-        return { x, y };
+    const lineObstacles = [
+      ...controls,
+      ...words.filter((b) => !intersects(b, own)),
+      ...glyphs.filter((b) => !intersects(b, own)),
+    ];
+    function blocked(line: Line) {
+      return (
+        near.some((r) => hits(line, r.box) || (r.line && linesMeet(line, r.line))) ||
+        lineObstacles.some((b) => hits(line, b))
+      );
+    }
+    function cost(tag: HintBox, outside: boolean) {
+      if (glyphs.some((b) => intersects(tag, b)) || (item.icon && !outside)) return 4;
+      if (words.some((b) => intersects(tag, b)) || input.isFree?.(tag) === false) return 3;
+      if (!outside && textLeft !== null && !words.length && tag.right >= textLeft) return 3;
+      // Preserve button faces. A blank end of a long row is the last
+      // resort for a whole toolbar trapped against the viewport edge.
+      if (controls.some((b) => intersects(tag, b) && b.right - b.left <= 80)) return 4;
+      if (controls.some((b) => intersects(tag, b))) return 2;
+      if (contains(own, tag) && tag.left > own.left && tag.right < own.right) return 1;
+      return 0;
+    }
+    let best: HintTagPlace | null = null;
+    let score = Infinity;
+    function attempt(x: number, y: number, compact: boolean, inBand = false): HintTagPlace | null {
+      const width = widthOf(item, compact);
+      const tag = boxAt(x, y, width);
+      if (!contains(bounds, tag)) return null;
+      if (near.some((r) => intersects(tag, r.box) || (r.line && hits(r.line, tag)))) return null;
+      const outside = !intersects(own, tag);
+      const rank = cost(tag, outside);
+      if (rank >= score) return null;
+      let line: Line | null = null;
+      if (outside) {
+        const to = nearest(own, center(tag));
+        if (inBand) to.x = center(own).x;
+        const from = nearest(tag, to);
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        if (length > reach) return null;
+        if (length > 0) {
+          line = { from, to };
+          if (blocked(line)) return null;
+        }
+      }
+      const fallback = ([null, "plain", "plain", "text", "icon"] as const)[rank];
+      best = { x, y, width, compact, target: own, line, fallback };
+      score = rank;
+      return rank === 0 ? best : null;
+    }
+    return { attempt, best: () => best };
+  }
+
+  // Reserve a toolbar as a unit. Pack centres left to right, then shift the
+  // strip back inside the viewport. Roll the whole strip back on a conflict.
+  function pack(row: Item[], compact: boolean) {
+    const xs: number[] = [];
+    let cursor = bounds.left;
+    for (const item of row) {
+      const width = widthOf(item, compact);
+      const x = Math.max(cursor, Math.round(center(item.box).x - width / 2));
+      xs.push(x);
+      cursor = x + width + gap;
+    }
+    let end = bounds.right;
+    for (let i = row.length - 1; i >= 0; i--) {
+      xs[i] = Math.min(xs[i], end - widthOf(row[i], compact));
+      end = xs[i] - gap;
+    }
+    return xs;
+  }
+  function tryBand(row: Item[], xs: number[], y: number, compact: boolean, allowPlain: boolean) {
+    if (xs[0] < bounds.left || y < bounds.top || y + H > bounds.bottom) return false;
+    const start = reserved.length;
+    for (const [i, item] of row.entries()) {
+      const { attempt, best } = search(item);
+      const spot = attempt(xs[i], y, compact, true) ?? best();
+      if (!spot || (spot.fallback && !(allowPlain && spot.fallback === "plain"))) break;
+      reserve(item, spot);
+    }
+    if (reserved.length - start === row.length) return true;
+    reserved.length = start;
+    for (const item of row) result[item.index] = null;
+    return false;
+  }
+  function band(row: Item[]) {
+    const top = Math.floor(Math.min(...row.map((i) => i.box.top)));
+    const bottom = Math.ceil(Math.max(...row.map((i) => i.box.bottom)));
+    const sizes = [false, true].map((compact) => ({ compact, xs: pack(row, compact) }));
+    for (const distance of [5, 2, 8, 14, 20, 28, 36, 44, 52]) {
+      for (const { xs, compact } of sizes) {
+        if (
+          tryBand(row, xs, top - H - distance, compact, false) ||
+          tryBand(row, xs, bottom + distance, compact, false)
+        )
+          return;
       }
     }
-    const beforeLabel = textLeft === null ? null : Math.round(textLeft - LABEL_GAP - width);
-    const x =
-      beforeLabel !== null && beforeLabel >= box.left && beforeLabel >= bounds.left
-        ? beforeLabel
-        : Math.round(box.left);
-    const spot = freeSpot(x, rowsFor(y, box, height), width, height);
-    if (spot) {
-      placed.push(tagBox(spot.x, spot.y, width, height));
+    for (const { xs, compact } of sizes) {
+      if (
+        tryBand(row, xs, top - H - 4, compact, true) ||
+        tryBand(row, xs, bottom + 4, compact, true) ||
+        tryBand(row, xs, bottom + 1, compact, true) ||
+        tryBand(row, xs, bottom, compact, true)
+      )
+        return;
     }
-    return spot;
-  });
-
-  /** The rows to try, nearest first: the tag's own, the lines just above and below the target,
-   * then further out; only rows inside the bounds. */
-  function rowsFor(y: number, box: HintBox, height: number): number[] {
-    const step = Math.ceil(height) + TAG_GAP;
-    const rows = [y, Math.round(box.top) - step, Math.round(box.bottom) + TAG_GAP];
-    for (let k = 1; k <= FALLBACK_ROWS; k++) {
-      rows.push(rows[1] - k * step, rows[2] + k * step);
+  }
+  const buttons = items.filter((i) => i.icon).sort((a, b) => a.box.left - b.box.left);
+  const grouped = new Set<Item>();
+  for (const first of buttons) {
+    if (grouped.has(first)) continue;
+    const row = [first];
+    for (const next of buttons) {
+      const last = row[row.length - 1].box;
+      if (next.box.left > last.right + 14) break;
+      if (
+        next.box.left < last.right ||
+        grouped.has(next) ||
+        Math.abs(center(first.box).y - center(next.box).y) > 3
+      )
+        continue;
+      row.push(next);
+      grouped.add(next);
     }
-    return rows.filter((row) => row >= bounds.top && row + height <= bounds.bottom);
+    if (row.length > 1) band(row);
   }
 
-  /** The first place on these rows, starting at x and sliding right, then left, past the tags
-   * already placed, that overlaps no tag and stays inside the bounds. */
-  function freeSpot(
-    x: number,
-    rows: readonly number[],
-    width: number,
-    height: number,
-  ): HintTagPlace | null {
-    const start = clamp(x, bounds.left, bounds.right - width);
-    for (const y of rows) {
-      for (const direction of [1, -1]) {
-        let at = start;
-        for (let tries = 0; tries <= placed.length; tries++) {
-          if (at < bounds.left || at + width > bounds.right) break;
-          const tag = tagBox(at, y, width, height);
-          const hit = placed.find((other) => intersects(grown(other, TAG_GAP), tag));
-          if (!hit) return { x: at, y };
-          at =
-            direction > 0 ? Math.ceil(hit.right) + TAG_GAP : Math.floor(hit.left) - TAG_GAP - width;
-        }
+  type Search = ReturnType<typeof search>;
+  function rowEdge(item: Item, near: Search, y: number, compact: boolean) {
+    const { box: b, textLeft } = item;
+    const { attempt } = near;
+    const w = widthOf(item, compact);
+    // When the leading margin is off-screen, use a common trailing
+    // column even for indented rows whose icons leave a wider gutter.
+    const flush = rtl ? b.right + w > bounds.right : b.left - w < bounds.left;
+    const rightFirst = rtl !== flush && text.length > 0;
+    const inside =
+      attempt(rightFirst ? b.right - w : b.left, y, compact) ??
+      attempt(rightFirst ? b.left : b.right - w, y, compact);
+    if (inside) return inside;
+    if (textLeft !== null && !rtl && textLeft - w - 2 >= b.left) {
+      const gutter = attempt(textLeft - w - 2, y, compact);
+      if (gutter) return gutter;
+    }
+    return null;
+  }
+
+  function edges(item: Item, near: Search, y: number, compact: boolean) {
+    const b = item.box;
+    const { attempt } = near;
+    const w = widthOf(item, compact);
+    if (!item.icon) {
+      const beside = rtl ? b.right - 3 : b.left - w + 3;
+      const attached =
+        attempt(beside, y, compact) ?? attempt(rtl ? b.right - w / 2 : b.left - w / 2, y, compact);
+      if (attached) return attached;
+      const inside = rowEdge(item, near, y, compact);
+      if (inside) return inside;
+    }
+    for (const d of [5, 2]) {
+      const left = b.left - w - d,
+        right = b.right + d;
+      const spot =
+        attempt(rtl ? right : left, y, compact) ?? attempt(rtl ? left : right, y, compact);
+      if (spot) return spot;
+    }
+    return null;
+  }
+
+  function around(item: Item, near: Search, y: number, compact: boolean) {
+    const { box: b } = item;
+    const { attempt } = near;
+    const w = widthOf(item, compact);
+    const mid = clamp(Math.round(center(b).x - w / 2), bounds.left, bounds.right - w);
+    for (let radius = 4; radius <= reach; radius += 5) {
+      for (let offset = 0; offset <= radius * 2; offset += 4) {
+        const shift = (offset % 8 === 0 ? 1 : -1) * Math.ceil(offset / 8) * 4;
+        const x = mid + shift;
+        const spot =
+          attempt(x, b.top - H - radius, compact) ??
+          attempt(x, b.bottom + radius, compact) ??
+          attempt(b.left - w - radius, y + shift, compact) ??
+          attempt(b.right + radius, y + shift, compact) ??
+          attempt(mid + radius, b.top - H - Math.max(2, Math.abs(shift)), compact) ??
+          attempt(mid - radius, b.bottom + Math.max(2, Math.abs(shift)), compact);
+        if (spot) return spot;
       }
     }
     return null;
   }
+  function place(item: Item): HintTagPlace {
+    const { box: b } = item;
+    const near = search(item);
+    const c = center(b);
+    const y = clamp(
+      Math.round(b.bottom - b.top > 2 * H ? b.top + 4 : c.y - H / 2),
+      bounds.top,
+      bounds.bottom - H,
+    );
+    const sizes = item.marked ? [false, true] : [false];
+    for (const compact of sizes) {
+      const edge = edges(item, near, y, compact);
+      if (edge) return edge;
+    }
+    if (b.right - b.left > 80) {
+      const row = insideRow(item, near, y);
+      if (row) return row;
+    }
+    for (const compact of sizes) {
+      const spot = around(item, near, y, compact);
+      if (spot) return spot;
+    }
+    return insideRow(item, near, y) ?? fallbackSpot(item, near, y);
+  }
+  function insideRow(item: Item, { attempt, best }: Search, y: number) {
+    const { box: b } = item;
+    for (const compact of item.marked ? [false, true] : [false]) {
+      const w = widthOf(item, compact);
+      for (let offset = 0; offset <= b.right - b.left - w; offset += 3) {
+        const x = rtl ? b.left + offset : b.right - w - offset;
+        const spot = attempt(x, y, compact) ?? best();
+        if (
+          spot &&
+          (!spot.fallback ||
+            (spot.fallback === "plain" && contains(b, boxAt(spot.x, spot.y, spot.width))))
+        )
+          return spot;
+      }
+    }
+    return null;
+  }
+  function fallbackSpot(item: Item, { attempt, best }: Search, y: number): HintTagPlace {
+    const b = item.box;
+    const c = center(b);
+    const compact = item.marked;
+    const w = widthOf(item, compact);
+    const left = clamp(Math.round(c.x - w / 2), bounds.left, bounds.right - w);
+    attempt(left, y, compact);
+    const fallback = best();
+    if (fallback) return fallback;
+
+    // Saturated or coincident targets: never drop a key. Search the rest of
+    // the scope for a free cell, without drawing a long or obstructed line.
+    for (let top = bounds.top; top + H <= bounds.bottom; top += H + gap) {
+      for (let x = bounds.left; x + w <= bounds.right; x += w + gap) {
+        const tag = boxAt(x, top, w);
+        if (reserved.every((r) => !intersects(tag, r.box) && (!r.line || !hits(r.line, tag)))) {
+          return { x, y: top, width: w, compact, target: b, line: null, fallback: "icon" };
+        }
+      }
+    }
+    return { x: left, y, width: w, compact, target: b, line: null, fallback: "icon" };
+  }
+  const area = ({ box: b }: Item) => (b.right - b.left) * (b.bottom - b.top);
+  for (const item of items.sort((a, b) => area(a) - area(b))) {
+    if (!result[item.index]) reserve(item, place(item));
+  }
+  return result;
 }

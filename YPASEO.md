@@ -653,7 +653,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   (it scrolls nothing): the transcript only stops following its end after wheel, key, drag or
   touch evidence, so a bare scripted scroll was pinned back to the end at the next content change.
   `f` tags everything clickable in the window from any region, the sidebar included, except
-  the chat outline rail and resize handles.
+  the chat outline rail and resize handles. [Hint shapes and arrows](docs/ypaseo-modal-keys.md#hints)
+  identify the action and its target. Keep the action on the control where the handler is
+  known. A translated label or a workspace name cannot tell you whether the key will delete
+  something.
   A plain-text paste in Normal mode (Cmd+V, or a dictation app's synthetic Cmd+V) goes into the
   selected or focused pane's composer at its kept caret, without focusing it, so the mode stays
   Normal (`engine/normal-paste.web.ts`).
@@ -668,6 +671,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/desktop/src/ypaseo-evil-menu.ts`: `ypaseo_evil_menu_keys {on}` (the renderer says
   whether modal keys are on) and `ypaseo_evil_minimize` (`SPC w m`). Upstream lines, each marked
   "YPaseo fork: see YPASEO.md":
+  - Under `packages/app/src/`, `ypaseo/evil/hint-data.ts` supplies `data-ypaseo-hint`
+    where the existing role and test ID do not identify an action. The hooks are in
+    `composer/index.tsx`, `composer/input/input.tsx` and `composer/queue/track.tsx`
+    (voice, send, queue and stop), `components/ui/{button,select-field,menu/menu-root,menu/menu-item}.tsx`
+    (pickers and destructive actions), `components/adaptive-modal-sheet.tsx`,
+    `components/headers/back-header.tsx` and `desktop/browser/pane/index.electron.tsx`
+    (dismissal and navigation). Drop each marker when upstream exposes the same distinction
+    through stable metadata.
   - `packages/app/src/keyboard/use-shortcuts.ts`: two imports; `setYpaseoShortcutRunner`
     receives `routeAndPerformShortcut`, so evil runs stock binding actions through the stock
     router; in `chordChanged`, `ypaseoEvilStockChord(next.step > 0)` leaves the keys of a

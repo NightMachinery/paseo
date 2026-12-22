@@ -1,3 +1,4 @@
+import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   Pressable,
@@ -297,6 +298,8 @@ export function SelectField<TValue>({
           disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={`${label} (${displayLabel})`}
+          // YPaseo fork: see YPASEO.md
+          dataSet={hintData("menu")}
           testID={triggerTestID}
         >
           {({ hovered, pressed }: PressableStateCallbackType & { hovered?: boolean }) => (
