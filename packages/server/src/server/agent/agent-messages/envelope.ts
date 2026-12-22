@@ -35,9 +35,9 @@ const markedSourceSchema = z.discriminatedUnion("kind", [
   changeRequestSourceSchema,
   agentMessageSourceSchema,
   agentNotificationSourceSchema,
-  z.object({ kind: z.literal("schedule") }),
+  z.object({ kind: z.literal("schedule"), scheduleId: z.string().optional() }), // YPaseo fork: see YPASEO.md
 ]);
-export type AgentPromptSource = z.infer<typeof agentPromptSourceSchema>;
+export type AgentPromptSource = z.infer<typeof markedSourceSchema>; // YPaseo fork: see YPASEO.md
 type MarkedSource = z.infer<typeof markedSourceSchema>;
 type AgentNotificationEvent = z.infer<typeof agentNotificationSourceSchema>["event"];
 
@@ -112,6 +112,9 @@ function markerAttributes(message: AgentMessage): Array<[string, string]> {
     if (source.serverId) attributes.push(["source-server-id", source.serverId]);
     if (source.title) attributes.push(["source-agent-title", source.title]);
   }
+  // YPaseo fork: see YPASEO.md
+  if (source?.kind === "schedule" && source.scheduleId)
+    attributes.push(["schedule-id", source.scheduleId]);
   if (source?.kind === "agent-notification") attributes.push(["event", source.event]);
   if (source?.kind === "change-request-update") attributes.push(["source-url", source.url]);
   attributes.push(["length", String(message.text.length)]);
@@ -147,6 +150,7 @@ function toMessage(attributes: Map<string, string>, text: string): AgentMessage 
   }
   const source = markedSourceSchema.safeParse({
     kind: attributes.get("kind"),
+    scheduleId: attributes.get("schedule-id"), // YPaseo fork: see YPASEO.md
     agentId: attributes.get("source-agent-id"),
     serverId: attributes.get("source-server-id"),
     event: attributes.get("event"),
@@ -289,7 +293,7 @@ export function projectedMessageIds(item: AgentTimelineItem): string[] {
   if (item.type === "user_message")
     return [item.clientMessageId, item.messageId].filter((id) => id !== undefined);
   if (item.type !== "tool_call") return [];
-  return [AGENT_MESSAGE_CALL, CHANGE_REQUEST_CALL]
+  return [AGENT_MESSAGE_CALL, CHANGE_REQUEST_CALL, "paseo-system:"] // YPaseo fork: see YPASEO.md
     .filter((prefix) => item.callId.startsWith(prefix))
     .map((prefix) => item.callId.slice(prefix.length));
 }
@@ -312,6 +316,7 @@ function projectAgentMessage(
         type: "tool_call",
         callId: `paseo-system:${message.id}`,
         name: "heartbeat",
+        ...(source.scheduleId ? { metadata: { scheduleId: source.scheduleId } } : {}), // YPaseo fork: see YPASEO.md
         status: "completed",
         error: null,
         detail: { type: "plain_text", text: message.text, icon: "sparkles" },
@@ -330,6 +335,7 @@ function projectAgentMessage(
         type: "tool_call",
         callId: `${AGENT_MESSAGE_CALL}${message.id}`,
         name: NOTIFICATION_TOOL_NAMES[source.event],
+        metadata: { notificationSource: source }, // YPaseo fork: see YPASEO.md
         status: "completed",
         error: null,
         detail: {
@@ -363,6 +369,11 @@ function projectAgentMessage(
 }
 
 /** Mark a schedule fire so the receiving agent reads it as daemon context, not a user turn. */
-export function formatSystemNotificationPrompt(body: string): string {
-  return formatAgentMessage({ id: randomUUID(), source: { kind: "schedule" }, text: body });
+// YPaseo fork: see YPASEO.md
+export function formatSystemNotificationPrompt(body: string, scheduleId?: string): string {
+  return formatAgentMessage({
+    id: randomUUID(),
+    source: { kind: "schedule", scheduleId },
+    text: body,
+  });
 }

@@ -148,6 +148,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Candidate for upstream. Drop when upstream confirms wider cuts and restores
   conversation rewinds with later messages intact.
 
+- **Keep messages on rewind.** [Queue behavior and recovery](docs/ypaseo-rewind-undo.md#keep-messages-from-other-agents-and-automations).
+  The optional `rewindKeep` host feature adds a per-rewind choice to the
+  menu and confirmation dialog. The daemon keeps marked senders in
+  `packages/server/src/ypaseo/rewind-keep.ts`. The timeline and message queue
+  share a database so retirement and undo can update both atomically.
+  Candidate for upstream. Drop when upstream offers the same choice and
+  recovers queued copies across restart and undo.
+
 - **Prompts sent during a rewind.** From the moment a rewind or an undo is
   requested, a new prompt waits for it to end and joins the conversation it
   leaves. Stop and reload wait too. Without this, a prompt could start in the

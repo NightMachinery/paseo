@@ -264,7 +264,8 @@ function insertQueueRow(input: { sql: WriteSql; record: PersistedQueuedMessage }
   );
 }
 
-function enqueueInTransaction(input: {
+// YPaseo fork: see YPASEO.md
+export function enqueueInTransaction(input: {
   sql: WriteSql;
   message: EnqueueStoreInput;
 }): EnqueueStoreResult {

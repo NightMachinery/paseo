@@ -5,6 +5,13 @@ import type { ProviderSubagentDescriptor } from "../provider-subagents/store.js"
 import type { DaemonDatabase, ReadSql, WriteSql } from "../../database/index.js";
 import { MemoryTimelineBackend } from "./internal/memory-backend.js";
 // YPaseo fork: see YPASEO.md
+import {
+  agentMessageQueueSchema,
+  ypaseoAgentMessageQueueBatchableSchema,
+  createSqliteAgentMessageQueueStore,
+  formatAgentMessage,
+  projectAgentMessages,
+} from "../agent-messages/index.js";
 import { ypaseoRewindUndoSchema } from "../../../ypaseo/rewind-schema.js";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { openDaemonDatabase, type SchemaModule } from "../../database/index.js";
@@ -276,6 +283,119 @@ describe("SQLite timeline durability", () => {
       reopened.close();
     }
   });
+
+  // YPaseo fork: see YPASEO.md
+  it.each([0, 1, 99])(
+    "settles once across restarts with %i messages already queued",
+    async (depth) => {
+      const path = nextTestDatabasePath();
+      function open() {
+        const database = openDaemonDatabase({
+          path,
+          logger: createTestLogger(),
+          modules: [
+            timelineSchema,
+            ypaseoRewindUndoSchema,
+            agentMessageQueueSchema,
+            ypaseoAgentMessageQueueBatchableSchema,
+          ],
+        });
+        return {
+          database,
+          timeline: new AgentTimeline(new SqliteTimelineBackend(database)),
+          queue: createSqliteAgentMessageQueueStore(database),
+        };
+      }
+      const before = open();
+      const notice = (id: string) =>
+        entry(
+          projectAgentMessages({
+            type: "user_message",
+            text: formatAgentMessage({
+              id,
+              source: {
+                kind: "agent-notification",
+                event: "finished",
+                agentId: "worker",
+                title: "Builder",
+              },
+              text: id,
+            }),
+          })[0]!,
+        );
+      await before.timeline.create(scope, {
+        entries: [
+          entry({ type: "user_message", messageId: "one", text: "first" }),
+          notice("early"),
+        ],
+      });
+      const cut = { kind: "at_target" } as const;
+      expect(await before.timeline.previewRewind(scope, "one", cut, true)).toMatchObject({
+        keepCount: 1,
+        messages: 2,
+      });
+      await before.timeline.append(scope, [notice("late")]);
+      for (let i = 0; i < depth; i++)
+        await before.queue.enqueue({
+          id: String(i),
+          recipientId: scope.agentId,
+          enqueuedAt: TIMESTAMP,
+          text: "existing",
+          source: null,
+          attachments: [],
+          held: false,
+          batchable: false,
+          urgency: null,
+          unarchive: false,
+          clearPendingPermissions: false,
+        });
+      const intent = await before.timeline.beginRewind(
+        scope,
+        "one",
+        { provider: "claude", sessionId: "old" },
+        true,
+      );
+      await before.timeline.recordRewindCut(scope, intent.id, cut);
+      before.database.close();
+      const after = open();
+      expect((await after.timeline.describe(scope))?.rewind?.keepMessages).toBe(true);
+      await after.timeline.completeRewind(scope, intent.id);
+      after.database.close();
+      const recovered = open();
+      try {
+        expect(await recovered.timeline.completeRewind(scope, intent.id)).toEqual({
+          kind: "absent",
+        });
+        const queue = await recovered.queue.listByRecipient(scope.agentId);
+        const texts = depth === 99 ? ["late"] : ["early", "late"];
+        expect(queue.map((m) => m.text)).toEqual([...texts, ...Array(depth).fill("existing")]);
+        expect(queue[0]).toMatchObject({
+          held: depth === 0,
+          batchable: true,
+          source: { agentId: "worker", title: "Builder", event: "finished" },
+        });
+        expect(queue[0]?.id).not.toBe(texts[0]);
+        const rows = await recovered.timeline.fetch(scope, { limit: 0 });
+        if (depth === 99)
+          expect(rows.rows[0]?.item).toMatchObject({
+            type: "notification",
+            level: "warning",
+            message: expect.stringContaining("1 older"),
+          });
+        const { preview } = await recovered.timeline.inspectUndo(scope);
+        await recovered.timeline.inspectUndo(scope, preview.token);
+        await recovered.timeline.restoreRewind(
+          scope,
+          (await recovered.timeline.describe(scope))!.rewind!.undoSeq!,
+        );
+        expect((await recovered.queue.listByRecipient(scope.agentId)).map((m) => m.text)).toEqual(
+          Array(depth).fill("existing"),
+        );
+      } finally {
+        recovered.database.close();
+      }
+    },
+  );
 
   it("reopens every durable step of undo and restores ranges and identities atomically", async () => {
     const file = nextTestDatabasePath();

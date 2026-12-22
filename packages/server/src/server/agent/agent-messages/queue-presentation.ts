@@ -6,6 +6,13 @@ import type { PersistedQueuedMessage } from "./store.js";
 function toQueuedMessageSender(source: PersistedQueuedMessage["source"]): QueuedMessageSender {
   if (!source) return { kind: "user" };
   switch (source.kind) {
+    // YPaseo fork: see YPASEO.md. Use a named sender old queue clients can display.
+    case "schedule":
+      return {
+        kind: "agent_message",
+        agentId: "schedule:" + (source.scheduleId ?? "heartbeat"),
+        title: "Schedule",
+      };
     case "agent-message":
       return {
         kind: "agent_message",

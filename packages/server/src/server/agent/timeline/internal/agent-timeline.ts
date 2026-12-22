@@ -1,3 +1,5 @@
+import { copyId, keptMessages, overflowWarning } from "../../../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
+import type { AgentMessageDelivery } from "../../agent-messages/delivery.js"; // YPaseo fork: see YPASEO.md
 import { previewRows, quoteLater } from "../../../../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
 import { randomUUID } from "node:crypto";
 import type {
@@ -53,6 +55,7 @@ export interface TimelineCommit {
 }
 
 export interface TimelineRetirementCommit {
+  warning?: AgentTimelineRow; // YPaseo fork: see YPASEO.md
   retirement: TimelineRetirement;
   /** The rows that left the active conversation. They stay stored. */
   retiredRows: ProjectedTimelineRow[];
@@ -200,6 +203,7 @@ export interface TimelineRetention {
  * that fails rejects, consumes no sequence number, and publishes nothing.
  */
 export class AgentTimeline {
+  rewindQueue?: AgentMessageDelivery; // YPaseo fork: see YPASEO.md
   private readonly tails = new Map<string, Promise<void>>();
   private readonly sizes = new Map<string, number>();
   private closed = false;
@@ -623,6 +627,13 @@ export class AgentTimeline {
           messageId: latest.intent.messageId,
           previous,
           undoSeq: latest.seq,
+          ...(latest.intent.keepMessages
+            ? {
+                keptIds:
+                  latest.intent.keptIds ??
+                  keptMessages(latest.rows).map((m) => copyId(latest.intent.id, m.id)),
+              }
+            : {}),
           replay: quoteLater(later),
         });
       }
@@ -644,6 +655,7 @@ export class AgentTimeline {
     scope: TimelineScope,
     messageId: string,
     previous?: AgentPersistenceHandle,
+    keepMessages?: boolean, // YPaseo fork: see YPASEO.md
   ): Promise<TimelineRewindIntent> {
     return this.run(scope, async () => {
       const head = await this.requireHead(scope);
@@ -658,6 +670,7 @@ export class AgentTimeline {
         id: randomUUID(),
         messageId,
         targetSeq: target.seqStart,
+        ...(keepMessages ? { keepMessages } : {}), // YPaseo fork: see YPASEO.md
         ...(previous ? { previous } : {}), // YPaseo fork: see YPASEO.md
       };
       await this.backendFor(scope).setRewind(scope, intent);
@@ -735,8 +748,27 @@ export class AgentTimeline {
         retireFromSeq,
         selectChildren: childrenSpawnedBy,
       });
+      // YPaseo fork: see YPASEO.md. SQLite has already saved the copies. An
+      // in-memory timeline has no shared transaction with its queue.
+      let warning = result.warning;
+      if (intent.keepMessages && this.rewindQueue) {
+        const dropped = await this.rewindQueue.restoreKept(
+          scope.agentId,
+          intent.id,
+          result.inserted,
+          result.retiredRows,
+        );
+        if (dropped) {
+          const appended = await this.backendFor(scope).append(scope, [
+            { item: overflowWarning(dropped) },
+          ]);
+          warning = appended.rows[0];
+          result.head = appended.head;
+        }
+      }
       this.track(scope, result.head);
       const commit: TimelineRetirementCommit = {
+        ...(warning ? { warning } : {}),
         retirement: result.retirement,
         retiredRows: result.retiredRows,
         retiredChildIds: result.retiredChildIds,

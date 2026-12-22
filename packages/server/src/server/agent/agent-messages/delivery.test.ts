@@ -8,6 +8,8 @@ import {
   createAgentMessageDelivery,
   createMemoryAgentMessageQueueStore,
   parseAgentMessages,
+  formatAgentMessage,
+  projectAgentMessages, // YPaseo fork: see YPASEO.md
   type AgentMessageQueueStore,
 } from "./index.js";
 import type { AgentPromptInput } from "../agent-sdk-types.js";
@@ -32,6 +34,56 @@ function createClock() {
     },
   };
 }
+
+// YPaseo fork: see YPASEO.md
+test("a rewind puts kept messages ahead of a runnable queue, even during admission", async () => {
+  const clock = createClock();
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const sent: string[] = [];
+  const delivery = createAgentMessageDelivery({
+    store: createMemoryAgentMessageQueueStore(),
+    schedule: clock.schedule,
+    dispatch: async (batch) => {
+      started.resolve();
+      await resume.promise;
+      if (!batch.admit()) throw new Error("superseded");
+      sent.push(parseAgentMessages(String(batch.prompt))?.[0]?.text ?? String(batch.prompt));
+      return "turn_started";
+    },
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const receipt = await delivery.enqueue({ recipientId: "parent", text: "existing" });
+  await started.promise;
+  const items = projectAgentMessages({
+    type: "user_message",
+    text: formatAgentMessage({
+      id: "old",
+      source: { kind: "agent-message", agentId: "worker" },
+      text: "kept",
+    }),
+  });
+  await delivery.restoreKept(
+    "parent",
+    "rewind",
+    undefined,
+    items.map((item) => ({ item })),
+  );
+  const queue = await delivery.list("parent");
+  expect(queue.held).toBe(false);
+  expect(queue.items.map((item) => item.text)).toEqual(["kept", "existing"]);
+  const kept = delivery.dispatchOf("parent", queue.items[0]!.id);
+  resume.resolve();
+  await kept;
+  await vi.waitFor(() => {
+    clock.advance(3000);
+    expect(sent).toEqual(["kept", "existing"]);
+  });
+  await receipt.dispatched;
+  await delivery.close();
+});
 
 test("a queued child report and completion reach the recipient in one prompt after two quiet seconds", async () => {
   const clock = createClock();

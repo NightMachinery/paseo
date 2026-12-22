@@ -2602,6 +2602,7 @@ export const AgentRewindModeSchema = z.enum(["conversation", "files", "both"]);
 
 // YPaseo fork: see YPASEO.md
 const RewindPreviewSchema = z.object({
+  keepCount: z.number().optional(),
   messages: z.number(),
   rows: z.number(),
   minutes: z.number(),
@@ -2645,6 +2646,7 @@ export const AgentRewindRequestMessageSchema = z.object({
   agentId: z.string(),
   messageId: z.string(),
   mode: AgentRewindModeSchema,
+  keepMessages: z.boolean().optional(), // YPaseo fork: see YPASEO.md
   confirmation: z.string().optional(), // YPaseo fork: see YPASEO.md
   requestId: z.string(),
 });
@@ -4582,6 +4584,7 @@ export const ServerInfoStatusPayloadSchema = z
         rewind: z.boolean().optional(),
         // COMPAT(timelineRewindOperations): added in v0.18.0, remove gate after 2027-05-25.
         // A conversation rewind arrives as `agent.timeline.rewind`, not a replacement.
+        rewindKeep: z.boolean().optional(), // YPaseo fork: see YPASEO.md
         rewindUndo: z.boolean().optional(), // YPaseo fork: see YPASEO.md
         timelineRewindOperations: z.boolean().optional(),
         // COMPAT(providerSwitching): added in v0.18.0, remove gate after 2027-05-25.

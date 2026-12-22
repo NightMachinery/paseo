@@ -9,6 +9,29 @@ the cut changes, open the menu again to review it. The daemon checks this
 before stopping the turn. If the provider then refuses an exact rewind,
 the turn stays stopped even if you decline a wider cut.
 
+## Keep messages from other agents and automations
+
+Leave **Keep messages** checked to put copies at the front of the queue.
+The removal count includes the originals that leave the chat. The checkbox
+counts the copies, including only the newest fire of each schedule. Both
+conversation actions use this choice. Rewinding files alone leaves the
+chat and queue alone. The choice resets each time you open Rewind.
+
+The copies wait until after your next prompt, so you can rewrite the
+selected message first. Use **Send now**, remove or reorder them as usual.
+If other messages are already due to run, the copies run first. A full
+queue keeps the newest copies that fit and reports the shortfall in chat.
+Undo removes copies still waiting and restores the originals. Copies that
+already ran stay in the later conversation.
+
+Paseo can resend marked agent messages, finish, error, permission and
+closure notices, change request updates, schedules and heartbeats. An
+unmarked prompt counts as yours. Provider events such as Claude's own
+background task notices cannot be sent again. Older rows may retain only
+a sender label or the rendered text of an attachment.
+
+## Undo and timing
+
 A message sent after you start the rewind, or an undo, waits for it to end.
 It then goes to the conversation that is left. Stop also waits, because
 interrupting a rewind halfway could lose the next message.
@@ -32,7 +55,13 @@ cannot be restored safely.
 ## Recovery
 
 The agent record and [timeline](timeline-sync.md#rewind-retires-rows) have
-different commit boundaries. On resume, the persisted session ID decides
+different commit boundaries. The open rewind records whether to keep
+messages. The daemon reads the actual retired range and commits the queue
+copies and any overflow warning in the same SQLite transaction as the
+retirement. Undo withdraws the copies in the transaction that restores
+the originals. Older clients omit the choice and keep nothing.
+
+On resume, the persisted session ID decides
 an interrupted undo. The fork keeps the retirement. The original conversation
 restores the rows and changes the epoch so every client refetches. Keep the
 retirement sequence covered even after undo, since later rows still use their

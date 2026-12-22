@@ -1,3 +1,5 @@
+import { retainDirectMedia } from "../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
+import { projectedMessageIds } from "./agent-messages/envelope.js"; // YPaseo fork: see YPASEO.md
 import type {
   AttachedAgentTool,
   PluginSessionsRuntime,
@@ -6204,6 +6206,10 @@ export class AgentManager {
   }
 
   // YPaseo fork: see YPASEO.md
+  setRewindQueue(queue: import("./agent-messages/delivery.js").AgentMessageDelivery) {
+    this.timeline.rewindQueue = queue;
+  }
+
   async previewRewind(agentId: string, messageId?: string) {
     const scope = { agentId };
     if (messageId === undefined) {
@@ -6277,6 +6283,8 @@ export class AgentManager {
     }
     if (!intent.restored) {
       const head = await this.timeline.restoreRewind(scope, intent.undoSeq);
+      if (intent.keptIds?.length)
+        await this.timeline.rewindQueue?.forgetKept(agentId, intent.keptIds);
       this.dispatch({
         type: "timeline_retirement",
         restored: true,
@@ -6355,10 +6363,11 @@ export class AgentManager {
     messageId: string,
     mode: RewindMode,
     confirmation?: string,
+    keepMessages?: boolean, // YPaseo fork: see YPASEO.md
   ): Promise<void> {
     // YPaseo fork: see YPASEO.md. Prompts sent from here on wait and join the rewound conversation.
     return this.rewindGates.run(agentId, (gate) =>
-      this.rewindGated({ agentId, messageId, mode, confirmation, gate }),
+      this.rewindGated({ agentId, messageId, mode, confirmation, keepMessages, gate }),
     );
   }
 
@@ -6367,6 +6376,7 @@ export class AgentManager {
     messageId: string;
     mode: RewindMode;
     confirmation?: string;
+    keepMessages?: boolean; // YPaseo fork: see YPASEO.md
     gate: RewindGate;
   }): Promise<void> {
     const { agentId, messageId, mode, confirmation, gate } = input;
@@ -6398,6 +6408,7 @@ export class AgentManager {
           scope,
           messageId,
           agent.internal ? undefined : reversibleHandle(agent.session),
+          input.keepMessages,
         );
       // Refuse stale consent while the turn can still continue. After interrupt,
       // check the final provider boundary again with the foreground slot held.
@@ -8273,6 +8284,13 @@ export class AgentManager {
       onRecorded?: () => void;
     },
   ): Promise<void> {
+    // YPaseo fork: see YPASEO.md. Before the queue releases its copy, retain the
+    // raw text and attachments for this sender, even in a mixed batch.
+    if (item.type === "tool_call") {
+      const [id] = projectedMessageIds(item);
+      const content = id && this.timeline.rewindQueue?.rewindContent(agentId, id);
+      if (content) item = { ...item, metadata: { ...item.metadata, rewindContent: content } };
+    }
     const event: AgentStreamEvent = {
       type: "timeline",
       item,
@@ -8356,6 +8374,17 @@ export class AgentManager {
       retireFromSeq: commit.retirement.retireFromSeq,
       retirementCount: commit.retirementCount,
     });
+    // YPaseo fork: see YPASEO.md
+    if (commit.warning)
+      this.publishTimelineEvent(
+        agentId,
+        {
+          type: "timeline",
+          item: commit.warning.item,
+          provider: this.requireSessionAgent(agentId).provider,
+        },
+        { ...commit, row: commit.warning },
+      );
   }
 
   /** A commit whose publication threw stays committed; the failure is logged, not retried. */
@@ -8423,6 +8452,7 @@ export class AgentManager {
     });
     const providerPromptText = options?.providerPromptText ?? renderProviderPromptText(prompt);
     const writes: Promise<void>[] = [];
+    retainDirectMedia(items, options?.uploadedImages); // YPaseo fork: see YPASEO.md
     for (const item of items) {
       // Human attempts stay in history on rejection; delivery notifications require acceptance.
       if (outcome === "rejected" && item.type !== "user_message") continue;

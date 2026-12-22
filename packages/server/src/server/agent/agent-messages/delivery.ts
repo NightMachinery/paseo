@@ -1,3 +1,4 @@
+import { keptMessages, planCopies } from "../../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
 import {
   AgentSteerModeError,
   AgentTurnBusyError,
@@ -136,6 +137,7 @@ interface Inbox {
   advancing: boolean;
   /** Stops seen. A queue step reserved before a Stop is void, whatever is admitted afterwards. */
   stops: number;
+  rewindRevision?: number; // YPaseo fork: see YPASEO.md
 }
 interface DispatchRequest {
   recipientId: string;
@@ -250,6 +252,18 @@ export interface AgentMessageDelivery {
    * ahead of them.
    */
   enqueue(message: Message): Promise<AgentMessageReceipt>;
+  // YPaseo fork: see YPASEO.md
+  restoreKept(
+    recipientId: string,
+    rewindId: string,
+    inserted: PersistedQueuedMessage[] | undefined,
+    rows: readonly { item: AgentTimelineItem }[],
+  ): Promise<number>;
+  forgetKept(recipientId: string, ids: string[]): Promise<void>;
+  rewindContent(
+    recipientId: string,
+    id: string,
+  ): { text: string; attachments: AgentAttachment[] } | undefined;
   /**
    * Send a prompt directly without sweeping queued messages. Queued messages remain in the queue
    * and dispatch once the turn settles. A non-command prompt that starts after a Stop reopens any
@@ -1272,7 +1286,11 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
    */
   function lineUp(recipientId: string, inbox: Inbox, onStart?: () => void): Promise<void> {
     const ahead = [...inbox.messages];
-    const stopped = watchForStop(inbox);
+    // YPaseo fork: see YPASEO.md. If rewind prepends messages while this
+    // step waits for provider admission, hand back the stale batch.
+    const revision = inbox.rewindRevision;
+    const stop = watchForStop(inbox);
+    const stopped = () => stop() || revision !== inbox.rewindRevision;
     return run(recipientId, async () => {
       onStart?.();
       if (!stopped()) await advance(recipientId, inbox, ahead, stopped);
@@ -1603,6 +1621,9 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     const inbox = existing ?? emptyInbox();
     if (!existing && saved.every((record) => record.held)) inbox.phase = "held";
     inbox.messages.unshift(...restored);
+    // YPaseo fork: see YPASEO.md. A rewind recovered during startup still
+    // waits for the original resume barrier.
+    if (existing?.restoring) return;
     inbox.restoring = true;
     inboxes.set(recipientId, inbox);
     const interrupted = restored.filter((_, index) => saved[index]!.state === "dispatching");
@@ -1737,6 +1758,42 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
           waitForResume,
         );
       }
+    },
+    // YPaseo fork: see YPASEO.md
+    rewindContent(recipientId, id) {
+      const entry = inboxes.get(recipientId)?.messages.find((m) => m.id === id);
+      if (entry?.attachments.length) return { text: entry.text, attachments: entry.attachments };
+    },
+    async restoreKept(recipientId, rewindId, inserted, rows) {
+      let dropped = 0;
+      if (!inserted) {
+        const queue = await store.listByRecipient(recipientId);
+        const plan = planCopies(recipientId, rewindId, keptMessages(rows), queue);
+        dropped = plan.dropped;
+        inserted = [];
+        for (const copy of plan.copies) {
+          const result = await store.enqueue(copy);
+          if (result.status === "inserted" || result.status === "duplicate")
+            inserted.push(result.record);
+          else dropped++;
+        }
+      }
+      if (inserted.length) {
+        const current = inboxes.get(recipientId);
+        if (current) current.rewindRevision = (current.rewindRevision ?? 0) + 1;
+        restore(recipientId, inserted, undefined);
+        changed(recipientId);
+      }
+      return dropped;
+    },
+    async forgetKept(recipientId, ids) {
+      const removed = new Set(ids);
+      for (const entry of inboxes.get(recipientId)?.messages.slice() ?? []) {
+        if (removed.has(entry.id) && isQueued(entry)) withdrawFromInbox(entry);
+      }
+      await store.remove(recipientId, ids);
+      holdIfNothingReopensIt(recipientId);
+      changed(recipientId);
     },
     enqueue(message) {
       return enqueueMessage(message);

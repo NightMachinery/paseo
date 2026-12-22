@@ -1014,7 +1014,10 @@ export class ScheduleService {
     runId: string,
   ): Promise<ScheduleExecutionResult> {
     if (schedule.target.type === "agent") {
-      const wrappedPrompt = formatSystemNotificationPrompt(buildScheduleFireBody(schedule, runId));
+      const wrappedPrompt = formatSystemNotificationPrompt(
+        buildScheduleFireBody(schedule, runId),
+        schedule.id,
+      ); // YPaseo fork: see YPASEO.md
       const record = await this.agentStorage.get(schedule.target.agentId);
       if (!record) {
         throw new ScheduleTargetGoneError(`Agent ${schedule.target.agentId} no longer exists`);

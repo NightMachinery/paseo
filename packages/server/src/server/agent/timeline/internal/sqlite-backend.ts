@@ -1,3 +1,4 @@
+import { saveCopies, removeCopies, overflowWarning } from "../../../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
 import { randomUUID } from "node:crypto";
 import { timelineItemIdentity } from "@getpaseo/protocol/timeline-identity";
 import { continuesTimelineTurn, isTimelineTurnTrigger } from "@getpaseo/protocol/timeline-turn";
@@ -381,10 +382,16 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
       }
       // YPaseo fork: see YPASEO.md
       const intent = describe(record).rewind;
+      const kept = intent?.keepMessages
+        ? saveCopies(sql, scope.agentId, intent.id, retiredRows)
+        : undefined;
       if (intent?.previous)
         sql.run(
           "INSERT INTO ypaseo_rewind_undo (undo,scope_id,seq) VALUES (?,?,?)",
-          JSON.stringify({ intent, childIds: retiredChildIds }),
+          JSON.stringify({
+            intent: kept ? { ...intent, keptIds: kept.inserted.map((item) => item.id) } : intent,
+            childIds: retiredChildIds,
+          }),
           record.id,
           retirement.seq,
         );
@@ -394,9 +401,25 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
       record.active_count -= retiredRows.length;
       record.active_max_seq_end = activeMaxSeqEnd(sql, record.id);
       record.rewind = null;
+      // YPaseo fork: see YPASEO.md. A crash must not hide an overflow.
+      const warning = kept?.dropped
+        ? buildSourceRow(
+            { item: overflowWarning(kept.dropped) },
+            record.next_seq++,
+            new Date().toISOString(),
+          )
+        : undefined;
+      if (warning) foldSourceRow(sql, record, warning);
       saveScopeCounters(sql, record);
       sql.run("UPDATE timeline_scopes SET rewind = NULL WHERE id = ?", record.id);
-      return { retirement, retiredRows, retiredChildIds, head: describe(record) };
+      return {
+        retirement,
+        retiredRows,
+        retiredChildIds,
+        head: describe(record),
+        inserted: kept?.inserted,
+        warning,
+      };
     });
   }
 
@@ -546,6 +569,7 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
       const latest = readRetirement(sql, id);
       if (!latest || latest.seq !== seq || describe(record).rewind?.undoSeq !== seq)
         throw new Error("Rewind changed");
+      removeCopies(sql, scope.agentId, latest.intent.keptIds ?? []);
       const identities = new Map<string, number>();
       for (const row of latest.rows) {
         for (const range of row.sourceSeqRanges) {

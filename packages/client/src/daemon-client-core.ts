@@ -4882,10 +4882,12 @@ export class DaemonClientCore {
     messageId: string,
     mode: "conversation" | "files" | "both",
     confirmation?: string, // YPaseo fork: see YPASEO.md
+    keepMessages?: boolean, // YPaseo fork: see YPASEO.md
   ): Promise<AgentRewindResponseMessage["payload"]> {
     const requestId = this.createRequestId();
     const message = this.codec.parseInbound({
       type: "agent.rewind.request",
+      keepMessages, // YPaseo fork: see YPASEO.md
       confirmation, // YPaseo fork: see YPASEO.md
       requestId,
       agentId,

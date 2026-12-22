@@ -1,3 +1,4 @@
+import { keptMessages, retainDirectMedia } from "../../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
 import { createHash } from "node:crypto";
 import { AgentTimelineItemPayloadSchema } from "@getpaseo/protocol/messages";
 import { isTimelineTurnTrigger } from "@getpaseo/protocol/timeline-turn";
@@ -199,6 +200,9 @@ describe("projection", () => {
     expect(item).toEqual({
       type: "tool_call",
       callId: "paseo-agent-message:notice",
+      metadata: {
+        notificationSource: { kind: "agent-notification", agentId: "child", title: "Child", event },
+      }, // YPaseo fork: see YPASEO.md
       name,
       status: "completed",
       error: null,
@@ -244,6 +248,32 @@ describe("projection", () => {
       detail: { type: "plain_text", text: "Take over", icon: "bot" },
     });
     expect(isTimelineTurnTrigger(item!)).toBe(true);
+  });
+
+  // YPaseo fork: see YPASEO.md
+  test("a direct message keeps its own uploaded files without guessing senders from text", () => {
+    const source = { kind: "agent-message" as const, agentId: "worker" };
+    const items = project(formatAgentMessage({ id: "marked", source, text: "report" }));
+    const file = {
+      id: "image",
+      fileName: "report.png",
+      path: "uploads/report.png",
+      mimeType: "image/png",
+      size: 9,
+    };
+    retainDirectMedia(items, [file]);
+    expect(
+      keptMessages(
+        [...items, ...project("Schedule fired (id=daily, run=1).")].map((item) => ({ item })),
+      ),
+    ).toMatchObject([
+      {
+        id: "marked",
+        source,
+        text: "report",
+        attachments: [{ ...file, type: "uploaded_file", role: "image" }],
+      },
+    ]);
   });
 
   test("schedule prompts are heartbeat tool calls with a stable identity", () => {

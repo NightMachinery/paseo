@@ -17,6 +17,12 @@ import {
 import { AgentStorage } from "../agent-storage.js";
 import { AgentTimeline } from "../timeline/index.js";
 import { DeferredTimelineBackend } from "../timeline/testing.js";
+// YPaseo fork: see YPASEO.md
+import {
+  createAgentMessageDelivery,
+  createMemoryAgentMessageQueueStore,
+  formatAgentMessage,
+} from "../agent-messages/index.js";
 import { FakeRewindSession, REWIND_TEST_CAPABILITIES } from "./test-rewind-session.js";
 
 class FakeRewindClient implements AgentClient {
@@ -327,6 +333,101 @@ describe("AgentManager conversation rewind", () => {
       await restarted.closeAgent(agentId);
       await restarted.flush();
       await registry.flush();
+    },
+  );
+  // YPaseo fork: see YPASEO.md
+  test.each(["held", "delivered", "off", "absent", "failed"] as const)(
+    "rewind keeps marked senders only (%s)",
+    async (scenario) => {
+      const h = await createConversationHarness();
+      const { agentId, manager, client, session } = h;
+      const order: string[] = [];
+      const queue = createAgentMessageDelivery({
+        store: createMemoryAgentMessageQueueStore(),
+        dispatch: async (batch) => {
+          order.push("dispatch");
+          expect(batch.admit()).toBe(true);
+          await h.prompt(String(batch.prompt));
+          return "turn_started";
+        },
+        onError: (error) => {
+          throw error;
+        },
+      });
+      manager.setRewindQueue(queue);
+      try {
+        await h.prompt("first");
+        await h.prompt("Schedule fired (id=example, run=1).");
+        const preview = await manager.previewRewind(agentId, "first");
+        expect(preview).toMatchObject({ keepCount: 0, messages: 2 });
+        const messages = [
+          { kind: "schedule", scheduleId: "daily" },
+          { kind: "agent-message", agentId: "worker", serverId: "server" },
+          ...(["finished", "errored", "permission-required", "closed"] as const).map((event) => ({
+            kind: "agent-notification" as const,
+            agentId: "worker",
+            title: "Builder",
+            event,
+          })),
+          { kind: "schedule", scheduleId: "heartbeat" },
+          { kind: "change-request-update", url: "https://example.test/1" },
+          { kind: "schedule", scheduleId: "daily" },
+        ] as const;
+        for (const [index, source] of messages.entries())
+          await h.prompt(
+            formatAgentMessage({ id: "old-" + index, text: "message " + index, source }),
+          );
+        expect((await manager.previewRewind(agentId, "first")).keepCount).toBe(messages.length - 1);
+        session.sessionIdAfterRewind = "fork";
+        if (scenario === "failed")
+          vi.spyOn(session, "revertConversation").mockRejectedValueOnce(
+            new RewindNotAppliedError("refused"),
+          );
+        const rewind = manager.rewind(
+          agentId,
+          "first",
+          "conversation",
+          preview.token,
+          scenario === "absent" ? undefined : scenario !== "off",
+        );
+        if (scenario === "failed") await expect(rewind).rejects.toThrow("refused");
+        else await rewind;
+        const saved = await queue.list(agentId);
+        expect(order).toEqual([]);
+        if (scenario !== "held" && scenario !== "delivered") {
+          expect(saved.items).toEqual([]);
+          return;
+        }
+        expect(saved.held).toBe(true);
+        expect(saved.items.map((item) => item.source)).toEqual(messages.slice(1));
+        expect(saved.items.map((item) => item.text)).toEqual(
+          messages.slice(1).map((_, i) => "message " + (i + 1)),
+        );
+        if (scenario === "delivered") {
+          const done = queue.dispatchOf(agentId, saved.items[0]!.id);
+          await queue.sendDirect({ recipientId: agentId, prompt: "replacement" }, async () => {
+            order.push("replacement");
+            await h.prompt("replacement");
+            return { disposition: "turn_started" as const, started: Promise.resolve() };
+          });
+          await done;
+          expect(order).toEqual(["replacement", "dispatch"]);
+        }
+        client.resumeSession = async (handle) => {
+          session.persistedSessionId = handle.sessionId;
+          session.history = [{ type: "user_message", text: "first", messageId: "provider-1" }];
+          return session;
+        };
+        await manager.undoRewind(agentId, (await manager.previewRewind(agentId)).token);
+        await manager.flush();
+        expect((await queue.list(agentId)).items).toEqual([]);
+        const rows = (await manager.fetchTimeline(agentId, { limit: 0 })).rows;
+        expect(rows.filter((row) => row.item.type === "tool_call")).toHaveLength(
+          messages.length + (scenario === "delivered" ? messages.length - 1 : 0),
+        );
+      } finally {
+        await queue.close();
+      }
     },
   );
   test("undo after reload restores twice and starts no turn", async () => {

@@ -5944,7 +5944,13 @@ export class Session {
   ): Promise<void> {
     try {
       this.rewindInitiators.set(msg.agentId, source);
-      await this.agentManager.rewind(msg.agentId, msg.messageId, msg.mode, msg.confirmation); // YPaseo fork: see YPASEO.md
+      await this.agentManager.rewind(
+        msg.agentId,
+        msg.messageId,
+        msg.mode,
+        msg.confirmation,
+        msg.keepMessages,
+      ); // YPaseo fork: see YPASEO.md
       this.emitForSource(
         {
           type: "agent.rewind.response",

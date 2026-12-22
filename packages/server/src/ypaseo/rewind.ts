@@ -1,3 +1,4 @@
+import { keptMessages, markedSender } from "./rewind-keep.js";
 import { RewindNotAppliedError } from "../server/agent/agent-sdk-types.js";
 import { createHash } from "node:crypto";
 import type { AgentSession, ConversationRewindCut } from "../server/agent/agent-sdk-types.js";
@@ -56,7 +57,10 @@ export function previewRows(
   const first = rows[0];
   const last = rows.at(-1);
   if (!first || !last) throw new Error("The rewind target is no longer available.");
-  const messages = rows.filter((r) => r.item.type === "user_message").length;
+  // All marked messages leave the chat, even if a copy will wait in the queue.
+  const messages = rows.filter(
+    ({ item }) => item.type === "user_message" || (item.type === "tool_call" && markedSender(item)),
+  ).length;
   const minutes =
     Math.max(0, Math.round((Date.parse(last.timestamp) - Date.parse(first.timestamp)) / 60000)) ||
     0;
@@ -68,7 +72,7 @@ export function previewRows(
   const token = createHash("sha256")
     .update(JSON.stringify(since ? [epoch, since.seq] : [epoch, target, first.seqStart]))
     .digest("hex");
-  return { ...counts, token };
+  return { ...counts, token, ...(since ? {} : { keepCount: keptMessages(rows).length }) };
 }
 
 export function quoteLater(rows: ProjectedTimelineRow[]): string | undefined {

@@ -86,6 +86,8 @@ export interface TimelineProviderSwitchIntent {
  */
 export interface TimelineRewindIntent {
   // YPaseo fork: see YPASEO.md
+  keepMessages?: boolean;
+  keptIds?: string[];
   previous?: AgentPersistenceHandle;
   undoSeq?: number;
   replay?: string;
@@ -138,6 +140,9 @@ export interface StoredRetirement {
 }
 
 export interface TimelineBackendRetireResult {
+  // YPaseo fork: see YPASEO.md
+  inserted?: import("../../agent-messages/store.js").PersistedQueuedMessage[];
+  warning?: AgentTimelineRow;
   retirement: TimelineRetirement;
   /** The rows that left the active conversation. They stay stored. */
   retiredRows: ProjectedTimelineRow[];
