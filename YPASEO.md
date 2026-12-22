@@ -145,7 +145,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   retirement. The app and CLI use the daemon's preview and undo operations.
   Open the fork's `ypaseoRewindUndoSchema` after `timelineSchema` to leave
   upstream migration numbers free. An upstream PR would use a normal timeline migration.
-  Candidate for upstream. Drop when upstream confirms wider cuts and restores
+  Proposed upstream in Discussion #14462. Drop when upstream confirms wider cuts and restores
   conversation rewinds with later messages intact.
 
 - **Keep messages on rewind.** [Queue behavior and recovery](docs/ypaseo-rewind-undo.md#keep-messages-from-other-agents-and-automations).
@@ -162,12 +162,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   old conversation and vanish from the chat and from the agent's memory. The
   gate is `packages/server/src/ypaseo/rewind-gate.ts`, called from
   `agent-manager.ts`. Tests: `agent/rewind/rewind-prompt-race.test.ts`.
-  Candidate for upstream, not yet proposed. Drop when upstream makes prompts
-  wait for a rewind.
+  Upstream PR #14459. Drop when upstream makes prompts wait for a rewind.
 
 - **Rewind across a queued batch.** Keep every prompt and the reply when the
   provider retains a batch. Recovery compares one provider ID per batch in
-  `timeline/internal/agent-timeline.ts`. Candidate for upstream. Drop when
+  `timeline/internal/agent-timeline.ts`. Upstream PR #14461. Drop when
   upstream handles batched prompts in rewind recovery and retirement.
 
 - **Rewind a steered Codex message.** Keep the earlier part of a turn when Codex
@@ -177,7 +176,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   hook lives in `agent-sdk-types.ts` and `provider-registry.ts`. Codex integration
   lives in `codex-app-server-agent.ts`, `codex/rewind.ts`, `codex/rewind-prefix.ts`
   and `codex/thread-history.ts`. Tests in `codex-app-server-agent.test.ts` and
-  `codex/rewind.test.ts`. Candidate for upstream, not yet proposed.
+  `codex/rewind.test.ts`. Upstream PR #14460, for issue #5612.
   Drop when upstream preserves steered history across rewind and resume.
 
 - **Desktop crash diagnostics.** Electron writes lifecycle and memory samples
