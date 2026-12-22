@@ -1280,6 +1280,39 @@ describe("Codex instant delivery", () => {
 });
 
 // YPaseo fork: see YPASEO.md (message delivery).
+test("starts a new Codex process when neither the new nor the old setting can resume", async () => {
+  const broken = createFakeCodexAppServer({
+    "thread/loaded/list": () => ({ data: ["thread-1"] }),
+    "thread/unsubscribe": () => ({ status: "unsubscribed" }),
+    "thread/resume": () => {
+      throw Error("resume rejected");
+    },
+  });
+  const fresh = createFakeCodexAppServer();
+  const servers = [broken, fresh];
+  const session = new CodexAppServerAgentSession(
+    createConfig({ providerOptions: { instant_delivery: false } }),
+    { sessionId: "thread-1" },
+    createTestLogger(),
+    async () => servers.shift()!.child,
+  );
+  try {
+    await session.connect();
+    await session.applyOptions({ instant_delivery: true });
+    await session.startTurn("still works");
+    const requests = fresh.requests();
+    expect(requests.find((r) => r.method === "thread/resume")?.params).toMatchObject({
+      config: { "features.instant_interrupt": false },
+    });
+    expect(requests.some((r) => r.method === "turn/start")).toBe(true);
+    expect((await session.getRuntimeInfo()).extra?.instantDeliveryStatus).toBe("failed");
+    fresh.assertNoErrors();
+  } finally {
+    await session.close();
+  }
+});
+
+// YPaseo fork: see YPASEO.md (message delivery).
 test("leaves a background terminal alive and applies the saved setting when it exits", async () => {
   let running = true;
   const server = createFakeCodexAppServer({

@@ -5602,17 +5602,23 @@ export class CodexAppServerAgentSession implements AgentSession {
           await this.ensureThreadLoaded(true);
         } catch (restoreError) {
           this.logger.warn({ err: restoreError }, "Could not restore Codex subscription");
+          // The thread stays loaded but unsubscribed, so its events would never arrive. A new
+          // process resumes it.
+          await this.disposeClient();
         }
       }
     } finally {
       this.cachedRuntimeInfo = null;
-      if (!this.closed && this.client && this.currentThreadId) {
-        this.emitEvent({
-          type: "model_changed",
-          provider: CODEX_PROVIDER,
-          runtimeInfo: await this.getRuntimeInfo(),
-        });
-      }
+      if (!this.closed && client && this.currentThreadId) await this.announceDeliveryStatus();
+    }
+  }
+
+  private async announceDeliveryStatus() {
+    try {
+      const runtimeInfo = await this.getRuntimeInfo();
+      this.emitEvent({ type: "model_changed", provider: CODEX_PROVIDER, runtimeInfo });
+    } catch (error) {
+      this.logger.warn({ err: error }, "Could not report Codex instant delivery");
     }
   }
 
