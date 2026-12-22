@@ -28,10 +28,21 @@ function composer(value: string): HTMLTextAreaElement {
   return box;
 }
 
-function paste(text: string): Event {
-  const event = new Event("paste", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "clipboardData", {
-    value: { getData: (type: string) => (type === "text/plain" ? text : "") },
+// jsdom has no ClipboardEvent.
+class FakeClipboardEvent extends Event {
+  readonly clipboardData: unknown;
+  constructor(type: string, init: EventInit & { clipboardData?: unknown }) {
+    super(type, init);
+    this.clipboardData = init.clipboardData;
+  }
+}
+vi.stubGlobal("ClipboardEvent", FakeClipboardEvent);
+
+function paste(text: string, types: string[] = ["text/plain"]): Event {
+  const event = new FakeClipboardEvent("paste", {
+    bubbles: true,
+    cancelable: true,
+    clipboardData: { types, getData: (type: string) => (type === "text/plain" ? text : "") },
   });
   document.body.dispatchEvent(event);
   return event;
@@ -80,6 +91,27 @@ describe("a paste in Normal mode", () => {
     box.setSelectionRange(4, 7);
     paste("new");
     expect(box.value).toBe("say new thing");
+  });
+
+  it("hands files to the composer's own paste handler and keeps their names out of the text", () => {
+    const box = composer("look: ");
+    const seen: unknown[] = [];
+    box.addEventListener("paste", (event) => {
+      seen.push((event as ClipboardEvent).clipboardData);
+      event.preventDefault();
+    });
+    const event = paste("shot.png", ["text/plain", "Files"]) as ClipboardEvent;
+    expect(seen).toEqual([event.clipboardData]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(box.value).toBe("look: ");
+    expect(document.activeElement).not.toBe(box);
+  });
+
+  it("falls back to the text when the composer does not take the files", () => {
+    const box = composer("");
+    const event = paste("some-folder", ["text/plain", "Files"]);
+    expect(box.value).toBe("some-folder");
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it("leaves a paste alone outside Normal mode", () => {

@@ -373,3 +373,46 @@ test("evil off by default: stock keys and the global keys, letters do nothing, t
     await workspace.cleanup();
   }
 });
+
+test("evil on: images and files pasted in Normal mode are attached", async ({ page, context }) => {
+  await seedStorage(page, { evil: true, theme: "dark" });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const workspace = await seedWorkspace({ repoPrefix: "evil-paste-" });
+  try {
+    await gotoWorkspace(page, workspace.workspaceId);
+    await waitForTabBar(page);
+    await clickNewChat(page);
+    await expect(composerInput(page)).toBeVisible({ timeout: 30_000 });
+    await toNormal(page);
+
+    await test.step("an image, with the real Cmd+V", async () => {
+      await page.evaluate(async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 24;
+        canvas.height = 24;
+        canvas.getContext("2d")?.fillRect(4, 4, 16, 16);
+        const image = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": image! })]);
+      });
+      await page.keyboard.press("ControlOrMeta+v");
+      await expect(page.getByTestId("composer-image-attachment-pill")).toHaveCount(1);
+      await expect(modeBadge(page)).toHaveText("NORMAL");
+    });
+
+    await test.step("a file", async () => {
+      await page.evaluate(() => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", "notes.md");
+        clipboardData.items.add(new File(["# Notes"], "notes.md", { type: "text/markdown" }));
+        document.body.dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+        );
+      });
+      await expect(page.getByTestId("composer-file-attachment-pill")).toContainText("notes.md");
+      await expect(composerInput(page)).toHaveValue("");
+      await expect(modeBadge(page)).toHaveText("NORMAL");
+    });
+  } finally {
+    await workspace.cleanup();
+  }
+});

@@ -670,9 +670,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   identify the action and its target. Keep the action on the control where the handler is
   known. A translated label or a workspace name cannot tell you whether the key will delete
   something.
-  A plain-text paste in Normal mode (Cmd+V, or a dictation app's synthetic Cmd+V) goes into the
-  selected or focused pane's composer at its kept caret, without focusing it, so the mode stays
-  Normal (`engine/normal-paste.web.ts`).
+  A paste in Normal mode (Cmd+V, or a dictation app's synthetic Cmd+V) goes into the selected or
+  focused pane's composer without focusing it, so the mode stays Normal
+  (`engine/normal-paste.web.ts`). Text lands at the kept caret. Images and files go to the
+  composer's own paste handler through a second, non-bubbling paste event. Upstream's rich-text
+  composer (#13971) replaces the textarea this looks for: adapt it when a tag brings that in.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
   `packages/desktop/src/ypaseo-evil-keymap-file.ts` (Electron main). Off by default; on with
   Settings > Chat and panes > Modal keys, `SPC t k`, or the command center's "Toggle modal
