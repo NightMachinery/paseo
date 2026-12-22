@@ -49,7 +49,7 @@ const ordinary: readonly [RegExp, HintFamily][] = [
   ],
   [/(?:-picker(?:-trigger)?|-menu(?:-trigger)?)$/, "menu"],
   [
-    /^(?:file-explorer-row-\d+|diff-(?:folder-.+|tree-file-\d+)-toggle|sheet-header-back|tool-call-open-file|sidebar-settings|sidebar-pinned-section-header|settings-back-to-workspace|(?:header|project-settings)-(?:back|forward)-button|changes-(?:open-tab|open-pull-request|jump-to-file))$/,
+    /^(?:file-explorer-row-\d+|diff-(?:folder-.+|tree-file-\d+)-toggle|sheet-header-back|tool-call-open-file|sidebar-(?:settings|sessions|schedules|global-new-workspace)|sidebar-pinned-section-header|settings-back-to-workspace|(?:header|project-settings)-(?:back|forward)-button|changes-(?:open-tab|open-pull-request|jump-to-file))$/,
     "navigate",
   ],
 ];
