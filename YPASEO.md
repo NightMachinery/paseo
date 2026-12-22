@@ -284,6 +284,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   last jump's prompt goes on from that prompt, so evil's counts and held keys step
   once per key; each handled key records whether it moved or hit an end, for evil's
   `J`/`K`. Upstream Discussion #9198; drop when upstream ships prompt navigation keys.
+- **Files pasted in the desktop app are attached.** A PDF or other non-image file copied in
+  Finder used to paste only its name. Upstream PR #13801 (sheng143998), adopted without its
+  newer test providers: `collectNonImageFilesFromClipboardData` in
+  `utils/image-attachments-from-files.ts`, called from `composer/input/input.tsx`. A copied
+  folder still pastes its name (upstream #11177). Drop when upstream closes #13780.
 - **Up in an empty composer edits the newest queued message.**
   `packages/app/src/composer/edit-newest-queued.ts` (the newest message the user queued, taken
   back through upstream's queue Edit action `editQueuedMessage`), `composer/recall.ts` and the

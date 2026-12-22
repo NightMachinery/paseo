@@ -65,9 +65,9 @@ import { useToast } from "@/contexts/toast-context";
 import { resolveVoiceUnavailableMessage } from "@/utils/server-info-capabilities";
 import {
   collectImageFilesFromClipboardData,
+  collectNonImageFilesFromClipboardData,
   filesToImageAttachments,
 } from "@/utils/image-attachments-from-files";
-import { isRasterImageFile } from "@/attachments/file-types";
 import type { ComposerAttachment } from "@/attachments/types";
 import type { ImageAttachment, MessagePayload, TextReplacement } from "@/composer/types";
 import { focusWithRetries } from "@/utils/web-focus";
@@ -85,7 +85,7 @@ import { formatShortcut, type ShortcutKey } from "@/utils/format-shortcut";
 import { getShortcutOs } from "@/utils/shortcut-platform";
 import type { MessageInputKeyboardActionKind } from "@/keyboard/actions";
 import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
-import { getIsElectron, isNative, isWeb } from "@/constants/platform";
+import { isNative, isWeb } from "@/constants/platform";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useComposerKeyboardScope } from "@/composer/keyboard-scope";
 import { RenderProfile } from "@/utils/render-profiler";
@@ -546,9 +546,9 @@ function usePasteEffect(args: PasteEffectArgs): void {
   } = args;
 
   const pasteFiles = useEffectEvent((clipboardData: DataTransfer | null) => {
-    if (!isConnected || isSubmitLoading || !onPasteFiles || getIsElectron()) return false;
+    if (!isConnected || isSubmitLoading || !onPasteFiles) return false;
 
-    const files = Array.from(clipboardData?.files ?? []).filter((file) => !isRasterImageFile(file));
+    const files = collectNonImageFilesFromClipboardData(clipboardData);
     if (files.length === 0) return false;
 
     onPasteFiles(files);
