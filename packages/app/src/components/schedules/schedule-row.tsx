@@ -110,7 +110,12 @@ function buildMeta(input: {
     `Created ${input.createdAgo}`,
     schedule.lastRunAt ? `Last run ${input.lastRunAgo}` : "Never run",
   ];
-  if (state === "active") {
+  if (schedule.lastRunError) {
+    parts.push(`Failed: ${schedule.lastRunError}`);
+  }
+  if (state === "active" && schedule.waitingSince) {
+    parts.push("Waiting for the agent to be idle");
+  } else if (state === "active") {
     const next = formatNextRun(schedule.nextRunAt);
     if (next) {
       parts.push(`Next run ${next}`);

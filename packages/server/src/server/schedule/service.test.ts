@@ -39,7 +39,7 @@ import {
   type ScheduleServiceOptions,
 } from "./service.js";
 import { ScheduleStore } from "./store.js";
-import { ForegroundPromptStart } from "../agent/agent-run-state.js";
+import { toScheduleSummary } from "@getpaseo/protocol/schedule/types";
 import type {
   CreateScheduleInput,
   ScheduleExecutionResult,
@@ -890,7 +890,7 @@ describe("ScheduleService", () => {
     );
   });
 
-  test("delivers agent-target schedules through the steer-or-interrupt path", async () => {
+  test("sends a due prompt to an idle agent without steering or interrupting", async () => {
     const manager = new AgentManager({
       logger: createTestLogger(),
       clients: createTestAgentClients(),
@@ -899,7 +899,9 @@ describe("ScheduleService", () => {
     const agent = await manager.createAgent({ provider: "claude", cwd: tempDir }, undefined, {
       workspaceId: undefined,
     });
+    const streamAgent = vi.spyOn(manager, "streamAgent");
     const steerOrReplace = vi.spyOn(manager, "steerOrReplaceActiveTurn");
+    const replaceRun = vi.spyOn(manager, "replaceAgentRun");
     const service = createScheduleService({
       paseoHome: tempDir,
       logger: createTestLogger(),
@@ -916,13 +918,214 @@ describe("ScheduleService", () => {
 
     await service.runOnce(schedule.id);
 
-    expect(steerOrReplace).toHaveBeenCalledTimes(1);
-    expect(steerOrReplace.mock.calls[0]).toEqual([
+    expect(streamAgent).toHaveBeenCalledTimes(1);
+    expect(streamAgent.mock.calls[0].slice(0, 2)).toEqual([
       agent.id,
       expect.stringContaining(`Schedule fired (id=${schedule.id}, run=`),
-      undefined,
-      expect.any(ForegroundPromptStart),
     ]);
+    expect(steerOrReplace).not.toHaveBeenCalled();
+    expect(replaceRun).not.toHaveBeenCalled();
+  });
+
+  describe("a run due while its agent is working", () => {
+    const DUE = "2026-01-01T00:01:00.000Z";
+
+    async function busyAgent(options: Partial<CreateScheduleInput> = {}) {
+      const logger = createTestLogger();
+      const manager = new AgentManager({
+        logger,
+        clients: createTestAgentClients(),
+        registry: agentStorage,
+      });
+      const agent = await manager.createAgent({ provider: "claude", cwd: tempDir }, undefined, {
+        workspaceId: undefined,
+      });
+      const inFlight = vi.spyOn(manager, "hasInFlightRun").mockReturnValue(true);
+      const streamAgent = vi.spyOn(manager, "streamAgent");
+      const interrupts = [
+        vi.spyOn(manager, "steerOrReplaceActiveTurn"),
+        vi.spyOn(manager, "replaceAgentRun"),
+        vi.spyOn(manager, "cancelAgentRun"),
+      ];
+      const newService = () =>
+        createScheduleService({
+          paseoHome: tempDir,
+          logger,
+          agentManager: manager,
+          agentStorage,
+          providerSnapshotManager: NO_UNATTENDED_SCHEDULE_POLICY,
+          now: () => now,
+        });
+      const service = newService();
+      const schedule = await service.create({
+        prompt: "Remember the kettle",
+        cadence: { type: "cron", expression: "1 0 1 1 *", timezone: "UTC" },
+        target: { type: "agent", agentId: agent.id },
+        maxRuns: 1,
+        ...options,
+      });
+      now = new Date(DUE);
+      await service.tick();
+      return {
+        manager,
+        service,
+        newService,
+        agent,
+        id: schedule.id,
+        streamAgent,
+        interrupts,
+        inFlight,
+        goIdle: () => inFlight.mockRestore(),
+        untilBusy: (expected: boolean) =>
+          vi.waitFor(() => expect(manager.hasInFlightRun(agent.id)).toBe(expected)),
+      };
+    }
+
+    test("waits, then arrives once when the agent is idle, without interrupting it", async () => {
+      const busy = await busyAgent();
+      now = new Date("2026-01-01T00:05:00.000Z");
+      await busy.service.tick();
+      expect(await busy.service.inspect(busy.id)).toMatchObject({
+        status: "active",
+        nextRunAt: DUE,
+        waitingSince: DUE,
+        runs: [],
+      });
+      expect(busy.streamAgent).not.toHaveBeenCalled();
+
+      busy.goIdle();
+      await Promise.all([busy.service.tick(), busy.service.tick()]);
+      await busy.service.tick();
+
+      expect(busy.streamAgent).toHaveBeenCalledTimes(1);
+      for (const interrupt of busy.interrupts) expect(interrupt).not.toHaveBeenCalled();
+      const done = await busy.service.inspect(busy.id);
+      expect(done).toMatchObject({
+        status: "completed",
+        nextRunAt: null,
+        waitingSince: null,
+        runs: [{ status: "succeeded", scheduledFor: DUE, agentId: busy.agent.id }],
+      });
+      expect(toScheduleSummary(done).lastRunError).toBeNull();
+    });
+
+    test("lets the agent's real turn finish before it arrives", async () => {
+      const busy = await busyAgent({
+        cadence: { type: "cron", expression: "2 0 1 1 *", timezone: "UTC" },
+      });
+      busy.goIdle();
+      const turn = busy.manager.runAgent(busy.agent.id, "Run the shell command: sleep 30");
+      await busy.untilBusy(true);
+      now = new Date("2026-01-01T00:02:00.000Z");
+      await busy.service.tick();
+      expect(await busy.service.inspect(busy.id)).toMatchObject({
+        status: "active",
+        waitingSince: "2026-01-01T00:02:00.000Z",
+        runs: [],
+      });
+      expect((await turn).canceled).toBeFalsy();
+      await busy.untilBusy(false);
+      await busy.service.tick();
+      expect((await busy.service.inspect(busy.id)).runs).toMatchObject([{ status: "succeeded" }]);
+      expect(busy.streamAgent).toHaveBeenCalledTimes(2);
+    });
+
+    test("survives a daemon restart", async () => {
+      const busy = await busyAgent();
+      now = new Date("2026-01-01T01:00:00.000Z");
+      const restarted = busy.newService();
+      await restarted.start();
+      await restarted.stop();
+      expect(await restarted.inspect(busy.id)).toMatchObject({ status: "active", nextRunAt: DUE });
+
+      busy.goIdle();
+      await restarted.tick();
+      expect(busy.streamAgent).toHaveBeenCalledTimes(1);
+      expect((await restarted.inspect(busy.id)).runs).toMatchObject([{ status: "succeeded" }]);
+    });
+
+    test("goes back to waiting when a turn starts between the check and the send", async () => {
+      const busy = await busyAgent();
+      busy.inFlight.mockReturnValueOnce(false);
+      await busy.service.tick();
+      expect(await busy.service.inspect(busy.id)).toMatchObject({
+        status: "active",
+        nextRunAt: DUE,
+        waitingSince: DUE,
+        runs: [],
+      });
+      expect(busy.streamAgent).not.toHaveBeenCalled();
+
+      busy.goIdle();
+      await busy.service.tick();
+      expect(busy.streamAgent).toHaveBeenCalledTimes(1);
+    });
+
+    test("fails visibly when it expires first", async () => {
+      const busy = await busyAgent({ expiresAt: "2026-01-01T00:10:00.000Z" });
+      now = new Date("2026-01-01T00:10:00.000Z");
+      await busy.service.tick();
+      busy.goIdle();
+      await busy.service.tick();
+
+      expect(busy.streamAgent).not.toHaveBeenCalled();
+      const expired = await busy.service.inspect(busy.id);
+      expect(expired).toMatchObject({
+        status: "completed",
+        runs: [{ status: "failed", scheduledFor: DUE }],
+      });
+      expect(toScheduleSummary(expired).lastRunError).toBe(
+        `Not delivered: The schedule expired while its agent was busy (waiting since ${DUE})`,
+      );
+    });
+
+    test("fails visibly when the agent is archived first", async () => {
+      const busy = await busyAgent();
+      await busy.service.completeForAgent(busy.agent.id);
+      expect(await busy.service.inspect(busy.id)).toMatchObject({
+        status: "completed",
+        runs: [{ status: "failed", error: expect.stringContaining("The agent was archived") }],
+      });
+    });
+
+    test("is dropped by a pause or a delete", async () => {
+      const paused = await busyAgent();
+      await paused.service.pause(paused.id);
+      paused.goIdle();
+      await paused.service.tick();
+      expect(paused.streamAgent).not.toHaveBeenCalled();
+      expect(await paused.service.inspect(paused.id)).toMatchObject({
+        status: "paused",
+        waitingSince: null,
+        runs: [],
+      });
+
+      now = new Date("2026-01-01T00:00:00.000Z");
+      const deleted = await busyAgent();
+      await deleted.service.delete(deleted.id);
+      deleted.goIdle();
+      await deleted.service.tick();
+      expect(deleted.streamAgent).not.toHaveBeenCalled();
+    });
+
+    test("stands for every slot a repeating schedule missed meanwhile", async () => {
+      const busy = await busyAgent({
+        cadence: { type: "every", everyMs: 60_000 },
+        runOnCreate: false,
+        maxRuns: null,
+      });
+      now = new Date("2026-01-01T00:05:30.000Z");
+      await busy.service.tick();
+      busy.goIdle();
+      await busy.service.tick();
+      await busy.service.tick();
+      expect(busy.streamAgent).toHaveBeenCalledTimes(1);
+      expect(await busy.service.inspect(busy.id)).toMatchObject({
+        status: "active",
+        nextRunAt: "2026-01-01T00:06:00.000Z",
+        waitingSince: null,
+      });
+    });
   });
 
   test("titles scheduled new agents from the schedule prompt", async () => {

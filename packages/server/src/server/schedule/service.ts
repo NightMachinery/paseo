@@ -8,7 +8,11 @@ import type { AgentSessionConfig } from "../agent/agent-sdk-types.js";
 import type { AgentStorage } from "../agent/agent-storage.js";
 import { curateAgentActivity } from "../agent/activity-curator.js";
 import { ensureAgentLoaded } from "../agent/agent-loading.js";
-import { startAgentRun, type AgentRunController } from "../agent/agent-prompt.js";
+import {
+  AgentTurnBusyError,
+  startAgentRun,
+  type AgentRunController,
+} from "../agent/agent-prompt.js";
 import { resolveCreateAgentTitles } from "../agent/create-agent-title.js";
 import { type BoundCreateAgentCommand, formatProviderModel } from "../agent/create-agent/create.js";
 import type { PersistedWorkspaceRecord } from "../workspace-registry.js";
@@ -164,7 +168,7 @@ function shouldArchiveScheduleRunWorkspace(input: {
 }
 
 function shouldCompleteSchedule(schedule: StoredSchedule, now: Date): boolean {
-  if (schedule.expiresAt && new Date(schedule.expiresAt).getTime() <= now.getTime()) {
+  if (isExpired(schedule, now)) {
     return true;
   }
   if (schedule.maxRuns == null) {
@@ -180,14 +184,45 @@ function requireSchedule(schedule: StoredSchedule | null, id: string): StoredSch
   return schedule;
 }
 
-function completeSchedule(schedule: StoredSchedule, now: Date): StoredSchedule {
+function completeSchedule(
+  schedule: StoredSchedule,
+  now: Date,
+  undelivered = "The schedule ended",
+): StoredSchedule {
   return {
-    ...schedule,
+    ...recordUndelivered(schedule, now, undelivered),
     status: "completed",
     nextRunAt: null,
     pausedAt: null,
     updatedAt: now.toISOString(),
   };
+}
+
+/** A due run that never left its wait for the busy agent ends as a failed run, not silently. */
+function recordUndelivered(schedule: StoredSchedule, now: Date, reason: string): StoredSchedule {
+  if (!schedule.waitingSince) {
+    return schedule;
+  }
+  const error = `Not delivered: ${reason} while its agent was busy (waiting since ${schedule.waitingSince})`;
+  const run: ScheduleRun = {
+    id: randomUUID(),
+    scheduledFor: schedule.nextRunAt ?? schedule.waitingSince,
+    startedAt: schedule.waitingSince,
+    endedAt: now.toISOString(),
+    status: "failed",
+    agentId: null,
+    output: null,
+    error,
+  };
+  return {
+    ...schedule,
+    runs: [...schedule.runs, run],
+    waitingSince: null,
+  };
+}
+
+function isExpired(schedule: StoredSchedule, now: Date): boolean {
+  return schedule.expiresAt !== null && new Date(schedule.expiresAt).getTime() <= now.getTime();
 }
 
 function mergeScheduleCadenceTimezone(
@@ -427,6 +462,7 @@ export class ScheduleService {
           target: mergeArchiveOnFinish(current.target, inputTarget),
           status: "active",
           pausedAt: null,
+          waitingSince: null,
           nextRunAt: nextRunAt.toISOString(),
           expiresAt: input.expiresAt ?? null,
           maxRuns: normalizeMaxRuns(input.maxRuns),
@@ -462,6 +498,7 @@ export class ScheduleService {
       return {
         ...schedule,
         status: "paused" as const,
+        waitingSince: null,
         nextRunAt: null,
         pausedAt: now.toISOString(),
         updatedAt: now.toISOString(),
@@ -513,7 +550,7 @@ export class ScheduleService {
         validateScheduleCadence(cadence);
         const nextRunAt =
           updated.status === "active" ? computeNextRunAt(cadence, now).toISOString() : null;
-        updated = { ...updated, cadence, nextRunAt };
+        updated = { ...updated, cadence, nextRunAt, waitingSince: null };
       }
 
       if (input.newAgentConfig !== undefined) {
@@ -632,7 +669,7 @@ export class ScheduleService {
         return schedule;
       }
       completed = true;
-      return completeSchedule(schedule, now);
+      return completeSchedule(schedule, now, "The agent was archived");
     });
     requireSchedule(updated, scheduleId);
     return completed;
@@ -667,8 +704,61 @@ export class ScheduleService {
       if (new Date(schedule.nextRunAt).getTime() > now.getTime()) {
         continue;
       }
+      if (this.isTargetBusy(schedule)) {
+        await this.waitForTarget(schedule.id);
+        continue;
+      }
       await this.runSchedule(schedule, now);
     }
+  }
+
+  private isTargetBusy(schedule: StoredSchedule): boolean {
+    return (
+      schedule.target.type === "agent" && this.agentManager.hasInFlightRun(schedule.target.agentId)
+    );
+  }
+
+  /**
+   * Leaves a due run unclaimed because its agent is working: later ticks try it again until the
+   * agent is idle, the schedule expires, or someone pauses or deletes it. Slots that come due
+   * meanwhile share that one run. waitingSince keeps the slot through a daemon restart.
+   */
+  private async waitForTarget(scheduleId: string): Promise<void> {
+    const now = this.now();
+    await this.store.update(scheduleId, (schedule) => {
+      if (
+        schedule.waitingSince ||
+        schedule.status !== "active" ||
+        !schedule.nextRunAt ||
+        new Date(schedule.nextRunAt).getTime() > now.getTime()
+      ) {
+        return schedule;
+      }
+      return { ...schedule, waitingSince: now.toISOString(), updatedAt: now.toISOString() };
+    });
+  }
+
+  /** Undoes a claim whose agent became busy before the prompt was sent, so the run waits again. */
+  private async returnClaimedRun(scheduleId: string, runId: string): Promise<void> {
+    await this.store.update(scheduleId, (schedule) => {
+      const claimed = schedule.runs.find((run) => run.id === runId);
+      if (!claimed) {
+        return schedule;
+      }
+      const now = this.now();
+      const runs = schedule.runs.filter((run) => run !== claimed);
+      if (schedule.status === "paused") {
+        return { ...schedule, runs, updatedAt: now.toISOString() };
+      }
+      const waiting = {
+        ...schedule,
+        runs,
+        nextRunAt: claimed.scheduledFor,
+        waitingSince: claimed.startedAt,
+        updatedAt: now.toISOString(),
+      };
+      return schedule.status === "completed" ? completeSchedule(waiting, now) : waiting;
+    });
   }
 
   private async completeScheduleIfDue(scheduleId: string, now: Date): Promise<void> {
@@ -680,7 +770,11 @@ export class ScheduleService {
       ) {
         return schedule;
       }
-      return completeSchedule(schedule, now);
+      return completeSchedule(
+        schedule,
+        now,
+        isExpired(schedule, now) ? "The schedule expired" : undefined,
+      );
     });
   }
 
@@ -734,11 +828,16 @@ export class ScheduleService {
         (updated.status === "active" || runningIndex !== -1) &&
         shouldCompleteSchedule(updated, now)
       ) {
-        return completeSchedule(updated, now);
+        return completeSchedule(
+          updated,
+          now,
+          isExpired(updated, now) ? "The schedule expired" : undefined,
+        );
       }
 
       if (
         updated.status === "active" &&
+        !updated.waitingSince && // It was due with the daemon up; only its agent held it back.
         updated.nextRunAt &&
         new Date(updated.nextRunAt).getTime() <= now.getTime()
       ) {
@@ -793,7 +892,7 @@ export class ScheduleService {
       if (record && !record.archivedAt) {
         return schedule;
       }
-      return completeSchedule(schedule, now);
+      return completeSchedule(schedule, now, "The agent is gone");
     });
   }
 
@@ -842,6 +941,11 @@ export class ScheduleService {
           manual,
         });
       } catch (error) {
+        if (error instanceof AgentTurnBusyError && !manual) {
+          await this.returnClaimedRun(schedule.id, runId);
+          return;
+        }
+        this.logger.warn({ err: error, scheduleId: schedule.id, runId }, "Scheduled run failed");
         await this.finishRun({
           scheduleId: schedule.id,
           runId,
@@ -900,6 +1004,7 @@ export class ScheduleService {
       const updated: StoredSchedule = {
         ...schedule,
         nextRunAt,
+        waitingSince: null,
         updatedAt: now.toISOString(),
         runs: [...schedule.runs, runningRun],
       };
@@ -1032,11 +1137,12 @@ export class ScheduleService {
         logger: this.logger,
       });
       if (this.agentManager.hasInFlightRun(agent.id)) {
-        throw new Error(`Agent ${agent.id} already has an active run`);
+        throw new AgentTurnBusyError(`Agent ${agent.id} already has an active run`);
       }
       await startAgentRun(this.agentManager, agent.id, wrappedPrompt, this.logger, {
-        replaceRunning: true,
-        activeTurnBehavior: "steer",
+        // A turn that began since the check keeps running; the reminder goes back to waiting.
+        replaceRunning: false,
+        idleOnly: true,
       });
       const waitResult = await this.agentManager.waitForAgentEvent(agent.id, {
         waitForActive: true,

@@ -70,14 +70,25 @@ export const StoredScheduleSchema = z.object({
   pausedAt: z.string().nullable(),
   expiresAt: z.string().nullable(),
   maxRuns: z.number().int().positive().nullable(),
+  /** Since when the due run waits for its busy target agent; nextRunAt is then the slot it is for. */
+  waitingSince: z.string().nullable().optional(),
   runs: z.array(ScheduleRunSchema),
 });
 export type StoredSchedule = z.infer<typeof StoredScheduleSchema>;
 
 export const ScheduleSummarySchema = StoredScheduleSchema.omit({
   runs: true,
+}).extend({
+  /** The error of the newest finished run, or null when it succeeded or none has finished. */
+  lastRunError: z.string().nullable().optional(),
 });
 export type ScheduleSummary = z.infer<typeof ScheduleSummarySchema>;
+
+export function toScheduleSummary({ runs, ...summary }: StoredSchedule): ScheduleSummary {
+  const last = runs.findLast((run) => run.status !== "running");
+  const failed = last?.status === "failed";
+  return { ...summary, lastRunError: failed ? (last.error ?? "Unknown error") : null };
+}
 
 export interface CreateScheduleInput {
   name?: string | null;

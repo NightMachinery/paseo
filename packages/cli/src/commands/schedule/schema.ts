@@ -9,7 +9,7 @@ export const scheduleSchema: OutputSchema<ScheduleRow> = {
     { header: "NAME", field: "name", width: 20 },
     { header: "CADENCE", field: "cadence", width: 20 },
     { header: "TARGET", field: "target", width: 20 },
-    { header: "STATUS", field: "status", width: 12 },
+    { header: "STATUS", field: "status", width: 20 },
     { header: "NEXT RUN", field: "nextRunAt", width: 24 },
   ],
 };
@@ -90,6 +90,7 @@ export function createScheduleInspectRows(schedule: ScheduleRecord): ScheduleIns
     { key: "UpdatedAt", value: schedule.updatedAt },
     { key: "NextRunAt", value: schedule.nextRunAt ?? "null" },
     { key: "LastRunAt", value: schedule.lastRunAt ?? "null" },
+    { key: "WaitingSince", value: schedule.waitingSince ?? "null" },
     { key: "PausedAt", value: schedule.pausedAt ?? "null" },
     { key: "ExpiresAt", value: schedule.expiresAt ?? "null" },
     { key: "MaxRuns", value: schedule.maxRuns == null ? "null" : `${schedule.maxRuns}` },

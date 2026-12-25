@@ -312,6 +312,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   reply. Bounded: a held completion is reported when Claude cancels the steer, or after 15 s
   (logged) if Claude never starts it. Daemon code. Offered upstream on #6806; drop when
   upstream fixes it.
+- **A scheduled prompt waits for its busy agent.** Upstream fails a due run whose target agent is
+  working ("already has an active run"), and that failure counts against `maxRuns`, so a one-shot
+  heartbeat was lost. Here `tick()` in `packages/server/src/server/schedule/service.ts` leaves the
+  run due (`waitingSince` on the stored schedule) and sends it once when the agent is idle; it
+  never steers or interrupts, and slots missed meanwhile share that one run. The wait survives a
+  daemon restart. A wait that ends in expiry or an archived agent is recorded as a failed run, and
+  summaries carry `lastRunError`, which `paseo schedule ls` and the Schedules page show. Drop this
+  when upstream does the same.
 - **A scheduled run that finishes sends no phone push.** `packages/server/src/server/ypaseo/scheduled-push.ts`,
   hooked into `broadcastAgentAttention` in `packages/server/src/server/websocket-server.ts`.
   Permission and error pushes still go out. Daemon code. Replaces the bundle patch

@@ -92,6 +92,7 @@ import {
   ScheduleRunSchema,
   ScheduleSummarySchema,
   StoredScheduleSchema,
+  toScheduleSummary,
   type ScheduleCadence,
   type UpdateScheduleInput,
 } from "@getpaseo/protocol/schedule/types";
@@ -106,7 +107,6 @@ import {
   resolveRequiredProviderModel,
   sanitizePermissionRequest,
   serializeSnapshotWithMetadata,
-  toScheduleSummary,
 } from "../mcp-shared.js";
 import {
   AgentSteerModeError,

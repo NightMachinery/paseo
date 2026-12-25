@@ -59,6 +59,7 @@ export interface ScheduleRecord {
   pausedAt: string | null;
   expiresAt: string | null;
   maxRuns: number | null;
+  waitingSince?: string | null;
   runs: ScheduleRunRecord[];
 }
 
@@ -75,6 +76,8 @@ export interface ScheduleListItem {
   pausedAt: string | null;
   expiresAt: string | null;
   maxRuns: number | null;
+  waitingSince?: string | null;
+  lastRunError?: string | null;
 }
 
 export interface CreateScheduleInput {

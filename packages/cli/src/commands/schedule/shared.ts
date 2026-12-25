@@ -475,13 +475,23 @@ export interface ScheduleRow {
   lastRunAt: string | null;
 }
 
+/** The status, with what the word alone hides: a run held back, or a last run that failed. */
+function describeStatus(schedule: ScheduleListItem | ScheduleRecord): string {
+  if (schedule.waitingSince) return `${schedule.status} (agent busy)`;
+  const failed =
+    "runs" in schedule
+      ? schedule.runs.findLast((run) => run.status !== "running")?.status === "failed"
+      : Boolean(schedule.lastRunError);
+  return failed ? `${schedule.status} (failed)` : schedule.status;
+}
+
 export function toScheduleRow(schedule: ScheduleListItem | ScheduleRecord): ScheduleRow {
   return {
     id: schedule.id,
     name: schedule.name,
     cadence: formatCadence(schedule.cadence),
     target: formatTarget(schedule.target),
-    status: schedule.status,
+    status: describeStatus(schedule),
     nextRunAt: schedule.nextRunAt,
     lastRunAt: schedule.lastRunAt,
   };
