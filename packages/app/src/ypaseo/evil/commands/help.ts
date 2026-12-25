@@ -203,6 +203,8 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
       row(["effort-cycle"], "Next effort"),
       row(["dictation-toggle"], "Dictation"),
       row(["kill-word-backward"], "Delete the word before the caret"),
+      row(["insert-agent-id"], "Insert an agent's id"),
+      row(["insert-agent-id-from-desk"], "Insert the id of a desk node's agent"),
     ],
   },
   {

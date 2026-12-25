@@ -44,6 +44,7 @@ import {
   type DesktopCommandHandler,
 } from "../settings/desktop-settings-commands.js";
 import type { DesktopSettings } from "../settings/desktop-settings.js";
+import { createDeskNodesCommandHandlers } from "../ypaseo-desk-nodes.js";
 import { createOpenTranscriptCommandHandlers } from "../ypaseo-open-transcript.js";
 import { createEvilKeymapFileCommandHandlers } from "../ypaseo-evil-keymap-file.js";
 import { getDesktopSettingsStore } from "../settings/desktop-settings-electron.js";
@@ -589,6 +590,7 @@ export function createDaemonCommandHandlers(options?: {
     delete_legacy_skill_selection: () => deleteLegacySkillSelection(),
     ...createOpenTranscriptCommandHandlers(), // YPaseo fork: see YPASEO.md.
     ...createEvilKeymapFileCommandHandlers(), // YPaseo fork: see YPASEO.md.
+    ...createDeskNodesCommandHandlers(), // YPaseo fork: see YPASEO.md.
   };
 }
 

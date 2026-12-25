@@ -13,13 +13,18 @@
 import { matchMx, MX_RECENT, mxTerms, type MxHistory, type MxItem, type MxMatch } from "./mx";
 
 /** Which picker: the universal finder, the workspace switcher or the tab switcher. */
-export type EvilPicker = "find" | "workspace" | "tab";
+export type EvilPicker = "find" | "workspace" | "tab" | InsertPicker;
+
+/** The pickers that put the picked agent's id into the composer (commands/insert-agent-id.web.ts). */
+export type InsertPicker = "agent-id" | "desk-agent-id";
 
 /** Where each picker keeps what was chosen in it. */
 export const PICKER_HISTORY_KEYS: Readonly<Record<EvilPicker, string>> = {
   find: "ypaseo.evil.find",
   workspace: "ypaseo.evil.workspace",
   tab: "ypaseo.evil.tab",
+  "agent-id": "ypaseo.evil.agent-id",
+  "desk-agent-id": "ypaseo.evil.desk-agent-id",
 };
 
 export interface PickerItem extends MxItem {
@@ -86,6 +91,15 @@ export function orderPicker<T extends PickerItem>(
   return orderByRank(items, query, (item) => recencyOf(history.recent, item));
 }
 
+/** The items matching query in their source order whatever was picked before (the insert pickers:
+ * most recent activity first). The current one is never first. */
+export function orderBySource<T extends PickerItem>(
+  items: readonly T[],
+  query: string,
+): MxMatch<T>[] {
+  return orderByRank(items, query, (item) => item.order);
+}
+
 /**
  * The finder's order. Its workspaces rank as the workspace picker ranks them: `workspaces` is that
  * picker's recency (visits, then picks, most recent first). The recent workspaces lead, then what
@@ -136,8 +150,8 @@ export function commandOrder(
   return new Map(sorted.map((entry, index) => [entry.key, from + index]));
 }
 
-/** What a place entry is: a workspace, a tab of the shown workspace, or an agent. */
-export type PlaceKind = "workspace" | "tab" | "agent";
+/** What a place entry is: a workspace, a tab of the shown workspace, an agent, or a desk node. */
+export type PlaceKind = "workspace" | "tab" | "agent" | "desk";
 
 /** A place a picker lists (commands/places.web.ts builds them from the app's stores). */
 export interface PlaceEntry extends PickerItem {
@@ -147,6 +161,6 @@ export interface PlaceEntry extends PickerItem {
   detail: string | null;
   /** The workspace's status as its sidebar dot shows it; null when there is nothing to say. */
   status: { bucket: string; label: string } | null;
-  /** Goes there, as a click on its sidebar row or tab does. */
+  /** Goes there, as a click on its sidebar row or tab does; in an insert picker, inserts its id. */
   run(): void;
 }

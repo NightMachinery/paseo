@@ -7,7 +7,7 @@ import { create } from "zustand";
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import type { HelpPlace } from "../commands/help";
 import type { MxHistory } from "../commands/mx";
-import type { PlaceEntry } from "../commands/picker-order";
+import type { EvilPicker, PlaceEntry } from "../commands/picker-order";
 import type { CaptureKind, EvilMode } from "./machine";
 import type { ContextMapName } from "../keymap/keyfile";
 
@@ -33,8 +33,8 @@ export interface EvilFeedbackKeys {
 
 /** What a pick in the palette does: run the command (M-x), describe it (SPC h f), or go to the
  * place it names: SPC SPC finds places and commands, SPC RET workspaces, SPC , the workspace's
- * tabs (commands/picker-order.ts). */
-export type EvilPalettePurpose = "run" | "describe" | "find" | "workspace" | "tab";
+ * tabs (commands/picker-order.ts). The insert pickers put an agent's id into the composer. */
+export type EvilPalettePurpose = "run" | "describe" | EvilPicker;
 
 export interface EvilPaletteState {
   purpose: EvilPalettePurpose;
@@ -51,6 +51,8 @@ export interface EvilPaletteState {
   stock: readonly CommandCenterContribution[];
   /** The places a picker lists, as they were when it opened. */
   places: readonly PlaceEntry[];
+  /** The places are still being read (the desk's); fillPalette hands them over. */
+  loading: boolean;
   /**
    * The keys of the places visited, most recent first, which lead the picker's order. In the
    * finder: the workspace picker's visits and picks, which rank its workspaces as SPC RET does.

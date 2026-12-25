@@ -36,6 +36,12 @@ export function normalPasteTarget(): HTMLTextAreaElement | null {
   return takesText(box) ? box : null;
 }
 
+/** The composer text goes into now: the one being typed in, else where a Normal-mode paste goes. */
+export function composerForText(): HTMLTextAreaElement | null {
+  const active = document.activeElement;
+  return takesText(active) ? active : normalPasteTarget();
+}
+
 /** Puts text at the box's caret (over its selection) and tells React, without focusing it. */
 export function insertAtCaret(box: HTMLTextAreaElement, text: string): void {
   const end = box.selectionEnd ?? box.value.length;

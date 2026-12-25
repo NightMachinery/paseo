@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import type { MxRange } from "../commands/mx";
 import {
   closePalette,
+  isInsertPicker,
   PALETTE_SURFACE_ATTRIBUTE,
   paletteEntries,
   paletteRows,
@@ -35,10 +36,19 @@ const PALETTE_TEXT = {
   workspacePlaceholder: "Switch to a workspace: its name, project or branch",
   tab: "Tab",
   tabPlaceholder: "Switch to a tab: its name or kind",
+  agentId: "Insert agent id",
+  agentIdPlaceholder: "Pick an agent: its title, workspace, model or id",
+  deskAgentId: "Insert agent id from desk",
+  deskAgentIdPlaceholder: "Pick a desk node: its path or its agent's title",
   empty: "No command matches",
   emptyFind: "Nothing matches",
   emptyWorkspace: "No workspace matches",
   emptyTab: "No tab matches",
+  emptyAgent: "No agent matches",
+  emptyDesk: "No desk node matches",
+  loading: "Reading the desk…",
+  inserts: "insert",
+  insertsMore: "insert and pick another",
   switches: "switch",
   goes: "go",
   move: "move",
@@ -185,6 +195,8 @@ const PROMPTS: Readonly<Record<Purpose, string>> = {
   find: PALETTE_TEXT.find,
   workspace: PALETTE_TEXT.workspace,
   tab: PALETTE_TEXT.tab,
+  "agent-id": PALETTE_TEXT.agentId,
+  "desk-agent-id": PALETTE_TEXT.deskAgentId,
 };
 
 function promptText(palette: EvilPaletteState): string {
@@ -200,6 +212,8 @@ const PICK_VERBS: Readonly<Record<Purpose, string>> = {
   find: PALETTE_TEXT.goes,
   workspace: PALETTE_TEXT.switches,
   tab: PALETTE_TEXT.switches,
+  "agent-id": PALETTE_TEXT.inserts,
+  "desk-agent-id": PALETTE_TEXT.inserts,
 };
 
 const PLACEHOLDERS: Readonly<Record<Purpose, string>> = {
@@ -208,6 +222,8 @@ const PLACEHOLDERS: Readonly<Record<Purpose, string>> = {
   find: PALETTE_TEXT.findPlaceholder,
   workspace: PALETTE_TEXT.workspacePlaceholder,
   tab: PALETTE_TEXT.tabPlaceholder,
+  "agent-id": PALETTE_TEXT.agentIdPlaceholder,
+  "desk-agent-id": PALETTE_TEXT.deskAgentIdPlaceholder,
 };
 
 const EMPTY_TEXTS: Readonly<Record<Purpose, string>> = {
@@ -216,7 +232,17 @@ const EMPTY_TEXTS: Readonly<Record<Purpose, string>> = {
   find: PALETTE_TEXT.emptyFind,
   workspace: PALETTE_TEXT.emptyWorkspace,
   tab: PALETTE_TEXT.emptyTab,
+  "agent-id": PALETTE_TEXT.emptyAgent,
+  "desk-agent-id": PALETTE_TEXT.emptyDesk,
 };
+
+function emptyText(palette: EvilPaletteState): string {
+  if (palette.loading) {
+    return PALETTE_TEXT.loading;
+  }
+  const text = EMPTY_TEXTS[palette.purpose];
+  return palette.query ? `${text} “${palette.query}”` : text;
+}
 
 function PaletteFoot({ purpose }: { purpose: Purpose }) {
   return (
@@ -227,6 +253,11 @@ function PaletteFoot({ purpose }: { purpose: Purpose }) {
       <span>
         <Chord keys="RET" /> {PICK_VERBS[purpose]}
       </span>
+      {isInsertPicker(purpose) ? (
+        <span>
+          <Chord keys="S-RET" /> {PALETTE_TEXT.insertsMore}
+        </span>
+      ) : null}
       <span>
         <Chord keys="M-p" /> <Chord keys="M-n" /> {PALETTE_TEXT.history}
       </span>
@@ -291,9 +322,7 @@ function PaletteDialog({ palette }: { palette: EvilPaletteState }) {
         </div>
         <div className="ev-pal-list" ref={listRef} data-testid="ypaseo-evil-mx-list">
           {shown.length === 0 ? (
-            <div className="ev-pal-empty">
-              {EMPTY_TEXTS[palette.purpose]} “{palette.query}”
-            </div>
+            <div className="ev-pal-empty">{emptyText(palette)}</div>
           ) : (
             shown.map((row, i) => (
               <PaletteRowView

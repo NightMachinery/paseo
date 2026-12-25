@@ -7,8 +7,9 @@
 //
 // The pickers are the same palette over places (commands/places.web.ts), ordered by
 // commands/picker-order.ts, each with its own history: SPC SPC finds workspaces, tabs, agents and
-// everything M-x lists; SPC RET lists workspaces; SPC , the shown workspace's tabs. A place picked
-// keeps the mode the picker was opened from (engine/keep-normal.web.ts).
+// everything M-x lists; SPC RET lists workspaces; SPC , the shown workspace's tabs. The insert
+// pickers list agents and desk nodes, and a pick inserts an agent id. A place picked keeps the mode
+// the picker was opened from (engine/keep-normal.web.ts).
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import type { KeyboardInputEvent } from "@/keyboard/internal/overlays";
 import {
@@ -23,11 +24,13 @@ import {
 } from "../commands/mx";
 import {
   commandOrder,
+  orderBySource,
   orderFinder,
   orderPicker,
   withVisits,
   PICKER_HISTORY_KEYS,
   type EvilPicker,
+  type InsertPicker,
   type PickerItem,
   type PlaceEntry,
 } from "../commands/picker-order";
@@ -114,7 +117,12 @@ export type PaletteEntry = CommandEntry | StockEntry | PlaceEntry;
 
 /** The pickers among the palette's purposes. */
 export function pickerOf(purpose: EvilPalettePurpose): EvilPicker | null {
-  return purpose === "find" || purpose === "workspace" || purpose === "tab" ? purpose : null;
+  return purpose === "run" || purpose === "describe" ? null : purpose;
+}
+
+/** Whether a pick inserts an agent id; S-RET then keeps the picker open for another. */
+export function isInsertPicker(purpose: EvilPalettePurpose): purpose is InsertPicker {
+  return purpose === "agent-id" || purpose === "desk-agent-id";
 }
 
 export interface PaletteRow {
@@ -136,6 +144,7 @@ type PaletteKey =
   | "history-back"
   | "history-forward"
   | "run"
+  | "run-stay"
   | "close";
 
 const PALETTE_KEYS: Readonly<Record<string, PaletteKey>> = {
@@ -154,6 +163,7 @@ const PALETTE_KEYS: Readonly<Record<string, PaletteKey>> = {
   "M-p": "history-back",
   "M-n": "history-forward",
   RET: "run",
+  "S-RET": "run-stay",
   ESC: "close",
   "C-g": "close",
   "C-[": "close",
@@ -217,7 +227,8 @@ function finderCommands(entries: readonly PaletteEntry[], from: number, history:
 /** Everything the palette lists before narrowing. M-x: commands it offers plus stock entries;
  * describe: every registered command; a picker: its places (and, for find, what M-x lists). */
 export function paletteEntries(state: EvilPaletteState): PaletteEntry[] {
-  if (state.purpose === "workspace" || state.purpose === "tab") {
+  const picker = pickerOf(state.purpose);
+  if (picker && picker !== "find") {
     return [...state.places];
   }
   const commands = getEvilRuntime()
@@ -259,6 +270,9 @@ function pickerMatches(state: EvilPaletteState, entries: readonly PaletteEntry[]
   }
   if (state.purpose === "workspace" || state.purpose === "tab") {
     return orderPicker(entries, state.query, withVisits(state.history, state.visited));
+  }
+  if (isInsertPicker(state.purpose)) {
+    return orderBySource(entries, state.query);
   }
   return null;
 }
@@ -342,14 +356,27 @@ function onPaletteKey(key: PaletteKey): void {
     return;
   }
   const rows = paletteRows(state, getEvilRuntime().keymap);
-  if (key === "run") {
+  if (key === "run" || key === "run-stay") {
     const row = rows[clampIndex(state.index, rows.length)];
-    if (row) {
+    if (row && key === "run") {
       pickPaletteRow(row);
+    } else if (row && isInsertPicker(state.purpose)) {
+      insertAndStay(state, row);
     }
     return;
   }
   moveBy(state, key, rows.length);
+}
+
+/** S-RET in an insert picker: inserts the row's id and starts over for the next one. */
+function insertAndStay(state: EvilPaletteState, row: PaletteRow): void {
+  if (row.entry.kind !== "place") {
+    return;
+  }
+  const history = recordMx(state.history, row.entry.key, state.query);
+  saveMxHistory(history, storage(), historyKey(state.purpose));
+  row.entry.run();
+  setPalette({ query: "", index: 0, historyAt: -1, draft: "", history });
 }
 
 function paletteCapture(badge: string): EvilCapture {
@@ -381,6 +408,8 @@ const PALETTE_BADGES: Readonly<Record<EvilPalettePurpose, string>> = {
   find: "FIND",
   workspace: "PICK",
   tab: "PICK",
+  "agent-id": "PICK",
+  "desk-agent-id": "PICK",
 };
 
 /** Where a palette's history is kept: M-x's, or the picker's own. */
@@ -403,17 +432,20 @@ function rankingKeys(purpose: EvilPalettePurpose, visited: readonly string[]): r
 
 /**
  * Opens M-x (run), the command picker of SPC h f (describe), or a picker over `places` (find,
- * workspace, tab). count: typed before M-x.
+ * workspace, tab, the insert pickers). count: typed before M-x. loading: the places follow with
+ * fillPalette. Returns the opening's serial, which fillPalette takes.
  */
 export function openPalette(input: {
   purpose: EvilPalettePurpose;
   count: number | null;
   places?: readonly PlaceEntry[];
   visited?: readonly string[];
-}): void {
+  loading?: boolean;
+}): number {
   // Read before the palette's input takes focus: the mode a place picked here keeps.
   const opened = keptMode();
   returnPoint = takeSurfaceReturn();
+  const serial = ++openings;
   const listsCommands = input.purpose === "run" || input.purpose === "find";
   useEvilUiStore.setState({
     palette: {
@@ -428,11 +460,22 @@ export function openPalette(input: {
       places: input.places ?? [],
       visited: rankingKeys(input.purpose, input.visited ?? []),
       opened,
-      serial: ++openings,
+      loading: input.loading ?? false,
+      serial,
     },
   });
   activeCapture = paletteCapture(PALETTE_BADGES[input.purpose]);
   beginEvilCapture(activeCapture);
+  return serial;
+}
+
+/** Hands a palette opened with `loading` its places; false when that one is no longer open. */
+export function fillPalette(serial: number, places: readonly PlaceEntry[]): boolean {
+  if (useEvilUiStore.getState().palette?.serial !== serial) {
+    return false;
+  }
+  setPalette({ places, loading: false });
+  return true;
 }
 
 export function isPaletteOpen(): boolean {

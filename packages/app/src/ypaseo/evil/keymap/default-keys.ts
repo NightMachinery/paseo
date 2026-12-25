@@ -71,6 +71,7 @@ export const DEFAULT_KEYS = `
   ; SPC i: the composer.
   "SPC i i" :insert  "SPC i f" :attach  "SPC i v" :dictation-toggle  "SPC i V" :voice-toggle
   "SPC i m" :mode-cycle  "SPC i M" :model-picker  "SPC i e" :effort-cycle  "SPC i s" :send
+  "SPC i a" :insert-agent-id  "SPC i d" :insert-agent-id-from-desk
   "M-'" :dictation-toggle
 
   ; SPC n: new.
@@ -138,9 +139,10 @@ export const DEFAULT_KEYS = `
            "C-d" :half-down  "C-u" :half-up  "C-f" :page-down  "C-b" :page-up
            "g g" :scroll-top  "G" :scroll-bottom}
  ; C-n and C-p move in an open picker (the composer's / and @ menus, a dialog's search) and are
- ; left to the text box otherwise.
+ ; left to the text box otherwise. C-r inserts, as in Vim (there, a register).
  :insert  {"C-c" :agent-stop  "M-'" :dictation-toggle
            "M-DEL" :kill-word-backward
+           "C-r" "insert"  "C-r a" :insert-agent-id  "C-r d" :insert-agent-id-from-desk
            "C-n" :picker-next  "C-p" :picker-prev
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
  :raw     {"C-\\\\ C-n" :escape

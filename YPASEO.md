@@ -791,6 +791,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     `getStatusBucketLabel`, the layout store's tabs. They go there with `navigateToWorkspace`,
     `navigateToAgent` and `focusTab`, as a click does. A renamed field fails the typecheck; a
     changed meaning shows in `e2e/browser/ypaseo-evil-pickers.spec.ts`.
+  - The insert pickers (`insert-agent-id`, `SPC i a` or `C-r a` while typing;
+    `insert-agent-id-from-desk`, `SPC i d` or `C-r d`) put an agent's id into the composer at
+    the caret; `S-RET` keeps the picker open for another. `ypaseo/evil/commands/agent-ids.ts`
+    builds the rows from the session store's agents (main ones: no `parentAgentId`), and
+    `insert-agent-id.web.ts` inserts as `normal-paste.web.ts` does. The desk's nodes come from
+    `packages/desktop/src/ypaseo-desk-nodes.ts` (the IPC command `ypaseo_desk_nodes`, registered
+    in `daemon-manager.ts`), which runs `agent-desk show --format json`; so that one needs the
+    desktop app and `agent-desk` on the machine.
 
   Permanent while this fork exists.
 

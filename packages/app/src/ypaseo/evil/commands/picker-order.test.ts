@@ -145,7 +145,8 @@ describe("picker histories", () => {
     ]);
     expect(loadMxHistory(storage, PICKER_HISTORY_KEYS.find).recent).toEqual([]);
     expect(loadMxHistory(storage).recent).toEqual([]);
-    expect(new Set(Object.values(PICKER_HISTORY_KEYS)).size).toBe(3);
+    const keys = Object.values(PICKER_HISTORY_KEYS);
+    expect(new Set(keys).size).toBe(keys.length);
     for (const key of Object.values(PICKER_HISTORY_KEYS)) {
       expect(key.startsWith("ypaseo.evil.")).toBe(true);
     }
