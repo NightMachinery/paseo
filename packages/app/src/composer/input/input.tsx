@@ -1,4 +1,5 @@
 import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
+import { draftCaretFor, useDraftCaret } from "@/ypaseo/draft-caret"; // YPaseo fork: see YPASEO.md
 import { useKeyboardFocusSurface } from "@/keyboard";
 import type { SendShortcut } from "@/hooks/use-settings";
 import {
@@ -1486,6 +1487,16 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     // caret is placed now against the text on screen and again when the owner's
     // hydrated text arrives.
     const retainedSelectionRef = useRef<{ start: number; end: number } | null>(null);
+    // YPaseo fork: the caret of a box unloaded and built again. Before the session's own caret
+    // below, which is newer when there is one.
+    useDraftCaret(textReplacement.draftKey, {
+      read: () =>
+        getComposerInputSnapshot(textInputRef.current, valueRef.current, selectionRef.current),
+      place: (selection) => {
+        selectionRef.current = selection;
+        textInputRef.current?.setSelection(selection);
+      },
+    });
     useLayoutEffect(() => {
       const retained = editingSession.takeEditor();
       if (retained) {
@@ -1608,11 +1619,19 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     useEffect(() => {
       if (appliedTextReplacementKeyRef.current === textReplacement.key) return;
       appliedTextReplacementKeyRef.current = textReplacement.key;
+      const shownText = textInputRef.current?.getText() ?? valueRef.current;
       updateComposerHeightForText?.(valueRef.current, textReplacement.text);
       valueRef.current = textReplacement.text;
       updateLiveTextPresence(textReplacement.text);
-      const retainedSelection =
-        textReplacement.kind === "hydrated" ? retainedSelectionRef.current : null;
+      let retainedSelection: { start: number; end: number } | null = null;
+      if (textReplacement.kind === "hydrated") {
+        // YPaseo fork: a text already on screen has its caret, which may have moved since.
+        retainedSelection =
+          retainedSelectionRef.current ??
+          (shownText === textReplacement.text
+            ? null
+            : draftCaretFor(textReplacement.draftKey, textReplacement.text));
+      }
       retainedSelectionRef.current = null;
       if (textReplacement.text === "") {
         textInputRef.current?.reset();

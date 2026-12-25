@@ -32,8 +32,9 @@ export function normalPasteTarget(): HTMLTextAreaElement | null {
   if (takesText(selected)) {
     return selected;
   }
-  const box = mainElement()?.querySelector(`${COMPOSER_ROOT} textarea`);
-  return takesText(box) ? box : null;
+  // The pane also holds the composers of its hidden tabs, which may come first.
+  const boxes = mainElement()?.querySelectorAll(`${COMPOSER_ROOT} textarea`) ?? [];
+  return [...boxes].find(takesText) ?? null;
 }
 
 /** The composer text goes into now: the one being typed in, else where a Normal-mode paste goes. */

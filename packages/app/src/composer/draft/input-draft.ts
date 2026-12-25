@@ -126,6 +126,7 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
   const [textReplacement, setTextReplacement] = useState<TextReplacement>(() => ({
     kind: "initial",
     key: `${draftKey}:0`,
+    draftKey,
     text: textSource.getSnapshot(),
   }));
 
@@ -135,6 +136,7 @@ export function useAgentInputDraft(input: UseAgentInputDraftInput): AgentInputDr
       setTextReplacement({
         kind,
         key: `${draftKey}:${textReplacementRevisionRef.current}`,
+        draftKey,
         text: nextText,
       });
     },

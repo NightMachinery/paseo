@@ -693,7 +693,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   something.
   A paste in Normal mode (Cmd+V, or a dictation app's synthetic Cmd+V) goes into the selected or
   focused pane's composer without focusing it, so the mode stays Normal
-  (`engine/normal-paste.web.ts`). Text lands at the kept caret. Images and files go to the
+  (`engine/normal-paste.web.ts`). Text lands at the kept caret, also in a box the app unloaded and
+  built again from its draft (a fourth tab in a pane, an eleventh workspace, a restart):
+  `ypaseo/draft-caret.ts` saves each draft's caret in local storage as its box goes, and
+  `composer/input/input.tsx` puts it back, or at the end of a text that changed meanwhile. That
+  part works with modal keys off too. Images and files go to the
   composer's own paste handler through a second, non-bubbling paste event. Upstream's rich-text
   composer (#13971) replaces the textarea this looks for: adapt it when a tag brings that in.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and

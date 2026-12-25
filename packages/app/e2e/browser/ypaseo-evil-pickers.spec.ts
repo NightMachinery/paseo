@@ -417,6 +417,94 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+/** Every message box in the page, hidden tabs' too, by its text. */
+async function boxTexts(page: Page): Promise<string[]> {
+  return page
+    .locator('[data-testid="message-input-root"] textarea')
+    .evaluateAll((boxes) => boxes.map((box) => (box as HTMLTextAreaElement).value));
+}
+
+test("evil insert pickers: the id goes where the caret was, also in a box unloaded since", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await seedStorage(page, "light");
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const seeded = await seedPlaces(page, "evil-insert-caret-");
+  const kettleId = seeded.kettleKey.split(":").at(-1) ?? "";
+  const box = composerBox(page);
+  const goToTab = async (query: string) => {
+    const before = await getActiveTabTestId(page);
+    await openFromNormal(page, "SPC ,", "tab");
+    await pick(page, query, null);
+    await expect.poll(() => getActiveTabTestId(page)).not.toBe(before);
+    await expectNormalHolds(page);
+  };
+  const insertKettle = async () => {
+    await openFromNormal(page, "SPC i a", "agent-id");
+    await pick(page, "kettle copper", seeded.kettleKey);
+  };
+  try {
+    for (const title of ["Tab one spare", "Tab two spare", "Tab three spare"]) {
+      await seeded.workspace.client.createAgent({
+        provider: "mock",
+        cwd: seeded.workspace.repoPath,
+        workspaceId: seeded.alphaId,
+        title,
+        modeId: "load-test",
+        model: "e2e-fast-stream",
+      });
+    }
+    const typeAroundCaret = async () => {
+      await page.keyboard.press("i");
+      await expect(box).toBeFocused();
+      await box.fill("");
+      await page.keyboard.type("ask  please");
+      for (let i = 0; i < " please".length; i++) await page.keyboard.press("ArrowLeft");
+      await toNormal(page);
+    };
+
+    // A pane keeps three tabs loaded, so visiting three others unloads this one's box.
+    await typeAroundCaret();
+    await goToTab("one spare");
+    await goToTab("two spare");
+    await goToTab("three spare");
+    await expect.poll(() => boxTexts(page)).not.toContain("ask  please");
+    await goToTab("harbor lights");
+    await expect(box).toHaveValue("ask  please");
+    await insertKettle();
+    await expect(box).toHaveValue(`ask ${kettleId} please`);
+
+    // The app started again.
+    await typeAroundCaret();
+    await page.reload();
+    await expect(box).toHaveValue("ask  please", { timeout: 30_000 });
+    await toNormal(page);
+    await insertKettle();
+    await expect(box).toHaveValue(`ask ${kettleId} please`);
+
+    // `i` goes back to typing there too.
+    await typeAroundCaret();
+    await page.reload();
+    await expect(box).toHaveValue("ask  please", { timeout: 30_000 });
+    await toNormal(page);
+    await page.keyboard.press("i");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("me");
+    await expect(box).toHaveValue("ask me please");
+
+    // With a hidden tab's box before the shown one in the page, and no box left selected.
+    await toNormal(page);
+    await goToTab("one spare");
+    await page.keyboard.press("Escape");
+    await toNormal(page);
+    await insertKettle();
+    await expect(box).toHaveValue(kettleId);
+  } finally {
+    await seeded.workspace.cleanup();
+  }
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`evil pickers (${theme}): screenshots at 1440 and 900 px`, async ({ page }, testInfo) => {
     test.setTimeout(180_000);

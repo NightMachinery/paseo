@@ -17,4 +17,6 @@ export interface TextReplacement {
   kind: "initial" | "hydrated" | "replace";
   key: string;
   text: string;
+  /** YPaseo fork: the draft the text is of, for its caret (ypaseo/draft-caret.ts). */
+  draftKey?: string;
 }
