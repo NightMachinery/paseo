@@ -8,6 +8,7 @@ import { MarkdownRenderer } from "@/components/markdown/renderer";
 import { preloadMarkdownParser } from "react-native-enriched-markdown";
 import { AssistantFileLinkResolverProvider } from "@/assistant-file-links/provider";
 import { useDraftStore } from "@/stores/draft-store";
+import { useOpenedCards } from "@/ypaseo/speech/opened-cards";
 import { createElementClipboardContent } from "@/assistant-selection-copy/content.web";
 
 interface Command {
@@ -47,6 +48,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   useDraftStore.setState({ drafts: {} });
+  useOpenedCards.setState({ parts: {}, told: {} });
   Reflect.deleteProperty(window, "paseoDesktop");
 });
 
@@ -124,6 +126,17 @@ it("says when there is no voice for the language", async () => {
   expect(errors).toEqual(["No voice for “eo” on this device or a connected Mac"]);
 });
 
+const inChat = (text: string, replyId = "reply") => (
+  <AssistantFileLinkResolverProvider
+    serverId="host"
+    agentId="reader"
+    replyId={replyId}
+    client={null}
+  >
+    <MarkdownRenderer text={text} />
+  </AssistantFileLinkResolverProvider>
+);
+
 const GLOSS = "Guten | Morgen!\nˈɡuːtn̩ | ˈmɔʁɡn̩\ngood | morning\n= A greeting.";
 const card = (mode = "") => `\`\`\`gloss-de${mode}\n${GLOSS}\n\`\`\``;
 
@@ -145,8 +158,10 @@ it("shows a gloss in order and speaks the sentence or one word", () => {
   );
 });
 
-it("keeps a hidden gloss out of the page until it is asked for, and remembers that", () => {
-  render(<MarkdownRenderer text={card("-hidden")} />);
+it("keeps a hidden gloss out of the page until it is asked for, and remembers that for its reply", () => {
+  const reply = (id: string) => inChat(card("-hidden"), id);
+  render(reply("one"));
+  expect(all("gloss-reveal")[0]!.textContent).toBe("Listen first, then show the text");
   for (const secret of ["Guten", "ˈɡuːtn̩", "greeting", "morning"])
     expect(container.innerHTML).not.toContain(secret);
   click(all("gloss-play-slow")[0]);
@@ -154,18 +169,26 @@ it("keeps a hidden gloss out of the page until it is asked for, and remembers th
   click(all("gloss-reveal")[0]);
   expect(container.textContent).toContain("A greeting.");
   render(null);
-  render(<MarkdownRenderer text={card("-hidden")} />);
+  render(reply("two"));
+  expect(container.innerHTML).not.toContain("Guten");
+  render(null);
+  render(reply("one"));
   expect(container.textContent).toContain("A greeting.");
   click(all("gloss-reveal")[0]);
   expect(container.innerHTML).not.toContain("Guten");
 });
 
 it("keeps back only what a quiz asks, and gives away one word at a time", () => {
-  render(<MarkdownRenderer text={card("-quiz")} />);
+  render(inChat(card("-quiz")));
   expect(container.textContent).toContain("Guten Morgen!");
+  expect(all("gloss-reveal")[0]!.textContent).toBe("Guess first, then show the meaning");
   for (const secret of ["greeting", "good", "morning"])
     expect(container.innerHTML).not.toContain(secret);
   click(all("gloss-word")[1]);
+  expect(container.textContent).toContain("morning");
+  expect(container.innerHTML).not.toContain("good");
+  render(null);
+  render(inChat(card("-quiz")));
   expect(container.textContent).toContain("morning");
   expect(container.innerHTML).not.toContain("good");
   click(all("gloss-reveal")[0]);
@@ -199,11 +222,6 @@ it("names the speaker above the sentence, in every mode and in a copy", () => {
 
 const marks = () =>
   Object.values(useDraftStore.getState().drafts).flatMap((draft) => draft.input.attachments);
-const inChat = (text: string) => (
-  <AssistantFileLinkResolverProvider serverId="host" agentId="reader" client={null}>
-    <MarkdownRenderer text={text} />
-  </AssistantFileLinkResolverProvider>
-);
 const pointer = (element: HTMLElement, type: string, x = 0) =>
   act(
     () =>
@@ -213,7 +231,6 @@ const pointer = (element: HTMLElement, type: string, x = 0) =>
   );
 
 it("marks a word to ask about without speaking it or giving a quiz away", () => {
-  // Not the quiz another test opened, which stays open.
   render(inChat(card("-quiz").replace("Morgen!", "Abend!").replace("morning", "evening")));
   const word = () => all("gloss-word")[1]!;
   click(word(), { metaKey: true });

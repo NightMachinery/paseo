@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. Text that can be heard: `say:` links and gloss cards in a chat, by mouse
 // and by Evil's keys, from Normal and from the composer. The voice is a fake desktop bridge that
 // records what it was asked to say, so nothing is heard while this runs.
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
@@ -100,7 +100,10 @@ async function shot(page: Page, name: string): Promise<void> {
   await copyFile(path, join(EVIDENCE_DIR, `${name}.png`));
 }
 
-async function openLesson(page: Page, { evil = false, voice = installVoice } = {}) {
+async function openLesson(
+  page: Page,
+  { evil = false, voice = installVoice, reply = REPLY, cardCount = 3 } = {},
+) {
   await voice(page);
   await page.addInitScript(
     ([on]) => {
@@ -118,7 +121,7 @@ async function openLesson(page: Page, { evil = false, voice = installVoice } = {
     repoPrefix: "speech-",
     title: "Travel phrases",
     featureValues: {
-      mockStreamingAssistantResponse: REPLY,
+      mockStreamingAssistantResponse: reply,
       mockStreamingAssistantIntervalMs: 5,
     },
   });
@@ -128,7 +131,7 @@ async function openLesson(page: Page, { evil = false, voice = installVoice } = {
     await agent.client.sendAgentMessage(agent.agentId, "Teach me some travel phrases.");
     await agent.client.waitForFinish(agent.agentId, 60_000);
     await expect(page.getByTestId("assistant-message").last()).toContainText("That is all.");
-    await expect(cards(page)).toHaveCount(3);
+    await expect(cards(page)).toHaveCount(cardCount);
     return agent;
   } catch (error) {
     await agent.cleanup();
@@ -347,7 +350,7 @@ test("a held word is asked about in the next message", async ({ page }) => {
       await expect(badge(page)).toHaveText("INSERT");
       await press(page, "Enter");
       await expect(lastSent).toContainText(
-        "Next, please.\n\nPlease explain „der Bahnhof“\nPlease explain „fährt“ in „Der Zug fährt heute nicht.“",
+        "Next, please.\n\nPlease explain „der Bahnhof“\nPlease explain „fährt“ in „Der Zug fährt heute nicht.“\nOpened: nothing",
         { useInnerText: true },
       );
       await expect(pills(page)).toHaveCount(0);
@@ -355,6 +358,102 @@ test("a held word is asked about in the next message", async ({ page }) => {
       await shot(page, "asked-sent");
     });
   } finally {
+    await agent.cleanup();
+  }
+});
+
+test("the next message says which cards were opened", async ({ page }) => {
+  test.setTimeout(120_000);
+  const agent = await openLesson(page);
+  const lastSent = page.getByTestId("user-message").last();
+  const sendNext = async (text: string) => {
+    await composer(page).click();
+    await page.keyboard.type(text);
+    await press(page, "Enter");
+    await expect(lastSent).toContainText(text);
+  };
+  try {
+    await expect(cards(page).nth(1).getByTestId("gloss-reveal")).toHaveText(
+      "Listen first, then show the text",
+    );
+    const quiz = cards(page).nth(2);
+    await quiz.getByTestId("gloss-word").nth(1).click();
+    await expect(quiz).toContainText("would like");
+    await press(page, "Escape");
+    await shootThemes(page, "test-cards");
+
+    // It outlives a reload, and the reply is still the same one.
+    await page.reload();
+    await expect(cards(page)).toHaveCount(3, { timeout: 30_000 });
+    await expect(quiz).toContainText("would like");
+    await sendNext("I looked one up.");
+    await expect(lastSent).toContainText("I looked one up.\n\nOpened: „möchte“", {
+      useInnerText: true,
+    });
+
+    // The same sentences in a new reply are to be guessed again.
+    await agent.client.waitForFinish(agent.agentId, 60_000);
+    const [hidden, again] = [cards(page).nth(-2), cards(page).nth(-1)];
+    await expect(cards(page)).toHaveCount(6);
+    await expect(again).not.toContainText("would like");
+    await hidden.getByTestId("gloss-reveal").click();
+    await again.getByTestId("gloss-reveal").click();
+    await again.getByTestId("gloss-reveal").click();
+    await sendNext("I looked at them all.");
+    await expect(lastSent).toContainText("I looked at them all.\n\nOpened: all 2", {
+      useInnerText: true,
+    });
+    await shot(page, "opened-sent");
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+/** Corrects one word, fills in others, and answers as docs/ypaseo-speech.md asks of a program. */
+const IPA_PROGRAM = `require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { words, ipa } = JSON.parse(line);
+  const known = { "heute": "ˈhɔɪ̯tə", "Guten": "ˈɡuːtn̩", "Tag!": "taːk" };
+  const answer = JSON.stringify({ ipa: words.map((word, at) => known[word] ?? ipa[at]) });
+  setTimeout(() => console.log(answer), 700);
+});`;
+
+test("a program on the host corrects and fills in the pronunciation", async ({ page }) => {
+  test.setTimeout(120_000);
+  const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    join(folder, "check.json"),
+    JSON.stringify({ languages: ["de"], command: [process.execPath, "-e", IPA_PROGRAM] }),
+  );
+  const asked: string[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      const text = String(payload);
+      if (!text.includes("speech.check_ipa.request")) return;
+      asked.push(JSON.parse(text).message.words.join(" "));
+    }),
+  );
+  const bare = `${FENCE}gloss-de\nGuten | Tag!\n-\ngood | day\n= Hello!\n${FENCE}`;
+  const agent = await openLesson(page, { reply: `${bare}\n\n${REPLY}`, cardCount: 4 });
+  try {
+    const [filled, corrected] = [cards(page).nth(0), cards(page).nth(1)];
+    await expect(filled).toContainText("[ˈɡuːtn̩ taːk]");
+    await expect(corrected).toContainText("[deːɐ̯ tsuːk fɛːɐ̯t ˈhɔɪ̯tə nɪçt]");
+    await expect(corrected.getByTestId("gloss-word").nth(3)).toContainText("ˈhɔɪ̯tə");
+    const words = asked.filter(Boolean);
+    expect(new Set(words).size).toBe(words.length);
+
+    // Its line is free from the start, so the card keeps its height when the answer comes.
+    await page.reload();
+    const space = filled.getByTestId("gloss-ipa-space");
+    await expect(space).toBeVisible({ timeout: 30_000 });
+    const before = (await filled.boundingBox())!.height;
+    await expect(filled).toContainText("[ˈɡuːtn̩ taːk]");
+    await expect(space).toHaveCount(0);
+    expect((await filled.boundingBox())!.height).toBe(before);
+    await shot(page, "ipa-filled");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
     await agent.cleanup();
   }
 });

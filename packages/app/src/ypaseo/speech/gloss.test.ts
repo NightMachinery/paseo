@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { splitMermaidFences } from "@/components/markdown/fence/mermaid/segments";
 import { stabilizeStreamingMarkdown } from "@/components/markdown/streaming";
-import { parseGloss, parseGlossFence, unbrokenIpa, withoutIpaJoiners } from "./gloss";
+import { parseGloss, parseGlossFence, unbrokenIpa, withIpa, withoutIpaJoiners } from "./gloss";
 
 describe("parseGlossFence", () => {
   it.each([
@@ -100,4 +100,12 @@ it("never shows a hidden gloss as an open one while its fence line arrives", () 
     const fence = /```(\S*)/.exec(shown)?.[1];
     if (fence !== undefined) expect(fence).toBe("gloss-de-hidden");
   }
+});
+
+it("takes other pronunciations into the words and the sentence, and keeps its own for empty ones", () => {
+  const gloss = parseGloss("Der | Schlüssel | da\nder | ˈʃlʏsəl | -", "de");
+  const checked = withIpa(gloss, ["deːɐ̯", "", ""]);
+  expect(checked.ipa).toBe("deːɐ̯ ˈʃlʏsəl");
+  expect(checked.words.map(({ ipa }) => ipa)).toEqual(["deːɐ̯", "ˈʃlʏsəl", ""]);
+  expect(checked.words[0]!.word).toBe("Der");
 });

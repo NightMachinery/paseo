@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. Renders a gloss block (gloss.ts): the sentence with its play buttons,
 // its IPA, its translation, then the words, which wrap onto new rows. Pressing a word speaks it, and
 // holding it marks it to be asked about (word-question.ts).
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo } from "react";
 import {
   Text,
   View,
@@ -26,6 +26,8 @@ import {
   type GlossHides,
   type GlossWord,
 } from "./gloss";
+import { useCheckedIpa } from "./checked-ipa";
+import { useOpenedPart } from "./opened-cards";
 import { spokenText, spokenWord } from "./say-link";
 import type { SpeechSpeed } from "./types";
 import {
@@ -40,27 +42,16 @@ import { useIsAsked, useToggleWordQuestion } from "./word-question";
 const PLAYING_LINE = { ...speechDataSet.line, ...speechDataSet.playing } as const;
 const PARAGRAPH = { paseoMarkdownTag: "p" } as const;
 
-// Cards the reader opened. A chat row unmounts when it scrolls away.
-const opened = new Set<string>();
-
-function useOpened(key: string): [boolean, () => void] {
-  const [open, setOpen] = useState(() => opened.has(key));
-  const toggle = useCallback(() => {
-    if (open) opened.delete(key);
-    else opened.add(key);
-    setOpen(!open);
-  }, [key, open]);
-  return [open, toggle];
-}
-
 export const GlossCard = memo(function GlossCard({
   code,
   language,
   hides,
 }: { code: string } & GlossFence) {
-  const gloss = useMemo(() => parseGloss(code, language), [code, language]);
+  const written = useMemo(() => parseGloss(code, language), [code, language]);
+  const { gloss, isIpaComing } = useCheckedIpa(written, language);
   const spoken = spokenText(gloss.sentence);
-  const [open, toggleOpen] = useOpened(`${hides}\n${spoken}`);
+  const [open, setOpen] = useOpenedPart({ hides, sentence: spoken });
+  const toggleOpen = useCallback(() => setOpen(!open), [open, setOpen]);
   usePreparedSpeech(useCallback(() => [{ text: spoken, language }], [spoken, language]));
   const readText = useCallback(() => spoken, [spoken]);
   const playing = useSpokenSpeed(readText, language) !== null;
@@ -105,11 +96,7 @@ export const GlossCard = memo(function GlossCard({
       ) : (
         header
       )}
-      {showText && gloss.ipa ? (
-        <Text selectable style={styles.ipa} dataSet={PARAGRAPH}>
-          [{unbrokenIpa(gloss.ipa)}]
-        </Text>
-      ) : null}
+      {showText ? <SentenceIpa ipa={gloss.ipa} isComing={isIpaComing} /> : null}
       {showText && (gloss.translation || reveal) ? (
         // The reveal button stands where the translation will be.
         <View style={styles.translationRow}>
@@ -129,7 +116,9 @@ export const GlossCard = memo(function GlossCard({
               // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
               key={index}
               word={word}
+              index={index}
               sentence={gloss.sentence}
+              hides={hides}
               language={language}
               showMeaning={showMeaning}
             />
@@ -139,6 +128,22 @@ export const GlossCard = memo(function GlossCard({
     </View>
   );
 });
+
+function SentenceIpa({ ipa, isComing }: { ipa: string; isComing: boolean }) {
+  if (ipa) {
+    return (
+      <Text selectable style={styles.ipa} dataSet={PARAGRAPH}>
+        [{unbrokenIpa(ipa)}]
+      </Text>
+    );
+  }
+  // Its line stays free, so that the card does not jump.
+  return isComing ? (
+    <Text style={styles.ipa} dataSet={markdownCopyDataSet.ignore} testID="gloss-ipa-space">
+      {" "}
+    </Text>
+  ) : null;
+}
 
 /** A gloss block outside the native text view, which cannot draw one itself. */
 export function GlossSegment({ code, language }: { code: string; language?: string }) {
@@ -215,12 +220,16 @@ const PLAYING_WORD = { ...speechDataSet.control, ...speechDataSet.playing } as c
 
 function WordCell({
   word,
+  index,
   sentence,
+  hides,
   language,
   showMeaning,
 }: {
   word: GlossWord;
+  index: number;
   sentence: string;
+  hides: GlossHides;
   language: string;
   showMeaning: boolean;
 }) {
@@ -232,8 +241,9 @@ function WordCell({
   const toggleMark = useToggleWordQuestion();
   const mark = useCallback(() => toggleMark(spoken, sentence), [toggleMark, spoken, sentence]);
   // In a quiz, pressing a word gives away that word alone.
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useOpenedPart({ hides, sentence: spokenText(sentence), word: index });
   const meaningShown = showMeaning || asked;
+  const givesAway = !meaningShown && word.meaning !== "";
   const press = useCallback(
     (event: GestureResponderEvent) => {
       const { shiftKey, metaKey, ctrlKey } = event.nativeEvent as Partial<
@@ -244,10 +254,10 @@ function WordCell({
         mark();
         return;
       }
-      setAsked(true);
+      if (givesAway) setAsked(true);
       speak(spoken, speed ?? (shiftKey ? "natural" : "slow"));
     },
-    [mark, speak, spoken, speed],
+    [givesAway, mark, setAsked, speak, spoken, speed],
   );
   const style = useCallback(
     (state: PressableStateCallbackType & { hovered?: boolean }) => [
@@ -348,9 +358,11 @@ const styles = StyleSheet.create((theme) => ({
   highlighted: { backgroundColor: theme.colors.surface3 },
   speed: { color: theme.colors.accentBright, fontSize: theme.fontSize.sm },
   revealButton: {
-    height: 28,
+    minHeight: 28,
+    flexShrink: 1,
     justifyContent: "center",
     paddingHorizontal: theme.spacing[2],
+    paddingVertical: theme.spacing[1],
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.surface2,
   },

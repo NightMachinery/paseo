@@ -67,12 +67,51 @@ keep the lines readable.
 Two more modes, each **one word with no spaces**, because the Markdown engine hands over only the
 first word of a fence line:
 
-- `gloss-de-hidden` shows only the play buttons and **Show text**: listen first, then read.
+- `gloss-de-hidden` shows only the play buttons and **Listen first, then show the text**.
 - `gloss-de-quiz` shows the sentence and its pronunciation, and keeps back the translation and
-  the meanings until **Show meaning**. Pressing a word speaks it and gives away that word only.
+  the meanings until **Guess first, then show the meaning**. Pressing a word speaks it and gives
+  away that word only.
 
 Copying a card copies the sentence, the pronunciation and the translation that are on screen.
 Copying a message as Markdown keeps the block, and turns a `say:` link into its text.
+
+### Pronunciations from a program
+
+A model gets a pronunciation wrong now and then, and writing them all takes time. A program on the
+chat's host can correct them and fill in the missing ones. Then write `-` for that line, or for a
+cell of it. Do not drop the line: the third line would become the second, and the card would show
+the meanings as the pronunciation.
+
+A file in `$PASEO_HOME/ipa-checks/` (usually `~/.paseo/ipa-checks/`) registers it, with any name
+that ends in `.json`. Nothing needs a restart:
+
+```json
+{ "languages": ["de"], "command": ["~/bin/dictionary", "ipa", "--check"] }
+```
+
+`de` covers `de-AT` too. The command is a list of arguments and runs without a shell, in your home
+directory; the first one must be absolute or start with `~/`. It reads one JSON object per line and
+answers each with one line, in the same order, until its input ends:
+
+```text
+{"language":"de","words":["Der","Schlüssel"],"ipa":["der",""]}
+{"ipa":["deːɐ̯","ˈʃlʏsl̩"]}
+```
+
+- `words` are the cells of the card, with their punctuation. `ipa` has an entry for each, which is
+  empty where the card has none.
+- The answer has as many entries. Change one only if it is wrong, and leave it empty if the word is
+  unknown: an empty entry changes nothing on the card.
+- The program keeps running while it is asked, and ends after five idle minutes. An answer that
+  takes longer than 5 seconds counts as a failure; a program that failed is started again after 30
+  seconds at the earliest.
+- The host's log (`$PASEO_HOME/daemon.log`, "Pronunciation check has a problem") says what went
+  wrong.
+
+A card asks once it is finished, and shows what the model wrote until the answer is there, or when
+none comes. If its pronunciation is missing, the line for it stays free meanwhile. The app remembers
+the answers until it is closed. A copy has the corrected pronunciation. Apps and hosts from Y 6 on
+do this; an older host is not asked, because it does not report the `ipaCheck` feature.
 
 ### When the reader asks about a word
 
@@ -86,6 +125,27 @@ Please explain „der Bahnhof“
 
 The first form is a word of a card in its sentence; the second is the text of a `say:` link. The
 wording is fixed, so instructions for an agent can quote it.
+
+### What the reader opened
+
+When the reply that the reader answers has `hidden` or `quiz` cards, their message ends with one
+more line, after the lines above if there are any. It is one of these:
+
+```text
+Opened: nothing
+Opened: „Der Schlüssel liegt unter der alten …“, „Treppe“
+Opened: all 8
+```
+
+- A sentence is a card opened with its button. A sentence of more than seven words is cut after six.
+- A single word is one of a `quiz` card that was pressed for its meaning while the card was closed.
+- `all 8` means that every such card was opened; the number is how many there were.
+
+Closing a card again does not take it back. The reply is everything the agent wrote since the
+reader's last message. It is told once, so a second message without a new reply has no such line.
+A message that starts with `/` is a command and stays as it is; the next message tells it. This
+wording is fixed too. Y 6 and later send the line, and they know what was opened on the same
+device only: a card opened on a phone counts as closed in a message sent from a computer.
 
 ## Listening
 
@@ -129,7 +189,10 @@ reports the `hostSpeech` feature is.
 - `packages/app/src/ypaseo/speech/`: `say-link.ts` and `gloss.ts` parse, `gloss-card.tsx` and
   `say-button.web.tsx` render, `player.ts` holds the one thing being spoken, `engine.web.ts` and
   `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host, and
-  `word-question.ts` keeps the marked words, as attachments of the draft that are sent as text.
+  `word-question.ts` keeps the marked words, as attachments of the draft, and `opened-cards.ts`
+  the opened cards. `submit.ts` puts both into the message as text. `checked-ipa.ts` asks the host's
+  program for the pronunciations, which `packages/server/src/ypaseo/ipa-check.ts` runs
+  (`speech.check_ipa`).
 - `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`. The text goes
   in as input, never as an argument, and without `say`'s embedded `[[ ]]` commands. The request is
   `speech.synthesize_text` in `packages/protocol/src/ypaseo/speech.ts`.

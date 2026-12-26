@@ -25,6 +25,8 @@ export interface AssistantFileLinkResolverConfig {
   serverId?: string;
   /** YPaseo fork: see YPASEO.md. The chat the Markdown is in, for words marked in it. */
   agentId?: string;
+  /** YPaseo fork: see YPASEO.md. The reply the Markdown is, for cards opened in it. */
+  replyId?: string;
   /** The workspace the Markdown belongs to, for actions that change its panes. */
   workspaceId?: string;
   workspaceRoot?: string;
@@ -62,6 +64,7 @@ export function AssistantFileLinkResolverProvider({
   client,
   serverId,
   agentId,
+  replyId,
   workspaceId,
   workspaceRoot,
   relativePathBase,
@@ -74,6 +77,7 @@ export function AssistantFileLinkResolverProvider({
     client,
     serverId,
     agentId,
+    replyId,
     workspaceId,
     workspaceRoot,
     relativePathBase,
@@ -85,6 +89,7 @@ export function AssistantFileLinkResolverProvider({
     client,
     serverId,
     agentId,
+    replyId,
     workspaceId,
     workspaceRoot,
     relativePathBase,

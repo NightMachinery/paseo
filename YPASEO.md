@@ -178,9 +178,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `operation-permissions.ts`; and `playEncodedAudio` in `packages/app/src/audio/audio-engine.native.ts`
   is exported. A held word is marked to be asked about: `speech/word-question.ts`, stored as an
   attachment kind of the draft (`attachments/types.ts`, `stores/draft-store/state.ts`,
-  `composer/attachments/submit.ts`, `composer/actions.ts`), turned into text on its way out in
-  `composer/index.tsx`, which also draws its pill; `assistant-file-links/provider.tsx` carries the
-  `agentId`. Messages with something to hear stay visible in a collapsed turn
+  `composer/attachments/submit.ts`, `composer/actions.ts`), turned into text on its way out by
+  `speech/submit.ts`, called in `composer/index.tsx`, which also draws its pill. The same step adds
+  which `hidden` and `quiz` cards were opened (`speech/opened-cards.ts`).
+  `assistant-file-links/provider.tsx` carries the `agentId` and the `replyId`, both set in
+  `agent-stream/view.tsx`. A program registered in `$PASEO_HOME/ipa-checks` corrects the
+  pronunciations and fills in missing ones (`packages/server/src/ypaseo/ipa-check.ts`,
+  `speech/checked-ipa.ts`, `speech.check_ipa`, feature `ipaCheck`); it shares
+  `registration-folder.ts` with the workspace starters. Messages with something to hear stay visible in a collapsed turn
   (`agent-stream/turn-collapse/model.ts`). `packages/app/src/audio/file-playback.ts` pauses a player before letting it go:
   `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
   (plugin audio), not reported yet. Fork only; upstream not asked.

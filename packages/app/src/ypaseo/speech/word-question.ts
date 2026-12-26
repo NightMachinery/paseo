@@ -1,13 +1,9 @@
 // YPaseo fork: see YPASEO.md. Words the reader marked in a chat to ask about: held on a card, or on
 // a `say:` link. A mark belongs to that chat's draft, among its attachments, and is sent as a line
-// of text at the end of the message, so that every provider understands it.
+// of text at the end of the message (submit.ts), so that every provider understands it.
 import { useCallback } from "react";
 import * as Haptics from "expo-haptics";
 import { useAssistantFileLinkEnvironment } from "@/assistant-file-links/provider";
-import {
-  submitAgentInput as submitAsGiven,
-  type AgentInputSubmitActionInput,
-} from "@/composer/submit";
 import { isNative } from "@/constants/platform";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useDraftStore } from "@/stores/draft-store";
@@ -15,7 +11,7 @@ import type { WordQuestion } from "./word-question-schema";
 
 const NONE: readonly { kind: string }[] = [];
 
-const isWordQuestion = (value: unknown): value is WordQuestion =>
+export const isWordQuestion = (value: unknown): value is WordQuestion =>
   typeof value === "object" && value !== null && "kind" in value && value.kind === "word_question";
 
 const isSame = (a: WordQuestion, b: WordQuestion) => a.text === b.text && a.sentence === b.sentence;
@@ -24,43 +20,6 @@ const isSame = (a: WordQuestion, b: WordQuestion) => a.text === b.text && a.sent
 export function wordQuestionLine({ text, sentence }: WordQuestion): string {
   const place = sentence && sentence !== text ? ` in „${sentence}“` : "";
   return `Please explain „${text}“${place}`;
-}
-
-/** The message as sent: its marks become lines of text and leave the attachments. */
-export function wordQuestionsAsText<T extends { message: string; attachments: unknown[] }>(
-  sent: T,
-): T {
-  const questions = sent.attachments.filter(isWordQuestion);
-  if (questions.length === 0) return sent;
-  const lines = questions.map(wordQuestionLine).join("\n");
-  return {
-    ...sent,
-    message: sent.message ? `${sent.message}\n\n${lines}` : lines,
-    attachments: sent.attachments.filter((attachment) => !isWordQuestion(attachment)),
-  };
-}
-
-/**
- * A submission whose marks go out as text. The submission itself keeps them, so a failed send puts
- * the marks back and not their lines.
- */
-export function withWordQuestionsAsText<T>(
-  input: AgentInputSubmitActionInput<T>,
-): AgentInputSubmitActionInput<T> {
-  const { outbox } = input;
-  return {
-    ...input,
-    queueMessage: (message) => input.queueMessage(wordQuestionsAsText(message)),
-    submitMessage: (message) => input.submitMessage(wordQuestionsAsText(message)),
-    ...(outbox
-      ? { outbox: { record: (message) => outbox.record(wordQuestionsAsText(message)) } }
-      : {}),
-  };
-}
-
-/** The composer's own, saying the marked words in the message. */
-export function submitAgentInput<T>(input: AgentInputSubmitActionInput<T>) {
-  return submitAsGiven(withWordQuestionsAsText(input));
 }
 
 type DraftState = ReturnType<typeof useDraftStore.getState>;

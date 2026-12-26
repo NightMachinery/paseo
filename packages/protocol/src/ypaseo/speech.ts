@@ -20,5 +20,29 @@ export const synthesizeResponse = z.object({
     mimeType: z.string().nullable(),
   }),
 });
+
+/**
+ * Asks a program on the host to correct the pronunciations a model wrote and to fill in the missing
+ * ones. Without words, the answer only says whether the host has one for the language.
+ */
+export const checkIpaRequest = z.object({
+  type: z.literal("speech.check_ipa.request"),
+  requestId: z.string(),
+  /** BCP-47 tag. */
+  language: z.string(),
+  words: z.array(z.string()),
+  /** One for each word; empty where the model wrote none. */
+  ipa: z.array(z.string()),
+});
+export const checkIpaResponse = z.object({
+  type: z.literal("speech.check_ipa.response"),
+  payload: z.object({
+    requestId: z.string(),
+    /** One for each word, empty if unknown. Null when the host has no program for the language. */
+    ipa: z.array(z.string()).nullable(),
+  }),
+});
+export type CheckIpaRequest = Omit<z.infer<typeof checkIpaRequest>, "type" | "requestId">;
+
 export type SynthesizeSpeechRequest = Omit<z.infer<typeof synthesizeRequest>, "type" | "requestId">;
 export type SynthesizedSpeech = Omit<z.infer<typeof synthesizeResponse>["payload"], "requestId">;

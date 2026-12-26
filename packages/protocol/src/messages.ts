@@ -2510,7 +2510,12 @@ export type {
   ModelUpgradeResult,
   ModelUpgradeSelection,
 } from "./ypaseo/model-upgrade.js";
-import { synthesizeRequest, synthesizeResponse } from "./ypaseo/speech.js";
+import {
+  checkIpaRequest,
+  checkIpaResponse,
+  synthesizeRequest,
+  synthesizeResponse,
+} from "./ypaseo/speech.js";
 import { listStartersRequest, listStartersResponse } from "./ypaseo/workspace-starters.js";
 import { listDeskNodesRequest, listDeskNodesResponse } from "./ypaseo/desk-nodes.js";
 import { listKnownAppsRequest, listKnownAppsResponse } from "./ypaseo/known-apps.js";
@@ -4157,6 +4162,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   modelUpgrade.previewRequest,
   modelUpgrade.applyRequest,
   synthesizeRequest,
+  checkIpaRequest,
   listStartersRequest,
   listDeskNodesRequest,
   listKnownAppsRequest,
@@ -4715,6 +4721,7 @@ export const ServerInfoStatusPayloadSchema = z
         hostSpeech: z.boolean().optional(),
         workspaceStarters: z.boolean().optional(),
         deskNodes: z.boolean().optional(),
+        ipaCheck: z.boolean().optional(),
         /** The fork's own version. */
         yVersion: z.number().int().optional(),
         workspaceSetupObservation: z.boolean().optional(),
@@ -8670,6 +8677,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   modelUpgrade.previewResponse,
   modelUpgrade.applyResponse,
   synthesizeResponse,
+  checkIpaResponse,
   listStartersResponse,
   listDeskNodesResponse,
   listKnownAppsResponse,

@@ -1,5 +1,6 @@
 import { useChatDisplay } from "@/ypaseo/chat-display"; // YPaseo fork: see YPASEO.md.
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
+import { replyIdOf } from "@/ypaseo/speech/opened-cards"; // YPaseo fork: see YPASEO.md.
 import { usePromptNavigationKeys } from "@/ypaseo/prompt-navigation-keys";
 import { PromptPill } from "@/ypaseo/prompt-pill/prompt-pill"; // YPaseo fork: see YPASEO.md
 import * as WsSwitcher from "@/ypaseo/ws-switcher/workspace-switcher"; // YPaseo fork: see YPASEO.md
@@ -777,6 +778,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             client={client}
             serverId={resolvedServerId}
             agentId={agentId}
+            replyId={replyIdOf(item)} // YPaseo fork: see YPASEO.md.
             workspaceId={context.workspaceId}
             workspaceRoot={workspaceRoot}
             onOpenWorkspaceFile={handleInlinePathPress}

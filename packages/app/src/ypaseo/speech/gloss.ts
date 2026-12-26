@@ -51,6 +51,13 @@ export function parseGlossFence(fence: string | null | undefined): GlossFence | 
   return { language, hides: mode === "quiz" ? "meaning" : "nothing" };
 }
 
+/** The words as one line of text. */
+export function joinWords(words: readonly string[], language: string): string {
+  return words.join(UNSPACED.has(language.split("-")[0]!.toLowerCase()) ? "" : " ");
+}
+
+const joinIpa = (ipa: readonly string[]) => ipa.filter(Boolean).join(" ");
+
 function cells(line: string | undefined): string[] {
   if (!line) return [];
   const row = line.replace(/^\|/, "").replace(/\|$/, "");
@@ -75,6 +82,12 @@ export function withoutIpaJoiners(text: string): string {
   return text.replace(/\u2060(?=[ˈˌ])/gu, "");
 }
 
+/** The card with other pronunciations, one for each of its words. An empty one changes nothing. */
+export function withIpa(gloss: Gloss, ipa: readonly string[]): Gloss {
+  const words = gloss.words.map((word, index) => ({ ...word, ipa: ipa[index] || word.ipa }));
+  return { ...gloss, words, ipa: joinIpa(words.map((word) => word.ipa)) };
+}
+
 /** Reads whatever is there: rows of different lengths, missing rows, or a block still arriving. */
 export function parseGloss(source: string, language: string): Gloss {
   const translation: string[] = [];
@@ -88,11 +101,10 @@ export function parseGloss(source: string, language: string): Gloss {
   }
   const [words, ipa, meanings] = [cells(rows[0]), cells(rows[1]), cells(rows[2])];
   const count = Math.max(words.length, ipa.length, meanings.length);
-  const separator = UNSPACED.has(language.split("-")[0]!.toLowerCase()) ? "" : " ";
   return {
     speaker,
-    sentence: words.filter(Boolean).join(separator),
-    ipa: ipa.filter(Boolean).join(" "),
+    sentence: joinWords(words.filter(Boolean), language),
+    ipa: joinIpa(ipa),
     translation: translation.filter(Boolean).join(" "),
     words: Array.from({ length: count }, (_, index) => ({
       word: words[index] ?? "",

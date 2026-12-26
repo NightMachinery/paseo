@@ -1,9 +1,8 @@
 // YPaseo fork: see YPASEO.md. Programs on this machine add rows to the New workspace project
 // picker by putting a file in $PASEO_HOME/workspace-starters (docs/ypaseo-workspace-starters.md).
 import { execFile } from "node:child_process";
-import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
 import type { SessionOutboundMessage } from "@getpaseo/protocol/messages";
 import {
@@ -12,14 +11,18 @@ import {
   type WorkspaceStarter,
 } from "@getpaseo/protocol/ypaseo/workspace-starters";
 import { resolvePaseoHome } from "../server/paseo-home.js";
+import {
+  commandSchema,
+  createRegistrationFolder,
+  explain,
+  localPath,
+  type Command,
+  type Registration,
+} from "./registration-folder.js";
 
 const TIMEOUT_MS = 3000;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 
-const localPath = z
-  .string()
-  .transform((path) => (path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path))
-  .refine(isAbsolute, "must be absolute or start with ~/");
 const title = z.string().trim().min(1);
 
 const itemSchema = starterItemSchema.extend({
@@ -39,20 +42,15 @@ const fileSchema = z
     icon: z.string().optional(),
     agent: starterAgentSchema.default({}),
     items: z.array(itemSchema).optional(),
-    command: z.tuple([localPath], z.string()).optional(),
+    command: commandSchema.optional(),
   })
   .refine(
     ({ items, command }) => (items === undefined) !== (command === undefined),
     "needs either `items` or `command`",
   );
 
-function explain(error: unknown): string {
-  if (error instanceof z.ZodError) return z.prettifyError(error).replace(/\s*\n\s*/g, " ");
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Runs a starter's command, without a shell, and returns what it printed. */
-function run([file, ...args]: readonly [string, ...string[]], timeout: number): Promise<string> {
+function run([file, ...args]: Command, timeout: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       file,
@@ -80,7 +78,7 @@ function run([file, ...args]: readonly [string, ...string[]], timeout: number): 
   });
 }
 
-async function itemsFromCommand(command: readonly [string, ...string[]], timeout: number) {
+async function itemsFromCommand(command: Command, timeout: number) {
   const printed = await run(command, timeout);
   let value: unknown;
   try {
@@ -101,56 +99,38 @@ export function createWorkspaceStarters({
   warn: (path: string, problem: string) => void;
   timeout?: number;
 }) {
-  const reported = new Map<string, string>();
+  const folder = createRegistrationFolder({ directory, schema: fileSchema, warn });
   let running: Promise<WorkspaceStarter[]> | null = null;
 
-  function report(path: string, problem: string) {
-    if (reported.get(path) === problem) return;
-    reported.set(path, problem);
-    warn(path, problem);
-  }
-
-  async function read(name: string): Promise<WorkspaceStarter[]> {
-    const path = join(directory, name);
-    try {
-      const file = fileSchema.parse(JSON.parse(await readFile(path, "utf8")));
-      let items = file.items ?? [];
-      let error: string | null = null;
-      if (file.command) {
-        try {
-          items = await itemsFromCommand(file.command, timeout);
-        } catch (failure) {
-          error = explain(failure);
-          report(path, error);
-        }
+  async function read({
+    id,
+    path,
+    file,
+  }: Registration<z.infer<typeof fileSchema>>): Promise<WorkspaceStarter> {
+    let items = file.items ?? [];
+    let error: string | null = null;
+    if (file.command) {
+      try {
+        items = await itemsFromCommand(file.command, timeout);
+      } catch (failure) {
+        error = explain(failure);
+        folder.report(path, failure);
       }
-      if (!error) reported.delete(path);
-      return [
-        {
-          id: name.slice(0, -".json".length),
-          title: file.title,
-          description: file.description,
-          icon: file.icon,
-          items: items.map(({ agent, ...item }) =>
-            Object.assign(item, { agent: { ...file.agent, ...agent } }),
-          ),
-          error,
-        },
-      ];
-    } catch (failure) {
-      report(path, explain(failure));
-      return [];
     }
+    if (!error) folder.solved(path);
+    return {
+      id,
+      title: file.title,
+      description: file.description,
+      icon: file.icon,
+      items: items.map(({ agent, ...item }) =>
+        Object.assign(item, { agent: { ...file.agent, ...agent } }),
+      ),
+      error,
+    };
   }
 
-  async function list(): Promise<WorkspaceStarter[]> {
-    const names = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") report(directory, explain(error));
-      return [];
-    });
-    const files = names.filter((name) => name.endsWith(".json") && !name.startsWith("."));
-    return (await Promise.all(files.toSorted().map(read))).flat();
-  }
+  const list = async () => Promise.all((await folder.list()).map(read));
 
   /** Clients that ask at the same time share one run of the commands. */
   return function listStarters(): Promise<WorkspaceStarter[]> {

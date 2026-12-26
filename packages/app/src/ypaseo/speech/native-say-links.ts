@@ -13,16 +13,16 @@ import { isAskedAlone, useAskedIn, useToggleWordQuestion } from "./word-question
 
 type LongPress = (event: { url: string }) => void;
 
-export function useNativeSayLinks(
+function useSayLinksInText(
   markdown: string,
   onLinkPress: ((event: LinkPressEvent) => void) | undefined,
   onLinkLongPress: LongPress | undefined,
 ) {
   const toast = useToast();
   const { serverId } = useAssistantFileLinkEnvironment();
-  usePreparedSpeech(useCallback(() => (isWeb ? [] : nativeSayTargets(markdown)), [markdown]));
+  usePreparedSpeech(useCallback(() => nativeSayTargets(markdown), [markdown]));
   const toggleMark = useToggleWordQuestion();
-  const asked = useAskedIn(!isWeb && markdown.includes("](say:"));
+  const asked = useAskedIn(markdown.includes("](say:"));
   const press = useStableEvent((event: LinkPressEvent) => {
     if (!isSayUrl(event.url)) {
       onLinkPress?.(event);
@@ -42,7 +42,11 @@ export function useNativeSayLinks(
     [asked, markdown],
   );
   return useMemo(
-    () => (isWeb ? null : { onLinkPress: press, onLinkLongPress: longPress, markdown: shown }),
+    () => ({ onLinkPress: press, onLinkLongPress: longPress, markdown: shown }),
     [press, longPress, shown],
   );
 }
+
+export const useNativeSayLinks: (
+  ...text: Parameters<typeof useSayLinksInText>
+) => ReturnType<typeof useSayLinksInText> | null = isWeb ? () => null : useSayLinksInText;

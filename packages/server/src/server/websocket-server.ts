@@ -2378,6 +2378,7 @@ export class VoiceAssistantWebSocketServer {
         ...(hostCanSpeak ? { hostSpeech: true } : {}),
         workspaceStarters: true,
         deskNodes: true,
+        ipaCheck: true,
         yVersion: Y_VERSION,
         workspaceSetupObservation: true,
         workspaceSortTimes: true,

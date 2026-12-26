@@ -149,7 +149,7 @@ import { resolveActiveSendBehavior } from "./input/state";
 import { useKeyboardActionHandler } from "@/hooks/use-keyboard-action-handler";
 import type { KeyboardActionDefinition } from "@/keyboard/keyboard-action-dispatcher";
 import type { MessageInputKeyboardActionKind } from "@/keyboard/actions";
-import { submitAgentInput } from "@/ypaseo/speech/word-question"; // YPaseo fork: see YPASEO.md.
+import { submitAgentInput } from "@/ypaseo/speech/submit"; // YPaseo fork: see YPASEO.md.
 import { ComposerRecall } from "@/composer/recall";
 import { useEditNewestQueuedMessage } from "@/composer/edit-newest-queued";
 import { createMessageSubmissionWriter } from "@/composer/submission/writer";
@@ -1992,6 +1992,7 @@ function ComposerContentImpl({
           console.error("[AgentInput] Failed to send message:", error);
         },
         failedToSendMessage: t("composer.errors.failedToSend"),
+        chat: hasAgent ? { serverId, agentId: agentIdRef.current } : null, // YPaseo fork: see YPASEO.md.
       });
       completeSubmit({
         result,
