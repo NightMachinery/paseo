@@ -5,6 +5,13 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 7 (2026-12-26, Paseo 0.19.2)
+
+- The @@ list shows each agent's workspace and its agent-desk nodes.
+- The desktop app can be prepared for somebody else: [a defaults file](docs/ypaseo-defaults.md) sets modal keys and skips setup, and [a link](docs/ypaseo-workspace-starters.md#opening-your-list-by-a-link) opens a program's list.
+- On a Mac without Apple's developer tools, the host no longer makes macOS offer to install them.
+- The `paseo` command inside YPaseo.app works.
+
 ## Y 6 (2026-12-26, Paseo 0.19.2)
 
 - The buttons of word cards say what to do: listen first, or guess first.
