@@ -138,6 +138,7 @@ function createServer(
   const agentManager = {
     setAgentAttentionCallback: vi.fn(),
     subscribe: vi.fn(() => () => {}),
+    setRewindQueue: () => {}, // YPaseo fork: see YPASEO.md
     onStop: () => () => {},
     getAgent: vi.fn(() => null),
     getLastAssistantMessage: vi.fn(async () => null),
@@ -152,6 +153,7 @@ function createServer(
     })),
   };
   const daemonConfigStore = {
+    onAgentSendDefaultChange: () => () => {}, // YPaseo fork: see YPASEO.md
     onApply: vi.fn(() => () => {}),
     onChange: vi.fn(() => () => {}),
   };

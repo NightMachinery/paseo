@@ -104,6 +104,7 @@ function createServer(
   const sender = customPushSender ?? pushNotifications;
   const agentManager = {
     subscribe: vi.fn(() => () => {}),
+    setRewindQueue: () => {}, // YPaseo fork: see YPASEO.md
     onStop: () => () => {},
     setAgentAttentionCallback: vi.fn(),
     getAgent: vi.fn(() => ({ workspaceId: WORKSPACE_ID, pendingPermissions: new Map() })),
@@ -120,6 +121,7 @@ function createServer(
     ...agentManagerOverrides,
   };
   const daemonConfigStore = {
+    onAgentSendDefaultChange: () => () => {}, // YPaseo fork: see YPASEO.md
     onApply: vi.fn(() => () => {}),
     onChange: vi.fn(() => () => {}),
   };

@@ -283,6 +283,7 @@ function createVoiceAssistantWebSocketServer(params: {
   const agentManager = {
     setAgentAttentionCallback() {},
     subscribe: () => () => {},
+    setRewindQueue: () => {}, // YPaseo fork: see YPASEO.md
     onStop: () => () => {},
     getMetricsSnapshot: () => ({
       total: 0,
@@ -292,6 +293,9 @@ function createVoiceAssistantWebSocketServer(params: {
     }),
   };
   const daemonConfigStore = {
+    // YPaseo fork: see YPASEO.md
+    agentSendDefault: () => "queue",
+    onAgentSendDefaultChange: () => () => {},
     onApply: () => () => {},
     onChange: () => () => {},
   };

@@ -259,6 +259,9 @@ function createServer(options?: {
 }) {
   const speechReadiness = options?.speechReadiness ?? null;
   const daemonConfigStore = {
+    // YPaseo fork: see YPASEO.md
+    agentSendDefault: () => "queue",
+    onAgentSendDefaultChange: () => () => {},
     onApply: vi.fn(() => () => {}),
     onChange: vi.fn(() => () => {}),
   };
@@ -269,6 +272,7 @@ function createServer(options?: {
     "srv_test",
     createStub<AgentManager>({
       subscribe: vi.fn(() => () => {}),
+      setRewindQueue: () => {}, // YPaseo fork: see YPASEO.md
       onStop: () => () => {},
       setAgentAttentionCallback: vi.fn(),
       getAgent: vi.fn(() => null),
