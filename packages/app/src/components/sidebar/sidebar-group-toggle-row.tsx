@@ -3,10 +3,13 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View, type PressableStateCallbackType } from "react-native";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
-import { StyleSheet } from "react-native-unistyles";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { mutedIconColorMapping } from "@/components/ui/icon-color";
 import { isWeb } from "@/constants/platform";
 import { sidebarWorkspaceRowStyles } from "@/components/sidebar/sidebar-workspace-row-content";
 import { DensityIcon } from "@/components/ui/density-icon";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import type { RevealProgress } from "@/ypaseo/gradual-reveal";
 import { density, densityIconBox } from "@/styles/density";
 
 /**
@@ -23,11 +26,14 @@ export function SidebarGroupToggleRow({
   expanded,
   onPress,
   indented = false,
+  progress = null,
   testID,
 }: {
   expanded: boolean;
   onPress: () => void;
   indented?: boolean;
+  /** YPaseo fork: see YPASEO.md (Show more). Set while rows are still coming; a press stops them. */
+  progress?: RevealProgress | null;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -55,20 +61,27 @@ export function SidebarGroupToggleRow({
       {({ hovered, pressed }) => (
         <>
           <View style={styles.iconSlot}>
-            <DensityIcon
-              icon={expanded ? ChevronUp : ChevronDown}
-              size="sm"
-              color={hovered || pressed ? "foreground" : "foregroundMuted"}
-            />
+            {progress ? (
+              <ToggleSpinner size={SPINNER_SIZE} />
+            ) : (
+              <DensityIcon
+                icon={expanded ? ChevronUp : ChevronDown}
+                size="sm"
+                color={hovered || pressed ? "foreground" : "foregroundMuted"}
+              />
+            )}
           </View>
           <Text style={hovered || pressed ? styles.textHovered : styles.text} numberOfLines={1}>
-            {label}
+            {progress ? `Loading… ${progress.shown} of ${progress.total}` : label}
           </Text>
         </>
       )}
     </Pressable>
   );
 }
+
+const SPINNER_SIZE = 14;
+const ToggleSpinner = withUnistyles(LoadingSpinner, mutedIconColorMapping);
 
 const styles = StyleSheet.create((theme) => ({
   // Kept in step with `workspaceRow` in sidebar-workspace-list.tsx and sidebar-status-list.tsx.

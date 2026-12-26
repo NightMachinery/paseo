@@ -33,6 +33,23 @@ function selectionFor(item: SidebarGroupItem): ActiveWorkspaceSelection {
 }
 
 describe("selectSidebarGroupVisibility", () => {
+  // YPaseo fork: see YPASEO.md (Show more).
+  it("moves the limit down while a reveal fills in, with the open row on top until it is reached", () => {
+    const items = rows(Array(40).fill("done"));
+    const at = (revealed: number) =>
+      selectSidebarGroupVisibility({
+        items,
+        expanded: false,
+        revealed,
+        policy: workspacePolicy,
+        selection: selectionFor(items[29]!),
+      });
+    expect(at(10).visibleItems).toHaveLength(17);
+    expect(at(10).leadingItem).toBe(items[29]);
+    expect(at(30).visibleItems).toHaveLength(37);
+    expect(at(30).leadingItem).toBeNull();
+  });
+
   it("leads with a hidden open row while keeping the baseline order", () => {
     const items = rows(Array(9).fill("done"));
     const result = selectSidebarGroupVisibility({

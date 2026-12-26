@@ -9,6 +9,8 @@ export interface SidebarGroupItem {
 export interface SidebarGroupVisibilityInput<T> {
   items: readonly T[];
   expanded: boolean;
+  /** YPaseo fork: see YPASEO.md (Show more). Rows shown past the limit while a reveal fills in. */
+  revealed?: number;
   policy: SidebarGroupVisibilityPolicy<T>;
   /** The workspace the group's rows highlight as selected. Null when no row can be selected. */
   selection: ActiveWorkspaceSelection | null;
@@ -54,8 +56,8 @@ function isOpenWorkspace(
 export function selectSidebarGroupVisibility<T extends SidebarGroupItem>(
   input: SidebarGroupVisibilityInput<T>,
 ): SidebarGroupVisibility<T> {
-  const { items, expanded, policy, selection } = input;
-  const limit = policy.kind === "pinned" ? 20 : 7;
+  const { items, expanded, revealed = 0, policy, selection } = input;
+  const limit = (policy.kind === "pinned" ? 20 : 7) + revealed;
   const baseline: T[] = [];
   let leadingItem: T | null = null;
   let canToggle = false;

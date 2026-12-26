@@ -1643,6 +1643,7 @@ function ProjectBlock({
     leadingItem: leadingWorkspace,
     visibleItems: visibleWorkspaces,
     canToggle: canToggleWorkspaces,
+    progress: workspacesProgress,
   } = useLimitedSidebarGroup({
     items: project.workspaces,
     selection: selectionEnabled ? activeWorkspaceSelection : null,
@@ -1845,6 +1846,7 @@ function ProjectBlock({
             <SidebarGroupToggleRow
               expanded={workspacesExpanded}
               onPress={handleToggleWorkspacesExpanded}
+              progress={workspacesProgress}
               testID={`sidebar-project-show-more-${project.viewKey}`}
             />
           ) : null}
@@ -2240,6 +2242,7 @@ function ProjectModeList({
     leadingItem: leadingPinnedChat,
     visibleItems: visiblePinnedChats,
     canToggle: canTogglePinnedChats,
+    progress: pinnedProgress,
   } = useLimitedSidebarGroup({
     items: pinnedChats,
     selection: selectionEnabled ? activeWorkspaceSelection : null,
@@ -2621,6 +2624,7 @@ function ProjectModeList({
                 <SidebarGroupToggleRow
                   expanded={pinnedChatsExpanded}
                   onPress={togglePinnedChatsExpanded}
+                  progress={pinnedProgress}
                   testID="sidebar-pinned-show-more"
                 />
               ) : null}

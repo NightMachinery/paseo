@@ -156,7 +156,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/app/src/components/markdown/`: `renderers.web.tsx` (the two web renderers),
   `renderer.tsx` (`GlossSegment`, `useNativeSayLinks`), `fence/mermaid/segments.ts` (the split also
   takes gloss blocks), `source.ts` and `images.ts` (`sayLabelInUrl`: native link events carry only
-  the URL, so the label travels in it); also `utils/rich-clipboard.ts` (`withoutSayLinks`),
+  the URL, so the label travels in it); also `utils/rich-clipboard.ts` (`withoutSayLinks`, `withoutIpaJoiners`),
   `test-stubs/lucide-react-native.ts` (`Volume2`) and the handler registration in
   `packages/desktop/src/daemon/daemon-manager.ts`. For the host, the usual lines of a request:
   `messages.ts`, `daemon-client-core.ts`, `session.ts`, `websocket-server.ts` and
@@ -847,6 +847,16 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `hooks/use-agent-autocomplete.ts`. Fork only; upstream not asked.
 
   Permanent while this fork exists.
+
+- **Show more fills a long sidebar group in steps.** Upstream mounts every hidden row in one commit:
+  with 200 workspaces and a slowed CPU nothing moved for 2.6 s. Groups of more than 30 rows now add
+  ten at a time, and the button counts ("Loading… 57 of 432"); a press meanwhile folds the group
+  again. `packages/app/src/ypaseo/gradual-reveal.ts`; upstream lines, all in
+  `components/sidebar/`: `use-limited-sidebar-group.ts`, `revealed` in
+  `sidebar-group-visibility.ts`, `progress` in `sidebar-group-toggle-row.tsx`, passed on by
+  `sidebar-status-list.tsx` and `sidebar-workspace-list.tsx`. Test
+  `e2e/browser/ypaseo-show-more.spec.ts`. An upstream bug too, not reported yet. Drop when upstream
+  virtualizes the list or reveals it in steps.
 
 - **Message outbox.** A chat message is saved before the composer clears and stays in an
   outbox until the host accepts it or its user row comes back, and is sent again with the same

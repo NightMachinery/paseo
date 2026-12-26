@@ -177,6 +177,7 @@ export function SidebarStatusWorkspaceList({
     leadingItem: leadingPinnedWorkspace,
     visibleItems: visiblePinnedWorkspaces,
     canToggle: canTogglePinnedWorkspaces,
+    progress: pinnedProgress,
   } = useLimitedSidebarGroup({
     items: pinnedWorkspaces,
     selection: activeWorkspaceSelection,
@@ -317,6 +318,7 @@ export function SidebarStatusWorkspaceList({
                 <SidebarGroupToggleRow
                   expanded={pinnedWorkspacesExpanded}
                   onPress={togglePinnedWorkspacesExpanded}
+                  progress={pinnedProgress}
                   testID="sidebar-pinned-show-more"
                 />
               ) : null}
@@ -457,6 +459,7 @@ function StatusGroupRows({
     leadingItem: leadingWorkspace,
     visibleItems: visibleWorkspaces,
     canToggle: canToggleWorkspaces,
+    progress: workspacesProgress,
   } = useLimitedSidebarGroup({
     items: group.rows,
     selection: activeWorkspaceSelection,
@@ -497,6 +500,7 @@ function StatusGroupRows({
             <SidebarGroupToggleRow
               expanded={workspacesExpanded}
               onPress={toggleWorkspacesExpanded}
+              progress={workspacesProgress}
               indented
               testID={`sidebar-status-group-show-more-${group.key}`}
             />
