@@ -11,6 +11,7 @@ import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import {
   Archive,
+  Bot,
   CircleAlert,
   File,
   Folder,
@@ -37,7 +38,9 @@ export type AutocompleteOptionIcon =
   | "archive"
   | "new-draft"
   | "file"
-  | "directory";
+  | "directory"
+  // YPaseo fork: see YPASEO.md ("@@").
+  | "agent";
 
 export interface AutocompleteOption {
   id: string;
@@ -73,6 +76,7 @@ const ROW_ICONS = {
   "new-draft": withUnistyles(SquarePen, mutedIconColorMapping),
   file: withUnistyles(File, mutedIconColorMapping),
   directory: withUnistyles(Folder, mutedIconColorMapping),
+  agent: withUnistyles(Bot, mutedIconColorMapping),
 } satisfies Record<AutocompleteOptionIcon, unknown>;
 const ErrorIcon = withUnistyles(CircleAlert, mutedIconColorMapping);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner, mutedIconColorMapping);

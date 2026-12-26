@@ -126,7 +126,8 @@ useful keys:
   `s` Paseo's own shortcuts, `r` reload the keymap file, `m` the sidebar's help menu (changelog,
   diagnostics, version).
 - `SPC i`, the composer: `i` into it, `s` send, `m` next agent mode, `M` pick a model, `e` next
-  effort, `v` dictation, `f` attach a file.
+  effort, `v` dictation, `f` attach a file, `a` insert an agent's ID, `d` insert one from the desk.
+  While typing, `@@` offers the agents' IDs too, also on a phone.
 - `SPC l`, listen: `s` play or stop, `n` at natural speed, `r` once more (see "Listening").
 - `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree.
 - `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer,

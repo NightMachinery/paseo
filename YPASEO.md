@@ -837,6 +837,16 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 
   Permanent while this fork exists.
 
+- **`@@` in the text box inserts an agent's id**, on phones too. It lists the rows of
+  `insert-agent-id` in the composer's own autocomplete; words narrow them by title, workspace, host
+  or id. Code and tests: `packages/app/src/ypaseo/agent-mention/`,
+  `e2e/browser/ypaseo-agent-mention.spec.ts`. Upstream lines: `ComposerAutocompleteBinding` in
+  `composer/index.tsx` (`@@` wins over `@file` and `/command`), the `agent` icon in
+  `components/ui/autocomplete.tsx`, and the optional selection of `setUserInput` in
+  `hooks/use-agent-autocomplete.ts`. Fork only; upstream not asked.
+
+  Permanent while this fork exists.
+
 - **Message outbox.** A chat message is saved before the composer clears and stays in an
   outbox until the host accepts it or its user row comes back, and is sent again with the same
   id when the connection returns or the app starts. Waiting and failed messages show in the chat

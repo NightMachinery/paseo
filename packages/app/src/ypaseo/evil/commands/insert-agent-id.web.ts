@@ -4,21 +4,13 @@
 // RET inserts and closes; S-RET inserts and keeps the picker open for another. The mode stays what
 // it was, as with a paste (engine/normal-paste.web.ts). Only the desktop app can read the desk.
 import { getDesktopHost } from "@/desktop/host";
-import { getHostRuntimeStore } from "@/runtime/host-runtime";
-import { useSessionStore } from "@/stores/session-store";
+import { knownAgents } from "@/ypaseo/agent-mention/known-agents";
 import { getEvilAppState } from "../engine/app-state";
 import { focusedTabIn } from "../engine/focus.web";
 import { composerForText, insertAtCaret } from "../engine/normal-paste.web";
 import { closePalette, fillPalette, openPalette } from "../engine/palette.web";
 import { showEvilFeedback } from "../engine/store";
-import {
-  deskNodeRows,
-  mainAgentRows,
-  spacedId,
-  type AgentRow,
-  type DeskNode,
-  type KnownAgent,
-} from "./agent-ids";
+import { deskNodeRows, mainAgentRows, spacedId, type AgentRow, type DeskNode } from "./agent-ids";
 import type { PlaceEntry } from "./picker-order";
 import type { EvilCommandDefinition } from "./registry";
 
@@ -32,24 +24,6 @@ const TEXT = {
   composerGone: "The composer is gone; nothing was inserted",
   inserted: "Inserted",
 } as const;
-
-function knownAgents(): KnownAgent[] {
-  const hosts = getHostRuntimeStore().getHosts();
-  const labels = new Map(hosts.map((host) => [host.serverId, host.label]));
-  return Object.entries(useSessionStore.getState().sessions).flatMap(([serverId, session]) =>
-    session
-      ? [...session.agents.values()].map((agent) => {
-          const workspace = agent.workspaceId ? session.workspaces.get(agent.workspaceId) : null;
-          return {
-            agent,
-            serverId,
-            workspace: workspace ? (workspace.title ?? workspace.name) : null,
-            host: hosts.length > 1 ? (labels.get(serverId) ?? null) : null,
-          };
-        })
-      : [],
-  );
-}
 
 /** The agent whose tab is focused: the one a message typed now goes to. */
 function currentAgentId(): string | null {

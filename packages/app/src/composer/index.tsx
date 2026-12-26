@@ -125,6 +125,7 @@ import { useShortcutKeys } from "@/hooks/use-shortcut-keys";
 import { AutocompletePopover } from "@/components/ui/autocomplete-popover";
 import type { AutocompleteOption } from "@/components/ui/autocomplete";
 import { useAgentAutocomplete } from "@/hooks/use-agent-autocomplete";
+import { useAgentIdAutocomplete } from "@/ypaseo/agent-mention/use-agent-id-autocomplete";
 import { usePluginClientSlashCommands } from "@/plugins/client-slash-commands";
 import {
   executePluginClientSlashCommand,
@@ -1035,12 +1036,23 @@ function ComposerAutocompleteBinding({
 }) {
   const userInput = useSyncExternalStore(text.subscribe, text.getSnapshot, text.getSnapshot);
   const cursorIndex = useStore(cursor);
-  const autocomplete = useAgentAutocomplete({
-    ...configuration,
-    userInput,
+  const onAutocompleteApplied = useCallback(() => inputRef.current?.focus(), [inputRef]);
+  // YPaseo fork: see YPASEO.md ("@@"). While it is open, the text has no "@file" or "/command".
+  const agentIds = useAgentIdAutocomplete({
+    text: userInput,
     cursorIndex: Math.min(cursorIndex, userInput.length),
-    onAutocompleteApplied: () => inputRef.current?.focus(),
+    agentId: configuration.agentId,
+    replaceText: configuration.setUserInput,
+    onApplied: onAutocompleteApplied,
   });
+  const ownText = agentIds ? "" : userInput;
+  const agentAutocomplete = useAgentAutocomplete({
+    ...configuration,
+    userInput: ownText,
+    cursorIndex: Math.min(cursorIndex, ownText.length),
+    onAutocompleteApplied,
+  });
+  const autocomplete = agentIds ?? agentAutocomplete;
   // A recalled message is sent as is; its leading `/command` must not open the picker.
   const isShown = show && !recall.isShowing(userInput);
   const handleKeyPress = autocomplete.onKeyPress;
