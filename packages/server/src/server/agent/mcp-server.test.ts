@@ -8,6 +8,7 @@ import {
   type FinishSubscription,
 } from "./finish-subscriptions/index.js";
 import type { AgentMessageDelivery } from "./agent-messages/index.js";
+import { resolveAgentSendBehavior } from "../ypaseo/send-default.js";
 import { createTestAgentMessages } from "../test-utils/agent-messages.js";
 import { type PromptDispatchDisposition } from "./agent-prompt.js";
 import { parseAgentMessage, parseAgentMessages } from "./agent-messages/index.js";
@@ -924,6 +925,12 @@ async function createAgentMcpServer(
       },
       messages: () => messages,
       callerIsActive: async (id) => !(await options.agentStorage.get(id))?.archivedAt,
+      noticeBehavior: async (id) =>
+        resolveAgentSendBehavior(
+          undefined,
+          options.agentSendDefault,
+          options.agentManager.getAgent(id)?.labels,
+        ),
       serverId: options.serverId ?? "self",
       logger: options.logger,
       ...createFinishObservation({
@@ -4362,7 +4369,7 @@ describe("send_agent_prompt MCP tool", () => {
   );
 
   // YPaseo fork: see YPASEO.md (agent send default).
-  it("follows agentSendDefault for an agent's send that names no behaviour, while finish notices still queue", async () => {
+  it("follows agentSendDefault for an agent's send that names no behaviour, and for finish notices", async () => {
     const workdir = await mkdtemp(join(tmpdir(), "mcp-send-default-"));
     const storage = new AgentStorage(join(workdir, "agents"), logger);
     const client = new HeldTurnAgentClient("codex", true, { steerResult: "accepted" });
@@ -4379,6 +4386,7 @@ describe("send_agent_prompt MCP tool", () => {
         agentStorage: storage,
         providerSnapshotManager: createOpenCodeManager().manager,
         logger,
+        agentSendDefault: () => "steer",
       });
       const server = await createAgentMcpServer(
         {
@@ -4439,20 +4447,32 @@ describe("send_agent_prompt MCP tool", () => {
       childSession.finishTurn();
       await vi.waitFor(() => expect(childSession.prompts).toHaveLength(3));
       childSession.finishTurn();
-      // The finish notices wait for the parent's turn to end instead of steering into it.
+      // The finish notice joins the parent's running turn, as any other agent's message does.
+      await vi.waitFor(() => expect(parentSession.steeredPrompts.length).toBeGreaterThan(0), {
+        timeout: 5000,
+      });
+      expect(parseAgentMessage(parentSession.steeredPrompts[0]!)).toMatchObject({
+        source: { kind: "agent-notification", agentId: child.id, event: "finished" },
+      });
+      expect(parentSession.prompts).toHaveLength(1);
+      const steered = parentSession.steeredPrompts.length;
+
+      // A parent whose own setting is to queue gets the next notice after its turn.
+      await manager.setLabels(parent.id, { "ypaseo.agent-send-behavior": "queue" });
+      await invokeToolWithParsedInput(tool, { agentId: child.id, prompt: "More work" });
+      await vi.waitFor(() => expect(childSession.prompts).toHaveLength(4));
+      childSession.finishTurn();
       await vi.waitFor(
         async () =>
           expect((await serverDeliveries.get(server)!.list(parent.id)).items).toHaveLength(1),
         { timeout: 5000 },
       );
-      expect(parentSession.steeredPrompts).toHaveLength(0);
-      expect(parentSession.prompts).toHaveLength(1);
+      expect(parentSession.steeredPrompts).toHaveLength(steered);
       parentSession.finishTurn();
       await vi.waitFor(() => expect(parentSession.prompts).toHaveLength(2), { timeout: 5000 });
       expect(parseAgentMessage(parentSession.prompts[1])).toMatchObject({
         source: { kind: "agent-notification", agentId: child.id, event: "finished" },
       });
-      expect(parentSession.steeredPrompts).toHaveLength(0);
     } finally {
       await removeAgentStateDir(manager, storage, workdir);
     }

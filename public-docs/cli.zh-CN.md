@@ -317,7 +317,7 @@ paseo send <id> --behavior queue "when you are done, update the changelog"
 
 默认排队；接收方必须立即看到的内容才用 steer。不加 `--behavior` 时，如果设置了 `$PASEO_SEND_BEHAVIOR`（`interrupt`、`steer` 或 `queue`；其他值会报错，不会发送任何内容），`paseo send` 就使用它。否则，由 Agent 发起的发送（设置了 `PASEO_AGENT_ID`）不指定行为，由守护进程按其 `agents.defaultSendBehavior` 设置处理（未设置时排队），由人发起的发送会引导。这些是 YPaseo 的默认值：上游 Paseo 会引导 Agent 的发送并中断人的发送，而在 Claude 执行工具调用期间到达的中断会让 Claude Code 告诉 Agent 它的工具调用被拒绝并停下来。明确的引导会立即加入正在进行的轮次。如果提供方无法引导，Agent 的引导会等轮次结束，人的引导会像客户端一样中断并替换正在进行的轮次。
 
-要改变某个守护进程上 Agent 不指定行为时的发送方式，在它的 `config.json` 中把 `agents.defaultSendBehavior` 设为 `queue`、`steer` 或 `interrupt`，例如 `paseo daemon config set agents.defaultSendBehavior steer --home ~/.paseo`，它会保存并重新加载正在运行的守护进程（手动编辑文件后，运行 `paseo daemon reload`）。该设置同时作用于通过 CLI 和 MCP `send_agent_prompt` 的 Agent 发送。明确的 `--behavior`、`$PASEO_SEND_BEHAVIOR` 或 MCP `activeTurnBehavior` 仍然优先，人的发送不受影响，完成通知和变更请求更新始终等接收方的轮次结束。其他值会让守护进程记录警告并排队。
+要改变某个守护进程上 Agent 不指定行为时的发送方式，在它的 `config.json` 中把 `agents.defaultSendBehavior` 设为 `queue`、`steer` 或 `interrupt`，例如 `paseo daemon config set agents.defaultSendBehavior steer --home ~/.paseo`，它会保存并重新加载正在运行的守护进程（手动编辑文件后，运行 `paseo daemon reload`）。该设置同时作用于通过 CLI 和 MCP `send_agent_prompt` 的 Agent 发送。明确的 `--behavior`、`$PASEO_SEND_BEHAVIOR` 或 MCP `activeTurnBehavior` 仍然优先，人的发送不受影响。完成通知也遵循该设置，变更请求更新则始终等接收方的轮次结束。其他值会让守护进程记录警告并排队。
 
 `--behavior queue` 不会打扰正在进行的轮次。主机会保存这条消息，等正在进行的轮次结束后（无论是完成、失败还是被停止）再把它作为单独的一轮启动。多条排队消息按发送顺序执行，每条一轮。如果 Agent 空闲，消息会立即开始。排队消息在主机重启后仍然保留，并显示在 `paseo inspect <id>` 中（`--json` 输出里的 `Queue`）。归档 Agent 会丢弃这些消息。不加 `--no-wait` 时，`paseo send` 会等到最后一条排队消息的轮次结束。
 

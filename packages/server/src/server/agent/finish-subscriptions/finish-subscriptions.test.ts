@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import type { AgentMessageBehavior } from "../agent-messages/guidance.js";
 import { formatAgentMessage, parseAgentMessage } from "../agent-messages/envelope.js";
 import {
   createAgentMessageDelivery,
@@ -145,12 +146,14 @@ async function scenario(
   const observation = new Observation();
   const delivery = new Delivery();
   let active = true;
+  let noticeBehavior: AgentMessageBehavior = "queue";
   const service = createFinishSubscriptions({
     store,
     messages: () => delivery,
     open: observation.open.bind(observation),
     pendingWork: observation.pendingWork.bind(observation),
     callerIsActive: async () => active,
+    noticeBehavior: async () => noticeBehavior,
     serverId: "origin",
     logger: createTestLogger(),
     retryDelayMs,
@@ -166,6 +169,9 @@ async function scenario(
     service,
     archive: () => {
       active = false;
+    },
+    deliverNoticesBy: (behavior: AgentMessageBehavior) => {
+      noticeBehavior = behavior;
     },
   };
 }
@@ -553,6 +559,7 @@ test("finish recovery protects callers before durable intent has loaded", async 
     open: s.observation.open.bind(s.observation),
     pendingWork: s.observation.pendingWork.bind(s.observation),
     callerIsActive: async () => true,
+    noticeBehavior: async () => "queue",
     serverId: "origin",
     logger: createTestLogger(),
   });
@@ -874,6 +881,7 @@ test("daemon-level agentMessages.withdraw cancels a pending FinishSubscription v
     store,
     messages: () => agentMessages,
     callerIsActive: async () => true,
+    noticeBehavior: async () => "queue",
     serverId: "server-1",
     logger: createTestLogger(),
     retryDelayMs: 1,
@@ -1073,13 +1081,17 @@ describe("suppressing redundant finished notices after an explicit child report"
   });
 
   // YPaseo fork: see YPASEO.md (Settled decisions, automatic notices).
-  test("finish notifications wait for the turn to end (activeTurnBehavior queue)", async () => {
-    const state = await scenario();
-    await state.service.register(intent);
-    await until(() => state.observation.waits.length === 1);
+  test.each(["queue", "steer", "interrupt"] as const)(
+    "a finish notice follows how the recipient takes agents' messages (%s)",
+    async (behavior) => {
+      const state = await scenario();
+      state.deliverNoticesBy(behavior);
+      await state.service.register(intent);
+      await until(() => state.observation.waits.length === 1);
 
-    state.observation.waits[0]!.result.resolve(outcome("idle", "child", "All tests passed"));
-    await until(() => state.delivery.prompts.length === 1);
-    expect(state.delivery.behaviors).toEqual(["queue"]);
-  });
+      state.observation.waits[0]!.result.resolve(outcome("idle", "child", "All tests passed"));
+      await until(() => state.delivery.prompts.length === 1);
+      expect(state.delivery.behaviors).toEqual([behavior]);
+    },
+  );
 });

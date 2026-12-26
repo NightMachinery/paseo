@@ -146,6 +146,7 @@ import {
 import { CheckoutDiffManager } from "./checkout-diff-manager.js";
 import { ScheduleService } from "./schedule/service.js";
 import { DaemonConfigStore, type MutableDaemonConfig } from "./daemon-config-store.js";
+import { resolveAgentSendBehavior } from "./ypaseo/send-default.js";
 import {
   resolveDaemonToolsFromConfigOptions,
   resolveDaemonToolsFromMutableConfig,
@@ -1621,6 +1622,13 @@ async function assemblePaseoDaemon({
       const record = await agentStorage.get(agentId);
       return record ? !record.archivedAt : Boolean(agentManager.getAgent(agentId));
     },
+    // YPaseo fork: see YPASEO.md (automatic notices).
+    noticeBehavior: async (agentId) =>
+      resolveAgentSendBehavior(
+        undefined,
+        () => daemonConfigStore.agentSendDefault(),
+        (agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))?.labels,
+      ),
     ...createFinishObservation({
       agentManager,
       agentStorage,

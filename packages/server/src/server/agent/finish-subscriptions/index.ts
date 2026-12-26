@@ -5,6 +5,7 @@ import type { Logger } from "pino";
 import type { WaitForFinishResult } from "@getpaseo/client/internal/daemon-client";
 import type { FinishObservationResult } from "./internal/observation-buffer.js";
 import type { AgentMessageDelivery } from "../agent-messages/index.js";
+import type { AgentMessageBehavior } from "../agent-messages/guidance.js";
 import { getParentAddressFromLabels } from "@getpaseo/protocol/agent-labels";
 import {
   formatFinishNotificationBody,
@@ -69,6 +70,8 @@ interface Dependencies extends FinishObservation {
   store: FinishSubscriptionStore;
   messages(): FinishMessages;
   callerIsActive(agentId: string): Promise<boolean>;
+  /** YPaseo fork: see YPASEO.md (automatic notices). How a finish notice reaches this caller. */
+  noticeBehavior(callerAgentId: string): Promise<AgentMessageBehavior>;
   serverId: string;
   logger: Logger;
   retryDelayMs?: number;
@@ -337,10 +340,10 @@ export function createFinishSubscriptions(deps: Dependencies): FinishSubscriptio
           title,
           event: finishNotificationEvents[reason],
         },
-        // YPaseo fork: see YPASEO.md (Settled decisions, automatic notices). A finish report waits
-        // for the recipient's turn to end; a child waiting on a permission prompt is blocked
-        // until it is answered, so that notice steers into the running turn.
-        activeTurnBehavior: request ? "steer" : "queue",
+        // YPaseo fork: see YPASEO.md (Settled decisions, automatic notices). A finish notice is
+        // delivered like any other agent's message to this recipient. A child waiting on a
+        // permission prompt is blocked until it is answered, so that notice always steers.
+        activeTurnBehavior: request ? "steer" : await deps.noticeBehavior(record.callerAgentId),
         unarchive: false,
       });
       const acknowledge = () => {

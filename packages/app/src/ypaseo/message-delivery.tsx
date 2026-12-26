@@ -180,6 +180,9 @@ function DeliverySheet({ serverId, agentId }: Target) {
     >
       <View style={styles.body}>
         <Text style={styles.heading}>Messages from agents</Text>
+        <Text style={styles.note}>
+          Covers the notice that an agent it started has finished, too.
+        </Text>
         {AGENT_SEND_BEHAVIORS.map((value) =>
           choice(
             "agents-" + value,

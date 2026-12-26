@@ -109,14 +109,16 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   Codex **Instant delivery** controls when a steer is read, including a person's.
   Its default follows `features.instant_interrupt` in Codex config.toml.
   An unset or invalid daemon default queues. An explicit
-  behaviour always wins, a person's sends are unchanged, and automatic notices
-  queue whatever it says. `paseo daemon reload` applies a change.
+  behaviour always wins, and a person's sends are unchanged.
+  `paseo daemon reload` applies a change.
 - **A person's send:** `paseo send` steers by default or follows
   `$PASEO_SEND_BEHAVIOR`; the app follows its Sending setting.
-- **Automatic notices** (finish notifications, change-request updates) wait
-  for the recipient's turn to end. The one exception (decided 2026-12-18): a
-  child's "needs permission" notice steers into the parent's running turn,
-  since the child is blocked until someone answers it.
+- **Automatic notices:** a finish notice is delivered like any other agent's
+  message: by the recipient's **Messages from agents** setting, then the daemon
+  default (decided 2026-12-26; until then it always waited for the turn to
+  end). A child's "needs permission" notice always steers (decided
+  2026-12-18), since the child is blocked until someone answers it.
+  Change-request updates still wait for the turn to end.
 - **Session mode:** a prompt's mode change and its turn start are one step,
   and a steer that carries a different mode is rejected. Upstream PR #11638.
 - **Editing:** plain Up in an empty composer edits the newest queued message,
@@ -556,13 +558,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   cannot stop the daemon); `DaemonConfigStore.agentSendDefault()` reads the last loaded or
   reloaded config, and the key is listed as reloadable (`daemon-config-store.ts`); the getter is
   passed to sessions (`websocket-server.ts`, used by `agentSenderBehavior` in `session.ts`) and
-  to the agent-scoped MCP tool (`bootstrap.ts`, `tools/paseo-tools.ts`). Finish notifications
-  and change-request updates keep their own `queue`. The published config schema
+  to the agent-scoped MCP tool (`bootstrap.ts`, `tools/paseo-tools.ts`). Finish notices resolve
+  the same way (`noticeBehavior` in `finish-subscriptions/index.ts`, wired in `bootstrap.ts`);
+  change-request updates keep their own `queue`. The published config schema
   (`packages/website/public/schemas/paseo.config.v1.json`) is regenerated. Docs:
   `public-docs/cli.md`, `cli.zh-CN.md`, `docs/agent-lifecycle.md`, `skills/paseo/SKILL.md`, the
   `--behavior` and MCP help. Tests `ypaseo/send-default.test.ts`, `daemon-config-store.test.ts`,
-  `session.test.ts`, `mcp-server.test.ts` (with `steer` set, a finish notice still waits for the
-  recipient's turn). Permanent while this fork exists.
+  `session.test.ts`, `finish-subscriptions.test.ts`, `mcp-server.test.ts` (a finish notice steers,
+  or waits when the recipient's own setting is `queue`). Permanent while this fork exists.
 - **Requests to an unloaded agent do not wait for its history replay.** Upstream
   PR #10140 (branch `unloaded-agent-requests`), part of issue #8314.
   Upstream #10369 in v0.17.2 replaces the fork's transcript reader with
