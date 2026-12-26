@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 4 (2026-12-26, Paseo 0.19.2)
+
+- Codex agents run the Paseo tools that only read without an approval check.
+- Only the daemon changed; the apps stay at Y 3.
+
 ## Y 3 (2026-12-26, Paseo 0.19.2)
 
 - Programs can offer workspaces to start in the New workspace project list ([workspace starters](docs/ypaseo-workspace-starters.md)). `SPC n s` lists them.
