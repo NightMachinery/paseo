@@ -27,6 +27,11 @@ import { isRecognizedLink, markdownLinkSource } from "./source";
 import { PENDING_MARKDOWN_LINK } from "./streaming";
 import { MarkdownStreamingContext } from "./streaming-context";
 import { WebBlockquote } from "./quote-block.web";
+// YPaseo fork: see YPASEO.md (play buttons and word cards).
+import { parseGlossFence } from "@/ypaseo/speech/gloss";
+import { GlossCard } from "@/ypaseo/speech/gloss-card";
+import { isSayUrl, parseSayUrl } from "@/ypaseo/speech/say-link";
+import { SayLink } from "@/ypaseo/speech/say-button.web";
 
 const ThemedCodeBlock = withUnistyles(HighlightedCodeBlock);
 const codeStyle = (theme: Theme) => ({
@@ -39,6 +44,8 @@ const codeStyle = (theme: Theme) => ({
 });
 function WebCodeBlock({ code, language }: CodeBlockRendererProps) {
   if (language?.toLowerCase() === "mermaid") return <MermaidFence code={code} />;
+  const gloss = parseGlossFence(language);
+  if (gloss) return <GlossCard code={code} {...gloss} />;
   return <ThemedCodeBlock code={code} language={language} uniProps={codeStyle} />;
 }
 
@@ -60,6 +67,10 @@ function WebLink(props: LinkRendererProps) {
   const streaming = useContext(MarkdownStreamingContext);
   if (streaming && props.link.url === PENDING_MARKDOWN_LINK) {
     return <PendingWebLink anchorProps={props.anchorProps}>{props.children}</PendingWebLink>;
+  }
+  if (isSayUrl(props.link.url)) {
+    const say = parseSayUrl(props.link.url);
+    return say ? <SayLink language={say.language}>{props.children}</SayLink> : props.children;
   }
   return <InteractiveWebLink {...props} />;
 }

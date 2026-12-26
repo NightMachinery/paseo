@@ -1,0 +1,183 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { ToastApiProvider } from "@/contexts/toast-api-context";
+import type { ToastApi } from "@/components/toast-host";
+import { MarkdownRenderer } from "@/components/markdown/renderer";
+import { preloadMarkdownParser } from "react-native-enriched-markdown";
+import { createElementClipboardContent } from "@/assistant-selection-copy/content.web";
+
+interface Command {
+  command: string;
+  args?: Record<string, unknown>;
+}
+
+let root: Root;
+let container: HTMLDivElement;
+let commands: Command[];
+let finish: ((outcome: string) => void) | null;
+let errors: unknown[];
+
+beforeEach(async () => {
+  commands = [];
+  errors = [];
+  finish = null;
+  // The desktop bridge on a Mac, without the sound.
+  Object.assign(window, {
+    paseoDesktop: {
+      platform: "darwin",
+      invoke: (command: string, args?: Record<string, unknown>) => {
+        commands.push({ command, args });
+        if (command !== "ypaseo_speak") return Promise.resolve();
+        return new Promise((resolve) => (finish = resolve));
+      },
+    },
+  });
+  await preloadMarkdownParser();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => finish?.("stopped"));
+  act(() => root.unmount());
+  container.remove();
+  Reflect.deleteProperty(window, "paseoDesktop");
+});
+
+const toast = { error: (message: unknown) => errors.push(message) } as unknown as ToastApi;
+
+function render(node: ReactNode) {
+  act(() =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastApiProvider api={toast}>{node}</ToastApiProvider>
+      </QueryClientProvider>,
+    ),
+  );
+}
+
+const all = (testId: string) =>
+  Array.from(container.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`));
+const spoken = () =>
+  commands.filter(({ command }) => command === "ypaseo_speak").map((c) => c.args);
+const click = (element: HTMLElement | undefined, init?: MouseEventInit) =>
+  act(() => void element!.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init })));
+
+it("speaks the label of a say link in prose, bold, a list and a table", async () => {
+  render(
+    <MarkdownRenderer
+      text={[
+        "He says **[„Guten Morgen!“](say:de)** to all.",
+        "",
+        "- [Bis **bald**](say:de-DE)",
+        "",
+        "| a | b |",
+        "|---|---|",
+        "| [Hola](say:es) | [not a language](say:?) |",
+      ].join("\n")}
+    />,
+  );
+  const buttons = all("say-link-button");
+  expect(buttons).toHaveLength(3);
+  expect(spoken()).toEqual([]);
+  for (const button of buttons) click(button);
+  expect(spoken()).toEqual([
+    { text: "Guten Morgen!", language: "de", speed: "slow" },
+    { text: "Bis bald", language: "de-DE", speed: "slow" },
+    { text: "Hola", language: "es", speed: "slow" },
+  ]);
+  expect(container.textContent).toContain("not a language");
+  expect(container.querySelector("a")).toBeNull();
+});
+
+it("stops on a second press and plays at natural speed on Shift or a right click", () => {
+  render(<MarkdownRenderer text="[Danke](say:de)" />);
+  const button = () => all("say-link-button")[0]!;
+  click(button());
+  expect(button().getAttribute("aria-label")).toBe("Stop");
+  click(button());
+  expect(commands.at(-1)?.command).toBe("ypaseo_stop_speaking");
+  expect(button().getAttribute("aria-label")).toBe("Play slowly");
+  click(button(), { shiftKey: true });
+  expect(spoken().at(-1)).toMatchObject({ speed: "natural" });
+  click(button());
+  expect(commands.at(-1)?.command).toBe("ypaseo_stop_speaking");
+  act(
+    () =>
+      void button().dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      ),
+  );
+  expect(spoken().at(-1)).toMatchObject({ speed: "natural" });
+});
+
+it("says when there is no voice for the language", async () => {
+  render(<MarkdownRenderer text="[Saluton](say:eo)" />);
+  click(all("say-link-button")[0]);
+  await act(async () => finish!("no-voice"));
+  expect(errors).toEqual(["This device has no voice for “eo”"]);
+});
+
+const GLOSS = "Guten | Morgen!\nˈɡuːtn̩ | ˈmɔʁɡn̩\ngood | morning\n= A greeting.";
+const card = (mode = "") => `\`\`\`gloss-de${mode}\n${GLOSS}\n\`\`\``;
+
+it("shows a gloss in order and speaks the sentence or one word", () => {
+  render(<MarkdownRenderer text={card()} />);
+  expect(all("gloss-card")[0]!.innerText.replace(/\s+/g, " ").trim()).toBe(
+    "1× Guten Morgen! [ˈɡuːtn̩ ˈmɔʁɡn̩] A greeting. Guten ˈɡuːtn̩ good Morgen! ˈmɔʁɡn̩ morning",
+  );
+  click(all("gloss-play-slow")[0]);
+  click(all("gloss-play-natural")[0]);
+  click(all("gloss-word")[1]);
+  expect(spoken()).toEqual([
+    { text: "Guten Morgen!", language: "de", speed: "slow" },
+    { text: "Guten Morgen!", language: "de", speed: "natural" },
+    { text: "Morgen", language: "de", speed: "slow" },
+  ]);
+  expect(createElementClipboardContent(container)?.plainText).toBe(
+    "Guten Morgen!\n\n[ˈɡuːtn̩ ˈmɔʁɡn̩]\n\nA greeting.",
+  );
+});
+
+it("keeps a hidden gloss out of the page until it is asked for, and remembers that", () => {
+  render(<MarkdownRenderer text={card("-hidden")} />);
+  for (const secret of ["Guten", "ˈɡuːtn̩", "greeting", "morning"])
+    expect(container.innerHTML).not.toContain(secret);
+  click(all("gloss-play-slow")[0]);
+  expect(spoken()).toHaveLength(1);
+  click(all("gloss-reveal")[0]);
+  expect(container.textContent).toContain("A greeting.");
+  render(null);
+  render(<MarkdownRenderer text={card("-hidden")} />);
+  expect(container.textContent).toContain("A greeting.");
+  click(all("gloss-reveal")[0]);
+  expect(container.innerHTML).not.toContain("Guten");
+});
+
+it("keeps back only what a quiz asks, and gives away one word at a time", () => {
+  render(<MarkdownRenderer text={card("-quiz")} />);
+  expect(container.textContent).toContain("Guten Morgen!");
+  for (const secret of ["greeting", "good", "morning"])
+    expect(container.innerHTML).not.toContain(secret);
+  click(all("gloss-word")[1]);
+  expect(container.textContent).toContain("morning");
+  expect(container.innerHTML).not.toContain("good");
+  click(all("gloss-reveal")[0]);
+  expect(container.textContent).toContain("A greeting.");
+});
+
+it("does not render a finished card again while another part of the message changes", () => {
+  const seen = () => all("gloss-word")[0]!;
+  render(<MarkdownRenderer streaming text={`${card()}\n\nMore`} />);
+  const before = seen();
+  const mutations = new MutationObserver(() => {});
+  mutations.observe(all("gloss-card")[0]!, { subtree: true, childList: true, attributes: true });
+  for (const more of ["More te", "More text", "More text.\n\nAnd more"])
+    render(<MarkdownRenderer streaming text={`${card()}\n\n${more}`} />);
+  expect(seen()).toBe(before);
+  expect(mutations.takeRecords()).toEqual([]);
+  mutations.disconnect();
+});

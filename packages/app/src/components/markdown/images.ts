@@ -55,6 +55,7 @@ export function useMarkdownSource(
     () =>
       prepareMarkdownSource(text, workspaceRoot, {
         supportsSvg: isWeb,
+        sayLabelInUrl: !isWeb, // YPaseo fork: see YPASEO.md.
         commandNames,
         forgeReferencePattern,
         destinations,

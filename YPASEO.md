@@ -142,6 +142,19 @@ and run the upstream merge automatically are kept outside this repository.
 
 Each entry: what it is, where it lives, upstream link, when to drop it.
 
+- **Text that can be heard.** [Play buttons and word cards](docs/ypaseo-speech.md): a
+  `[text](say:de)` link gets a speaker, and a `gloss-de` code block becomes a card with a
+  sentence, its pronunciation, its translation and one pressable box per word. The Mac desktop app
+  speaks with macOS's own voices through a helper process.
+  Code: `packages/app/src/ypaseo/speech/`, `packages/desktop/src/ypaseo-speech.ts` and
+  `packages/app/src/ypaseo/evil/commands/speech.web.ts`. Upstream lines touched, all under
+  `packages/app/src/components/markdown/`: `renderers.web.tsx` (the two web renderers),
+  `renderer.tsx` (`GlossSegment`, `useNativeSayLinks`), `fence/mermaid/segments.ts` (the split also
+  takes gloss blocks), `source.ts` and `images.ts` (`sayLabelInUrl`: native link events carry only
+  the URL, so the label travels in it); also `utils/rich-clipboard.ts` (`withoutSayLinks`),
+  `test-stubs/lucide-react-native.ts` (`Volume2`) and the handler registration in
+  `packages/desktop/src/daemon/daemon-manager.ts`. Fork only; upstream not asked.
+  Drop when upstream can speak a chosen part of a reply.
 - **Preview and undo a rewind.** [Usage and recovery](docs/ypaseo-rewind-undo.md).
   The timeline stores the original session handle with each restorable
   retirement. The app and CLI use the daemon's preview and undo operations.

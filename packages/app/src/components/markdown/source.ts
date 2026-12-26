@@ -8,6 +8,7 @@ import type { AssistantFileLinkSource } from "@/assistant-file-links";
 import { decodeString } from "micromark-util-decode-string";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Link, Nodes, Paragraph, PhrasingContent, Root } from "mdast";
+import { nativeSayLinkEnd } from "@/ypaseo/speech/say-link"; // YPaseo fork: see YPASEO.md.
 
 // Keep this regex in the syntax shared by JavaScript, ICU and java.util.regex.
 // The Unicode flag makes Metro expand it to escapes rejected by native engines.
@@ -186,6 +187,8 @@ export function prepareMarkdownSource(
      *   nothing is recognized as a local file path.
      */
     destinations?: MarkdownDestinations;
+    /** YPaseo fork: put the label of a `say:` link into its URL, all a native link press reports. */
+    sayLabelInUrl?: boolean;
   } = {},
 ) {
   source = normalizeMarkdownHtml(source);
@@ -210,7 +213,9 @@ export function prepareMarkdownSource(
         options.forgeReferencePattern,
       );
   const edits: { start: number; end: number; text: string }[] = [];
+  const adaptSayLinks = options.sayLabelInUrl === true && /say:/i.test(source);
   if (
+    !adaptSayLinks &&
     !source.includes("![") &&
     !source.includes("||") &&
     !source.includes("&") &&
@@ -309,6 +314,13 @@ export function prepareMarkdownSource(
     edits.push({ start, end: labelStart, text: "" });
     edits.push({ start: labelEnd, end, text: "" });
   }
+  function adaptLink(node: Link, start: number, end: number) {
+    const say = adaptSayLinks ? nativeSayLinkEnd(node) : null;
+    if (say) edits.push({ start: say.labelEnd, end, text: say.text });
+    const title = workspaceHoverTitle(node, source.slice(start, end), workspaceRoot);
+    if (title !== null)
+      edits.push({ start: end - 1, end: end - 1, text: ` ${JSON.stringify(title)}` });
+  }
   function visit(node: Nodes, previous?: Nodes) {
     const position = node.position;
     if (position?.start.offset !== undefined && position.end.offset !== undefined) {
@@ -331,9 +343,7 @@ export function prepareMarkdownSource(
       if (httpsOnly) {
         dropUnsafeDestination(node, start, end);
       } else if (node.type === "link") {
-        const title = workspaceHoverTitle(node, source.slice(start, end), workspaceRoot);
-        if (title !== null)
-          edits.push({ start: end - 1, end: end - 1, text: ` ${JSON.stringify(title)}` });
+        adaptLink(node, start, end);
       }
       if (node.type === "tableRow") {
         // MD4C's always-enabled spoiler extension otherwise consumes adjacent cell

@@ -1,22 +1,31 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Definition, RootContent } from "mdast";
+import { parseGlossFence } from "@/ypaseo/speech/gloss"; // YPaseo fork: see YPASEO.md.
 
-interface Segment {
-  kind: "markdown" | "mermaid";
+export interface Segment {
+  kind: "markdown" | "mermaid" | "gloss";
   id: string;
   source: string;
+  /** The fence of a gloss block. */
+  fence?: string;
 }
 
-/** Native enriched-markdown has no fenced-block override. Only diagrams leave its engine. */
+function fenceKind(language: string | null | undefined): "mermaid" | "gloss" | null {
+  if (language?.toLowerCase() === "mermaid") return "mermaid";
+  return parseGlossFence(language) ? "gloss" : null;
+}
+
+/** Native enriched-markdown has no fenced-block override. Only diagrams and glosses leave its engine. */
 export function splitMermaidFences(markdown: string): Segment[] {
-  if (!/mermaid/i.test(markdown)) return [{ kind: "markdown", id: "0", source: markdown }];
+  if (!/mermaid|gloss-/i.test(markdown)) return [{ kind: "markdown", id: "0", source: markdown }];
   const segments: Segment[] = [];
   const definitions = new Map<string, Definition>();
   let cursor = 0;
   function visit(node: RootContent): void {
     if (node.type === "definition" && !definitions.has(node.identifier))
       definitions.set(node.identifier, node);
-    if (node.type === "code" && node.lang?.toLowerCase() === "mermaid" && node.position) {
+    const kind = node.type === "code" ? fenceKind(node.lang) : null;
+    if (kind && node.type === "code" && node.position) {
       const start = node.position.start.offset!;
       const end = node.position.end.offset!;
       if (start > cursor)
@@ -25,7 +34,12 @@ export function splitMermaidFences(markdown: string): Segment[] {
           id: String(segments.length),
           source: markdown.slice(cursor, start),
         });
-      segments.push({ kind: "mermaid", id: String(segments.length), source: node.value });
+      segments.push({
+        kind,
+        id: String(segments.length),
+        source: node.value,
+        ...(kind === "gloss" ? { fence: node.lang! } : {}),
+      });
       cursor = end;
     } else if ("children" in node) node.children.forEach(visit);
   }
@@ -39,7 +53,7 @@ export function splitMermaidFences(markdown: string): Segment[] {
     });
   // Prepend the document's first definitions after splitting, so fragment-local
   // duplicates cannot override them. Original source slices and fence offsets stay intact.
-  if (segments.some((segment) => segment.kind === "mermaid")) {
+  if (segments.some((segment) => segment.kind !== "markdown")) {
     const referenceSource = [...definitions.values()]
       .map((node) => {
         const label = node.identifier.replace(/[\\[\]]/g, "\\$&");

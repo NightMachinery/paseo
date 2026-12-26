@@ -160,3 +160,4 @@ export const Laptop = StubIcon;
 export const Network = StubIcon;
 export const PcCase = StubIcon;
 export const Waypoints = StubIcon;
+export const Volume2 = StubIcon;

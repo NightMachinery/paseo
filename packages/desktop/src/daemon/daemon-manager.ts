@@ -47,6 +47,7 @@ import type { DesktopSettings } from "../settings/desktop-settings.js";
 import { createDeskNodesCommandHandlers } from "../ypaseo-desk-nodes.js";
 import { createOpenTranscriptCommandHandlers } from "../ypaseo-open-transcript.js";
 import { createEvilKeymapFileCommandHandlers } from "../ypaseo-evil-keymap-file.js";
+import { createSpeechCommandHandlers } from "../ypaseo-speech.js";
 import { getDesktopSettingsStore } from "../settings/desktop-settings-electron.js";
 import { isRunningUnderARM64Translation } from "../system/arm64-translation.js";
 import { describeSandbox } from "../diagnostics/sandbox.js";
@@ -591,6 +592,7 @@ export function createDaemonCommandHandlers(options?: {
     ...createOpenTranscriptCommandHandlers(), // YPaseo fork: see YPASEO.md.
     ...createEvilKeymapFileCommandHandlers(), // YPaseo fork: see YPASEO.md.
     ...createDeskNodesCommandHandlers(), // YPaseo fork: see YPASEO.md.
+    ...createSpeechCommandHandlers(), // YPaseo fork: see YPASEO.md.
   };
 }
 

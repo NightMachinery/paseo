@@ -1,0 +1,134 @@
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import type { ChildProcess } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import {
+  createSpeaker,
+  createSpeechCommandHandlers,
+  MAX_SPOKEN_LENGTH,
+  parseSpeechRequest,
+} from "./ypaseo-speech.js";
+
+class FakeHelper extends EventEmitter {
+  stdin = new PassThrough();
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  commands(): Record<string, unknown>[] {
+    const written = this.stdin.read()?.toString() ?? "";
+    return written
+      .split("\n")
+      .filter(Boolean)
+      .map((line: string) => JSON.parse(line));
+  }
+  async print(event: Record<string, unknown>) {
+    this.stdout.write(`${JSON.stringify(event)}\n`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+function fakeMac(idleMs?: number) {
+  const helpers: FakeHelper[] = [];
+  const speaker = createSpeaker({
+    platform: "darwin",
+    idleMs,
+    start: () => {
+      const helper = new FakeHelper();
+      helpers.push(helper);
+      return helper as unknown as ChildProcess;
+    },
+  });
+  return { helpers, speaker };
+}
+
+const hello = { text: "Guten Morgen", language: "de", speed: "slow" } as const;
+
+describe("parseSpeechRequest", () => {
+  it("speaks slowly unless natural speed is asked for", () => {
+    expect(parseSpeechRequest({ text: " Hola ", language: "es-MX" })).toEqual({
+      text: "Hola",
+      language: "es-MX",
+      speed: "slow",
+    });
+    expect(parseSpeechRequest({ ...hello, speed: "natural" }).speed).toBe("natural");
+  });
+
+  it.each([
+    ["no text", { text: " ", language: "de" }],
+    ["an option in place of a language", { text: "Hallo", language: "-e" }],
+    ["shell characters in the language", { text: "Hallo", language: "de;ls" }],
+    ["a text that is too long", { text: "a".repeat(MAX_SPOKEN_LENGTH + 1), language: "de" }],
+    ["no arguments", undefined],
+  ])("rejects %s", (_name, args) => {
+    expect(() => parseSpeechRequest(args)).toThrow();
+  });
+});
+
+describe("createSpeaker", () => {
+  it("keeps one helper for every press", async () => {
+    const { helpers, speaker } = fakeMac();
+    const first = speaker.speak(hello);
+    expect(helpers[0]!.commands()).toEqual([
+      { id: 1, text: "Guten Morgen", language: "de", rate: 0.1 },
+    ]);
+    await helpers[0]!.print({ id: 1, event: "start" });
+    await helpers[0]!.print({ id: 1, event: "done" });
+    await expect(first).resolves.toBe("done");
+
+    const second = speaker.speak({ ...hello, speed: "natural" });
+    expect(helpers[0]!.commands()).toMatchObject([{ id: 2, rate: 0.5 }]);
+    await helpers[0]!.print({ id: 2, event: "no-voice" });
+    await expect(second).resolves.toBe("no-voice");
+    expect(helpers).toHaveLength(1);
+  });
+
+  it("stops the first text when another starts, and ignores its late events", async () => {
+    const { helpers, speaker } = fakeMac();
+    const first = speaker.speak(hello);
+    const second = speaker.speak({ ...hello, text: "Danke" });
+    await expect(first).resolves.toBe("stopped");
+    await helpers[0]!.print({ id: 1, event: "stopped" });
+    speaker.stop();
+    await expect(second).resolves.toBe("stopped");
+    expect(helpers[0]!.commands().at(-1)).toEqual({ stop: true });
+  });
+
+  it("reports a helper that died, and starts a new one", async () => {
+    const { helpers, speaker } = fakeMac();
+    const failed = speaker.speak(hello);
+    helpers[0]!.stderr.write("execution error: boom\nmore");
+    await new Promise((resolve) => setImmediate(resolve));
+    helpers[0]!.emit("close", 1);
+    await expect(failed).rejects.toThrow("execution error: boom");
+    void speaker.speak(hello);
+    expect(helpers).toHaveLength(2);
+  });
+
+  it("lets an unused helper go by closing its input", async () => {
+    const { helpers, speaker } = fakeMac(5);
+    speaker.prepare("de");
+    expect(helpers[0]!.commands()).toEqual([{ prepare: "de" }]);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(helpers[0]!.stdin.writableEnded).toBe(true);
+    void speaker.speak(hello);
+    expect(helpers).toHaveLength(2);
+  });
+
+  it("leaves speaking to the renderer off macOS", async () => {
+    const speaker = createSpeaker({
+      platform: "linux",
+      start: () => {
+        throw new Error("must not start");
+      },
+    });
+    speaker.prepare("de");
+    await expect(speaker.speak(hello)).resolves.toBe("unsupported");
+  });
+});
+
+it("registers its commands", () => {
+  expect(Object.keys(createSpeechCommandHandlers())).toEqual([
+    "ypaseo_speak",
+    "ypaseo_stop_speaking",
+    "ypaseo_prepare_speech",
+  ]);
+});

@@ -1,4 +1,5 @@
 import { createAssistantMarkdownParser } from "./assistant-markdown-parser";
+import { withoutSayLinks } from "@/ypaseo/speech/say-link"; // YPaseo fork: see YPASEO.md.
 
 const markdownRenderer = createAssistantMarkdownParser();
 // Disable linkify for selection HTML so text from unwrapped links stays unlinked.
@@ -29,6 +30,7 @@ export interface MarkdownClipboardEnvironment {
 }
 
 export function createMarkdownClipboardContent(markdown: string): MarkdownClipboardContent {
+  markdown = withoutSayLinks(markdown);
   return {
     plainText: markdown,
     html: `<meta charset="utf-8">${markdownRenderer.render(markdown)}`,

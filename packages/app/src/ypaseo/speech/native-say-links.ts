@@ -1,0 +1,38 @@
+// YPaseo fork: see YPASEO.md. Presses on `say:` links in the native text view, which reports only the
+// URL. Pressing speaks slowly, and a long press at natural speed. Web links have their own button.
+import { useMemo } from "react";
+import type { LinkPressEvent } from "react-native-enriched-markdown";
+import { isWeb } from "@/constants/platform";
+import { useStableEvent } from "@/hooks/use-stable-event";
+import { useToast } from "@/contexts/toast-api-context";
+import { parseSayUrl, isSayUrl } from "./say-link";
+import { speakWithToast } from "./use-speech";
+import type { SpeechSpeed } from "./types";
+
+type LongPress = (event: { url: string }) => void;
+
+export function useNativeSayLinks(
+  onLinkPress: ((event: LinkPressEvent) => void) | undefined,
+  onLinkLongPress: LongPress | undefined,
+) {
+  const toast = useToast();
+  /** True when the link was a `say:` link, spoken or not. */
+  const say = (url: string, speed: SpeechSpeed): boolean => {
+    if (!isSayUrl(url)) return false;
+    const link = parseSayUrl(url);
+    if (link?.label) {
+      void speakWithToast({ text: link.label, language: link.language, speed }, toast);
+    }
+    return true;
+  };
+  const press = useStableEvent((event: LinkPressEvent) => {
+    if (!say(event.url, "slow")) onLinkPress?.(event);
+  });
+  const longPress = useStableEvent((event: { url: string }) => {
+    if (!say(event.url, "natural")) onLinkLongPress?.(event);
+  });
+  return useMemo(
+    () => (isWeb ? null : { onLinkPress: press, onLinkLongPress: longPress }),
+    [press, longPress],
+  );
+}

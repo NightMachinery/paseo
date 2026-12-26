@@ -29,7 +29,10 @@ import {
 import { MarkdownStreamingContext } from "./streaming-context";
 import { useMarkdownSource, type MarkdownImageContext } from "./images";
 
-import { MermaidFence, splitMermaidFences } from "./fence/mermaid";
+import { MermaidFence, splitMermaidFences, type Segment } from "./fence/mermaid";
+// YPaseo fork: see YPASEO.md (play buttons and word cards).
+import { GlossSegment } from "@/ypaseo/speech/gloss-card";
+import { useNativeSayLinks } from "@/ypaseo/speech/native-say-links";
 
 export type { MarkdownDestinations };
 export type MarkdownSoftBreaks = "break" | "join";
@@ -145,7 +148,8 @@ type ReadMarkdownLink =
 /** The text view, with the long press its menu needs on native. */
 function MarkdownText(props: ComponentProps<typeof ThemedMarkdown> & { markdown: string }) {
   const longPress = useLinkMenuLongPress(props.markdown);
-  return <ThemedMarkdown {...props} {...longPress} />;
+  const sayLinks = useNativeSayLinks(props.onLinkPress, longPress?.onLinkLongPress);
+  return <ThemedMarkdown {...props} {...longPress} {...sayLinks} />;
 }
 
 function resolveHostImageContext(
@@ -247,7 +251,7 @@ const MarkdownPart = memo(function MarkdownPart({
     if (url !== PENDING_MARKDOWN_IMAGE) setImage({ type: "uri", uri: url });
   });
   const closeImage = useStableEvent(() => setImage(null));
-  const segments = useMemo(
+  const segments = useMemo<Segment[]>(
     () =>
       isWeb ? [{ kind: "markdown", id: "0", source: markdown }] : splitMermaidFences(markdown),
     [markdown],
@@ -256,12 +260,15 @@ const MarkdownPart = memo(function MarkdownPart({
     <MarkdownStreamingContext.Provider value={streaming}>
       <LinkMenu describeLink={describeLink}>
         <MarkdownBlockStack imageSources={imageSources}>
-          {segments.map((segment) =>
-            segment.kind === "mermaid" ? (
-              <MermaidFence key={`${segment.kind}:${segment.id}`} code={segment.source} />
+          {segments.map((segment) => {
+            const key = `${segment.kind}:${segment.id}`;
+            if (segment.kind === "gloss")
+              return <GlossSegment key={key} code={segment.source} language={segment.fence} />;
+            return segment.kind === "mermaid" ? (
+              <MermaidFence key={key} code={segment.source} />
             ) : (
               <MarkdownText
-                key={`${segment.kind}:${segment.id}`}
+                key={key}
                 markdown={segment.source}
                 uniProps={pickMarkdownStyle(compact, muted)}
                 flavor="github"
@@ -277,8 +284,8 @@ const MarkdownPart = memo(function MarkdownPart({
                 onImagePress={pressImage}
                 renderers={isWeb ? WEB_RENDERERS : undefined}
               />
-            ),
-          )}
+            );
+          })}
         </MarkdownBlockStack>
       </LinkMenu>
       {image ? <AttachmentLightbox source={image} onClose={closeImage} /> : null}
