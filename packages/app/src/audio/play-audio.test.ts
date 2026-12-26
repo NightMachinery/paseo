@@ -103,12 +103,18 @@ function filePlayer() {
   let listener: (status: FilePlaybackStatus) => void = () => {};
   let removed = false;
   let started = false;
+  const calls: string[] = [];
   const player: FilePlayer = {
     play() {
       started = true;
+      calls.push("play");
+    },
+    pause() {
+      calls.push("pause");
     },
     remove() {
       removed = true;
+      calls.push("remove");
     },
     addListener(_event, callback) {
       listener = callback;
@@ -131,6 +137,7 @@ function filePlayer() {
       }),
     removed: () => removed,
     started: () => started,
+    calls,
   };
 }
 
@@ -158,6 +165,15 @@ test("native cancellation releases playback and settles the caller", async () =>
   owner.abort(new Error("Plugin unloaded"));
   await expect(promise).rejects.toThrow("Playback stopped");
   expect(h.removed()).toBe(true);
+});
+
+test("a stopped sound is silenced before its player is let go", async () => {
+  const h = filePlayer();
+  const owner = new AbortController();
+  const promise = playFile(h.player, owner.signal);
+  owner.abort();
+  await expect(promise).rejects.toThrow("Playback stopped");
+  expect(h.calls).toEqual(["play", "pause", "remove"]);
 });
 
 test.each(["audio/pcm;rate=16000;bits=16", "AUDIO/PCM; rate=16000"])(

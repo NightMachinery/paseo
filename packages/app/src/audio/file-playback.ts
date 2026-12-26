@@ -7,6 +7,7 @@ export interface FilePlaybackStatus {
 
 export interface FilePlayer {
   play(): void;
+  pause(): void;
   remove(): void;
   addListener(
     event: "playbackStatusUpdate",
@@ -27,7 +28,13 @@ export function playFile(player: FilePlayer, signal: AbortSignal): Promise<numbe
       clearTimeout(timeout);
       signal.removeEventListener("abort", abort);
       subscription.remove();
-      player.remove();
+      // YPASEO: expo-audio's remove() only forgets the player. The sound itself
+      // goes on until the player is garbage collected, so silence it first.
+      try {
+        player.pause();
+      } finally {
+        player.remove();
+      }
       if (error) reject(error);
       else resolve(duration);
     };

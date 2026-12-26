@@ -158,7 +158,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/desktop/src/daemon/daemon-manager.ts`. For the host, the usual lines of a request:
   `messages.ts`, `daemon-client-core.ts`, `session.ts`, `websocket-server.ts` and
   `operation-permissions.ts`; and `playEncodedAudio` in `packages/app/src/audio/audio-engine.native.ts`
-  is exported. Fork only; upstream not asked.
+  is exported. `packages/app/src/audio/file-playback.ts` pauses a player before letting it go:
+  `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
+  (plugin audio), not reported yet. Fork only; upstream not asked.
   Drop when upstream can speak a chosen part of a reply.
 - **Preview and undo a rewind.** [Usage and recovery](docs/ypaseo-rewind-undo.md).
   The timeline stores the original session handle with each restorable

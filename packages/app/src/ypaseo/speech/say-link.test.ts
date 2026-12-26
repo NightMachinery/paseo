@@ -50,14 +50,14 @@ describe("a say link for the native text view", () => {
 
   it("carries its spoken label in the URL", () => {
     expect(adapt("- [„Guten **Morgen**“](say:de)")).toBe(
-      "- [„Guten **Morgen**“ 🔊](say:de?Guten%20Morgen)",
+      "- [„Guten **Morgen**“\u00a0🔊](say:de?Guten%20Morgen)",
     );
   });
 
   it("works in a table and beside other links", () => {
     expect(
       adapt("| a | b |\n|---|---|\n| [Hola (tú)](say:es) | [x](https://example.com) |"),
-    ).toContain("| [Hola (tú) 🔊](say:es?Hola%20%28t%C3%BA%29) | [x](https://example.com) |");
+    ).toContain("| [Hola (tú)\u00a0🔊](say:es?Hola%20%28t%C3%BA%29) | [x](https://example.com) |");
   });
 
   it("tells what can be heard in it", () => {

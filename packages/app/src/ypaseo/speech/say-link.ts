@@ -58,7 +58,8 @@ export function nativeSayLinkEnd(node: Link): { labelEnd: number; text: string }
   const label = spokenText(textOf(node));
   if (!say || labelEnd === undefined || !label) return null;
   const encoded = encodeURIComponent(label).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29"));
-  return { labelEnd, text: ` 🔊](${SAY_SCHEME}${say.language}?${encoded})` };
+  // The space does not break, so the mark stays with the label's last word.
+  return { labelEnd, text: `\u00a0🔊](${SAY_SCHEME}${say.language}?${encoded})` };
 }
 
 /** What the links that {@link nativeSayLinkEnd} rewrote will speak. */
