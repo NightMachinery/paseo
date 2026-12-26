@@ -8,6 +8,7 @@ import type {
 import { addModelVisibleStructuredContent } from "./tools/paseo-tool-serialization.js";
 import { createPaseoToolCatalog, type PaseoToolHostDependencies } from "./tools/paseo-tools.js";
 import type { PaseoToolResult } from "./tools/types.js";
+import { readOnlyAnnotations } from "../../ypaseo/read-only-tools.js";
 
 export type AgentMcpServerOptions = PaseoToolHostDependencies;
 
@@ -45,6 +46,7 @@ export async function createAgentMcpServer(options: AgentMcpServerOptions): Prom
         // runtime, but the two entry points carry distinct type identities, so a
         // single narrowing cast is required at this boundary.
         inputSchema: tool.inputSchema as StandardSchemaWithJSON,
+        ...readOnlyAnnotations(tool), // YPaseo fork: see YPASEO.md (read-only tools).
       },
       async (args: unknown, context?: McpToolContext) =>
         toMcpToolResult(

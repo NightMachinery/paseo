@@ -210,6 +210,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   inside the same open sheet, because two sheets that swap close each other; `keepOpenOnSelect` may
   depend on the option). Browser test `packages/app/e2e/browser/ypaseo-workspace-starters.spec.ts`.
   Fork only; upstream not asked. Drop when upstream lets programs offer workspaces.
+- **Read-only tools.** The MCP server marks the agent tools that change nothing as `readOnlyHint`,
+  so Codex runs them without its approval check (one check took 27 s). The list and what is left
+  out of it, with the reasons, is `packages/server/src/ypaseo/read-only-tools.ts`; test in
+  `agent/tools/tool-registry.test.ts`. After a merge that changes a listed tool, read what it calls
+  again. Upstream line touched: `agent/mcp-server.ts`. Fork only; upstream not asked. Drop when
+  upstream marks its tools.
 - **Preview and undo a rewind.** [Usage and recovery](docs/ypaseo-rewind-undo.md).
   The timeline stores the original session handle with each restorable
   retirement. The app and CLI use the daemon's preview and undo operations.

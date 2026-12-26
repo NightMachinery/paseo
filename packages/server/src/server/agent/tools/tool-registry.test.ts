@@ -1,4 +1,6 @@
 import { DAEMON_PERMISSIONS } from "@getpaseo/protocol/messages";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import pino from "pino";
 import { describe, expect, test } from "vitest";
 import { createAgentMcpServer } from "../mcp-server.js";
@@ -150,6 +152,50 @@ describe("Paseo Tool Registry grouping, scope, and permission metadata", () => {
       scope: "agent",
       permission: "workspace.write",
     });
+  });
+
+  // YPaseo fork: see YPASEO.md (read-only tools).
+  test("marks only the tools that change nothing as read-only", async () => {
+    const server = await createAgentMcpServer(
+      createMinimalDeps({
+        callerAgentId: "agent-1",
+        enableVoiceTools: true,
+        toolsConfig: {
+          enabled: true,
+          groups: { orchestration: true, schedules: true, changeRequests: true, browser: true },
+        },
+      }),
+    );
+    const client = new Client({ name: "paseo-test-client", version: "0.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.length).toBeGreaterThan(45);
+      expect(
+        tools
+          .filter((tool) => tool.annotations?.readOnlyHint)
+          .map((tool) => tool.name)
+          .sort(),
+      ).toEqual([
+        "get_agent_status",
+        "inspect_schedule",
+        "list_agents",
+        "list_apps",
+        "list_hosts",
+        "list_pending_permissions",
+        "list_profiles",
+        "list_schedules",
+        "list_terminals",
+        "list_workspace_scripts",
+        "list_workspaces",
+        "schedule_logs",
+      ]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 
   test("filters built-in groups consistently in both native catalog and MCP server adapter", async () => {
