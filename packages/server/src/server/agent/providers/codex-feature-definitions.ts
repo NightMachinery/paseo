@@ -87,3 +87,10 @@ export function codexThreadConfig(options: CodexProviderOptions, instant: boolea
   }
   return config;
 }
+
+// YPaseo fork: see YPASEO.md (provider modes). The mode "As configured" leaves these to Codex.
+export function withoutPermissionOptions(options: CodexProviderOptions): CodexProviderOptions {
+  const { approval_policy: _policy, sandbox_mode: _mode, ...rest } = options;
+  const { sandbox_workspace_write: _write, ...others } = rest;
+  return others;
+}

@@ -62,6 +62,7 @@ export const ProviderOverrideSchema = z.object({
   models: z.array(ProviderProfileModelSchema).optional(),
   additionalModels: z.array(ProviderProfileModelSchema).optional(),
   shownModels: z.array(z.string()).optional(),
+  modes: z.array(z.string().min(1)).min(1).optional(), // YPaseo fork: see YPASEO.md (provider modes).
   disallowedTools: z.array(z.string()).optional(),
   paseoTools: ProviderPaseoToolsPolicySchema.optional(),
   enabled: z.boolean().optional(),

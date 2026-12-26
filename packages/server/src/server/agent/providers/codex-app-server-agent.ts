@@ -60,6 +60,10 @@ import { importSessionFromPersistence } from "../provider-session-import.js";
 import { runProviderRefreshActivity } from "../provider-refresh-deadline.js";
 import type { Logger } from "pino";
 
+import {
+  CODEX_CONFIG_MODE,
+  CodexConfiguredPermissions,
+} from "../../../ypaseo/codex-config-mode.js"; // YPaseo fork: see YPASEO.md (provider modes).
 import type { ChildProcess, ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Dirent } from "node:fs";
@@ -100,6 +104,7 @@ import { spawnProcess, type SpawnProcessOptions } from "../../../utils/spawn.js"
 import { extractCodexTerminalSessionId, nonEmptyString } from "./tool-call-mapper-utils.js";
 import {
   codexThreadConfig, // YPaseo fork: see YPASEO.md (message delivery).
+  withoutPermissionOptions,
   buildCodexControls,
   codexSpeedTiers,
   CodexServiceTierSchema,
@@ -403,10 +408,11 @@ interface CodexAppServerAgentDeps {
   ) => Promise<{ commandName: string; args?: string } | null>;
 }
 
+// Absent fields: the mode leaves them to Codex's own settings.
 interface CodexModePreset {
-  approvalPolicy: string;
-  sandbox: string;
-  approvalsReviewer: "user" | "auto_review";
+  approvalPolicy?: string;
+  sandbox?: string;
+  approvalsReviewer?: "user" | "auto_review";
 }
 
 const MODE_PRESETS: Record<string, CodexModePreset> = {
@@ -430,6 +436,7 @@ const MODE_PRESETS: Record<string, CodexModePreset> = {
     sandbox: "danger-full-access",
     approvalsReviewer: "user",
   },
+  [CODEX_CONFIG_MODE.id]: {}, // YPaseo fork: see YPASEO.md (provider modes).
 };
 
 function isAutoReviewReviewer(value: string | undefined): boolean {
@@ -3935,6 +3942,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   private readonly codexHome: string;
   private currentMode: string;
   private hasWorkflowModeOverride: boolean;
+  private readonly configuredPermissions = new CodexConfiguredPermissions(); // YPaseo fork: see YPASEO.md (provider modes).
   private providerOptions: CodexProviderOptions;
   private resolvedWorkspaceWrite: NonNullable<
     CodexProviderOptions["sandbox_workspace_write"]
@@ -4199,7 +4207,10 @@ export class CodexAppServerAgentSession implements AgentSession {
     client.setUnexpectedTerminationHandler((error) => {
       this.pendingNotifications = this.queueUnexpectedTermination(error);
     });
-    client.setNotificationHandler((method, params) => this.handleNotification(method, params));
+    client.setNotificationHandler((method, params) => {
+      if (this.configuredPermissions.isAboutLook(params)) return; // YPaseo fork: see YPASEO.md (provider modes).
+      this.handleNotification(method, params);
+    });
     this.registerRequestHandlers();
 
     try {
@@ -4802,6 +4813,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         const response = await this.client.request("thread/resume", params);
         this.rememberResolvedSandboxPolicy(response);
         this.rememberRestoredCollaborationMode(response);
+        await this.restoreConfiguredPermissions(this.client, this.currentThreadId, response);
       }
     } catch (error) {
       const threadId = this.currentThreadId;
@@ -4817,6 +4829,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         const response = await this.client.request("thread/resume", params);
         this.rememberResolvedSandboxPolicy(response);
         this.rememberRestoredCollaborationMode(response);
+        await this.restoreConfiguredPermissions(this.client, this.currentThreadId, response);
         this.logger.info({ threadId }, "Unarchived Codex thread to restore active Paseo agent");
       } else {
         this.logger.warn({ error, threadId }, "Failed to resume persisted Codex thread");
@@ -4828,6 +4841,17 @@ export class CodexAppServerAgentSession implements AgentSession {
       this.client.request.bind(this.client),
       this.supportsInstructionSnapshots,
     );
+  }
+
+  // YPaseo fork: see YPASEO.md (provider modes).
+  private async restoreConfiguredPermissions(
+    client: CodexAppServerClientLike,
+    threadId: string,
+    current?: unknown,
+  ): Promise<void> {
+    if (this.currentMode !== CODEX_CONFIG_MODE.id) return;
+    const cwd = this.config.cwd ?? null;
+    await this.configuredPermissions.restore(client, { threadId, cwd, current });
   }
 
   private rememberRestoredCollaborationMode(response: unknown): void {
@@ -4991,6 +5015,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     params: Record<string, unknown>,
     preset: CodexModePreset,
   ): { approvalPolicy?: string; sandboxPolicyType?: string } {
+    if (this.currentMode === CODEX_CONFIG_MODE.id) return {}; // YPaseo fork: see YPASEO.md (provider modes).
     const approvalPolicy = this.hasWorkflowModeOverride ? preset.approvalPolicy : undefined;
     const sandboxPolicyType =
       this.providerOptions.sandbox_mode ??
@@ -5437,7 +5462,18 @@ export class CodexAppServerAgentSession implements AgentSession {
 
   async setMode(modeId: string): Promise<void | AgentProviderNotice> {
     validateCodexMode(modeId);
+    const previousMode = this.currentMode;
     this.currentMode = modeId;
+    // YPaseo fork: see YPASEO.md (provider modes). Without it the thread keeps the last mode's sandbox.
+    try {
+      if (this.connectionPromise) await this.connectionPromise;
+      if (this.client && this.currentThreadId) {
+        await this.restoreConfiguredPermissions(this.client, this.currentThreadId);
+      }
+    } catch (error) {
+      this.currentMode = previousMode;
+      throw error;
+    }
     this.hasWorkflowModeOverride = true;
     this.config.modeId = modeId;
     this.cachedRuntimeInfo = null;
@@ -6020,6 +6056,7 @@ export class CodexAppServerAgentSession implements AgentSession {
             client.request.bind(client),
             this.supportsInstructionSnapshots,
           );
+          await this.restoreConfiguredPermissions(client, threadId); // YPaseo fork: see YPASEO.md (provider modes).
           this.currentThreadId = threadId;
           this.rewindPrefixes = prefixes;
           // Codex writes a forked thread's rollout when it forks it, even before any turn.
@@ -6566,6 +6603,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     const responseApprovalsReviewer =
       typeof response?.approvalsReviewer === "string" ? response.approvalsReviewer : undefined;
     if (
+      this.currentMode !== CODEX_CONFIG_MODE.id && // YPaseo fork: see YPASEO.md (provider modes).
       shouldPromoteThreadResponseToAutoReview({
         approvalsReviewer: responseApprovalsReviewer,
         approvalPolicy: approvalPolicy ?? String(this.providerOptions.approval_policy ?? ""),
@@ -6600,7 +6638,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       ...(innerConfig ? { config: innerConfig } : {}),
       ...(this.ephemeral ? { ephemeral: true } : {}),
     };
-    if (this.hasWorkflowModeOverride) {
+    if (this.hasWorkflowModeOverride && preset.approvalsReviewer) {
       params.approvalsReviewer = preset.approvalsReviewer;
     }
     return { params, approvalPolicy, sandbox };
@@ -6609,7 +6647,11 @@ export class CodexAppServerAgentSession implements AgentSession {
   private buildCodexInnerConfig(): Record<string, unknown> | null {
     const innerConfig: Record<string, unknown> = {};
     // YPaseo fork: see YPASEO.md (message delivery).
-    Object.assign(innerConfig, codexThreadConfig(this.providerOptions, this.activeInstantDelivery));
+    const options =
+      this.currentMode === CODEX_CONFIG_MODE.id
+        ? withoutPermissionOptions(this.providerOptions)
+        : this.providerOptions;
+    Object.assign(innerConfig, codexThreadConfig(options, this.activeInstantDelivery));
     if (this.deps.customCodexConfig) {
       Object.assign(innerConfig, this.deps.customCodexConfig);
     }

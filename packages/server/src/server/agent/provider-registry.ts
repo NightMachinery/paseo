@@ -58,6 +58,7 @@ import {
   getAgentProviderDefinition,
   type AgentProviderDefinition,
 } from "@getpaseo/protocol/provider-manifest";
+import { OfferedModes } from "../../ypaseo/provider-modes.js"; // YPaseo fork: see YPASEO.md (provider modes).
 
 function isNonEmptyStringArray(value: string[]): value is [string, ...string[]] {
   return value.length > 0;
@@ -159,6 +160,7 @@ interface ResolvedProvider {
   providerOptions?: ProviderOptions;
   createBaseClient: (logger: Logger) => AgentClient;
   contract: ProviderContract;
+  offeredModes?: OfferedModes; // YPaseo fork: see YPASEO.md (provider modes).
 }
 
 interface ProviderContract {
@@ -718,7 +720,9 @@ function createRegistryEntry(
 
   const hasStaticModes = resolved.definition.modes.length > 0;
 
-  const applyCatalogConfig = (catalog: ProviderCatalog): ProviderCatalog => {
+  const applyCatalogConfig = (discovered: ProviderCatalog): ProviderCatalog => {
+    // YPaseo fork: see YPASEO.md (provider modes).
+    const catalog = resolved.offeredModes?.catalog(discovered) ?? discovered;
     if (hasReplacementModels) {
       return {
         ...catalog,
@@ -770,7 +774,12 @@ function createRegistryEntry(
     return { discovered: true, catalog };
   };
 
-  const { createBaseClient: _createBaseClient, contract: _contract, ...configuration } = resolved;
+  const {
+    createBaseClient: _createBaseClient,
+    contract: _contract,
+    offeredModes: _offeredModes,
+    ...configuration
+  } = resolved;
   return {
     ...resolved.definition,
     catalogRefresh:
@@ -814,7 +823,7 @@ function createResolvedProviderClient(
   const inner = resolved.createBaseClient(logger);
   const profileModels = resolveConfiguredModels(provider, inner, resolved.profileModels);
   const additionalModels = resolveConfiguredModels(provider, inner, resolved.additionalModels);
-  return wrapClientProvider(
+  const client = wrapClientProvider(
     provider,
     inner,
     profileModels,
@@ -823,6 +832,7 @@ function createResolvedProviderClient(
     resolved.providerOptions,
     resolved.contract.supportsLaunchWrap === true,
   );
+  return resolved.offeredModes?.restrict(client) ?? client; // YPaseo fork: see YPASEO.md (provider modes).
 }
 
 interface RegisteredProvider {
@@ -1006,6 +1016,24 @@ function addDerivedProviders(
   }
 }
 
+// YPaseo fork: see YPASEO.md (provider modes). A provider that extends another offers what that one
+// does, unless it has a setting of its own.
+function withOfferedModes(
+  provider: string,
+  resolved: ResolvedProvider,
+  overrides: Record<string, ProviderOverride>,
+): ResolvedProvider {
+  const base = resolved.derivedFromProviderId ?? provider;
+  const ids = overrides[provider]?.modes ?? overrides[base]?.modes;
+  if (!ids) return resolved;
+  const offeredModes = new OfferedModes(provider, ids, base, resolved.definition.defaultModeId);
+  return {
+    ...resolved,
+    offeredModes,
+    definition: offeredModes.definition(resolved.definition),
+  };
+}
+
 export function buildProviderRegistry(
   logger: Logger,
   options?: BuildProviderRegistryOptions,
@@ -1056,7 +1084,11 @@ export function buildProviderRegistry(
   return Object.fromEntries(
     [...resolvedProviders.entries()].map(([provider, resolved]) => [
       provider,
-      createRegistryEntry(logger, provider, resolved),
+      createRegistryEntry(
+        logger,
+        provider,
+        withOfferedModes(provider, resolved, providerOverrides), // YPaseo fork: see YPASEO.md (provider modes).
+      ),
     ]),
   ) as Record<AgentProvider, ProviderDefinition>;
 }

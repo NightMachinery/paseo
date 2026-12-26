@@ -235,6 +235,27 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `execCommand` in `packages/server/src/utils/spawn.ts`, one line in `bootstrap.ts`, and the
   exemption in `.oxlintrc.json`. Commands run through a shell, in terminals and by agents are not
   covered. Upstream has the same fault; not reported yet. Drop when upstream handles it.
+- **Provider modes.** [The setting and the Codex mode "As configured"](docs/ypaseo-provider-modes.md):
+  `agents.providers.<id>.modes` names the only modes a host offers and runs, and `config` is a Codex
+  mode that names no approval policy or sandbox. Codex threads keep what an earlier turn named, so
+  the daemon asks Codex what its settings come to (an ephemeral thread) and puts the thread back
+  with `thread/settings/update`. Code: `packages/server/src/ypaseo/provider-modes.ts` and
+  `codex-config-mode.ts`. Upstream lines touched: `ProviderOverrideSchema` in
+  `packages/protocol/src/provider-config.ts`; `agent/provider-registry.ts` (`offeredModes`, applied
+  to the catalog and the client); `codex-app-server-agent.ts` (optional fields of
+  `CodexModePreset`, `restoreConfiguredPermissions` after a resume, a mode switch and a rewind, no
+  policy in turns); `codex-feature-definitions.ts` (`withoutPermissionOptions`).
+  `agent/providers/codex-config-mode.local.e2e.test.ts` runs the real `codex` against a local fake
+  model: run it after a Codex update. Fork only; upstream not asked. Drop when upstream has a Codex
+  mode without overrides and a way to limit modes.
+- **Test logins.** The tests that make GitHub repositories put the token into a remote's URL, where
+  the process list and `.git/config` show it, and their daemons asked the login keychain, which put
+  dialogs on the screen. They now sign in through `gh auth git-credential` alone
+  (`githubLoginConfig` in `packages/server/src/server/test-utils/temp-github-repo.ts`). Upstream
+  lines touched: `packages/app/e2e/support/helpers/github-fixtures.ts` and the `daemon-e2e` tests
+  `checkout-ship`, `checkout-pr-merge` and `auto-archive-unrelated-github-merge.real`. When a merge
+  brings a new `x-access-token` URL, change it too. Upstream has the same fault; not reported yet.
+  Drop when upstream fixes it.
 - **Read-only tools.** The MCP server marks the agent tools that change nothing as `readOnlyHint`,
   so Codex runs them without its approval check (one check took 27 s). The list and what is left
   out of it, with the reasons, is `packages/server/src/ypaseo/read-only-tools.ts`; test in
