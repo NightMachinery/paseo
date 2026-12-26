@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { splitMermaidFences } from "@/components/markdown/fence/mermaid/segments";
 import { stabilizeStreamingMarkdown } from "@/components/markdown/streaming";
-import { parseGloss, parseGlossFence } from "./gloss";
+import { parseGloss, parseGlossFence, unbrokenIpa, withoutIpaJoiners } from "./gloss";
 
 describe("parseGlossFence", () => {
   it.each([
@@ -15,6 +15,14 @@ describe("parseGlossFence", () => {
     ["", null],
   ])("reads %s", (fence, expected) => {
     expect(parseGlossFence(fence)).toEqual(expected);
+  });
+});
+
+describe("unbrokenIpa", () => {
+  it("holds a word together at its stress marks, and still lets a line end between words", () => {
+    const shown = unbrokenIpa("ˈhɔʏtə tsuˈzamən ˈʊntɐˌveːks");
+    expect(shown).toBe("ˈhɔʏtə tsu\u2060ˈzamən ˈʊntɐ\u2060ˌveːks");
+    expect(withoutIpaJoiners(shown)).toBe("ˈhɔʏtə tsuˈzamən ˈʊntɐˌveːks");
   });
 });
 

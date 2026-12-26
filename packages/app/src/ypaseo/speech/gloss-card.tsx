@@ -15,6 +15,7 @@ import type { Theme } from "@/styles/theme";
 import {
   parseGloss,
   parseGlossFence,
+  unbrokenIpa,
   type GlossFence,
   type GlossHides,
   type GlossWord,
@@ -80,7 +81,7 @@ export const GlossCard = memo(function GlossCard({
       </View>
       {showText && gloss.ipa ? (
         <Text selectable style={styles.ipa} dataSet={PARAGRAPH}>
-          [{gloss.ipa}]
+          [{unbrokenIpa(gloss.ipa)}]
         </Text>
       ) : null}
       {showText && (gloss.translation || reveal) ? (
@@ -226,7 +227,7 @@ function WordCell({
       testID="gloss-word"
     >
       <Text style={styles.wordText}>{word.word || " "}</Text>
-      <Text style={styles.wordIpa}>{word.ipa || " "}</Text>
+      <Text style={styles.wordIpa}>{unbrokenIpa(word.ipa) || " "}</Text>
       <Text style={styles.wordMeaning}>{meaning || " "}</Text>
     </PressHighlight>
   );

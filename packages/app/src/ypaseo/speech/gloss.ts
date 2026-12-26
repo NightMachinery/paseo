@@ -55,6 +55,18 @@ function cells(line: string | undefined): string[] {
   });
 }
 
+const WORD_JOINER = "\u2060";
+
+/** IPA as shown: a line may end before a stress mark (ˈ ˌ), even inside a word, so join it on. */
+export function unbrokenIpa(ipa: string): string {
+  return ipa.replace(/(?<=\S)(?=[ˈˌ])/gu, WORD_JOINER);
+}
+
+/** Text copied from the page, without what {@link unbrokenIpa} added. */
+export function withoutIpaJoiners(text: string): string {
+  return text.replace(/\u2060(?=[ˈˌ])/gu, "");
+}
+
 /** Reads whatever is there: rows of different lengths, missing rows, or a block still arriving. */
 export function parseGloss(source: string, language: string): Gloss {
   const translation: string[] = [];
