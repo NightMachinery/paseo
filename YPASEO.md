@@ -893,15 +893,19 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     the caret; `S-RET` keeps the picker open for another. `ypaseo/evil/commands/agent-ids.ts`
     builds the rows from the session store's agents (main ones: no `parentAgentId`), and
     `insert-agent-id.web.ts` inserts as `normal-paste.web.ts` does. The desk's nodes come from
-    `packages/desktop/src/ypaseo-desk-nodes.ts` (the IPC command `ypaseo_desk_nodes`, registered
-    in `daemon-manager.ts`), which runs `agent-desk show --format json`; so that one needs the
-    desktop app and `agent-desk` on the machine.
+    the connected hosts, as for `@@` below; so that one needs a host with `agent-desk`.
 
   Permanent while this fork exists.
 
 - **`@@` in the text box inserts an agent's id**, on phones too. It lists the rows of
-  `insert-agent-id` in the composer's own autocomplete; words narrow them by title, workspace, host
-  or id. Code and tests: `packages/app/src/ypaseo/agent-mention/`,
+  `insert-agent-id` in the composer's own autocomplete, joined with agent-desk's unfinished nodes:
+  one row for each agent, found by its nodes too, and a row for a node whose agent is not listed.
+  Words narrow them by title, workspace, host, id or node, and then by project and folder. A switch
+  in Settings, "Chat & panes", leaves the nodes out. The host reads the desk
+  (`packages/server/src/ypaseo/desk-nodes.ts`, request `desk.nodes.list`, feature `deskNodes`), also
+  for `insert-agent-id-from-desk`; upstream lines touched for it are the usual ones of a request,
+  and `screens/settings-screen.tsx`. Browser tests have a desk of their own
+  (`e2e/support/helpers/ypaseo-desk.ts`, `e2e-worker.ts`). Code and tests: `packages/app/src/ypaseo/agent-mention/`,
   `e2e/browser/ypaseo-agent-mention.spec.ts`. Upstream lines: `ComposerAutocompleteBinding` in
   `composer/index.tsx` (`@@` wins over `@file` and `/command`), the `agent` icon in
   `components/ui/autocomplete.tsx`, and the optional selection of `setUserInput` in

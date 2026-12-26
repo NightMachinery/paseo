@@ -7329,6 +7329,17 @@ export class DaemonClientCore {
   }
 
   // YPaseo fork: see YPASEO.md
+  async listDeskNodes(): Promise<{
+    nodes: import("@getpaseo/protocol/ypaseo/desk-nodes").DeskNode[];
+    error: string | null;
+  }> {
+    return this.sendCorrelatedSessionRequest({
+      message: { type: "desk.nodes.list.request" },
+      responseType: "desk.nodes.list.response",
+    });
+  }
+
+  // YPaseo fork: see YPASEO.md
   async listKnownApps(): Promise<{
     yVersion: number;
     apps: import("@getpaseo/protocol/ypaseo/known-apps").KnownApp[];

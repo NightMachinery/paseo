@@ -14,6 +14,7 @@ function row(agentId: string, label: string, order: number, patch: Partial<Agent
     label,
     aliases: ["Garden"],
     order,
+    age: order * 60,
     current: false,
     detail: `${order}m`,
     status: null,
@@ -56,6 +57,19 @@ describe("the agents to pick from", () => {
     expect(agentIdOptions(rows, "garden")).toHaveLength(3);
     expect(agentIdOptions(rows, "nothing")).toEqual([]);
     expect(agentIdOptions(rows, "kettle")[0]).toMatchObject({ tag: "running", description: "1m" });
+  });
+
+  it("shows the desk node that was typed first, else the newest one last", () => {
+    const desk = ["p/new/coord", "p/old/coord"];
+    const held = [
+      row("d", "Stew", 1, { desk, aliases: desk }),
+      row("e", "p/x/lead", 2, { desk: ["p/x/lead"] }),
+    ];
+    const texts = (query: string) =>
+      agentIdOptions(held, query).map((option) => option.description);
+    expect(texts("")).toEqual(["1m · p/new/coord +1", "2m"]);
+    expect(texts("old")).toEqual(["p/old/coord +1 · 1m"]);
+    expect(texts("stew")).toEqual(["1m · p/new/coord +1"]);
   });
 });
 

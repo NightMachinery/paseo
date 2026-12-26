@@ -1,12 +1,20 @@
 // YPaseo fork: see YPASEO.md. The rows of the pickers that insert an agent's id: the main agents
 // (insert-agent-id) and the desk's unfinished nodes (insert-agent-id-from-desk), each most recent
-// first. Pure: insert-agent-id.web.ts reads the stores and the desk, and does the inserting.
+// first, and "@@" has both in one list. Pure: insert-agent-id.web.ts and agent-mention/ read the
+// stores and the desk, and do the inserting.
+import type { DeskNode } from "@getpaseo/protocol/ypaseo/desk-nodes";
 import { resolveAgentLabel } from "@/agent-presentation";
 import type { Agent } from "@/stores/session-store";
 import { formatCompactTimeAgo } from "@/utils/time";
 import type { PlaceEntry } from "./picker-order";
 
-export type AgentRow = Omit<PlaceEntry, "run"> & { agentId: string };
+export type AgentRow = Omit<PlaceEntry, "run"> & {
+  agentId: string;
+  /** Seconds since it was last active. */
+  age: number;
+  /** The paths of the desk nodes the agent holds, the newest first (mentionRows). */
+  desk?: readonly string[];
+};
 
 export interface KnownAgent {
   agent: Pick<
@@ -21,20 +29,13 @@ export interface KnownAgent {
     | "archivedAt"
     | "background"
     | "parentAgentId"
+    | "cwd"
   >;
   serverId: string;
   workspace: string | null;
+  project: { name: string; path: string } | null;
   /** The host's name when the app knows several hosts. */
   host: string | null;
-}
-
-/** A node as Electron main sends it (packages/desktop/src/ypaseo-desk-nodes.ts). */
-export interface DeskNode {
-  path: string;
-  state: string;
-  age: string;
-  host: string | null;
-  agentId: string;
 }
 
 const CURRENT = "this agent";
@@ -64,6 +65,25 @@ function present(parts: readonly (string | null | undefined)[]): string[] {
   return parts.filter((part): part is string => Boolean(part));
 }
 
+/** Below the home directory, whose name would match every agent. */
+function belowHome(path: string): string {
+  return path.replace(/^\/(?:Users|home)\/[^/]+(?:\/|$)/, "");
+}
+
+function baseName(path: string): string {
+  return belowHome(path).split("/").findLast(Boolean) ?? "";
+}
+
+function foldersOf({ agent, project }: KnownAgent): string[] {
+  return present([project?.name, belowHome(project?.path ?? ""), belowHome(agent.cwd)]);
+}
+
+/** The project's name, unless the row says it already. */
+function projectName({ agent, project }: KnownAgent, said: readonly (string | null)[]) {
+  const name = project?.name ?? baseName(agent.cwd);
+  return said.some((text) => text?.toLowerCase().includes(name.toLowerCase())) ? null : name;
+}
+
 /** Every agent nobody else started, not archived, the most recently active first. */
 export function mainAgentRows(
   known: readonly KnownAgent[],
@@ -73,7 +93,8 @@ export function mainAgentRows(
   return known
     .filter(({ agent }) => !agent.parentAgentId && !agent.archivedAt && !agent.background)
     .sort((a, b) => b.agent.lastActivityAt.getTime() - a.agent.lastActivityAt.getTime())
-    .map(({ agent, serverId, workspace, host }, order) => {
+    .map((entry, order) => {
+      const { agent, serverId, workspace, host } = entry;
       const current = agent.id === currentAgentId;
       const title = resolveAgentLabel(agent.title);
       return {
@@ -84,11 +105,14 @@ export function mainAgentRows(
         agentId: agent.id,
         label: title ?? workspace ?? agent.id,
         aliases: present([workspace, agent.provider, agent.model, host]),
+        folders: foldersOf(entry),
         order,
+        age: (now.getTime() - agent.lastActivityAt.getTime()) / 1000,
         current,
         detail: joined([
           current ? CURRENT : null,
           formatCompactTimeAgo(agent.lastActivityAt, now),
+          projectName(entry, [title, workspace]),
           workspace === title ? null : workspace,
           host,
           agent.id.slice(0, 8),
@@ -140,12 +164,14 @@ export function deskNodeRows(
       return {
         kind: "place",
         place: "desk",
-        key: `desk:${node.path}`,
+        key: `desk:${node.path}:${node.agentId}`,
         id: node.agentId,
         agentId: node.agentId,
         label: node.path,
         aliases: present([title, entry?.workspace, node.host]),
+        folders: entry ? foldersOf(entry) : [],
         order,
+        age: ageSeconds(node.age),
         current,
         detail: joined([
           current ? CURRENT : null,
@@ -157,6 +183,63 @@ export function deskNodeRows(
         status: nodeStatus(node.state),
       };
     });
+}
+
+/**
+ * The nodes several hosts sent, each once. A host knows its own nodes best (no `host`), so its
+ * answer wins over what another desk copied from it. `host` names it when there are several.
+ */
+export function mergeDeskNodes(
+  answers: readonly { host: string | null; nodes: readonly DeskNode[] }[],
+): DeskNode[] {
+  const own = answers.flatMap(({ host, nodes }) =>
+    nodes.filter((node) => !node.host).map((node) => Object.assign({}, node, { host })),
+  );
+  const seen = new Set(own.map((node) => node.path));
+  const copied = answers
+    .flatMap(({ nodes }) => nodes)
+    .filter((node) => {
+      if (!node.host || seen.has(node.path)) return false;
+      seen.add(node.path);
+      return true;
+    });
+  const unique = new Map(
+    [...own, ...copied].map((node) => [`${node.path}:${node.agentId}`, node] as const),
+  );
+  return [...unique.values()];
+}
+
+/**
+ * The rows of "@@": the main agents and the desk's nodes, one row for each agent. An agent that
+ * holds nodes is found by them too; a node whose agent is not listed (another agent started it, or
+ * the app does not know it) gets a row of its own.
+ */
+export function mentionRows(
+  known: readonly KnownAgent[],
+  nodes: readonly DeskNode[],
+  currentAgentId: string | null,
+  now: Date = new Date(),
+): AgentRow[] {
+  const agents = mainAgentRows(known, currentAgentId, now);
+  const held = new Map<string, AgentRow[]>();
+  for (const row of deskNodeRows(nodes, known, currentAgentId)) {
+    held.set(row.agentId, [...(held.get(row.agentId) ?? []), row]);
+  }
+  const withDesk = (row: AgentRow, own: readonly AgentRow[]): AgentRow => {
+    const desk = own.map((node) => node.label);
+    // The desk calls a working agent's node active; only what waits on the user adds something.
+    const waiting = own.find((node) => node.status?.bucket === "needs_input")?.status ?? null;
+    return { ...row, desk, aliases: [...row.aliases, ...desk], status: row.status ?? waiting };
+  };
+  const listed = agents.map((row) => {
+    const own = held.get(row.agentId);
+    held.delete(row.agentId);
+    return own ? withDesk(row, own) : row;
+  });
+  const others = [...held.values()].map((own) => withDesk(own[0], own));
+  return [...listed, ...others]
+    .sort((a, b) => a.age - b.age)
+    .map((row, order) => Object.assign(row, { order }));
 }
 
 /** The id as it goes in at the caret: a space first when it would touch the word before it. */

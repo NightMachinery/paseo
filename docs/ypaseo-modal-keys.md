@@ -127,7 +127,8 @@ useful keys:
   diagnostics, version).
 - `SPC i`, the composer: `i` into it, `s` send, `m` next agent mode, `M` pick a model, `e` next
   effort, `v` dictation, `f` attach a file, `a` insert an agent's ID, `d` insert one from the desk.
-  While typing, `@@` offers the agents' IDs too, also on a phone.
+  While typing, `@@` offers both kinds in one list, also on a phone. All of them search the
+  project and folder as well, below what matches by name.
 - `SPC l`, listen: `s` play or stop, `n` at natural speed, `r` once more, `a` ask about the
   word (see "Listening").
 - `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree,

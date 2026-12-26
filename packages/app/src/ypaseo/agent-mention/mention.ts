@@ -1,7 +1,8 @@
-// YPaseo fork: see YPASEO.md. "@@" in the composer lists the main agents and inserts the id of the
-// one picked. Pure: use-agent-id-autocomplete.ts reads the stores and the composer.
+// YPaseo fork: see YPASEO.md. "@@" in the composer lists the main agents, with the desk nodes they
+// hold, and inserts the id of the one picked. Pure: use-agent-id-autocomplete.ts reads the stores and the composer.
 import type { AutocompleteOption } from "@/components/ui/autocomplete";
 import type { AgentRow } from "@/ypaseo/evil/commands/agent-ids";
+import { matchMx } from "@/ypaseo/evil/commands/mx";
 import { orderBySource } from "@/ypaseo/evil/commands/picker-order";
 
 const TRIGGER = "@@";
@@ -31,6 +32,19 @@ export function findAgentMention(text: string, caret: number): AgentMention | nu
   return /^[\s@]/.test(query) ? null : { start: end - query.length - TRIGGER.length, end, query };
 }
 
+/** The node a row shows: the newest, or the first the words match, which then leads the line. */
+function describe({ detail, desk = [], label }: AgentRow, query: string): string | undefined {
+  const typed = query.trim() !== "";
+  const matching = (path: string) =>
+    matchMx({ key: path, id: "", label: path, aliases: [] }, query);
+  const found = typed ? desk.find(matching) : undefined;
+  const path = found ?? desk[0];
+  if (!path) return detail ?? undefined;
+  const more = desk.length > 1 ? ` +${desk.length - 1}` : "";
+  const node = path === label ? "" : `${path}${more}`;
+  return (found ? [node, detail] : [detail, node]).filter(Boolean).join(" · ");
+}
+
 /** The matching agents, in the picker's order: most recent first, but not the agent written to. */
 export function agentIdOptions(rows: readonly AgentRow[], query: string): AgentIdOption[] {
   return orderBySource(rows, query).map(({ item }) => ({
@@ -38,7 +52,7 @@ export function agentIdOptions(rows: readonly AgentRow[], query: string): AgentI
     agentId: item.agentId,
     label: item.label,
     icon: "agent",
-    description: item.detail ?? undefined,
+    description: describe(item, query),
     tag: item.status?.label,
   }));
 }

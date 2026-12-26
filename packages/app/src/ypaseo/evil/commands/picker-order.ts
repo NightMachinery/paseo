@@ -33,6 +33,8 @@ export interface PickerItem extends MxItem {
   order: number;
   /** The place shown now: listed, never first. */
   current: boolean;
+  /** Its project and folder. The insert pickers search them too, below what matches otherwise. */
+  folders?: readonly string[];
 }
 
 /** How picker keys for workspaces start (commands/places.web.ts builds them). */
@@ -93,12 +95,22 @@ export function orderPicker<T extends PickerItem>(
 }
 
 /** The items matching query in their source order whatever was picked before (the insert pickers:
- * most recent activity first). The current one is never first. */
+ * most recent activity first), then those only their folder makes match. The current one is never
+ * first. */
 export function orderBySource<T extends PickerItem>(
   items: readonly T[],
   query: string,
 ): MxMatch<T>[] {
-  return orderByRank(items, query, (item) => item.order);
+  const named = orderByRank(items, query, (item) => item.order);
+  const found = new Set(named.map((match) => match.item));
+  const inFolder = items.filter(
+    (item) =>
+      item.folders?.length &&
+      !found.has(item) &&
+      matchMx({ ...item, aliases: [...item.aliases, ...item.folders] }, query),
+  );
+  const rest = orderByRank(inFolder, "", (item) => item.order);
+  return [...named, ...rest];
 }
 
 /**

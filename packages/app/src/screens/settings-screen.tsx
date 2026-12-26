@@ -69,6 +69,7 @@ import { BackHeader } from "@/components/headers/back-header";
 import { PageLayout } from "@/components/page-layout";
 import { KeyboardShortcutsSection } from "@/screens/settings/keyboard-shortcuts-section";
 import { EditorSection } from "@/screens/settings/editor-section";
+import { AgentMentionSettingsSection } from "@/ypaseo/agent-mention/settings-section";
 import { YpaseoEvilSettingsSection } from "@/ypaseo/evil/settings-row";
 import { FilesSection } from "@/screens/settings/files-section";
 import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-modal-sheet";
@@ -1727,6 +1728,7 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
               <ChatSection />
               {isDesktopApp ? <OpenLocationSection /> : null}
               {isWeb ? <EditorSection /> : null}
+              <AgentMentionSettingsSection />
               <YpaseoEvilSettingsSection />
               <TerminalSection />
               <FilesSection />

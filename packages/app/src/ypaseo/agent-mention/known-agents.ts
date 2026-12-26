@@ -14,6 +14,12 @@ export function knownAgents(): KnownAgent[] {
             agent,
             serverId,
             workspace: workspace ? (workspace.title ?? workspace.name) : null,
+            project: workspace
+              ? {
+                  name: workspace.projectCustomName ?? workspace.projectDisplayName,
+                  path: workspace.projectRootPath,
+                }
+              : null,
             host: hosts.length > 1 ? (labels.get(serverId) ?? null) : null,
           };
         })

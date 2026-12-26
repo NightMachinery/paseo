@@ -12,11 +12,16 @@ import { openAgentRoute } from "../support/helpers/mock-agent";
 import { seedWorkspace } from "../support/helpers/seed-client";
 import { getServerId } from "../support/helpers/server-id";
 import { waitForWorkspaceInSidebar } from "../support/helpers/workspace-ui";
+import { removeDesk, seedDesk } from "../support/helpers/ypaseo-desk";
 import { buildHostWorkspaceRoute } from "../../src/utils/host-routes";
 
 type ThemeName = "light" | "dark";
 
 const EVIL_ON = JSON.stringify({ state: { enabled: true }, version: 0 });
+
+/** Agents of the seeded desk that the app does not know. */
+const GONE = "11111111-1111-4111-8111-111111111111";
+const AWAY = "22222222-2222-4222-8222-222222222222";
 
 const TITLES = {
   alpha: "Pick alpha",
@@ -310,23 +315,6 @@ test("evil pickers: SPC SPC, SPC RET and SPC , from Normal and from the composer
   }
 });
 
-/** The faked desk behind the desktop bridge: one node held by an agent the test names. */
-async function installDesk(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const desktop = window.paseoDesktop;
-    if (!desktop) throw new Error("installLocalDesktopHost must run first");
-    const invoke = desktop.invoke;
-    desktop.invoke = async (command, args) => {
-      if (command !== "ypaseo_desk_nodes") {
-        return invoke ? invoke(command, args) : null;
-      }
-      const nodes = (window as unknown as { deskNodes?: unknown }).deskNodes;
-      if (!nodes) throw new Error("agent-desk is not installed on this machine.");
-      return nodes;
-    };
-  });
-}
-
 for (const theme of ["light", "dark"] as const) {
   test(`evil insert pickers (${theme}): agent ids, by recency and from the desk`, async ({
     page,
@@ -334,7 +322,6 @@ for (const theme of ["light", "dark"] as const) {
     test.setTimeout(180_000);
     await seedStorage(page, theme);
     await installLocalDesktopHost(page, "/tmp");
-    await installDesk(page);
     await page.setViewportSize({ width: 1200, height: 900 });
     const seeded = await seedPlaces(page, `evil-insert-id-${theme}-`);
     const kettleId = seeded.kettleKey.split(":").at(-1) ?? "";
@@ -379,23 +366,15 @@ for (const theme of ["light", "dark"] as const) {
       // From Normal, the desk: the node's agent goes in and the mode stays Normal.
       await box.fill("");
       await toNormal(page);
-      await page.evaluate((agentId) => {
-        (window as unknown as { deskNodes: unknown }).deskNodes = [
-          { path: "demo/kettle/coord", state: "quiet", age: "2h", host: null, agentId },
-          { path: "demo/lost/coord", state: "quiet", age: "1m", host: null, agentId: "gone" },
-          {
-            path: "demo/away/coord",
-            state: "active",
-            age: "5m",
-            host: "other-mac",
-            agentId: "far",
-          },
-        ];
-      }, kettleId);
+      await seedDesk([
+        { path: "demo/kettle/coord", state: "quiet", age: "2h", agentId: kettleId },
+        { path: "demo/lost/coord", state: "quiet", age: "1m", agentId: GONE },
+        { path: "demo/away/coord", state: "active", age: "5m", host: "other-mac", agentId: AWAY },
+      ]);
       await openFromNormal(page, "SPC i d", "desk-agent-id");
       await expect
         .poll(() => rowKeys(page))
-        .toEqual(["desk:demo/away/coord", "desk:demo/kettle/coord"]);
+        .toEqual([`desk:demo/away/coord:${AWAY}`, `desk:demo/kettle/coord:${kettleId}`]);
       await shoot(page, testInfo, `${theme}-desk`);
       await page.keyboard.type("kettle");
       await page.keyboard.press("Enter");
@@ -404,11 +383,9 @@ for (const theme of ["light", "dark"] as const) {
       await expectNormalHolds(page);
 
       // A desk that cannot be read says so and gives the keys back.
-      await page.evaluate(() => {
-        (window as unknown as { deskNodes: unknown }).deskNodes = null;
-      });
+      await removeDesk();
       await press(page, "SPC i d");
-      await expect(page.getByText(/Could not read the desk: agent-desk is not/)).toBeVisible();
+      await expect(page.getByText(/Could not read the desk: no desk here/)).toBeVisible();
       await expect(palette(page)).toHaveCount(0);
       await expect(modeBadge(page)).toHaveText("NORMAL");
     } finally {

@@ -1,30 +1,17 @@
-// YPaseo fork: see YPASEO.md. The agent-desk nodes whose work is not finished, each with the Paseo
-// agent that holds it, for the insert-agent-id-from-desk picker. `agent-desk show` prints megabytes
-// (every slot and task), so Electron main reads it and hands the renderer only what a row shows.
+// YPaseo fork: see YPASEO.md ("@@"). The agent-desk nodes whose work is not finished, each with the
+// Paseo agent that holds it, for the lists that insert an agent's id. `agent-desk show` prints
+// megabytes (every slot and task), so the host reads it and sends an app only what a row shows.
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import type { DesktopCommandHandler } from "./settings/desktop-settings-commands.js";
-
-export const DESK_NODES_COMMAND_NAME = "ypaseo_desk_nodes";
+import type { SessionOutboundMessage } from "@getpaseo/protocol/messages";
+import type { DeskNode } from "@getpaseo/protocol/ypaseo/desk-nodes";
 
 const DESK_ARGS = ["show", "--unfocused", "--format", "json"] as const;
 const TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_BYTES = 128 * 1024 * 1024;
 const AGENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FINISHED = "finished";
-
-export interface DeskNode {
-  /** project/run/role, as the desk shows it. */
-  path: string;
-  /** The desk's word for it: "waiting on you", "active" or "quiet". */
-  state: string;
-  /** Since the node's last event, as the desk prints it ("42m"). */
-  age: string;
-  /** The desk's name for the machine the node is on, or null for this one. */
-  host: string | null;
-  agentId: string;
-}
 
 type Json = Record<string, unknown>;
 
@@ -91,12 +78,14 @@ function runDesk(command: string, args: readonly string[]): Promise<string> {
       command,
       [...args],
       { encoding: "utf8", timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES },
-      (error, stdout) => {
-        if (error) {
-          reject(error);
+      (error, stdout, stderr) => {
+        if (!error) {
+          resolve(stdout);
           return;
         }
-        resolve(stdout);
+        // Node's own message holds the whole command line; the desk's last words say more.
+        const said = stderr.trim().split("\n").at(-1)?.trim();
+        reject(said && !isMissing(error) ? new Error(said) : error);
       },
     );
   });
@@ -121,6 +110,23 @@ export async function readDeskNodes(
   throw new Error("agent-desk is not installed on this machine.");
 }
 
-export function createDeskNodesCommandHandlers(): Record<string, DesktopCommandHandler> {
-  return { [DESK_NODES_COMMAND_NAME]: () => readDeskNodes() };
+let reading: Promise<DeskNode[]> | null = null;
+
+/** Answers an app. Apps that ask at the same time share one reading of the desk. */
+export async function listDeskNodesRequest({
+  requestId,
+}: {
+  requestId: string;
+}): Promise<SessionOutboundMessage> {
+  reading ??= readDeskNodes().finally(() => {
+    reading = null;
+  });
+  const { nodes, error } = await reading.then(
+    (found) => ({ nodes: found, error: null }),
+    (failure: unknown) => ({
+      nodes: [],
+      error: failure instanceof Error ? failure.message : String(failure),
+    }),
+  );
+  return { type: "desk.nodes.list.response", payload: { requestId, nodes, error } };
 }

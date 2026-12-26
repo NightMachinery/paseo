@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDeskNodes, readDeskNodes } from "./ypaseo-desk-nodes";
+import { parseDeskNodes, readDeskNodes } from "./desk-nodes.js";
 
 const LOCAL = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OLDER = "11111111-d9cb-469f-a165-70867728950e";
@@ -56,7 +56,7 @@ function missing(): Error {
   return Object.assign(new Error("spawn agent-desk ENOENT"), { code: "ENOENT" });
 }
 
-describe("YPaseo desk nodes", () => {
+describe("desk nodes", () => {
   it("lists unfinished nodes with their agent, a remote one by its newest writer", () => {
     expect(parseDeskNodes(DESK)).toEqual(NODES);
   });

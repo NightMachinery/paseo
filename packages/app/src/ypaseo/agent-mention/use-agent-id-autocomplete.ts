@@ -1,19 +1,21 @@
-// YPaseo fork: see YPASEO.md. The composer's autocomplete for "@@": the main agents, and the id of
-// the one picked goes in. Works wherever the composer does, so on a phone too.
+// YPaseo fork: see YPASEO.md. The composer's autocomplete for "@@": the main agents and the
+// desk's nodes, and the id of the one picked goes in. Works wherever the composer does, so on a phone too.
 import { useCallback, useMemo } from "react";
 import type { AutocompleteOption, AutocompleteStatus } from "@/components/ui/autocomplete";
 import { orderAutocompleteOptions } from "@/components/ui/autocomplete-utils";
 import type { useAgentAutocomplete } from "@/hooks/use-agent-autocomplete";
 import { useAutocomplete } from "@/hooks/use-autocomplete";
-import { mainAgentRows } from "@/ypaseo/evil/commands/agent-ids";
+import { mentionRows } from "@/ypaseo/evil/commands/agent-ids";
+import { useDeskNodes } from "./desk-nodes";
 import { knownAgents } from "./known-agents";
 import { agentIdOptions, findAgentMention, insertAgentId, type AgentIdOption } from "./mention";
+import { useMentionSettings } from "./settings";
 
 type Result = ReturnType<typeof useAgentAutocomplete>;
 type Snapshot = Parameters<Result["onSelectOption"]>[1];
 type KeyPress = Parameters<Result["onKeyPress"]>[0];
 
-const NO_ROWS: ReturnType<typeof mainAgentRows> = [];
+const NO_ROWS: ReturnType<typeof mentionRows> = [];
 const NO_AGENT: AutocompleteStatus = { kind: "empty", message: "No matching agent" };
 
 /** What the composer shows for the "@@" at the caret; null without one. */
@@ -28,10 +30,12 @@ export function useAgentIdAutocomplete(input: {
   const { text, cursorIndex, agentId, replaceText, onApplied } = input;
   const mention = useMemo(() => findAgentMention(text, cursorIndex), [text, cursorIndex]);
   const isOpen = mention !== null;
-  // Read once per mention, so the rows hold still while agents work.
+  const listsDesk = useMentionSettings((state) => state.deskNodes);
+  const deskNodes = useDeskNodes(isOpen && listsDesk);
+  // Read once per mention (and when the desk answers), so the rows hold still while agents work.
   const rows = useMemo(
-    () => (isOpen ? mainAgentRows(knownAgents(), agentId) : NO_ROWS),
-    [isOpen, agentId],
+    () => (isOpen ? mentionRows(knownAgents(), deskNodes, agentId) : NO_ROWS),
+    [isOpen, deskNodes, agentId],
   );
   const query = mention?.query ?? "";
   const options = useMemo(

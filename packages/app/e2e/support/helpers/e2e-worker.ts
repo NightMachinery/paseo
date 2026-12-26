@@ -40,6 +40,12 @@ async function createFakeEditorBin(): Promise<string> {
   } catch {
     // The local GitHub fixture remains usable without a system gh binary.
   }
+  // YPaseo fork: see YPASEO.md ("@@"). The specs' own desk, so none reads the developer's.
+  await writeFile(
+    path.join(binDir, "agent-desk"),
+    '#!/bin/sh\n[ -f "$PASEO_HOME/desk.json" ] || { echo "no desk here" >&2; exit 1; }\nexec cat "$PASEO_HOME/desk.json"\n',
+    { mode: 0o755 },
+  );
   const fakeEditorSource = `#!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");

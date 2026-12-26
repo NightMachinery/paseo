@@ -2,25 +2,21 @@
 // - insert-agent-id: the agents nobody else started, most recently active first;
 // - insert-agent-id-from-desk: agent-desk's unfinished nodes; inserts the id of the node's agent.
 // RET inserts and closes; S-RET inserts and keeps the picker open for another. The mode stays what
-// it was, as with a paste (engine/normal-paste.web.ts). Only the desktop app can read the desk.
-import { getDesktopHost } from "@/desktop/host";
+// it was, as with a paste (engine/normal-paste.web.ts). The connected hosts read the desk.
+import { canReadDesk, fetchDeskNodes } from "@/ypaseo/agent-mention/desk-nodes";
 import { knownAgents } from "@/ypaseo/agent-mention/known-agents";
 import { getEvilAppState } from "../engine/app-state";
 import { focusedTabIn } from "../engine/focus.web";
 import { composerForText, insertAtCaret } from "../engine/normal-paste.web";
 import { closePalette, fillPalette, openPalette } from "../engine/palette.web";
 import { showEvilFeedback } from "../engine/store";
-import { deskNodeRows, mainAgentRows, spacedId, type AgentRow, type DeskNode } from "./agent-ids";
+import { deskNodeRows, mainAgentRows, spacedId, type AgentRow } from "./agent-ids";
 import type { PlaceEntry } from "./picker-order";
 import type { EvilCommandDefinition } from "./registry";
-
-/** packages/desktop/src/ypaseo-desk-nodes.ts handles it. */
-export const DESK_NODES_COMMAND = "ypaseo_desk_nodes";
 
 const TEXT = {
   noAgents: "No agents to insert",
   deskFailed: "Could not read the desk",
-  oldDesktop: "This desktop app cannot read the desk: update YPaseo",
   composerGone: "The composer is gone; nothing was inserted",
   inserted: "Inserted",
 } as const;
@@ -71,18 +67,13 @@ function openAgentIds(): boolean {
 }
 
 function deskFailure(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  if (raw.includes(`Unknown desktop command: ${DESK_NODES_COMMAND}`)) {
-    return TEXT.oldDesktop;
-  }
-  const reason = raw.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, "").trim();
+  const reason = error instanceof Error ? error.message : String(error);
   return reason ? `${TEXT.deskFailed}: ${reason}` : TEXT.deskFailed;
 }
 
 function openDeskAgentIds(): boolean {
   const box = composerForText();
-  const invoke = getDesktopHost()?.invoke;
-  if (!box || !invoke) {
+  if (!box || !canReadDesk()) {
     return false;
   }
   const current = currentAgentId();
@@ -90,7 +81,7 @@ function openDeskAgentIds(): boolean {
   const serial = openPalette({ purpose: "desk-agent-id", count: null, loading: true });
   void (async () => {
     try {
-      const nodes = (await invoke(DESK_NODES_COMMAND)) as DeskNode[];
+      const nodes = await fetchDeskNodes();
       fillPalette(serial, insertingInto(box, deskNodeRows(nodes, knownAgents(), current)));
     } catch (error) {
       console.error("[ypaseo] reading the desk failed", error);
@@ -122,8 +113,8 @@ export const INSERT_AGENT_ID_COMMANDS: readonly EvilCommandDefinition[] = [
     label: "Insert an agent's id from the desk",
     description: "Pick an unfinished agent-desk node and insert its agent's id in the composer",
     aliases: ["uuid", "agent-desk", "node", "coordinator"],
-    when: () => hasComposer() && typeof getDesktopHost()?.invoke === "function",
-    need: "a composer, in the desktop app",
+    when: () => hasComposer() && canReadDesk(),
+    need: "a composer, and a host that can read the desk",
     run: openDeskAgentIds,
   },
 ];
