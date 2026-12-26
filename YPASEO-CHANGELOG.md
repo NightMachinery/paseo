@@ -5,6 +5,12 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 6 (2026-12-26, Paseo 0.19.2)
+
+- The buttons of word cards say what to do: listen first, or guess first.
+- The next message tells the agent which hidden or quiz cards were opened, and a sentence that comes back later is closed again.
+- A program on the host can correct and fill in the pronunciations on word cards ([how](docs/ypaseo-speech.md#pronunciations-from-a-program)).
+
 ## Y 5 (2026-12-26, Paseo 0.19.2)
 
 - Typing @@ in a message also finds agents by their project and folder.
