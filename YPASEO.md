@@ -118,7 +118,8 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   default (decided 2026-12-26; until then it always waited for the turn to
   end). A child's "needs permission" notice always steers (decided
   2026-12-18), since the child is blocked until someone answers it.
-  Change-request updates still wait for the turn to end.
+  Change-request updates still wait for the turn to end (the owner's choice,
+  2026-12-26).
 - **Session mode:** a prompt's mode change and its turn start are one step,
   and a steer that carries a different mode is rejected. Upstream PR #11638.
 - **Editing:** plain Up in an empty composer edits the newest queued message,
