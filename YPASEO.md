@@ -133,6 +133,23 @@ Upstream moved queueing to one durable daemon queue (#11424, SQLite since
   agent loads; a later load failure is reported on the agent, and the message
   stays held in the queue.
 
+### What installers rely on (decided 2026-12-26)
+
+Installers prepare a Mac with YPaseo and keep it up to date without asking, so these stay as they
+are. If a merge or a change cannot keep one, stop and ask the owner first.
+
+- **`config.json` of the host:** `agents.providers.codex.{command,env,modes}`,
+  `daemon.tools.enabled`, `daemon.relay.enabled`, `daemon.listen`, `features.dictation.enabled` and
+  `features.voiceMode.enabled`.
+- **[The defaults file](docs/ypaseo-defaults.md):** `modalKeys` and `setupDone`.
+- **[Workspace starters](docs/ypaseo-workspace-starters.md):** the format, with `modeId`, and the
+  link `paseo://starter/<id>`.
+- **The app's own CLI, `Contents/Resources/bin/paseo`:** `daemon status --json` (`localDaemon`),
+  `ls -g --json` (`status`) and `daemon stop --json`.
+- **The app:** `YPaseoVersion` in `Info.plist`; SIGTERM ends the app and the server it started.
+- **Codex under another program name:** no usage request goes to chatgpt.com (upstream's
+  `isWrapperLaunch` in `plugins/usage-sources/provider-env.ts`).
+
 ## Building
 
 The desktop app is built with `PASEO_DESKTOP_BUILDER_CONFIG=electron-builder.ypaseo.yml`
