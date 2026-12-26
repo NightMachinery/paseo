@@ -10,6 +10,7 @@ import type { DesktopCommandHandler } from "./settings/desktop-settings-commands
 import { createEditorTargetRuntime } from "./features/editor-targets/runtime.js";
 import type { EditorTargetRuntime } from "./features/editor-targets/target.js";
 import { createEvilMenuCommandHandlers } from "./ypaseo-evil-menu.js";
+import { resolveConfigFilePath } from "./ypaseo-defaults.js";
 
 export const KEYMAP_FILE_READ_COMMAND_NAME = "ypaseo_evil_keymap_read";
 export const KEYMAP_FILE_OPEN_COMMAND_NAME = "ypaseo_evil_keymap_open";
@@ -18,7 +19,6 @@ export const KEYMAP_FILE_CHANGED_EVENT = "ypaseo-evil-keymap-changed";
 export const KEYMAP_FILE_PATH_ENV = "YPASEO_EVIL_KEYS_FILE";
 
 const KEYMAP_FILE_NAME = "keys.edn";
-const KEYMAP_DIRECTORY_NAME = "ypaseo";
 const CHANGE_DEBOUNCE_MS = 150;
 /** Guards the IPC channel only; the renderer applies the format's own, smaller limit. */
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -44,12 +44,7 @@ export function resolveKeymapFilePath(
 ): string {
   const override = env[KEYMAP_FILE_PATH_ENV]?.trim();
   if (override && path.isAbsolute(override)) return override;
-  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim();
-  const configHome =
-    xdgConfigHome && path.isAbsolute(xdgConfigHome)
-      ? xdgConfigHome
-      : path.join(homeDirectory, ".config");
-  return path.join(configHome, KEYMAP_DIRECTORY_NAME, KEYMAP_FILE_NAME);
+  return resolveConfigFilePath(KEYMAP_FILE_NAME, env, homeDirectory);
 }
 
 export function parseKeymapFileArgs(args: unknown): KeymapFileArgs {

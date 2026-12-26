@@ -35,6 +35,9 @@ import { useStarters, type StarterPickerState } from "./workspace-starters/use-s
 type PickerInput = Parameters<typeof useNewWorkspaceProjectPicker>[0] & {
   /** The project picker is open. */
   projectPickerOpen: boolean;
+  setProjectPickerOpen: (open: boolean) => void;
+  /** Another New workspace screen can be mounted below this one, or below Settings. */
+  isScreenFocused: boolean;
 };
 type PickerState = ReturnType<typeof useNewWorkspaceProjectPicker>;
 
@@ -50,7 +53,7 @@ export interface YpaseoScratchWorkspaceController {
 /** What is selected instead of a project. */
 type Place = "scratch" | StarterChoice | null;
 
-function usePlace(serverId: string, contextKey: string | null) {
+function usePlace(serverId: string, contextKey: string | null, isScreenFocused: boolean) {
   const defaultPlace: Place = isScratchWorkspaceDefault(contextKey) ? "scratch" : null;
   // A manual choice holds until the screen is opened for another project, like
   // the upstream picker's manual selection. A starter belongs to its host.
@@ -65,10 +68,10 @@ function usePlace(serverId: string, contextKey: string | null) {
 
   const requested = useStarterRequest((state) => state.choice);
   useEffect(() => {
-    if (requested?.serverId !== serverId) return;
+    if (!isScreenFocused || requested?.serverId !== serverId) return;
     useStarterRequest.setState({ choice: null });
     setPlace(requested);
-  }, [requested, serverId, setPlace]);
+  }, [isScreenFocused, requested, serverId, setPlace]);
   return { place: holds ? place : defaultPlace, setPlace };
 }
 
@@ -110,13 +113,19 @@ export function useYpaseoNewWorkspaceProjectPicker(input: PickerInput): PickerSt
   ypaseoStarters: StarterPickerState;
 } {
   const picker = useNewWorkspaceProjectPicker(input);
-  const { selectedServerId, routeProjectContextViewKey, projectPickerOpen } = input;
-  const { place, setPlace } = usePlace(selectedServerId, routeProjectContextViewKey);
+  const { selectedServerId, routeProjectContextViewKey, isScreenFocused } = input;
+  const { place, setPlace } = usePlace(
+    selectedServerId,
+    routeProjectContextViewKey,
+    isScreenFocused,
+  );
   const ypaseoScratchWorkspace = usePlaceProject(selectedServerId, place);
   const starter = place === "scratch" ? null : place;
   const starters = useStarters({
     serverId: selectedServerId,
-    pickerOpen: projectPickerOpen,
+    isScreenFocused,
+    pickerOpen: input.projectPickerOpen,
+    setPickerOpen: input.setProjectPickerOpen,
     choice: starter,
   });
 

@@ -103,7 +103,11 @@ describe("agent id rows", () => {
       NOW,
     );
     const ids = (query: string) => orderBySource(rows, query).map((match) => match.item.agentId);
-    expect(rows[0].detail).toBe("1m · Kitchen · Tea · k");
+    expect(rows[0]).toMatchObject({
+      detail: "1m · Kitchen · Tea · k",
+      workspace: "Tea",
+      brief: "1m · Kitchen · k",
+    });
     expect(ids("kitchen")).toEqual(["b", "k"]);
     expect(ids("stove boil")).toEqual(["k"]);
     expect(ids("code/garden")).toEqual(["b", "c"]);

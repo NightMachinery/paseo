@@ -240,7 +240,9 @@
                 "statSync"
               ],
               // TODO: legacy realpath helpers still serve install-origin validation and other synchronous consumers; migrate remaining callers before removing them.
-              "utils/path.ts": ["realpathSync"]
+              "utils/path.ts": ["realpathSync"],
+              // YPaseo fork, see YPASEO.md: looks for a command only on a Mac without Apple's developer tools, for the synchronous spawn.
+              "ypaseo/apple-tool-stubs.ts": ["accessSync", "statSync"]
             }
           }
         ]

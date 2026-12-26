@@ -1,4 +1,5 @@
 import { configureSpawnCommandResolution } from "../utils/resolve-spawn-command.js";
+import { lookForAppleTools } from "../ypaseo/apple-tool-stubs.js"; // YPaseo fork: see YPASEO.md
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
 import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
 import { createRestartRecovery } from "./agent/restart-recovery/index.js";
@@ -616,6 +617,7 @@ export async function createPaseoDaemon(
   // Start hardware detection at the beginning of bootstrap so it overlaps with disk/registry init
   // and does not hold up the listener when probes are slow.
   const hostMachineKindReady = primeHostMachineKind();
+  await lookForAppleTools(); // YPaseo fork: see YPASEO.md (Apple's developer tools).
   configureGitProcessPolicy(config.git ?? resolveGitProcessPolicy({ env: process.env }));
   const logger = rootLogger.child({ module: "bootstrap" });
   configureSpawnCommandResolution({

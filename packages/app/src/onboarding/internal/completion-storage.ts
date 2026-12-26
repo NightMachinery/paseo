@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { z } from "zod";
 import { readValidatedJson } from "@/storage/validated-storage";
+import { getYpaseoDefaults } from "@/ypaseo/defaults";
 import type { OnboardingCompletionStorage } from "./model";
 
 export const ONBOARDING_STORAGE_KEY = "@paseo:onboarding";
@@ -9,6 +10,7 @@ const OnboardingRecordSchema = z.object({ completedAt: z.string() });
 
 export const asyncStorageOnboardingCompletion: OnboardingCompletionStorage = {
   async isCompleted() {
+    if (getYpaseoDefaults().setupDone) return true; // YPaseo fork: see YPASEO.md (defaults file).
     const record = await readValidatedJson(
       AsyncStorage,
       ONBOARDING_STORAGE_KEY,

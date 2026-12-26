@@ -143,6 +143,8 @@ import {
 } from "@getpaseo/protocol/agent-deep-link";
 import { AgentNavigationInbox, parseAgentDeepLinkFromArgv } from "./agent-navigation.js";
 import { shareOfficialUserDataForYPaseo } from "./ypaseo.js";
+import { defaultsArgument } from "./ypaseo-defaults.js";
+import { receiveStarterLink, showStarterLink } from "./ypaseo-starter-link.js";
 
 const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
 const APP_SCHEME = "paseo";
@@ -396,6 +398,7 @@ let pendingOpenProjectPath = parseOpenProjectPathFromArgv({
   isDefaultApp: process.defaultApp,
 });
 let pendingAgentNavigation = parseAgentDeepLinkFromArgv(process.argv);
+const startedByStarterLink = receiveStarterLink(process.argv); // YPaseo fork: see YPASEO.md (workspace starters).
 
 // Each window pulls its own pending open-project path on mount, keyed by
 // webContents id, so deep-linked windows (second-instance launches, the
@@ -850,6 +853,7 @@ async function createWindow(
         windowChromeModeArgument(DESKTOP_WINDOW_CHROME_MODE),
         `--paseo-browser-host-label=${browserHostLabel}`,
         `--paseo-browser-host-instance-id=${randomUUID()}`,
+        defaultsArgument((message, error) => log.warn(`[ypaseo] ${message}`, error)), // YPaseo fork: see YPASEO.md (defaults file).
       ],
       contextIsolation: true,
       nodeIntegration: false,
@@ -1026,8 +1030,21 @@ function receiveAgentDeepLink(input: string): void {
 
 app.on("open-url", (event, url) => {
   event.preventDefault();
+  if (openStarterLink([url])) return; // YPaseo fork: see YPASEO.md (workspace starters).
   receiveAgentDeepLink(url);
 });
+
+// YPaseo fork: see YPASEO.md (workspace starters). The first window asks for a link that came
+// before it.
+function openStarterLink(inputs: readonly string[]): boolean {
+  if (!receiveStarterLink(inputs)) return false;
+  if (bootstrapIsComplete) {
+    void showStarterLink(() => desktopWindowOwner.openPrimary()).catch((error) =>
+      log.error("[window] failed to show a starter link", error),
+    );
+  }
+  return true;
+}
 
 function setupSingleInstanceLock(): boolean {
   if (DISABLE_SINGLE_INSTANCE_LOCK) {
@@ -1042,6 +1059,7 @@ function setupSingleInstanceLock(): boolean {
   }
 
   app.on("second-instance", (_event, commandLine) => {
+    if (openStarterLink(commandLine)) return; // YPaseo fork: see YPASEO.md (workspace starters).
     const agentTarget = parseAgentDeepLinkFromArgv(commandLine);
     if (agentTarget) {
       void bootstrapComplete
@@ -1218,7 +1236,9 @@ async function bootstrap(): Promise<void> {
 }
 
 void runDesktopStartup({
-  hasPendingGuiLaunchRequest: Boolean(pendingOpenProjectPath || pendingAgentNavigation),
+  hasPendingGuiLaunchRequest: Boolean(
+    pendingOpenProjectPath || pendingAgentNavigation || startedByStarterLink,
+  ),
   runCliPassthroughIfRequested,
   inheritLoginShellEnv,
   bootstrapGui: bootstrap,

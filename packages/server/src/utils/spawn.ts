@@ -11,6 +11,7 @@ import {
 } from "../server/paseo-env.js";
 
 import { invalidateSpawnCommandResolution, resolveSpawnCommand } from "./resolve-spawn-command.js";
+import { withoutAppleStub } from "../ypaseo/apple-tool-stubs.js"; // YPaseo fork: see YPASEO.md
 
 export { stripAppImageRuntimeEnv };
 
@@ -39,7 +40,7 @@ interface ExecCommandResult {
 }
 
 export function spawnProcess(
-  command: string,
+  requestedCommand: string,
   args: string[],
   options?: SpawnProcessOptions,
 ): ChildProcess {
@@ -49,11 +50,16 @@ export function spawnProcess(
     options?.envMode === "internal"
       ? ({ ...resolvedBaseEnv, ...envOverlay } as NodeJS.ProcessEnv)
       : createExternalCommandProcessEnv(
-          command,
+          requestedCommand,
           resolvedBaseEnv,
           ...(envOverlay ? [envOverlay] : []),
         );
 
+  // YPaseo fork: see YPASEO.md (Apple's developer tools).
+  const command =
+    spawnOptions.shell || spawnOptions.wrap
+      ? requestedCommand
+      : withoutAppleStub(requestedCommand, childEnv.PATH);
   // Shells and launch wrappers receive the original command and resolve it themselves.
   const resolvedCommand =
     spawnOptions.shell || spawnOptions.wrap
@@ -141,7 +147,9 @@ export async function execCommand(
           ...(envOverlay ? [envOverlay] : []),
         );
 
-  return execCli(command, args, {
+  // YPaseo fork: see YPASEO.md (Apple's developer tools).
+  const started = options?.shell ? command : withoutAppleStub(command, childEnv.PATH);
+  return execCli(started, args, {
     cwd: options?.cwd,
     env: childEnv,
     shell: options?.shell,

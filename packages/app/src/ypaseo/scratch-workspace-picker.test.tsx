@@ -66,6 +66,8 @@ function pickerInput(routeProject: HostProjectListItem | null) {
     lastActiveProject: alpha,
     allowAllProjects: true,
     projectPickerOpen: false,
+    setProjectPickerOpen: () => {},
+    isScreenFocused: true,
   };
 }
 

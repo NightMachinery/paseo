@@ -214,7 +214,27 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   settings that do not become the defaults) and `components/ui/combobox.tsx` (`page`: other content
   inside the same open sheet, because two sheets that swap close each other; `keepOpenOnSelect` may
   depend on the option). Browser test `packages/app/e2e/browser/ypaseo-workspace-starters.spec.ts`.
+  `paseo://starter/<id>` opens the screen with that starter's list open:
+  `packages/desktop/src/ypaseo-starter-link.ts`, `starter-link.tsx` in the app's folder above; upstream
+  lines `packages/desktop/src/main.ts` (argv, `open-url`, `second-instance`), `daemon-manager.ts` and
+  `packages/app/src/app/_layout.tsx`. A link must never start an item. Browser test
+  `ypaseo-installer.spec.ts`.
   Fork only; upstream not asked. Drop when upstream lets programs offer workspaces.
+- **Defaults file.** [For installers](docs/ypaseo-defaults.md): `~/.config/ypaseo/defaults.json` sets
+  whether modal keys start on, and skips setup. Electron main reads it for each window and hands
+  it to the page through the preload. Code: `packages/desktop/src/ypaseo-defaults.ts`,
+  `packages/app/src/ypaseo/defaults.ts`. Upstream lines touched: `additionalArguments` in `main.ts`,
+  `preload.ts`, `packages/app/src/desktop/host.ts` and
+  `packages/app/src/onboarding/internal/completion-storage.ts`. Browser test
+  `ypaseo-installer.spec.ts`. Fork only; permanent while modal keys are on by default.
+- **A Mac without Apple's developer tools.** `/usr/bin/git` and some 76 more are then one stub that
+  opens a window offering to install the tools, and the workspace watchers start git all the time.
+  The daemon asks `xcode-select -p` when it starts and, while the tools are missing, treats a stub
+  as a program that is not installed (ENOENT); after a minute the next command asks again. Code:
+  `packages/server/src/ypaseo/apple-tool-stubs.ts`. Upstream lines touched: `spawnProcess` and
+  `execCommand` in `packages/server/src/utils/spawn.ts`, one line in `bootstrap.ts`, and the
+  exemption in `.oxlintrc.json`. Commands run through a shell, in terminals and by agents are not
+  covered. Upstream has the same fault; not reported yet. Drop when upstream handles it.
 - **Read-only tools.** The MCP server marks the agent tools that change nothing as `readOnlyHint`,
   so Codex runs them without its approval check (one check took 27 s). The list and what is left
   out of it, with the reasons, is `packages/server/src/ypaseo/read-only-tools.ts`; test in
@@ -321,7 +341,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/desktop/src/ypaseo.ts`, hooks in `packages/desktop/src/main.ts`
   and `packages/desktop/src/features/auto-updater.ts`, the config override in
   `packages/desktop/package.json`, and the app name in
-  `packages/desktop/scripts/after-pack.js` (it pruned only `Paseo.app`). Own
+  `packages/desktop/scripts/after-pack.js` (it pruned only `Paseo.app`).
+  `packages/desktop/scripts/ypaseo-after-pack.js` runs that one and then makes the bundled `paseo`
+  command find YPaseo's helper app and writes the Y version into `Info.plist`. Own
   app id, name and icon; shares the official app's settings folder; upstream
   auto-update off; signed with the certificate named by `CSC_NAME` when set,
   ad hoc otherwise. Permanent while this fork exists.
@@ -905,6 +927,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **`@@` in the text box inserts an agent's id**, on phones too. It lists the rows of
   `insert-agent-id` in the composer's own autocomplete, joined with agent-desk's unfinished nodes:
   one row for each agent, found by its nodes too, and a row for a node whose agent is not listed.
+  Below the title, a row shows the agent's workspace and all its nodes (`row-notes.tsx`, `notes` in
+  `components/ui/autocomplete.tsx`).
   Words narrow them by title, workspace, host, id or node, and then by project and folder. A switch
   in Settings, "Chat & panes", leaves the nodes out. The host reads the desk
   (`packages/server/src/ypaseo/desk-nodes.ts`, request `desk.nodes.list`, feature `deskNodes`), also

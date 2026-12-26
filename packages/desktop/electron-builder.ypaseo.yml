@@ -8,6 +8,8 @@ extraMetadata:
   # app.name reads this; ypaseo.ts keys the shared settings and the
   # disabled updater on it.
   productName: YPaseo
+# Makes the bundled `paseo` command work under this name, and writes the Y version to Info.plist.
+afterPack: ./scripts/ypaseo-after-pack.js
 # No release feed: YPaseo never updates itself from upstream.
 publish: null
 mac:

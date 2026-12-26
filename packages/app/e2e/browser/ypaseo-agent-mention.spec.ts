@@ -120,6 +120,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(awayRow).toBeVisible();
       await expect(kettleRow).toHaveCount(1);
       await expect(kettleRow).toContainText("waiting on you");
+      await expect(kettleRow.getByTestId("autocomplete-note-workspace")).toHaveText("main");
       await shoot("mention-desk");
 
       // By the folder, which is in no title.
@@ -132,9 +133,9 @@ for (const theme of ["light", "dark"] as const) {
       // By a node.
       await box.fill("");
       await page.keyboard.type("@@repairs");
-      await expect(
-        popover.getByLabel(/^Fix the copper kettle, demo\/repairs\/coord \+1/),
-      ).toBeVisible();
+      await expect(kettleRow.getByTestId("autocomplete-note-desk")).toHaveText(
+        "demo/repairs/coord, demo/repairs/old",
+      );
       await shoot("mention-node");
       await kettleRow.click();
       await expect(box).toHaveValue(`${kettle.id} `);

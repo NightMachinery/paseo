@@ -12,6 +12,10 @@ export type AgentRow = Omit<PlaceEntry, "run"> & {
   agentId: string;
   /** Seconds since it was last active. */
   age: number;
+  /** The name of its workspace, unless the row's label is that. */
+  workspace: string | null;
+  /** `detail` without the workspace, for a list that shows that on a line of its own. */
+  brief: string;
   /** The paths of the desk nodes the agent holds, the newest first (mentionRows). */
   desk?: readonly string[];
 };
@@ -97,26 +101,32 @@ export function mainAgentRows(
       const { agent, serverId, workspace, host } = entry;
       const current = agent.id === currentAgentId;
       const title = resolveAgentLabel(agent.title);
+      const label = title ?? workspace ?? agent.id;
+      const otherWorkspace = workspace === label ? null : workspace;
+      const details = (named: string | null) =>
+        joined([
+          current ? CURRENT : null,
+          formatCompactTimeAgo(agent.lastActivityAt, now),
+          projectName(entry, [title, workspace]),
+          named,
+          host,
+          agent.id.slice(0, 8),
+        ]);
       return {
         kind: "place",
         place: "agent",
         key: `agent:${serverId}:${agent.id}`,
         id: agent.id,
         agentId: agent.id,
-        label: title ?? workspace ?? agent.id,
+        label,
+        workspace: otherWorkspace,
+        brief: details(null),
         aliases: present([workspace, agent.provider, agent.model, host]),
         folders: foldersOf(entry),
         order,
         age: (now.getTime() - agent.lastActivityAt.getTime()) / 1000,
         current,
-        detail: joined([
-          current ? CURRENT : null,
-          formatCompactTimeAgo(agent.lastActivityAt, now),
-          projectName(entry, [title, workspace]),
-          workspace === title ? null : workspace,
-          host,
-          agent.id.slice(0, 8),
-        ]),
+        detail: details(otherWorkspace),
         status: agentStatus(agent),
       };
     });
@@ -161,6 +171,13 @@ export function deskNodeRows(
       const entry = agents.get(node.agentId);
       const title = resolveAgentLabel(entry?.agent.title);
       const current = node.agentId === currentAgentId;
+      const detail = joined([
+        current ? CURRENT : null,
+        node.age,
+        title,
+        node.host,
+        node.agentId.slice(0, 8),
+      ]);
       return {
         kind: "place",
         place: "desk",
@@ -168,18 +185,14 @@ export function deskNodeRows(
         id: node.agentId,
         agentId: node.agentId,
         label: node.path,
+        workspace: entry?.workspace ?? null,
+        brief: detail,
         aliases: present([title, entry?.workspace, node.host]),
         folders: entry ? foldersOf(entry) : [],
         order,
         age: ageSeconds(node.age),
         current,
-        detail: joined([
-          current ? CURRENT : null,
-          node.age,
-          title,
-          node.host,
-          node.agentId.slice(0, 8),
-        ]),
+        detail,
         status: nodeStatus(node.state),
       };
     });

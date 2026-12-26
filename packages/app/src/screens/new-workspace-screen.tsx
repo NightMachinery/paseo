@@ -1092,6 +1092,8 @@ export function NewWorkspaceScreen({
     lastActiveProject,
     allowAllProjects: supportsWorkspaceMultiplicity,
     projectPickerOpen,
+    setProjectPickerOpen,
+    isScreenFocused,
   });
   const projectIconTargets = useMemo(
     () => buildNewWorkspaceProjectIconTargets(projects, selectedServerId),

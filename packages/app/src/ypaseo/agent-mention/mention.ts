@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md. "@@" in the composer lists the main agents, with the desk nodes they
 // hold, and inserts the id of the one picked. Pure: use-agent-id-autocomplete.ts reads the stores and the composer.
 import type { AutocompleteOption } from "@/components/ui/autocomplete";
+import type { AutocompleteNote } from "./row-notes";
 import type { AgentRow } from "@/ypaseo/evil/commands/agent-ids";
 import { matchMx } from "@/ypaseo/evil/commands/mx";
 import { orderBySource } from "@/ypaseo/evil/commands/picker-order";
@@ -32,17 +33,22 @@ export function findAgentMention(text: string, caret: number): AgentMention | nu
   return /^[\s@]/.test(query) ? null : { start: end - query.length - TRIGGER.length, end, query };
 }
 
-/** The node a row shows: the newest, or the first the words match, which then leads the line. */
-function describe({ detail, desk = [], label }: AgentRow, query: string): string | undefined {
-  const typed = query.trim() !== "";
-  const matching = (path: string) =>
-    matchMx({ key: path, id: "", label: path, aliases: [] }, query);
-  const found = typed ? desk.find(matching) : undefined;
-  const path = found ?? desk[0];
-  if (!path) return detail ?? undefined;
-  const more = desk.length > 1 ? ` +${desk.length - 1}` : "";
-  const node = path === label ? "" : `${path}${more}`;
-  return (found ? [node, detail] : [detail, node]).filter(Boolean).join(" · ");
+/** The nodes below a row: those the words match first, and never the one that is its label. */
+function nodesOf({ desk = [], label }: AgentRow, query: string): string | null {
+  const nodes = desk.filter((path) => path !== label);
+  if (nodes.length === 0) return null;
+  const isTyped = (path: string) =>
+    query.trim() !== "" && matchMx({ key: path, id: "", label: path, aliases: [] }, query) !== null;
+  const typed = nodes.filter(isTyped);
+  return [...typed, ...nodes.filter((path) => !typed.includes(path))].join(", ");
+}
+
+function notesOf(row: AgentRow, query: string): AutocompleteNote[] {
+  const nodes = nodesOf(row, query);
+  return [
+    ...(row.workspace ? [{ kind: "workspace", text: row.workspace } as const] : []),
+    ...(nodes ? [{ kind: "desk", text: nodes } as const] : []),
+  ];
 }
 
 /** The matching agents, in the picker's order: most recent first, but not the agent written to. */
@@ -52,7 +58,8 @@ export function agentIdOptions(rows: readonly AgentRow[], query: string): AgentI
     agentId: item.agentId,
     label: item.label,
     icon: "agent",
-    description: describe(item, query),
+    description: item.brief,
+    notes: notesOf(item, query),
     tag: item.status?.label,
   }));
 }

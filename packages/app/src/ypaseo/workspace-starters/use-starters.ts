@@ -7,7 +7,14 @@ import type { ComboboxOption } from "@/components/ui/combobox";
 import { useFetchQuery } from "@/data/query";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
-import { starterForOption, starterItemRows, starterRows, type StarterChoice } from "./starters";
+import { useStarterRequest } from "./starter-request";
+import {
+  starterForOption,
+  starterItemRows,
+  starterOptionId,
+  starterRows,
+  type StarterChoice,
+} from "./starters";
 
 const NONE: WorkspaceStarter[] = [];
 
@@ -26,10 +33,12 @@ export interface StarterPickerState {
 
 export function useStarters(input: {
   serverId: string;
+  isScreenFocused: boolean;
   pickerOpen: boolean;
+  setPickerOpen: (open: boolean) => void;
   choice: StarterChoice | null;
 }): StarterPickerState {
-  const { serverId, pickerOpen, choice } = input;
+  const { serverId, isScreenFocused, pickerOpen, setPickerOpen, choice } = input;
   const client = useHostRuntimeClient(serverId);
   const isConnected = useHostRuntimeIsConnected(serverId);
   const supported = useHostFeature(serverId, "workspaceStarters");
@@ -56,6 +65,18 @@ export function useStarters(input: {
     return [...starterRows(list), ...items];
   }, [list, searching]);
 
+  // A link asks for a starter's list. A program may have registered itself just now.
+  const asked = useStarterRequest((state) => (isScreenFocused ? state.list : null));
+  const askedOption = asked && list.some(({ id }) => id === asked) ? starterOptionId(asked) : null;
+  useEffect(() => {
+    if (!asked || !enabled) return;
+    void (async () => {
+      const { data } = await refetch();
+      if (data?.some(({ id }) => id === asked)) return;
+      useStarterRequest.setState((state) => (state.list === asked ? { list: null } : state));
+    })();
+  }, [asked, enabled, refetch]);
+
   const [shownOption, setShownOption] = useState<string | null>(null);
   // A sheet that slides away keeps its page, and the next opening starts at the projects.
   const [wasOpen, setWasOpen] = useState(pickerOpen);
@@ -63,6 +84,15 @@ export function useStarters(input: {
     setWasOpen(pickerOpen);
     if (pickerOpen) setShownOption(null);
   }
+  useEffect(() => {
+    if (!askedOption) return;
+    if (!pickerOpen) {
+      setPickerOpen(true);
+      return;
+    }
+    setShownOption(askedOption);
+    useStarterRequest.setState({ list: null });
+  }, [askedOption, pickerOpen, setPickerOpen]);
   const shown = (shownOption && starterForOption(list, shownOption)) || null;
   const open = useCallback(
     (optionId: string) => {

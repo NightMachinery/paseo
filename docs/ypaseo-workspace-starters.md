@@ -88,6 +88,24 @@ Typing in the project list finds an item without opening its row first. With
 [modal keys](ypaseo-modal-keys.md) on, `SPC n s` (`workspace-starter` in `M-x`) lists the items of
 every connected host.
 
+## Opening your list by a link
+
+`paseo://starter/<id>` opens the YPaseo desktop app at the New workspace screen of that computer's
+own host, with the starter's list open. It starts the app if it is not running, so a program can
+use it for an icon or for the last step of its setup:
+
+```bash
+open -a /Applications/YPaseo.app 'paseo://starter/recipes'
+```
+
+- Name the app, as above. The official Paseo app uses `paseo://` links too, and does not know this
+  one.
+- The link only shows the list. The user still chooses the item, since any web page can open a link.
+- For an id that has no list, the screen opens and nothing else happens.
+
+[A defaults file](ypaseo-defaults.md) can skip the app's own setup, so that the first start lands
+there too.
+
 ## When a row is missing
 
 A file Paseo cannot use is skipped, and the reason goes once to the host's log

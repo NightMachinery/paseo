@@ -23,6 +23,7 @@ import {
 } from "lucide-react-native";
 import type { MatchRange } from "@getpaseo/protocol/search/text-match";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { RowNotes, type AutocompleteNote } from "@/ypaseo/agent-mention/row-notes"; // YPaseo fork: see YPASEO.md ("@@").
 import type { Theme } from "@/styles/theme";
 import { Button } from "./button";
 import { HighlightedText } from "./highlighted-text";
@@ -52,6 +53,7 @@ export interface AutocompleteOption {
   description?: string;
   /** Where the option comes from, when that is not the provider itself: `Skill`, `Paseo`, a plugin. */
   tag?: string;
+  notes?: readonly AutocompleteNote[]; // YPaseo fork: see YPASEO.md ("@@").
 }
 
 /** What the list shows in place of options. */
@@ -123,16 +125,11 @@ const AutocompleteRow = memo(function AutocompleteRow({
     [isSelected],
   );
 
-  return (
-    <Pressable
-      onPress={handlePress}
-      style={pressableStyle}
-      // Name and description only; the hint and tag repeat what the name implies.
-      accessibilityLabel={description ? `${label}, ${description}` : label}
-    >
-      <View style={styles.itemIcon}>
-        <Icon size={ROW_ICON_SIZE} />
-      </View>
+  // YPaseo fork: see YPASEO.md ("@@").
+  const notes = option.notes?.length ? option.notes : null;
+  const spoken = [label, description, ...(notes ?? []).map(({ text }) => text)];
+  const row = (
+    <>
       <HighlightedText
         text={label}
         ranges={labelMatches}
@@ -148,6 +145,27 @@ const AutocompleteRow = memo(function AutocompleteRow({
         {description ?? ""}
       </Text>
       {option.tag ? <StatusBadge label={option.tag} size="xs" /> : null}
+    </>
+  );
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      style={pressableStyle}
+      // Name and description only; the hint and tag repeat what the name implies.
+      accessibilityLabel={spoken.filter(Boolean).join(", ")}
+    >
+      <View style={styles.itemIcon}>
+        <Icon size={ROW_ICON_SIZE} />
+      </View>
+      {notes ? (
+        <View style={styles.itemLines}>
+          <View style={styles.itemLine}>{row}</View>
+          <RowNotes notes={notes} />
+        </View>
+      ) : (
+        row
+      )}
     </Pressable>
   );
 });
@@ -401,6 +419,17 @@ const styles = StyleSheet.create((theme: Theme) => ({
   },
   itemActive: {
     backgroundColor: theme.colors.surface2,
+  },
+  // YPaseo fork: see YPASEO.md ("@@").
+  itemLines: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  itemLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
   },
   itemIcon: {
     width: 16,

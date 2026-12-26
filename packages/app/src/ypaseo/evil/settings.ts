@@ -3,14 +3,15 @@
 // or the command center's "Toggle modal keys". Off means stock key behaviour, apart from the
 // `:global` keymap (M-x, M-RET and what the user's keys.edn adds there), which stays active.
 //
-// The stored value is null until the user toggles it; null means the build default, which is off
-// unless the build sets EXPO_PUBLIC_YPASEO_MODAL_KEYS=on (the owner's own builds do).
+// The stored value is null until the user toggles it; null means the installer's default, or else
+// the build's, which is off unless it sets EXPO_PUBLIC_YPASEO_MODAL_KEYS=on (the owner's builds do).
 import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { z } from "zod";
 import { createValidatedPersistStorage } from "@/storage/validated-persist-storage";
+import { getYpaseoDefaults } from "@/ypaseo/defaults";
 
 export const EVIL_SETTINGS_STORAGE_KEY = "ypaseo-evil-settings";
 
@@ -51,7 +52,7 @@ export function isYpaseoEvilEnabled(): boolean {
   }
   return resolveEvilEnabled({
     stored: useEvilSettingsStore.getState().enabled,
-    buildDefault: EVIL_BUILD_DEFAULT,
+    buildDefault: getYpaseoDefaults().modalKeys ?? EVIL_BUILD_DEFAULT,
   });
 }
 

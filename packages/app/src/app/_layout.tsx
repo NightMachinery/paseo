@@ -47,6 +47,7 @@ import { AddProjectFlowHost } from "@/components/add-project-flow-host";
 import { ModelUpgradeHost } from "@/ypaseo/model-upgrade/host";
 import { WorktreeSetupCalloutSource } from "@/ypaseo/worktree-setup-callout-source";
 import { OpenTranscriptHost } from "@/ypaseo/open-transcript-host";
+import { StarterLinkListener } from "@/ypaseo/workspace-starters/starter-link";
 import { DownloadToast } from "@/components/download-toast";
 import { QuittingOverlay } from "@/components/quitting-overlay";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
@@ -989,7 +990,14 @@ function AppShell() {
 
 function NotificationOpenBridge() {
   const { startupBlocker } = useHostRuntimeBootstrapState();
-  return <NotificationOpenRouter startupBlocked={startupBlocker.kind !== "none"} />;
+  const startupBlocked = startupBlocker.kind !== "none";
+  return (
+    <>
+      <NotificationOpenRouter startupBlocked={startupBlocked} />
+      {/* YPaseo fork: see YPASEO.md (workspace starters). */}
+      <StarterLinkListener startupBlocked={startupBlocked} />
+    </>
+  );
 }
 
 function RuntimeProviders({ children }: { children: ReactNode }) {

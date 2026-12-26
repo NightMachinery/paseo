@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
   windowChromeMode: readWindowChromeMode(),
   browserHostLabel: readArgValue("--paseo-browser-host-label="),
   browserHostInstanceId: readArgValue("--paseo-browser-host-instance-id="),
+  ypaseoDefaults: readArgValue("--ypaseo-defaults="), // YPaseo fork: see YPASEO.md (defaults file).
   invoke: (command: string, args?: Record<string, unknown>) =>
     ipcRenderer.invoke("paseo:invoke", command, args),
   getPendingOpenProject: () =>

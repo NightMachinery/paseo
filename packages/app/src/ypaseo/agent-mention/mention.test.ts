@@ -16,7 +16,9 @@ function row(agentId: string, label: string, order: number, patch: Partial<Agent
     order,
     age: order * 60,
     current: false,
-    detail: `${order}m`,
+    detail: `${order}m · Garden`,
+    brief: `${order}m`,
+    workspace: "Garden",
     status: null,
     ...patch,
   } as AgentRow;
@@ -59,17 +61,19 @@ describe("the agents to pick from", () => {
     expect(agentIdOptions(rows, "kettle")[0]).toMatchObject({ tag: "running", description: "1m" });
   });
 
-  it("shows the desk node that was typed first, else the newest one last", () => {
+  it("says the workspace and the desk nodes on lines of their own, a typed node first", () => {
     const desk = ["p/new/coord", "p/old/coord"];
     const held = [
       row("d", "Stew", 1, { desk, aliases: desk }),
-      row("e", "p/x/lead", 2, { desk: ["p/x/lead"] }),
+      row("e", "p/x/lead", 2, { desk: ["p/x/lead"], workspace: null }),
     ];
-    const texts = (query: string) =>
-      agentIdOptions(held, query).map((option) => option.description);
-    expect(texts("")).toEqual(["1m · p/new/coord +1", "2m"]);
-    expect(texts("old")).toEqual(["p/old/coord +1 · 1m"]);
-    expect(texts("stew")).toEqual(["1m · p/new/coord +1"]);
+    const notes = (query: string) => agentIdOptions(held, query).map((option) => option.notes);
+    const workspace = { kind: "workspace", text: "Garden" };
+    expect(notes("")).toEqual([
+      [workspace, { kind: "desk", text: "p/new/coord, p/old/coord" }],
+      [],
+    ]);
+    expect(notes("old")).toEqual([[workspace, { kind: "desk", text: "p/old/coord, p/new/coord" }]]);
   });
 });
 

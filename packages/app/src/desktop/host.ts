@@ -252,6 +252,7 @@ export interface DesktopHostBridge {
   windowChromeMode?: string;
   browserHostLabel?: string;
   browserHostInstanceId?: string;
+  ypaseoDefaults?: string; // YPaseo fork: see YPASEO.md (defaults file).
   invoke?: DesktopInvokeBridge["invoke"];
   getPendingOpenProject?: () => Promise<string | null>;
   agentNavigation?: DesktopAgentNavigationBridge;
