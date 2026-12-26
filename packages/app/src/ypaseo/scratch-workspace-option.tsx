@@ -43,6 +43,8 @@ export function renderScratchWorkspaceOption(row: {
   active: boolean;
   onPress: () => void;
   disabled: boolean;
+  /** Nothing else of its group follows: the projects do. */
+  last: boolean;
 }): ReactElement | null {
   if (row.option.id !== SCRATCH_WORKSPACE_OPTION_ID) return null;
   return (
@@ -57,7 +59,7 @@ export function renderScratchWorkspaceOption(row: {
         onPress={row.onPress}
         leadingSlot={rowIcon}
       />
-      <MenuSeparator />
+      {row.last ? <MenuSeparator /> : null}
     </View>
   );
 }

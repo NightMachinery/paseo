@@ -411,6 +411,7 @@ const PALETTE_BADGES: Readonly<Record<EvilPalettePurpose, string>> = {
   tab: "PICK",
   "agent-id": "PICK",
   "desk-agent-id": "PICK",
+  starter: "PICK",
 };
 
 /** Where a palette's history is kept: M-x's, or the picker's own. */

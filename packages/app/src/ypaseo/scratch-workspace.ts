@@ -49,7 +49,7 @@ export function isScratchWorkspaceDefault(routeProjectContextViewKey: string | n
   return routeProjectContextViewKey === null;
 }
 
-function hostProjectFromScratchDescriptor(
+function hostProjectFromDescriptor(
   serverId: string,
   descriptor: WorkspaceProjectDescriptorPayload,
 ): HostProjectListItem {
@@ -64,12 +64,28 @@ function hostProjectFromScratchDescriptor(
         serverId,
         projectId: descriptor.projectId,
         iconWorkingDir: descriptor.projectRootPath,
-        // The workspace is the scratch repository itself, so the screen offers
-        // only Local isolation, whatever isolation the user last remembered.
+        // The workspace is the folder itself, so the screen offers only Local
+        // isolation, whatever isolation the user last remembered.
         worktreeSupport: "unsupported",
       },
     ],
     workspaceKeys: [],
+  };
+}
+
+/** Registers a folder of the host as a project, if it is none yet, for a workspace in it. */
+export async function openFolderProject(input: {
+  client: Pick<DaemonClient, "addProject">;
+  serverId: string;
+  cwd: string;
+}): Promise<ScratchProjectTarget> {
+  const { project, error } = await input.client.addProject(input.cwd);
+  if (!project) throw new Error(error ?? `Unable to open ${input.cwd}`);
+  return {
+    serverId: input.serverId,
+    project: hostProjectFromDescriptor(input.serverId, project),
+    sourceDirectory: input.cwd,
+    descriptor: project,
   };
 }
 
@@ -91,7 +107,7 @@ export async function createScratchProject(input: {
     if (payload.project) {
       return {
         serverId: input.serverId,
-        project: hostProjectFromScratchDescriptor(input.serverId, payload.project),
+        project: hostProjectFromDescriptor(input.serverId, payload.project),
         sourceDirectory: payload.project.projectRootPath,
         descriptor: payload.project,
       };

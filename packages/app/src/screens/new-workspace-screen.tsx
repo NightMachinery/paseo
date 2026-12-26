@@ -133,6 +133,8 @@ import {
   useYpaseoNewWorkspaceProjectPicker as useNewWorkspaceProjectPicker,
   useYpaseoScratchWorkspaceSubmit,
 } from "@/ypaseo/scratch-workspace-picker";
+import { starterChoices } from "@/ypaseo/workspace-starters/starters";
+import { useStarterLaunch } from "@/ypaseo/workspace-starters/use-starter-launch";
 import { useNewWorkspaceForm } from "./new-workspace/form";
 import { ImportSessionButton } from "./new-workspace/import-session-button";
 import { useImportSession } from "@/hooks/use-import-session";
@@ -418,6 +420,7 @@ async function createMultiplicityWorkspace(input: {
 
 interface CreateChatAgentInput {
   payload: MessagePayload;
+  starterChoices: ForkChoices; // YPaseo fork: see YPASEO.md (workspace starters).
   composerState: ReturnType<typeof useAgentInputDraft>["composerState"];
   forkDraftSetup?: PendingWorkspaceDraftSetup | null;
   ensureWorkspace: (input: {
@@ -548,7 +551,7 @@ async function createWorkspaceChatAgent(input: CreateChatAgentInput): Promise<Su
   let navigated = false;
   const delivery: { outcome: SubmitOutcome } = { outcome: "background" };
   const initialAgent: NonNullable<CreateWorkspaceRequestOptions["agent"]> = {
-    ...forkDeliveryLabels(input.forkDraftSetup?.setup), // YPaseo fork: see YPASEO.md (message delivery).
+    ...forkDeliveryLabels({ ...input.forkDraftSetup?.setup, ...input.starterChoices }), // YPaseo fork: see YPASEO.md (message delivery, workspace starters).
     config: {
       provider,
       cwd,
@@ -1080,6 +1083,7 @@ export function NewWorkspaceScreen({
     projectTriggerLabel,
     handleSelectProjectOption: selectProjectOption,
     ypaseoScratchWorkspace,
+    ypaseoStarters,
   } = useNewWorkspaceProjectPicker({
     selectedServerId,
     projects,
@@ -1087,6 +1091,7 @@ export function NewWorkspaceScreen({
     routeProjectContextViewKey,
     lastActiveProject,
     allowAllProjects: supportsWorkspaceMultiplicity,
+    projectPickerOpen,
   });
   const projectIconTargets = useMemo(
     () => buildNewWorkspaceProjectIconTargets(projects, selectedServerId),
@@ -1264,6 +1269,7 @@ export function NewWorkspaceScreen({
 
   const handleSelectProjectOption = useCallback(
     (id: string) => {
+      if (ypaseoStarters.open(id)) return; // YPaseo fork: see YPASEO.md (workspace starters).
       // selectProjectOption enforces selectability (worktree-only when
       // multiplicity is off, any project when it's on); don't re-gate here on
       // canCreateWorktree or non-git projects become unselectable.
@@ -1271,7 +1277,12 @@ export function NewWorkspaceScreen({
       setProjectPickerOpen(false);
       clearPickerSelectionForTargetChange(selectedProjectOptionId, id);
     },
-    [clearPickerSelectionForTargetChange, selectProjectOption, selectedProjectOptionId],
+    [
+      clearPickerSelectionForTargetChange,
+      selectProjectOption,
+      selectedProjectOptionId,
+      ypaseoStarters,
+    ],
   );
 
   const handleSelectWorkspaceHost = useCallback(
@@ -1418,8 +1429,11 @@ export function NewWorkspaceScreen({
     async (payload: MessagePayload) => {
       try {
         setErrorMessage(null);
-        await composerState?.persistFormPreferences();
-        await updateFormPreferences({ launchTarget });
+        // YPaseo fork: see YPASEO.md. A starter's settings do not become the defaults.
+        if (!ypaseoStarters.choice) {
+          await composerState?.persistFormPreferences();
+          await updateFormPreferences({ launchTarget });
+        }
         if (isEmptyWorkspaceSubmission(payload)) {
           setPendingAction("empty");
           let outcome: SubmitOutcome = "background";
@@ -1447,6 +1461,7 @@ export function NewWorkspaceScreen({
         setPendingAction("chat");
         const outcome = await runCreateChatAgent({
           payload,
+          starterChoices: starterChoices(ypaseoStarters.choice),
           composerState,
           forkDraftSetup,
           ensureWorkspace,
@@ -1492,6 +1507,7 @@ export function NewWorkspaceScreen({
       toast,
       updateFormPreferences,
       withConnectedClient,
+      ypaseoStarters.choice,
     ],
   );
 
@@ -1586,6 +1602,16 @@ export function NewWorkspaceScreen({
     ypaseoScratchWorkspace,
     handleSubmitTerminalLaunch,
   );
+  // YPaseo fork: see YPASEO.md (workspace starters).
+  useStarterLaunch({
+    choice: ypaseoStarters.choice,
+    draft: chatDraft,
+    launchTarget: manualLaunchTarget,
+    setLaunchTarget: setManualLaunchTarget,
+    setPending: setPendingAction,
+    setError: setErrorMessage,
+    submit: submitNewWorkspace,
+  });
 
   const agentControlsWithDisabled = useMemo(
     () =>
@@ -1628,6 +1654,7 @@ export function NewWorkspaceScreen({
       supportsWorkspaceMultiplicity,
       onSelect: handleSelectProjectOption,
       onAddProject: handleAddProject,
+      starters: ypaseoStarters,
     },
     host: {
       anchorRef: hostPickerAnchorRef,

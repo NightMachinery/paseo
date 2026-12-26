@@ -7317,6 +7317,17 @@ export class DaemonClientCore {
     });
   }
 
+  // YPaseo fork: see YPASEO.md
+  async listWorkspaceStarters(): Promise<
+    import("@getpaseo/protocol/ypaseo/workspace-starters").WorkspaceStarter[]
+  > {
+    const { starters } = await this.sendCorrelatedSessionRequest({
+      message: { type: "workspace.starters.list.request" },
+      responseType: "workspace.starters.list.response",
+    });
+    return starters;
+  }
+
   async getPluginCatalog(): Promise<PluginCatalogEntry[]> {
     if (this.config.createPluginClientBundleStore && !this.pluginClientBundleStore) {
       const serverInfo = this.getLastServerInfoMessage();

@@ -2371,6 +2371,7 @@ export class VoiceAssistantWebSocketServer {
         // YPaseo fork: see YPASEO.md
         modelUpgrade: true,
         ...(hostCanSpeak ? { hostSpeech: true } : {}),
+        workspaceStarters: true,
         workspaceSetupObservation: true,
         workspaceSortTimes: true,
         // COMPAT(providersSnapshot): keep optional until all clients rely on snapshot flow.

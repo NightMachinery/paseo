@@ -40,17 +40,21 @@ const PALETTE_TEXT = {
   agentIdPlaceholder: "Pick an agent: its title, workspace, model or id",
   deskAgentId: "Insert agent id from desk",
   deskAgentIdPlaceholder: "Pick a desk node: its path or its agent's title",
+  starter: "Start a workspace",
+  starterPlaceholder: "Pick what to open: its name, or the program that offers it",
   empty: "No command matches",
   emptyFind: "Nothing matches",
   emptyWorkspace: "No workspace matches",
   emptyTab: "No tab matches",
   emptyAgent: "No agent matches",
   emptyDesk: "No desk node matches",
-  loading: "Reading the desk…",
+  emptyStarter: "Nothing matches",
+  loading: "Reading…",
   inserts: "insert",
   insertsMore: "insert and pick another",
   switches: "switch",
   goes: "go",
+  opens: "open",
   move: "move",
   runs: "run",
   describes: "describe",
@@ -197,6 +201,7 @@ const PROMPTS: Readonly<Record<Purpose, string>> = {
   tab: PALETTE_TEXT.tab,
   "agent-id": PALETTE_TEXT.agentId,
   "desk-agent-id": PALETTE_TEXT.deskAgentId,
+  starter: PALETTE_TEXT.starter,
 };
 
 function promptText(palette: EvilPaletteState): string {
@@ -214,6 +219,7 @@ const PICK_VERBS: Readonly<Record<Purpose, string>> = {
   tab: PALETTE_TEXT.switches,
   "agent-id": PALETTE_TEXT.inserts,
   "desk-agent-id": PALETTE_TEXT.inserts,
+  starter: PALETTE_TEXT.opens,
 };
 
 const PLACEHOLDERS: Readonly<Record<Purpose, string>> = {
@@ -224,6 +230,7 @@ const PLACEHOLDERS: Readonly<Record<Purpose, string>> = {
   tab: PALETTE_TEXT.tabPlaceholder,
   "agent-id": PALETTE_TEXT.agentIdPlaceholder,
   "desk-agent-id": PALETTE_TEXT.deskAgentIdPlaceholder,
+  starter: PALETTE_TEXT.starterPlaceholder,
 };
 
 const EMPTY_TEXTS: Readonly<Record<Purpose, string>> = {
@@ -234,6 +241,7 @@ const EMPTY_TEXTS: Readonly<Record<Purpose, string>> = {
   tab: PALETTE_TEXT.emptyTab,
   "agent-id": PALETTE_TEXT.emptyAgent,
   "desk-agent-id": PALETTE_TEXT.emptyDesk,
+  starter: PALETTE_TEXT.emptyStarter,
 };
 
 function emptyText(palette: EvilPaletteState): string {

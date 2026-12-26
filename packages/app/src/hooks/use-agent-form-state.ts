@@ -80,6 +80,8 @@ export interface UseAgentFormStateResult {
   /** `false` when the provider is unknown or not ready. */
   setProviderAndModelFromUser: (provider: AgentProvider, modelId: string) => boolean;
   applyProfileFromUser: (profile: MaterializedAgentProfile) => void;
+  /** YPaseo fork: see YPASEO.md (workspace starters). `false` until the provider and its models are known. */
+  applyProfileOnce: (profile: MaterializedAgentProfile) => boolean;
   clearProviderSelectionFromUser: () => void;
   workingDirIsEmpty: boolean;
   persistFormPreferences: () => Promise<void>;
@@ -386,6 +388,20 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
     ],
   );
 
+  const applyProfileOnce = useCallback(
+    (profile: MaterializedAgentProfile) => {
+      const provider = profile.provider as AgentProvider;
+      const providerDef = selectableProviderDefinitionMap.get(provider);
+      const providerModels = allProviderModels.get(provider);
+      if (!providerDef || !providerModels) return false;
+      const providerPrefs = preferenceOverlayRef.current.current().providerPreferences?.[provider];
+      const settings = { ...profile, provider, providerDef, providerModels, providerPrefs };
+      dispatch({ type: "APPLY_PROFILE_FROM_USER", ...settings });
+      return true;
+    },
+    [allProviderModels, dispatch, selectableProviderDefinitionMap],
+  );
+
   const setModeFromUser = useCallback(
     (modeId: string) => {
       dispatch({ type: "SET_MODE_FROM_USER", modeId });
@@ -519,6 +535,7 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
       refetchProviderModelsIfStale,
       setProviderAndModelFromUser,
       applyProfileFromUser,
+      applyProfileOnce,
       clearProviderSelectionFromUser,
       workingDirIsEmpty,
       persistFormPreferences,
@@ -552,6 +569,7 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
       refetchProviderModelsIfStale,
       setProviderAndModelFromUser,
       applyProfileFromUser,
+      applyProfileOnce,
       clearProviderSelectionFromUser,
       workingDirIsEmpty,
       persistFormPreferences,

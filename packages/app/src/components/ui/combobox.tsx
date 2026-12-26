@@ -144,7 +144,9 @@ export interface ComboboxProps {
   /** Content rendered below the scroll area. */
   footer?: ReactNode;
   /** When true, selecting an option does not close the picker (multi-select mode). */
-  keepOpenOnSelect?: boolean;
+  keepOpenOnSelect?: boolean | ((id: string) => boolean);
+  /** Names the list shown. Another one, in the same open picker, starts with an empty search. */
+  page?: string;
   anchorRef: React.RefObject<View | null>;
   /** Where focus goes when the picker closes. Defaults to whatever had focus when it opened. */
   restoreFocusRef?: React.RefObject<unknown>;
@@ -747,6 +749,7 @@ function useDesktopFloatingUpdate(
 
 function useResetSearchOnOpen(
   isOpen: boolean,
+  page: string | undefined,
   setSearchQueryWithCallback: (query: string) => void,
   bumpSearchResetKey: () => void,
 ) {
@@ -755,7 +758,7 @@ function useResetSearchOnOpen(
       setSearchQueryWithCallback("");
       bumpSearchResetKey();
     }
-  }, [isOpen, setSearchQueryWithCallback, bumpSearchResetKey]);
+  }, [isOpen, page, setSearchQueryWithCallback, bumpSearchResetKey]);
 }
 
 interface DesktopResetSetters {
@@ -1181,6 +1184,7 @@ function ComboboxSheetFrame({ footer, children }: { footer?: ReactNode; children
 }
 
 interface DesktopBodyProps {
+  page: string | undefined;
   overlayLayer: number;
   isOpen: boolean;
   handleClose: () => void;
@@ -1245,6 +1249,7 @@ function DesktopComboboxChildrenBody(props: {
 }
 
 function DesktopComboboxOptionsBody(props: {
+  page: string | undefined;
   header: SheetHeader | undefined;
   stickyHeader: ReactNode;
   toolbar: ReactNode;
@@ -1280,6 +1285,7 @@ function DesktopComboboxOptionsBody(props: {
       {props.header ? <InlineHeaderView header={props.header} /> : props.stickyHeader}
       {props.header || !props.searchable ? null : (
         <SearchInput
+          key={props.page}
           placeholder={props.searchPlaceholder}
           onChangeText={props.setSearchQueryWithCallback}
           onSubmitEditing={props.handleSubmitSearch}
@@ -1366,6 +1372,7 @@ function DesktopComboboxBody(props: DesktopBodyProps): ReactElement | null {
             </DesktopComboboxChildrenBody>
           ) : (
             <DesktopComboboxOptionsBody
+              page={props.page}
               header={props.header}
               stickyHeader={props.stickyHeader}
               toolbar={props.toolbar}
@@ -1452,6 +1459,7 @@ export function Combobox({
   toolbar,
   footer,
   keepOpenOnSelect = false,
+  page,
   anchorRef,
   restoreFocusRef,
   keyboard,
@@ -1507,7 +1515,7 @@ export function Combobox({
   }, [active, isOpen, handleClose]);
   useDismissibleOverlay(isOpen, handleClose);
 
-  useResetSearchOnOpen(isOpen, setSearchQueryWithCallback, bumpSearchResetKey);
+  useResetSearchOnOpen(isOpen, page, setSearchQueryWithCallback, bumpSearchResetKey);
 
   const collisionPadding = useMemo(computeCollisionPadding, []);
   const keyboardHeight = useSettledKeyboardHeight();
@@ -1680,7 +1688,9 @@ export function Combobox({
   const handleSelect = useCallback(
     (id: string) => {
       onSelect(id);
-      runIfSelected(keepOpenOnSelect, handleClose);
+      const keepsOpen =
+        typeof keepOpenOnSelect === "function" ? keepOpenOnSelect(id) : keepOpenOnSelect;
+      runIfSelected(keepsOpen, handleClose);
     },
     [handleClose, keepOpenOnSelect, onSelect],
   );
@@ -1821,6 +1831,7 @@ export function Combobox({
 
   return (
     <DesktopComboboxBody
+      page={page}
       overlayLayer={floatingLayer}
       isOpen={isOpen}
       handleClose={handleClose}

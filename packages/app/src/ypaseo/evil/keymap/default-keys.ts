@@ -88,7 +88,7 @@ export const DEFAULT_KEYS = `
   ; SPC n: new.
   "SPC n a" :agent-new  "SPC n t" :terminal-new  "SPC n b" :browser-new
   "SPC n n" :tab-new  "SPC n w" :workspace-new  "SPC n W" :worktree-new
-  "SPC n i" :session-import
+  "SPC n i" :session-import  "SPC n s" :workspace-starter
 
   ; SPC o: open a page or panel.
   "SPC o s" :settings  "SPC o h" :home  "SPC o l" :sessions  "SPC o a" :schedules

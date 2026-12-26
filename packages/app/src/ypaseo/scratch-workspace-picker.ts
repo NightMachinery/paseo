@@ -1,8 +1,9 @@
-// YPaseo fork: see YPASEO.md. Adds "Scratch workspace" to the New workspace project picker
-// and resolves it into a real project when the first message is sent. The
+// YPaseo fork: see YPASEO.md. Adds "Scratch workspace" and the host's workspace starters to the
+// New workspace project picker, and resolves the chosen one into a real project when the first
+// message is sent. The
 // screen calls these in place of the upstream picker hook and around its
 // submit handlers; the logic lives in ./scratch-workspace.ts.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComboboxOption } from "@/components/ui/combobox";
 import { useToast } from "@/contexts/toast-context";
 import { registerProjectDescriptor } from "@/hooks/open-project";
@@ -17,42 +18,107 @@ import {
   buildScratchWorkspacePickerItem,
   createScratchProject,
   isScratchWorkspaceDefault,
+  openFolderProject,
   SCRATCH_WORKSPACE_DESCRIPTION,
   SCRATCH_WORKSPACE_LABEL,
   SCRATCH_WORKSPACE_OPTION_ID,
   type ScratchProjectTarget,
 } from "./scratch-workspace";
+import { useStarterRequest } from "./workspace-starters/starter-request";
+import {
+  starterItemForOption,
+  starterOptionId,
+  type StarterChoice,
+} from "./workspace-starters/starters";
+import { useStarters, type StarterPickerState } from "./workspace-starters/use-starters";
 
-type PickerInput = Parameters<typeof useNewWorkspaceProjectPicker>[0];
+type PickerInput = Parameters<typeof useNewWorkspaceProjectPicker>[0] & {
+  /** The project picker is open. */
+  projectPickerOpen: boolean;
+};
 type PickerState = ReturnType<typeof useNewWorkspaceProjectPicker>;
 
 export interface YpaseoScratchWorkspaceController {
-  /** Scratch workspace is the selected picker option. */
+  /** Scratch workspace, or a starter's item, is the selected picker option. */
   selected: boolean;
-  /** The scratch project already created for this screen on the selected host. */
+  /** The project already created for it. */
   target: ScratchProjectTarget | null;
-  /** Creates the scratch project and makes it the screen's selected project. */
+  /** Creates its project and makes that the screen's selected project. */
   create: () => Promise<ScratchProjectTarget>;
 }
 
-export function useYpaseoNewWorkspaceProjectPicker(
-  input: PickerInput,
-): PickerState & { ypaseoScratchWorkspace: YpaseoScratchWorkspaceController } {
-  const picker = useNewWorkspaceProjectPicker(input);
-  const { selectedServerId, routeProjectContextViewKey } = input;
-  const supportsCreateDirectory = useHostFeature(selectedServerId, "projectCreateDirectory");
+/** What is selected instead of a project. */
+type Place = "scratch" | StarterChoice | null;
+
+function usePlace(serverId: string, contextKey: string | null) {
+  const defaultPlace: Place = isScratchWorkspaceDefault(contextKey) ? "scratch" : null;
   // A manual choice holds until the screen is opened for another project, like
-  // the upstream picker's manual selection.
-  const [choice, setChoice] = useState(() => ({
-    contextKey: routeProjectContextViewKey,
-    scratch: isScratchWorkspaceDefault(routeProjectContextViewKey),
+  // the upstream picker's manual selection. A starter belongs to its host.
+  const [choice, setChoice] = useState<{ contextKey: string | null; place: Place }>(() => ({
+    contextKey,
+    place: defaultPlace,
   }));
-  const selected =
-    choice.contextKey === routeProjectContextViewKey
-      ? choice.scratch
-      : isScratchWorkspaceDefault(routeProjectContextViewKey);
-  const [createdTarget, setCreatedTarget] = useState<ScratchProjectTarget | null>(null);
-  const target = selected && createdTarget?.serverId === selectedServerId ? createdTarget : null;
+  const setPlace = useCallback((place: Place) => setChoice({ contextKey, place }), [contextKey]);
+  const { place } = choice;
+  const isElsewhere = place !== null && place !== "scratch" && place.serverId !== serverId;
+  const holds = choice.contextKey === contextKey && !isElsewhere;
+
+  const requested = useStarterRequest((state) => state.choice);
+  useEffect(() => {
+    if (requested?.serverId !== serverId) return;
+    useStarterRequest.setState({ choice: null });
+    setPlace(requested);
+  }, [requested, serverId, setPlace]);
+  return { place: holds ? place : defaultPlace, setPlace };
+}
+
+/** The project of the place, made when the first message is sent. */
+function usePlaceProject(serverId: string, place: Place): YpaseoScratchWorkspaceController {
+  const supportsCreateDirectory = useHostFeature(serverId, "projectCreateDirectory");
+  const [created, setCreated] = useState<{ place: Place; target: ScratchProjectTarget } | null>(
+    null,
+  );
+  const isCurrent = created?.place === place && created?.target.serverId === serverId;
+  const target = place && isCurrent ? created.target : null;
+  const create = useCallback(async () => {
+    const cwd = place && place !== "scratch" ? place.item.cwd : null;
+    if (cwd === null && !supportsCreateDirectory) {
+      throw new Error("Update the host to start a scratch workspace.");
+    }
+    const client = getHostRuntimeStore().getClient(serverId);
+    if (!client?.isConnected) {
+      throw new Error(i18n.t("workspaceSetup.errors.hostDisconnected"));
+    }
+    const made = await (cwd === null
+      ? createScratchProject({ client, serverId })
+      : openFolderProject({ client, serverId, cwd }));
+    registerProjectDescriptor({
+      serverId,
+      project: made.descriptor,
+      upsertProject: (id, project) => getHostRuntimeStore().acceptProjectSnapshot(id, project),
+      setHasHydratedWorkspaces: useSessionStore.getState().setHasHydratedWorkspaces,
+    });
+    setCreated({ place, target: made });
+    return made;
+  }, [place, serverId, supportsCreateDirectory]);
+  const selected = place !== null;
+  return useMemo(() => ({ selected, target, create }), [create, selected, target]);
+}
+
+export function useYpaseoNewWorkspaceProjectPicker(input: PickerInput): PickerState & {
+  ypaseoScratchWorkspace: YpaseoScratchWorkspaceController;
+  ypaseoStarters: StarterPickerState;
+} {
+  const picker = useNewWorkspaceProjectPicker(input);
+  const { selectedServerId, routeProjectContextViewKey, projectPickerOpen } = input;
+  const { place, setPlace } = usePlace(selectedServerId, routeProjectContextViewKey);
+  const ypaseoScratchWorkspace = usePlaceProject(selectedServerId, place);
+  const starter = place === "scratch" ? null : place;
+  const starters = useStarters({
+    serverId: selectedServerId,
+    pickerOpen: projectPickerOpen,
+    choice: starter,
+  });
 
   const scratchItem = useMemo(
     () => buildScratchWorkspacePickerItem(selectedServerId),
@@ -65,9 +131,10 @@ export function useYpaseoNewWorkspaceProjectPicker(
         label: SCRATCH_WORKSPACE_LABEL,
         description: SCRATCH_WORKSPACE_DESCRIPTION,
       },
+      ...starters.options,
       ...picker.projectPickerOptions,
     ],
-    [picker.projectPickerOptions],
+    [picker.projectPickerOptions, starters.options],
   );
   const projectByOptionId = useMemo(
     () =>
@@ -81,59 +148,38 @@ export function useYpaseoNewWorkspaceProjectPicker(
   const handleSelectProjectOption = useCallback(
     (id: string) => {
       if (id === SCRATCH_WORKSPACE_OPTION_ID) {
-        setChoice({ contextKey: routeProjectContextViewKey, scratch: true });
+        setPlace("scratch");
+        return;
+      }
+      const found = starterItemForOption(starters.list, id);
+      if (found) {
+        setPlace({ serverId: selectedServerId, starter: found.starter, item: found.item });
         return;
       }
       if (!picker.projectByOptionId.has(id)) return;
-      setChoice({ contextKey: routeProjectContextViewKey, scratch: false });
+      setPlace(null);
       selectProject(id);
     },
-    [picker.projectByOptionId, routeProjectContextViewKey, selectProject],
+    [picker.projectByOptionId, selectProject, selectedServerId, setPlace, starters.list],
   );
-
-  const create = useCallback(async () => {
-    if (!supportsCreateDirectory) {
-      throw new Error("Update the host to start a scratch workspace.");
-    }
-    const client = getHostRuntimeStore().getClient(selectedServerId);
-    if (!client?.isConnected) {
-      throw new Error(i18n.t("workspaceSetup.errors.hostDisconnected"));
-    }
-    const created = await createScratchProject({ client, serverId: selectedServerId });
-    registerProjectDescriptor({
-      serverId: selectedServerId,
-      project: created.descriptor,
-      upsertProject: (serverId, project) =>
-        getHostRuntimeStore().acceptProjectSnapshot(serverId, project),
-      setHasHydratedWorkspaces: useSessionStore.getState().setHasHydratedWorkspaces,
-    });
-    setCreatedTarget(created);
-    return created;
-  }, [selectedServerId, supportsCreateDirectory]);
-
-  const ypaseoScratchWorkspace = useMemo(
-    () => ({ selected, target, create }),
-    [create, selected, target],
-  );
-
-  if (!selected) {
-    return {
-      ...picker,
-      projectPickerOptions,
-      projectByOptionId,
-      handleSelectProjectOption,
-      ypaseoScratchWorkspace,
-    };
-  }
-  return {
-    selectedProject: target?.project ?? null,
-    selectedSourceDirectory: target?.sourceDirectory ?? null,
+  const own = {
     projectPickerOptions,
     projectByOptionId,
-    selectedProjectOptionId: SCRATCH_WORKSPACE_OPTION_ID,
-    projectTriggerLabel: target?.project.projectName ?? SCRATCH_WORKSPACE_LABEL,
     handleSelectProjectOption,
     ypaseoScratchWorkspace,
+    ypaseoStarters: starters,
+  };
+  if (!place) return { ...picker, ...own };
+  const { target } = ypaseoScratchWorkspace;
+  return {
+    ...own,
+    selectedProject: target?.project ?? null,
+    selectedSourceDirectory: target?.sourceDirectory ?? starter?.item.cwd ?? null,
+    selectedProjectOptionId: starter
+      ? starterOptionId(starter.starter.id)
+      : SCRATCH_WORKSPACE_OPTION_ID,
+    projectTriggerLabel:
+      starter?.item.title ?? target?.project.projectName ?? SCRATCH_WORKSPACE_LABEL,
   };
 }
 

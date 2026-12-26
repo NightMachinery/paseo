@@ -170,6 +170,20 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
   (plugin audio), not reported yet. Fork only; upstream not asked.
   Drop when upstream can speak a chosen part of a reply.
+- **Workspace starters.** [For program authors](docs/ypaseo-workspace-starters.md): a JSON file in
+  `$PASEO_HOME/workspace-starters` puts a row below "Scratch workspace" in the New workspace
+  project picker; its items open a Local workspace with given agent settings and first message.
+  Code: `packages/protocol/src/ypaseo/workspace-starters.ts`,
+  `packages/server/src/ypaseo/workspace-starters.ts`, `packages/app/src/ypaseo/workspace-starters/`,
+  `packages/app/src/ypaseo/evil/commands/workspace-starter.web.ts`; the rows join the picker in
+  `packages/app/src/ypaseo/scratch-workspace-picker.ts`. Upstream lines touched: the usual ones of a
+  request (`messages.ts`, `daemon-client-core.ts`, `session.ts`, `websocket-server.ts`,
+  `operation-permissions.ts`; feature `workspaceStarters`), `screens/new-workspace-screen.tsx`,
+  `screens/new-workspace/form/index.tsx`, `hooks/use-agent-form-state.ts` (`applyProfileOnce`:
+  settings that do not become the defaults) and `components/ui/combobox.tsx` (`page`: other content
+  inside the same open sheet, because two sheets that swap close each other; `keepOpenOnSelect` may
+  depend on the option). Browser test `packages/app/e2e/browser/ypaseo-workspace-starters.spec.ts`.
+  Fork only; upstream not asked. Drop when upstream lets programs offer workspaces.
 - **Preview and undo a rewind.** [Usage and recovery](docs/ypaseo-rewind-undo.md).
   The timeline stores the original session handle with each restorable
   retirement. The app and CLI use the daemon's preview and undo operations.

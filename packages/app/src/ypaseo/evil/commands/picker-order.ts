@@ -13,7 +13,7 @@
 import { matchMx, MX_RECENT, mxTerms, type MxHistory, type MxItem, type MxMatch } from "./mx";
 
 /** Which picker: the universal finder, the workspace switcher or the tab switcher. */
-export type EvilPicker = "find" | "workspace" | "tab" | InsertPicker;
+export type EvilPicker = "find" | "workspace" | "tab" | "starter" | InsertPicker;
 
 /** The pickers that put the picked agent's id into the composer (commands/insert-agent-id.web.ts). */
 export type InsertPicker = "agent-id" | "desk-agent-id";
@@ -23,6 +23,7 @@ export const PICKER_HISTORY_KEYS: Readonly<Record<EvilPicker, string>> = {
   find: "ypaseo.evil.find",
   workspace: "ypaseo.evil.workspace",
   tab: "ypaseo.evil.tab",
+  starter: "ypaseo.evil.starter",
   "agent-id": "ypaseo.evil.agent-id",
   "desk-agent-id": "ypaseo.evil.desk-agent-id",
 };
@@ -151,7 +152,7 @@ export function commandOrder(
 }
 
 /** What a place entry is: a workspace, a tab of the shown workspace, an agent, or a desk node. */
-export type PlaceKind = "workspace" | "tab" | "agent" | "desk";
+export type PlaceKind = "workspace" | "tab" | "agent" | "desk" | "starter";
 
 /** A place a picker lists (commands/places.web.ts builds them from the app's stores). */
 export interface PlaceEntry extends PickerItem {

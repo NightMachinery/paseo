@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useCallback, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToastApi } from "@/components/toast-host";
 import { ToastApiProvider } from "@/contexts/toast-api-context";
 import type { HostProjectListItem } from "@/projects/host-projects";
@@ -14,6 +15,9 @@ import {
 } from "./scratch-workspace-picker";
 
 const createProjectDirectory = vi.fn();
+const addProject = vi.fn();
+const listWorkspaceStarters = vi.fn();
+const client = { isConnected: true, createProjectDirectory, addProject, listWorkspaceStarters };
 const acceptProjectSnapshot = vi.fn();
 
 vi.mock("@/runtime/host-features", async (importOriginal) => ({
@@ -24,9 +28,11 @@ vi.mock("@/runtime/host-features", async (importOriginal) => ({
 vi.mock("@/runtime/host-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/runtime/host-runtime")>()),
   getHostRuntimeStore: () => ({
-    getClient: () => ({ isConnected: true, createProjectDirectory }),
+    getClient: () => client,
     acceptProjectSnapshot,
   }),
+  useHostRuntimeClient: () => client,
+  useHostRuntimeIsConnected: () => true,
 }));
 
 function project(projectId: string, projectName: string): HostProjectListItem {
@@ -59,6 +65,7 @@ function pickerInput(routeProject: HostProjectListItem | null) {
     routeProjectContextViewKey: routeProject?.viewKey ?? null,
     lastActiveProject: alpha,
     allowAllProjects: true,
+    projectPickerOpen: false,
   };
 }
 
@@ -68,17 +75,26 @@ const unroutedInput = pickerInput(null);
 const routedInput = pickerInput(beta);
 
 const toast = { error: vi.fn() } as unknown as ToastApi & { error: ReturnType<typeof vi.fn> };
+const queries = new QueryClient();
 function wrapper({ children }: { children: ReactNode }) {
-  return <ToastApiProvider api={toast}>{children}</ToastApiProvider>;
+  return (
+    <QueryClientProvider client={queries}>
+      <ToastApiProvider api={toast}>{children}</ToastApiProvider>
+    </QueryClientProvider>
+  );
 }
 
+beforeEach(() => void listWorkspaceStarters.mockResolvedValue([]));
 afterEach(() => {
+  queries.clear();
   vi.clearAllMocks();
 });
 
 describe("useYpaseoNewWorkspaceProjectPicker", () => {
   it("selects Scratch workspace, listed first, when the screen was not opened for a project", () => {
-    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(unroutedInput));
+    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(unroutedInput), {
+      wrapper,
+    });
 
     expect(result.current.projectPickerOptions[0]).toEqual({
       id: SCRATCH_WORKSPACE_OPTION_ID,
@@ -93,7 +109,9 @@ describe("useYpaseoNewWorkspaceProjectPicker", () => {
   });
 
   it("keeps the routed project when the screen was opened for one", () => {
-    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(routedInput));
+    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(routedInput), {
+      wrapper,
+    });
 
     expect(result.current.selectedProject).toEqual(beta);
     expect(result.current.projectPickerOptions[0]?.id).toBe(SCRATCH_WORKSPACE_OPTION_ID);
@@ -101,7 +119,9 @@ describe("useYpaseoNewWorkspaceProjectPicker", () => {
   });
 
   it("switches between a project and Scratch workspace", () => {
-    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(unroutedInput));
+    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(unroutedInput), {
+      wrapper,
+    });
     const betaOption = result.current.projectPickerOptions.find((o) => o.label === "Beta")!;
 
     act(() => result.current.handleSelectProjectOption(betaOption.id));
@@ -187,6 +207,47 @@ describe("useYpaseoScratchWorkspaceSubmit", () => {
     await submitAndWait(result.current.submit, "again", () => expect(submitted).toHaveLength(2));
     expect(createProjectDirectory).toHaveBeenCalledTimes(1);
     expect(submitted[1]?.payload.cwd).toBe(directory);
+  });
+
+  it("opens the folder of a starter's item instead", async () => {
+    listWorkspaceStarters.mockResolvedValue([
+      {
+        id: "recipes",
+        title: "Recipes",
+        error: null,
+        items: [{ title: "Bread", cwd: "/recipes/bread", agent: {} }],
+      },
+    ]);
+    addProject.mockResolvedValue({
+      requestId: "r",
+      project: {
+        projectId: "recipes",
+        projectDisplayName: "recipes",
+        projectRootPath: "/recipes",
+        projectKind: "git",
+      },
+      error: null,
+    });
+    const { result } = renderHook(useScreen, { wrapper });
+    const labels = () => result.current.picker.projectPickerOptions.map(({ label }) => label);
+    await waitFor(() =>
+      expect(labels()).toEqual(["Scratch workspace", "Recipes", "Alpha", "Beta"]),
+    );
+    act(() => result.current.picker.ypaseoStarters.onSearchProjects("bre"));
+    const bread = result.current.picker.projectPickerOptions.find((o) => o.label === "Bread")!;
+    act(() => result.current.picker.handleSelectProjectOption(bread.id));
+    expect(result.current.picker.projectTriggerLabel).toBe("Bread");
+    expect(result.current.picker.selectedSourceDirectory).toBe("/recipes/bread");
+
+    await submitAndWait(result.current.submit, "hi", () => expect(submitted).toHaveLength(1));
+    expect(addProject).toHaveBeenCalledWith("/recipes/bread");
+    expect(createProjectDirectory).not.toHaveBeenCalled();
+    // The item's folder, even inside a larger project.
+    expect(submitted[0]?.payload.cwd).toBe("/recipes/bread");
+    expect(result.current.picker.selectedProject?.hosts[0]).toMatchObject({
+      projectId: "recipes",
+      worktreeSupport: "unsupported",
+    });
   });
 
   it("shows the error and does not submit when the host refuses", async () => {

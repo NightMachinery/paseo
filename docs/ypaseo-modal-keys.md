@@ -130,7 +130,8 @@ useful keys:
   While typing, `@@` offers the agents' IDs too, also on a phone.
 - `SPC l`, listen: `s` play or stop, `n` at natural speed, `r` once more, `a` ask about the
   word (see "Listening").
-- `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree.
+- `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree,
+  `s` a workspace a program offers ([workspace starters](ypaseo-workspace-starters.md)).
 - `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer,
   `u` usage, `H` the hosts menu, `P` a plugin's item in the sidebar (Agent desk, for one).
 - `SPC p`, projects: `p` open a project, `w` new worktree.

@@ -54,6 +54,12 @@ import {
   renderScratchWorkspaceOption,
   scratchWorkspaceTriggerIcon,
 } from "@/ypaseo/scratch-workspace-option";
+import {
+  renderStarterOption,
+  useStarterPage,
+  starterTriggerIcon,
+} from "@/ypaseo/workspace-starters/starter-options";
+import type { StarterPickerState } from "@/ypaseo/workspace-starters/use-starters";
 
 type Isolation = "local" | "worktree";
 /** The Isolation field's choice. Existing worktree creates a local workspace at the worktree. */
@@ -89,6 +95,7 @@ export interface NewWorkspaceFormProps {
     supportsWorkspaceMultiplicity: boolean;
     onSelect: (id: string) => void;
     onAddProject: () => void;
+    starters: StarterPickerState; // YPaseo fork: see YPASEO.md (workspace starters).
   };
   host: PickerControl & {
     allHosts: HostProfile[];
@@ -156,11 +163,16 @@ function useProjectPicker(
   isPending: boolean,
 ): { renderOption: RenderOption; footer: ReactNode } {
   const { projectByOptionId, iconDataByProjectViewKey, selectedServerId } = project;
-  const { supportsWorkspaceMultiplicity, onAddProject } = project;
+  const { supportsWorkspaceMultiplicity, onAddProject, starters } = project;
   const renderOption = useCallback<RenderOption>(
     (row) => {
-      const scratchRow = renderScratchWorkspaceOption({ ...row, disabled: isPending });
-      if (scratchRow) return scratchRow;
+      const ownRow =
+        renderScratchWorkspaceOption({
+          ...row,
+          disabled: isPending,
+          last: !starters.list.length,
+        }) ?? renderStarterOption({ ...row, disabled: isPending, starters: starters.list });
+      if (ownRow) return ownRow;
       const item = projectByOptionId.get(row.option.id);
       return (
         <ProjectOption
@@ -177,6 +189,7 @@ function useProjectPicker(
       isPending,
       projectByOptionId,
       selectedServerId,
+      starters.list,
       supportsWorkspaceMultiplicity,
     ],
   );
@@ -408,6 +421,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
   } = props;
   const variant: FieldTriggerVariant = isCompact ? "field" : "badge";
   const projectPicker = useProjectPicker(project, isPending);
+  const starterPage = useStarterPage(project.starters);
   const isolationPicker = useIsolationPicker({
     isolation,
     projectDirectory: base.selectedSourceDirectory,
@@ -425,6 +439,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
   const projectIcon = useMemo(
     () =>
       scratchWorkspaceTriggerIcon(project.selectedOptionId) ??
+      starterTriggerIcon(project.starters.choice) ??
       (selectedProject ? (
         <ProjectIcon
           projectViewKey={selectedProject.viewKey}
@@ -434,7 +449,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       ) : (
         folderIcon
       )),
-    [project.selectedOptionId, selectedProject, selectedProjectIconUri],
+    [project.selectedOptionId, project.starters.choice, selectedProject, selectedProjectIconUri],
   );
   const hostIcon = useCallback(
     ({ backdrop }: FieldTriggerInteractionState) => (
@@ -553,6 +568,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
         options={project.options}
         value={project.selectedOptionId}
         onSelect={project.onSelect}
+        onSearchQueryChange={project.starters.onSearchProjects}
         searchable
         searchPlaceholder="Search projects"
         title={t("newWorkspace.fields.project")}
@@ -565,6 +581,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
         emptyText="No projects available."
         renderOption={projectPicker.renderOption}
         footer={projectPicker.footer}
+        {...starterPage}
       />
       <Combobox
         options={isolationPicker.options}
