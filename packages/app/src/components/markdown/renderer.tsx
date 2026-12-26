@@ -148,7 +148,7 @@ type ReadMarkdownLink =
 /** The text view, with the long press its menu needs on native. */
 function MarkdownText(props: ComponentProps<typeof ThemedMarkdown> & { markdown: string }) {
   const longPress = useLinkMenuLongPress(props.markdown);
-  const sayLinks = useNativeSayLinks(props.onLinkPress, longPress?.onLinkLongPress);
+  const sayLinks = useNativeSayLinks(props.markdown, props.onLinkPress, longPress?.onLinkLongPress);
   return <ThemedMarkdown {...props} {...longPress} {...sayLinks} />;
 }
 

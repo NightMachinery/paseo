@@ -71,15 +71,30 @@ Copying a message as Markdown keeps the block, and turns a `say:` link into its 
   Settings > Accessibility > Spoken Content > System Voice > Manage Voices. One silent helper
   process starts when a chat with something to hear is on screen, so a press is heard at once,
   and ends after five idle minutes.
-- **Elsewhere** the browser's own voices are used.
+- **Everywhere else** (the phone, and the web app without a Mac's desktop app) a Mac host makes the
+  sound and this device plays it: the chat's own host if it is a Mac, else any other connected
+  one. The Mac plays nothing itself. It uses the best voice that its `say` command lists, which
+  leaves the Siri voices out: only the desktop app can use those.
+- **Without a Mac host** the web app falls back to the browser's own voices.
 
 When there is no voice for the language, a message says so.
+
+The host reads a text into a file in about 0.7 seconds. So that a press is not that slow, a
+client that depends on a host asks for the sentences of a finished reply while they are on
+screen, one at a time and behind every press. Single words are made when pressed. Both sides
+keep what they made: the client 8 MB and the host 32 MB of the most recently used.
+
+Off a Mac, a host has nothing to offer. An older host is not asked, because only a host that
+reports the `hostSpeech` feature is.
 
 ## Code
 
 - `packages/app/src/ypaseo/speech/`: `say-link.ts` and `gloss.ts` parse, `gloss-card.tsx` and
-  `say-button.web.tsx` render, `player.ts` holds the one thing being spoken, `engine.web.ts` finds
-  a voice.
+  `say-button.web.tsx` render, `player.ts` holds the one thing being spoken, `engine.web.ts` and
+  `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host.
+- `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`. The text goes
+  in as input, never as an argument, and without `say`'s embedded `[[ ]]` commands. The request is
+  `speech.synthesize_text` in `packages/protocol/src/ypaseo/speech.ts`.
 - `packages/desktop/src/ypaseo-speech.ts`: the macOS helper. It runs in Apple's own `osascript`
   because the Siri voices are visible only to Apple's programs. `YPASEO_SPEECH_VOLUME=0` silences
   it for a test.

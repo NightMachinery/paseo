@@ -1,4 +1,5 @@
 import { RewindStoppedError } from "../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
+import { synthesizeSpeechRequest } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
 import { RewindNotAppliedError } from "./agent/agent-sdk-types.js"; // YPaseo fork: see YPASEO.md
 import { syncsWorkspaceSplits } from "@getpaseo/protocol/workspace-tab-layout";
 import { NativeTranscriptError, NativeTranscriptSnapshots } from "./agent/native-transcript.js";
@@ -3632,6 +3633,9 @@ export class Session {
             this.allowsPermission("daemon.manage") && this.allowsPermission("daemon.read"),
           schedulesAllowed: this.allowsPermission("automation.manage"),
         }).then((response) => this.emit(response));
+      // YPaseo fork: see YPASEO.md
+      case "speech.synthesize_text.request":
+        return synthesizeSpeechRequest(msg).then((response) => this.emit(response));
       case "set_agent_model_request":
         return this.agentConfigSession.handleSetAgentModelRequest(msg);
       case "set_agent_feature_request":

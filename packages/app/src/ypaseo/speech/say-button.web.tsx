@@ -23,7 +23,7 @@ export function SayLink({ language, children }: { language: string; children: Re
   const readText = useCallback(() => spokenText(label.current?.textContent ?? ""), []);
   const speed = useSpokenSpeed(readText, language);
   const speak = useSpeak(language);
-  usePreparedSpeech(language);
+  usePreparedSpeech(useCallback(() => [{ text: readText(), language }], [readText, language]));
   const press = useCallback(
     (event: MouseEvent) => speak(readText(), event.shiftKey ? "natural" : "slow"),
     [speak, readText],

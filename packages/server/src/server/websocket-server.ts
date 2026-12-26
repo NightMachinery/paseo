@@ -4,6 +4,7 @@ import {
 } from "@getpaseo/protocol/chunked-transport";
 import { ypaseoPushEligible } from "./ypaseo/scheduled-push.js";
 import { describeHeldMessages } from "./ypaseo/unloaded-agent-send.js";
+import { hostCanSpeak } from "../ypaseo/speech.js";
 import { type WorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
 import {
   createAgentMessageDelivery,
@@ -2369,6 +2370,7 @@ export class VoiceAssistantWebSocketServer {
         nativeTranscript: true,
         // YPaseo fork: see YPASEO.md
         modelUpgrade: true,
+        ...(hostCanSpeak ? { hostSpeech: true } : {}),
         workspaceSetupObservation: true,
         workspaceSortTimes: true,
         // COMPAT(providersSnapshot): keep optional until all clients rely on snapshot flow.

@@ -26,7 +26,6 @@ const TEXT = {
   nothingHidden: "This line hides nothing",
   lastWord: "Last word",
   firstWord: "First word",
-  noVoice: "This device has no voice for that language",
 } as const;
 
 let cursor: { line: HTMLElement; word: HTMLElement | null; newestRow: string | null } | null = null;
@@ -129,7 +128,7 @@ function repeat(): boolean {
   const again = speechPlayer.repeat();
   if (!again) return false;
   again.then(
-    (outcome) => outcome === "no-voice" && showEvilFeedback(TEXT.noVoice),
+    (outcome) => outcome === "no-voice" && showEvilFeedback(SPEECH_TEXT.noVoiceAtAll),
     () => showEvilFeedback(SPEECH_TEXT.failed),
   );
   return true;

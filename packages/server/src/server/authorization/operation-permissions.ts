@@ -219,6 +219,7 @@ const INBOUND_PERMISSION = {
   // YPaseo fork: see YPASEO.md
   "agent.models.preview_upgrades.request": "workspace.read",
   "agent.models.apply_upgrades.request": "workspace.write",
+  "speech.synthesize_text.request": "workspace.read",
   set_agent_model_request: "workspace.write",
   set_agent_thinking_request: "workspace.write",
   set_daemon_config_request: "daemon.manage",
@@ -514,6 +515,7 @@ const OUTBOUND_PERMISSION = {
   // YPaseo fork: see YPASEO.md
   "agent.models.preview_upgrades.response": "workspace.read",
   "agent.models.apply_upgrades.response": "workspace.write",
+  "speech.synthesize_text.response": "workspace.read",
   set_agent_model_response: "workspace.write",
   set_agent_thinking_response: "workspace.write",
   set_daemon_config_response: "daemon.manage",

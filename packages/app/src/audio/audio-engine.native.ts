@@ -22,7 +22,8 @@ const FILE_EXTENSIONS: Record<string, string> = {
 
 let nextFileId = 0;
 
-async function playEncodedAudio(
+// YPaseo fork: see YPASEO.md. Exported for ypaseo/speech/engine.ts.
+export async function playEncodedAudio(
   bytes: Uint8Array,
   mimeType: string,
   signal: AbortSignal,

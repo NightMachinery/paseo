@@ -53,7 +53,7 @@ export const GlossCard = memo(function GlossCard({
   const gloss = useMemo(() => parseGloss(code, language), [code, language]);
   const spoken = spokenText(gloss.sentence);
   const [open, toggleOpen] = useOpened(`${hides}\n${spoken}`);
-  usePreparedSpeech(language);
+  usePreparedSpeech(useCallback(() => [{ text: spoken, language }], [spoken, language]));
   const readText = useCallback(() => spoken, [spoken]);
   const playing = useSpokenSpeed(readText, language) !== null;
   const showText = open || hides !== "text";

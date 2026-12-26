@@ -99,8 +99,8 @@ async function shot(page: Page, name: string): Promise<void> {
   await copyFile(path, join(EVIDENCE_DIR, `${name}.png`));
 }
 
-async function openLesson(page: Page, { evil = false } = {}) {
-  await installVoice(page);
+async function openLesson(page: Page, { evil = false, voice = installVoice } = {}) {
+  await voice(page);
   await page.addInitScript(
     ([on]) => {
       localStorage.setItem("@paseo:app-settings", JSON.stringify({ theme: "auto" }));
@@ -295,6 +295,87 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await shot(page, "evil-word-hints");
       await press(page, "Escape");
     });
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+/** A browser that notes when it would play a sound, without playing it or decoding it. */
+async function installSilentOutput(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const played: { at: number; bytes: number }[] = [];
+    let source: EventTarget | null = null;
+    Object.assign(window, { played, endSound: () => source?.dispatchEvent(new Event("ended")) });
+    class SilentContext {
+      destination = null;
+      resume = async () => {};
+      suspend = async () => {};
+      decodeAudioData = async (data: ArrayBuffer) => ({ bytes: data.byteLength });
+      createBufferSource() {
+        const node = Object.assign(new EventTarget(), {
+          buffer: null as { bytes: number } | null,
+          connect() {},
+          start: () => played.push({ at: performance.now(), bytes: node.buffer!.bytes }),
+          stop: () => node.dispatchEvent(new Event("ended")),
+        });
+        source = node;
+        return node;
+      }
+    }
+    Object.assign(window, { AudioContext: SilentContext });
+  });
+}
+
+/** Presses, waits for the sound to begin, ends it, and returns how long the start took. */
+async function timeToSound(page: Page, button: Locator): Promise<number> {
+  const elapsed = await button.evaluate(async (element) => {
+    const { played } = window as unknown as { played: { at: number; bytes: number }[] };
+    const count = played.length;
+    const start = performance.now();
+    (element as HTMLElement).click();
+    while (played.length === count) await new Promise((resolve) => setTimeout(resolve, 1));
+    if (played.at(-1)!.bytes < 1000) throw new Error("The host sent no sound");
+    return played.at(-1)!.at - start;
+  });
+  await expect(playing(page)).toHaveCount(1);
+  await page.evaluate(() => (window as unknown as { endSound(): void }).endSound());
+  await expect(playing(page)).toHaveCount(0);
+  return Math.round(elapsed);
+}
+
+test("a client without a voice of its own plays what its Mac host reads", async ({ page }) => {
+  test.skip(process.platform !== "darwin", "only a Mac host can speak");
+  test.setTimeout(120_000);
+  const requests: { text: string; background?: boolean }[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      const text = String(payload);
+      if (!text.includes("speech.synthesize_text.request")) return;
+      requests.push(JSON.parse(text).message);
+    }),
+  );
+  const agent = await openLesson(page, { voice: installSilentOutput });
+  try {
+    const word = page.getByTestId("say-link-button").nth(2);
+    const cold = await timeToSound(page, word);
+    // The sentences are fetched by themselves, the single words are not.
+    const sentences = ["Guten Morgen!", "Bis bald.", "der Bahnhof", "die Fahrkarte"];
+    const card = "Ich möchte einen Kaffee.";
+    await expect
+      .poll(() => requests.filter(({ background }) => background).map(({ text }) => text))
+      .toEqual(expect.arrayContaining([...sentences.slice(0, 2), card]));
+    expect(requests.map(({ text }) => text)).not.toContain("möchte");
+    await page.waitForTimeout(1500);
+    const before = requests.length;
+    const ready = await timeToSound(page, cards(page).nth(2).getByTestId("gloss-play-slow"));
+    const again = await timeToSound(page, word);
+    expect(requests).toHaveLength(before);
+    test.info().annotations.push({
+      type: "press to sound, ms",
+      description: JSON.stringify({ cold, ready, again }),
+    });
+    process.stdout.write(`press to sound, ms: ${JSON.stringify({ cold, ready, again })}\n`);
+    expect(ready).toBeLessThan(300);
   } finally {
     await agent.cleanup();
   }

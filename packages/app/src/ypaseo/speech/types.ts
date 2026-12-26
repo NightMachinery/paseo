@@ -6,6 +6,8 @@ export interface SpeechRequest {
   /** BCP-47 tag. */
   language: string;
   speed: SpeechSpeed;
+  /** The chat's host, which is the first asked for sound when this device needs a host's voice. */
+  serverId?: string;
 }
 
 /** How speaking ended. Any other failure rejects. */
@@ -17,4 +19,7 @@ export interface SpeechEngine {
   stop(): void;
   /** Loads what speaking this language needs. Silent, cheap to repeat, and never fails. */
   prepare(language: string): void;
+  /** Fetches the sound, where that takes a host, so a later press is heard at once. Silent. Returns
+   * a function that takes the wish back. */
+  preload(request: SpeechRequest): () => void;
 }

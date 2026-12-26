@@ -1,5 +1,7 @@
 // YPaseo fork: see YPASEO.md.
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import { useAssistantFileLinkEnvironment } from "@/assistant-file-links/provider";
+import { MarkdownStreamingContext } from "@/components/markdown/streaming-context";
 import type { ToastApi } from "@/components/toast-host";
 import { useToast } from "@/contexts/toast-api-context";
 import { speechEngine } from "./engine";
@@ -16,7 +18,8 @@ export const SPEECH_TEXT = {
   hideText: "Hide text",
   showMeaning: "Show meaning",
   hideMeaning: "Hide meaning",
-  noVoice: (language: string) => `This device has no voice for “${language}”`,
+  noVoice: (language: string) => `No voice for “${language}” on this device or a connected Mac`,
+  noVoiceAtAll: "No voice for that language on this device or a connected Mac",
   failed: "Could not play this text",
 } as const;
 
@@ -43,9 +46,11 @@ export async function speakWithToast(
 
 export function useSpeak(language: string) {
   const toast = useToast();
+  const { serverId } = useAssistantFileLinkEnvironment();
   return useCallback(
-    (text: string, speed: SpeechSpeed) => void speakWithToast({ text, language, speed }, toast),
-    [language, toast],
+    (text: string, speed: SpeechSpeed) =>
+      void speakWithToast({ text, language, speed, serverId }, toast),
+    [language, serverId, toast],
   );
 }
 
@@ -55,7 +60,36 @@ export function useSpokenSpeed(readText: () => string, language: string): Speech
   return useSyncExternalStore(speechPlayer.subscribe, read, () => null);
 }
 
-/** Something on screen can be heard: get the voice ready, so the first press is not slow. */
-export function usePreparedSpeech(language: string): void {
-  useEffect(() => speechEngine.prepare(language), [language]);
+// Long enough that a row that only scrolls past asks for nothing.
+const PRELOAD_DELAY_MS = 500;
+/** Single words are quick to make and rarely pressed, so only a press asks for them. */
+const isSentence = (text: string) => /\S\s+\S/.test(text);
+
+interface Hearable {
+  text: string;
+  language: string;
+}
+
+/**
+ * Something on screen can be heard: gets its voice ready, and the sound of its sentences once they
+ * are finished, so that the first press is not slow. `read` may read the page.
+ */
+export function usePreparedSpeech(read: () => Hearable[]): void {
+  const streaming = useContext(MarkdownStreamingContext);
+  const { serverId } = useAssistantFileLinkEnvironment();
+  useEffect(() => {
+    if (streaming) return;
+    const cancels: (() => void)[] = [];
+    for (const { language } of read()) speechEngine.prepare(language);
+    const timer = setTimeout(() => {
+      for (const { text, language } of read()) {
+        if (!isSentence(text)) continue;
+        cancels.push(speechEngine.preload({ text, language, speed: "slow", serverId }));
+      }
+    }, PRELOAD_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      cancels.forEach((cancel) => cancel());
+    };
+  }, [read, serverId, streaming]);
 }

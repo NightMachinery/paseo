@@ -61,6 +61,15 @@ export function nativeSayLinkEnd(node: Link): { labelEnd: number; text: string }
   return { labelEnd, text: ` 🔊](${SAY_SCHEME}${say.language}?${encoded})` };
 }
 
+/** What the links that {@link nativeSayLinkEnd} rewrote will speak. */
+export function nativeSayTargets(markdown: string): { text: string; language: string }[] {
+  const urls = markdown.match(/(?<=\]\()say:[^()\s]+(?=\))/g) ?? [];
+  return urls.flatMap((url) => {
+    const say = parseSayUrl(url);
+    return say?.label ? [{ text: say.label, language: say.language }] : [];
+  });
+}
+
 /** Markdown for the clipboard: a `say:` link means nothing anywhere else, so its label stands. */
 export function withoutSayLinks(markdown: string): string {
   if (!/\]\(<?say:/i.test(markdown)) return markdown;

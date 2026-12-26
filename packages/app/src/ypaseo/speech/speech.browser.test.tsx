@@ -118,7 +118,7 @@ it("says when there is no voice for the language", async () => {
   render(<MarkdownRenderer text="[Saluton](say:eo)" />);
   click(all("say-link-button")[0]);
   await act(async () => finish!("no-voice"));
-  expect(errors).toEqual(["This device has no voice for “eo”"]);
+  expect(errors).toEqual(["No voice for “eo” on this device or a connected Mac"]);
 });
 
 const GLOSS = "Guten | Morgen!\nˈɡuːtn̩ | ˈmɔʁɡn̩\ngood | morning\n= A greeting.";

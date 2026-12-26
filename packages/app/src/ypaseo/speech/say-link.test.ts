@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { prepareMarkdownSource } from "@/components/markdown/source";
 import { createMarkdownClipboardContent } from "@/utils/rich-clipboard";
-import { parseSayUrl, spokenText, spokenWord, withoutSayLinks } from "./say-link";
+import { nativeSayTargets, parseSayUrl, spokenText, spokenWord, withoutSayLinks } from "./say-link";
 
 describe("parseSayUrl", () => {
   it.each([
@@ -58,6 +58,14 @@ describe("a say link for the native text view", () => {
     expect(
       adapt("| a | b |\n|---|---|\n| [Hola (tú)](say:es) | [x](https://example.com) |"),
     ).toContain("| [Hola (tú) 🔊](say:es?Hola%20%28t%C3%BA%29) | [x](https://example.com) |");
+  });
+
+  it("tells what can be heard in it", () => {
+    const source = adapt("[Hola (tú)](say:es) and [x](https://example.com), [Guten Tag](say:de)");
+    expect(nativeSayTargets(source)).toEqual([
+      { text: "Hola (tú)", language: "es" },
+      { text: "Guten Tag", language: "de" },
+    ]);
   });
 
   it("leaves code alone, and web sources", () => {

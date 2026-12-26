@@ -7306,6 +7306,17 @@ export class DaemonClientCore {
     });
   }
 
+  // YPaseo fork: see YPASEO.md
+  async synthesizeSpeech(
+    request: import("@getpaseo/protocol/ypaseo/speech").SynthesizeSpeechRequest,
+  ): Promise<import("@getpaseo/protocol/ypaseo/speech").SynthesizedSpeech> {
+    return this.sendCorrelatedSessionRequest({
+      message: { ...request, type: "speech.synthesize_text.request" },
+      responseType: "speech.synthesize_text.response",
+      timeout: 60000,
+    });
+  }
+
   async getPluginCatalog(): Promise<PluginCatalogEntry[]> {
     if (this.config.createPluginClientBundleStore && !this.pluginClientBundleStore) {
       const serverInfo = this.getLastServerInfoMessage();

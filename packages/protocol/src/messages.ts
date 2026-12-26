@@ -2510,6 +2510,7 @@ export type {
   ModelUpgradeResult,
   ModelUpgradeSelection,
 } from "./ypaseo/model-upgrade.js";
+import { synthesizeRequest, synthesizeResponse } from "./ypaseo/speech.js";
 
 export const SetAgentModelRequestMessageSchema = z.object({
   type: z.literal("set_agent_model_request"),
@@ -4152,6 +4153,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   // YPaseo fork: see YPASEO.md
   modelUpgrade.previewRequest,
   modelUpgrade.applyRequest,
+  synthesizeRequest,
   SetAgentModelRequestMessageSchema,
   SetAgentThinkingRequestMessageSchema,
   SetAgentFeatureRequestMessageSchema,
@@ -4704,6 +4706,7 @@ export const ServerInfoStatusPayloadSchema = z
         nativeTranscript: z.boolean().optional(),
         // YPaseo fork: see YPASEO.md
         modelUpgrade: z.boolean().optional(),
+        hostSpeech: z.boolean().optional(),
         workspaceSetupObservation: z.boolean().optional(),
         workspaceSortTimes: z.boolean().optional(),
         // COMPAT(canonicalSubmittedPrompts): added in v0.2.6, remove gate after 2027-01-30.
@@ -8656,6 +8659,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   // YPaseo fork: see YPASEO.md
   modelUpgrade.previewResponse,
   modelUpgrade.applyResponse,
+  synthesizeResponse,
   SetAgentModelResponseMessageSchema,
   SetAgentThinkingResponseMessageSchema,
   SetAgentFeatureResponseMessageSchema,

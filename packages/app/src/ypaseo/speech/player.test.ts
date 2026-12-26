@@ -12,6 +12,7 @@ function setup() {
     speak: (request) => new Promise((end) => spoken.push({ request, end })),
     stop: () => void (stops += 1),
     prepare() {},
+    preload: () => () => {},
   });
   return { player, spoken, stops: () => stops };
 }
