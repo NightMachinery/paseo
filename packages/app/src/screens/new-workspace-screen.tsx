@@ -1,5 +1,5 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { forkDeliveryLabels } from "@/ypaseo/fork-delivery";
+import { forkDeliveryLabels, type ForkChoices } from "@/ypaseo/fork-delivery";
 import { useAddHost } from "@/hosts/add-host";
 import type { CreateWorkspaceRequestOptions } from "@getpaseo/client/internal/daemon-client";
 import type { AgentSnapshotPayload, CreationSnapshot } from "@getpaseo/protocol/messages";
@@ -443,7 +443,7 @@ interface CreateChatAgentInput {
 }
 
 function buildWorkspaceDraftSetupFromComposer(input: {
-  forkSendBehavior?: string; // YPaseo fork: see YPASEO.md (message delivery).
+  forkChoices: ForkChoices; // YPaseo fork: see YPASEO.md (message delivery).
   cwd: string;
   provider: AgentProvider;
   composerState: NewWorkspaceComposerState;
@@ -455,7 +455,7 @@ function buildWorkspaceDraftSetupFromComposer(input: {
     model: input.composerState.effectiveModelId || null,
     thinkingOptionId: input.composerState.effectiveThinkingOptionId || null,
     providerOptions: input.composerState.providerOptions ?? {},
-    forkSendBehavior: input.forkSendBehavior, // YPaseo fork: see YPASEO.md (message delivery).
+    ...input.forkChoices, // YPaseo fork: see YPASEO.md (message delivery).
     ...(input.composerState.selectedSystemPrompt
       ? { systemPrompt: input.composerState.selectedSystemPrompt }
       : {}),
@@ -472,7 +472,11 @@ function buildWorkspaceDraftSetupForCreatedWorkspace(input: {
     return undefined;
   }
   return buildWorkspaceDraftSetupFromComposer({
-    forkSendBehavior: input.forkDraftSetup.setup.forkSendBehavior, // YPaseo fork: see YPASEO.md (message delivery).
+    // YPaseo fork: see YPASEO.md (message delivery).
+    forkChoices: {
+      forkSendBehavior: input.forkDraftSetup.setup.forkSendBehavior,
+      forkChatDisplay: input.forkDraftSetup.setup.forkChatDisplay,
+    },
     cwd: remapDraftCwdToWorkspace({
       cwd: input.forkDraftSetup.setup.cwd,
       sourceDirectory: input.forkDraftSetup.sourceDirectory,

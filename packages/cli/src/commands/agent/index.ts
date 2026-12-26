@@ -1,5 +1,5 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { behaviorOption, instantOption } from "../../ypaseo/message-delivery.js";
+import { behaviorOption, chatDisplayOption, instantOption } from "../../ypaseo/message-delivery.js";
 import { Command } from "commander";
 // YPaseo fork: see YPASEO.md
 import { undoRewind } from "../../ypaseo/undo-rewind.js";
@@ -124,6 +124,7 @@ export function createAgentCommand(): Command {
       .argument("<id>", "Agent ID (or prefix)")
       .option("--name <name>", "Update the agent's display name")
       .addOption(behaviorOption())
+      .addOption(chatDisplayOption())
       .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
       .option("--thinking <id>", "Update the agent's thinking option ID")
       .option(

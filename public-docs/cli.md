@@ -349,6 +349,19 @@ Both flags also work on `paseo run`. Use `--agent-send-behavior default|queue|st
 
 Codex accepts `--instant-delivery default|on|off`. On reads every steer immediately, including yours, even during a command. It can cut off an answer Codex is writing. Off waits for the current step. Default follows `[features] instant_interrupt` in Codex config.toml. Changes wait for the turn and background work to finish. If Codex cannot resume with the change, the menu shows a warning. Select a setting to retry. Children inherit neither override. Forks and rewinds keep both.
 
+### Chat display
+
+How much of an agent's work its chat shows is a setting of the app (Settings, Chat display; Full unless you change it). A chat can have its own: open **Chat display** in the agent's tab menu, on a phone or a desktop, or run the command of the same name. The choice is kept with the agent, so it holds on every device.
+
+```bash
+paseo agent update <id> --chat-display full
+paseo agent update <id> --chat-display default
+```
+
+`full` shows everything, `collapseToolCalls` groups the tool calls between messages, `collapseTurns` shows only the last message of each finished turn (and any message with [something to hear](../docs/ypaseo-speech.md)), and `default` follows the app's setting. The flag also works on `paseo run`, and `paseo inspect <id>` shows the value. An agent can set it for itself with the MCP tool `update_agent` and its field `chatDisplay`. Children do not inherit it. Forks and rewinds keep it.
+
+### Default send behavior
+
 To change the default for recipients without an override, set `agents.defaultSendBehavior` in the daemon’s `config.json` to `queue`, `steer` or `interrupt`, for example `paseo daemon config set agents.defaultSendBehavior steer --home ~/.paseo`, which saves and reloads the running daemon (after editing the file by hand, run `paseo daemon reload`). The setting covers agent sends through the CLI and MCP `send_agent_prompt`. An explicit `--behavior`, `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior` still wins, and a person's sends are unchanged. Finish notifications follow the setting too, while change-request updates always wait for the recipient's turn to end. Any other value logs a warning on the daemon and queues.
 
 `--behavior queue` leaves the running turn alone. The host holds the message and starts it as its own turn once the running turn ends, whether it finished, failed or was stopped. Several queued messages run in the order they were sent, one turn each. An idle agent starts the message at once. Queued messages survive a host restart and are shown in `paseo inspect <id>` (`Queue` in `--json`). Archiving the agent drops them. Without `--no-wait`, `paseo send` waits until the last queued message's turn ends.

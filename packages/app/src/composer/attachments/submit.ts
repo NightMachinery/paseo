@@ -55,6 +55,9 @@ export function splitComposerAttachmentsForSubmit(
       continue;
     }
 
+    // YPaseo fork: see YPASEO.md. Sent as text (ypaseo/speech/word-question.ts).
+    if (attachment.kind === "word_question") continue;
+
     if (attachment.kind === "agent_attachment") {
       agentAttachments.push(attachment.attachment);
       continue;

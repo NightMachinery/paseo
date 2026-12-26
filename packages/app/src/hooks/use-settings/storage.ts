@@ -173,7 +173,7 @@ export const DEFAULT_CLIENT_SETTINGS: AppSettings = {
   sidebarFooterItems: [],
   usage: DEFAULT_USAGE_PREFERENCES,
   autoExpandReasoning: false,
-  chatDisplay: "collapseTurns",
+  chatDisplay: "full", // YPaseo fork: see YPASEO.md (chat display). Upstream: "collapseTurns".
   chatOutlineEnabled: true,
   vimKeybindings: false,
   sendShortcut: "enter",

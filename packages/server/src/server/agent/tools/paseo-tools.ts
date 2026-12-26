@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { creationDelivery, deliveryFields } from "../../ypaseo/message-delivery.js";
+import { choiceLabels, creationDelivery, deliveryFields } from "../../ypaseo/message-delivery.js";
 // YPaseo fork: see YPASEO.md (message delivery).
-import { AGENT_SEND_BEHAVIOR_LABEL, instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
+import { instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
 import type { ChangeRequestWatches } from "../change-request-watches/index.js";
 import { changeRequestStatusSchema } from "../../../services/change-request-source.js";
 import { registerPluginTools } from "./plugin-tools.js";
@@ -2600,7 +2600,7 @@ function createToolCatalog(
       },
     },
     // YPaseo fork: see YPASEO.md (message delivery).
-    async ({ agentId, name, labels, settings, agentSendBehavior, instantDelivery }) => {
+    async ({ agentId, name, labels, settings, instantDelivery, ...choices }) => {
       if (
         instantDelivery &&
         (agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))?.provider !== "codex"
@@ -2627,9 +2627,10 @@ function createToolCatalog(
         {
           agentId,
           name,
-          labels: agentSendBehavior
-            ? { ...labels, [AGENT_SEND_BEHAVIOR_LABEL]: agentSendBehavior }
-            : labels,
+          labels:
+            choices.agentSendBehavior || choices.chatDisplay
+              ? { ...labels, ...choiceLabels(choices) }
+              : labels,
         },
       );
 

@@ -10,6 +10,7 @@ import type {
 import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
 import { focusedPaneTabCount } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
+import type { AgentSheetKind } from "../../agent-sheet-target";
 import type { EvilCommandDefinition } from "./registry";
 import { revealActiveSidebarRow } from "./sidebar-actions.web";
 import { tabNumberFeedback, tabNumberTarget } from "./tab-number";
@@ -188,22 +189,35 @@ function undoRewindAction() {
   );
 }
 
-function deliveryAction() {
-  return getEvilAppState().contributions.find((c) => c.id === "workspace:tab:message-delivery");
-}
-
-export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
-  {
-    id: "message-delivery",
-    label: "Message delivery",
-    need: "a focused agent on a host with message delivery",
-    when: () => Boolean(deliveryAction()),
+/** Opens a sheet of the focused agent's own settings (ypaseo/agent-sheet-target.ts). */
+function agentSheetCommand(kind: AgentSheetKind, label: string, need: string) {
+  const id = `workspace:tab:${kind}`;
+  const find = () => getEvilAppState().contributions.find((c) => c.id === id);
+  return {
+    id: kind,
+    label,
+    need,
+    when: () => Boolean(find()),
     run: () => {
-      const action = deliveryAction();
+      const action = find();
       if (!action) return false;
       void action.run();
       return true;
     },
+  };
+}
+
+export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
+  agentSheetCommand(
+    "message-delivery",
+    "Message delivery",
+    "a focused agent on a host with message delivery",
+  ),
+  {
+    ...agentSheetCommand("chat-display", "Chat display", "a focused agent"),
+    description:
+      "How much of this agent's work its chat shows: everything, or tool calls or turns collapsed.",
+    aliases: ["collapse", "fold", "full", "tool calls"],
   },
   {
     id: "undo-rewind",

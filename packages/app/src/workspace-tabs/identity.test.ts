@@ -212,12 +212,16 @@ it("keeps delivery settings in a fork draft, separate from ordinary drafts", () 
       thinkingOptionId: null,
       providerOptions: { instant_delivery: false },
       forkSendBehavior: "steer",
+      forkChatDisplay: "collapseTurns",
     },
   });
   if (target?.kind !== "draft") throw Error("Missing draft");
   expect(target.setup?.providerOptions).toEqual({ instant_delivery: false });
   expect(forkDeliveryLabels(target.setup)).toEqual({
-    labels: { "ypaseo.agent-send-behavior": "steer" },
+    labels: {
+      "ypaseo.agent-send-behavior": "steer",
+      "ypaseo.chat-display": "collapseTurns",
+    },
   });
   expect(forkDeliveryLabels()).toEqual({});
 });

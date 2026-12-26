@@ -86,7 +86,7 @@ Detach is an explicit user action in the subagents track, not an agent tool. A c
 
 Agent-scoped `create_agent` defaults `notifyOnFinish` to true. Set it to `false` when you want explicit reporting or no completion callback.
 
-**`update_agent`** — `{ agentId, name?, labels?, settings?, agentSendBehavior?, instantDelivery? }`. Use `settings` for runtime changes on an existing agent: `modeId`, `model`, `thinkingOptionId`, and provider-specific `features`. For Codex fast mode, pass `settings: { features: { "fast_mode": true } }`.
+**`update_agent`** — `{ agentId, name?, labels?, settings?, agentSendBehavior?, instantDelivery?, chatDisplay? }`. Use `settings` for runtime changes on an existing agent: `modeId`, `model`, `thinkingOptionId`, and provider-specific `features`. For Codex fast mode, pass `settings: { features: { "fast_mode": true } }`.
 
 **`list_agents`** — filter by `cwd`, `statuses`, `sinceHours`, `includeArchived`; set `includeBackground: true` to include agents in background workspaces.
 
@@ -154,6 +154,8 @@ On YPaseo, `create_agent` and `update_agent` accept top-level `agentSendBehavior
 paseo agent update <id> --agent-send-behavior steer --instant-delivery on
 paseo inspect <id>
 ```
+
+They also accept `chatDisplay`: how much of that agent's work its chat shows the user. `full` shows everything, `collapseToolCalls` groups tool calls, `collapseTurns` shows only the last message of each finished turn, `default` follows the user's app setting. To set it for yourself, call `update_agent` with your own ID (`$PASEO_AGENT_ID`).
 
 Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `fast_mode` and pass `settings: { features: { "fast_mode": true } }` to `create_agent` or `update_agent`.
 

@@ -1,3 +1,4 @@
+import type { AgentSheetEntry } from "@/ypaseo/agent-sheet-target"; // YPaseo fork: see YPASEO.md.
 import { actionsWithoutPrimary, type GitAction, type GitActions } from "@/git/policy";
 import type { KeyboardActionDefinition } from "@/keyboard/keyboard-action-dispatcher";
 import type {
@@ -122,7 +123,8 @@ export interface WorkspaceCommandCenterSource {
     /** The workspace has setup commands or a setup error — same gate as the header menu. */
     canShowSetup: boolean;
   };
-  messageDelivery?: () => void; // YPaseo fork: see YPASEO.md (message delivery).
+  /** The sheets of the focused agent's own settings, opened for that agent. */
+  agentSheets?: readonly (Omit<AgentSheetEntry, "open"> & { open: () => void })[]; // YPaseo fork: see YPASEO.md (message delivery).
   activeTabKind: WorkspaceTabTarget["kind"] | null;
   activeTabIndex: number;
   activeTabCount: number;
@@ -325,18 +327,18 @@ function buildActiveTabContributions(
   }
   if (source.activeTabKind === "agent") {
     // YPaseo fork: see YPASEO.md (message delivery).
-    if (source.messageDelivery)
+    for (const sheet of source.agentSheets ?? [])
       contributions.push({
-        id: "tab:message-delivery",
+        id: `tab:${sheet.kind}`,
         group: "workspace",
         groupRank: -1,
         rank: 35,
-        keywords: ["agent", "messages", "instant", "delivery", "steer"],
+        keywords: sheet.keywords,
         visibility: "query",
-        run: source.messageDelivery,
+        run: sheet.open,
         presentation: {
           kind: "action",
-          title: "Message delivery",
+          title: sheet.label,
           sectionTitle: source.labels.section,
         },
       });

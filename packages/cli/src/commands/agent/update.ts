@@ -1,6 +1,10 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { type DeliveryOptions, checkDelivery } from "../../ypaseo/message-delivery.js";
-import { AGENT_SEND_BEHAVIOR_LABEL, instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
+import {
+  type DeliveryOptions,
+  checkDelivery,
+  choiceLabels,
+} from "../../ypaseo/message-delivery.js";
+import { instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
 import type { Command } from "commander";
 import type { AgentProviderNotice } from "@getpaseo/protocol/agent-types";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
@@ -165,7 +169,7 @@ function parseAgentChanges(options: AgentUpdateOptions): AgentChanges {
 
   const labels = parseLabelOptions(options.label);
   // YPaseo fork: see YPASEO.md (message delivery).
-  if (options.agentSendBehavior) labels[AGENT_SEND_BEHAVIOR_LABEL] = options.agentSendBehavior;
+  Object.assign(labels, choiceLabels(options));
   const thinkingOptionId = options.thinking?.trim();
   if (options.thinking !== undefined && !thinkingOptionId) {
     throw {

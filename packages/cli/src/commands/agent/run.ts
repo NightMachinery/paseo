@@ -3,9 +3,10 @@ import {
   type DeliveryOptions,
   checkDelivery,
   behaviorOption,
+  chatDisplayOption,
+  choiceLabels,
   instantOption,
 } from "../../ypaseo/message-delivery.js";
-import { AGENT_SEND_BEHAVIOR_LABEL } from "@getpaseo/protocol/agent-labels";
 import { Command, Option } from "commander";
 import {
   getStructuredAgentResponse,
@@ -55,6 +56,7 @@ export function addRunOptions(cmd: Command): Command {
         "Model to use (e.g., claude-sonnet-4-20250514, claude-3-5-haiku-20241022)",
       )
       .addOption(behaviorOption())
+      .addOption(chatDisplayOption())
       .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
       .option("--thinking <id>", "Thinking option ID to use for this run")
       .option("--mode <mode>", "Provider-specific mode (e.g., plan, default, bypass)")
@@ -647,9 +649,9 @@ function runDelivery(
   client: RunDaemonClient,
   labels: Record<string, string>,
 ) {
+  Object.assign(labels, choiceLabels(options));
   if (!options.instantDelivery && !options.agentSendBehavior) return {};
   checkDelivery(options, provider, client.getLastServerInfoMessage()?.features?.messageDelivery);
-  if (options.agentSendBehavior) labels[AGENT_SEND_BEHAVIOR_LABEL] = options.agentSendBehavior;
   return options.instantDelivery && options.instantDelivery !== "default"
     ? { providerOptions: { instant_delivery: options.instantDelivery === "on" } }
     : {};

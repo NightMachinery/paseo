@@ -23,6 +23,8 @@ export interface AssistantFileLinkDaemonClient {
 export interface AssistantFileLinkResolverConfig {
   client?: AssistantFileLinkDaemonClient | null;
   serverId?: string;
+  /** YPaseo fork: see YPASEO.md. The chat the Markdown is in, for words marked in it. */
+  agentId?: string;
   /** The workspace the Markdown belongs to, for actions that change its panes. */
   workspaceId?: string;
   workspaceRoot?: string;
@@ -59,6 +61,7 @@ export function useAssistantFileLinkEnvironmentBridge() {
 export function AssistantFileLinkResolverProvider({
   client,
   serverId,
+  agentId,
   workspaceId,
   workspaceRoot,
   relativePathBase,
@@ -70,6 +73,7 @@ export function AssistantFileLinkResolverProvider({
   const configRef = useRef<AssistantFileLinkResolverConfig>({
     client,
     serverId,
+    agentId,
     workspaceId,
     workspaceRoot,
     relativePathBase,
@@ -80,6 +84,7 @@ export function AssistantFileLinkResolverProvider({
   configRef.current = {
     client,
     serverId,
+    agentId,
     workspaceId,
     workspaceRoot,
     relativePathBase,

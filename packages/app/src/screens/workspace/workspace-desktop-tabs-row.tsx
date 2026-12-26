@@ -1,5 +1,5 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { useMessageDelivery } from "@/ypaseo/message-delivery";
+import { useAgentSheets } from "@/ypaseo/agent-sheet-target";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
   Fragment,
@@ -1581,11 +1581,11 @@ function ResolvedDesktopTabChip({
 }) {
   const { t } = useTranslation();
   const presentation = item.presentation;
-  const onMessageDelivery = useMessageDelivery(serverId); // YPaseo fork: see YPASEO.md
+  const agentSheets = useAgentSheets(serverId); // YPaseo fork: see YPASEO.md
   const resolvedTab = useMemo(
     () =>
       buildWorkspaceDesktopTabActions({
-        onMessageDelivery,
+        agentSheets,
         tab: item.tab,
         index,
         tabCount,
@@ -1601,7 +1601,7 @@ function ResolvedDesktopTabChip({
         labels,
       }),
     [
-      onMessageDelivery, // YPaseo fork: see YPASEO.md (message delivery).
+      agentSheets, // YPaseo fork: see YPASEO.md (message delivery).
       index,
       item.tab,
       onCloseOtherTabs,

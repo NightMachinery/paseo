@@ -17,6 +17,12 @@ const STEER_DEFAULT_MIGRATION = "steer-default";
 const MOBILE_CONTENT_16_MIGRATION = "mobile-content-16";
 
 /**
+ * YPaseo fork: see YPASEO.md (chat display). "collapseTurns" was the default, and a stored one
+ * cannot be told apart from a choice, so each becomes "full" once; choosing it afterwards sticks.
+ */
+const CHAT_DISPLAY_FULL_MIGRATION = "ypaseo-chat-display-full";
+
+/**
  * Brings stored settings up to date, returning what the caller should use. Owns both writes so
  * the marker can only ever be written after the settings it describes: a failed marker write
  * leaves the migration to re-run harmlessly, while a failed settings write must leave the marker
@@ -47,6 +53,13 @@ export async function migrateAppSettings(
   if (options.native && !applied.has(MOBILE_CONTENT_16_MIGRATION)) {
     migrated = migrated.contentFontSize === 15 ? { ...migrated, contentFontSize: 16 } : migrated;
     applied.add(MOBILE_CONTENT_16_MIGRATION);
+    addedMigration = true;
+  }
+
+  if (!applied.has(CHAT_DISPLAY_FULL_MIGRATION)) {
+    migrated =
+      migrated.chatDisplay === "collapseTurns" ? { ...migrated, chatDisplay: "full" } : migrated;
+    applied.add(CHAT_DISPLAY_FULL_MIGRATION);
     addedMigration = true;
   }
 

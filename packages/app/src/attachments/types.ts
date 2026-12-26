@@ -4,6 +4,7 @@ import type {
   UploadedFileAttachment,
 } from "@getpaseo/protocol/messages";
 import type { PluginResourceComposerAttachment } from "@/plugins/attachments";
+import type { WordQuestion } from "@/ypaseo/speech/word-question-schema";
 
 export type AttachmentStorageType = "web-indexeddb" | "desktop-file" | "native-file";
 
@@ -110,6 +111,7 @@ export type UserComposerAttachment =
   | PluginResourceComposerAttachment
   // An attachment taken back from a queued message. The host already holds it in wire form.
   | { kind: "agent_attachment"; attachment: AgentAttachment }
+  | WordQuestion // YPaseo fork: see YPASEO.md.
   | { kind: "forge_issue"; item: ForgeSearchItem }
   | { kind: "forge_change_request"; item: ForgeSearchItem }
   // COMPAT(githubAttachmentKinds): legacy persisted attachment kinds retained

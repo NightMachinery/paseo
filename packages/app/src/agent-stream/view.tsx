@@ -1,3 +1,4 @@
+import { useChatDisplay } from "@/ypaseo/chat-display"; // YPaseo fork: see YPASEO.md.
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
 import { usePromptNavigationKeys } from "@/ypaseo/prompt-navigation-keys";
 import { PromptPill } from "@/ypaseo/prompt-pill/prompt-pill"; // YPaseo fork: see YPASEO.md
@@ -376,7 +377,6 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
   ) {
     const { t } = useTranslation();
     const autoExpandReasoning = useSettings((settings) => settings.autoExpandReasoning);
-    const chatDisplay = useSettings((settings) => settings.chatDisplay);
     const contentMaxWidth = useSettings(resolveContentMaxWidth);
     const viewportRef = useRef<StreamViewportHandle | null>(null);
     const pendingClientMessageIds = useMemo(
@@ -403,6 +403,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
     // Get serverId (fallback to agent's serverId if not provided)
     const resolvedServerId = serverId ?? context.serverId ?? "";
+    const chatDisplay = useChatDisplay(resolvedServerId, agentId); // YPaseo fork: see YPASEO.md.
     const transformTimelineItem = useInstalledTimelineTransform(resolvedServerId);
 
     const client = useSessionStore((state) => state.sessions[resolvedServerId]?.client ?? null);
@@ -775,6 +776,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           <AssistantFileLinkResolverProvider
             client={client}
             serverId={resolvedServerId}
+            agentId={agentId}
             workspaceId={context.workspaceId}
             workspaceRoot={workspaceRoot}
             onOpenWorkspaceFile={handleInlinePathPress}

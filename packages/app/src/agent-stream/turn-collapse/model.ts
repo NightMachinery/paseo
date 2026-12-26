@@ -9,6 +9,7 @@ import {
   type TurnSummaryItem,
 } from "@/types/stream";
 import { summarizeToolCalls, type OverviewSummary } from "@/tool-calls/detail-level/overview/model";
+import { messagesWithSpeech } from "@/ypaseo/speech/say-link"; // YPaseo fork: see YPASEO.md.
 
 export interface TurnCollapse {
   tail: StreamItem[];
@@ -149,8 +150,12 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
       return;
     }
     const folded = tail.slice(runStart, replyIndex);
+    // YPaseo fork: see YPASEO.md. Cards and play buttons are written for the reader.
+    const spoken = messagesWithSpeech(folded);
+    const staysVisible = (item: StreamItem) =>
+      staysVisibleWhenCollapsed(item) || spoken.has(getStreamItemMessageId(item));
     const tools = summarizeTurn(folded, input.getGroupedCalls);
-    if (!hasWork(tools) && !folded.some((item) => getAssistantReply(item))) {
+    if (!hasWork(tools) && !folded.some((item) => getAssistantReply(item) && !staysVisible(item))) {
       output.push(...tail.slice(runStart, runEnd));
       return;
     }
@@ -170,15 +175,12 @@ export function collapseTurns(input: CollapseTurnsInput): TurnCollapse {
         )
       : folded;
     for (const item of revealed) {
-      if (staysVisibleWhenCollapsed(item)) continue;
+      if (staysVisible(item)) continue;
       hostIdByFoldedMessageId.set(getStreamItemMessageId(item), host.id);
       if (expanded) nestedItemIds.add(item.id);
       else hostIdByHiddenRowId.set(item.id, host.id);
     }
-    output.push(
-      summary,
-      ...(expanded ? revealed : folded.filter((item) => staysVisibleWhenCollapsed(item))),
-    );
+    output.push(summary, ...(expanded ? revealed : folded.filter(staysVisible)));
     output.push(...tail.slice(replyIndex, runEnd));
   };
 

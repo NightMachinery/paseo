@@ -6,6 +6,8 @@ import { ToastApiProvider } from "@/contexts/toast-api-context";
 import type { ToastApi } from "@/components/toast-host";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
 import { preloadMarkdownParser } from "react-native-enriched-markdown";
+import { AssistantFileLinkResolverProvider } from "@/assistant-file-links/provider";
+import { useDraftStore } from "@/stores/draft-store";
 import { createElementClipboardContent } from "@/assistant-selection-copy/content.web";
 
 interface Command {
@@ -44,6 +46,7 @@ afterEach(() => {
   act(() => finish?.("stopped"));
   act(() => root.unmount());
   container.remove();
+  useDraftStore.setState({ drafts: {} });
   Reflect.deleteProperty(window, "paseoDesktop");
 });
 
@@ -180,4 +183,66 @@ it("does not render a finished card again while another part of the message chan
   expect(seen()).toBe(before);
   expect(mutations.takeRecords()).toEqual([]);
   mutations.disconnect();
+});
+
+it("names the speaker above the sentence, in every mode and in a copy", () => {
+  const said = (mode = "") => card(mode).replace("\n= ", "\n@ Anna\n= ");
+  render(<MarkdownRenderer text={said()} />);
+  expect(all("gloss-speaker")[0]!.textContent!.trim()).toBe("Anna:");
+  expect(createElementClipboardContent(container)?.plainText).toMatch(/^Anna: Guten Morgen!\n/);
+  render(<MarkdownRenderer text={said("-hidden")} />);
+  expect(all("gloss-speaker")).toHaveLength(1);
+  expect(container.innerHTML).not.toContain("Guten");
+  render(<MarkdownRenderer text={card()} />);
+  expect(all("gloss-speaker")).toHaveLength(0);
+});
+
+const marks = () =>
+  Object.values(useDraftStore.getState().drafts).flatMap((draft) => draft.input.attachments);
+const inChat = (text: string) => (
+  <AssistantFileLinkResolverProvider serverId="host" agentId="reader" client={null}>
+    <MarkdownRenderer text={text} />
+  </AssistantFileLinkResolverProvider>
+);
+const pointer = (element: HTMLElement, type: string, x = 0) =>
+  act(
+    () =>
+      void element.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 0 }),
+      ),
+  );
+
+it("marks a word to ask about without speaking it or giving a quiz away", () => {
+  // Not the quiz another test opened, which stays open.
+  render(inChat(card("-quiz").replace("Morgen!", "Abend!").replace("morning", "evening")));
+  const word = () => all("gloss-word")[1]!;
+  click(word(), { metaKey: true });
+  expect(marks()).toEqual([{ kind: "word_question", text: "Abend", sentence: "Guten Abend!" }]);
+  expect(all("gloss-word-mark")).toHaveLength(1);
+  expect(word().getAttribute("aria-label")).toContain("marked to ask about");
+  expect(container.innerHTML).not.toContain("evening");
+  expect(spoken()).toEqual([]);
+  click(word(), { metaKey: true });
+  expect(marks()).toEqual([]);
+  expect(all("gloss-word-mark")).toHaveLength(0);
+});
+
+it("marks a play link held down, and not one the pointer moves across", async () => {
+  render(inChat("[Danke](say:de)"));
+  const button = () => all("say-link-button")[0]!;
+  const hold = async (x: number) => {
+    pointer(button(), "pointerdown");
+    pointer(button(), "pointermove", x);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    pointer(button(), "pointerup", x);
+  };
+  await hold(40);
+  expect(marks()).toEqual([]);
+  await hold(2);
+  click(button());
+  expect(marks()).toEqual([{ kind: "word_question", text: "Danke", sentence: null }]);
+  expect(spoken()).toEqual([]);
+  expect(button().getAttribute("aria-label")).toContain("marked to ask about");
+  click(button(), { metaKey: true });
+  expect(marks()).toEqual([]);
 });

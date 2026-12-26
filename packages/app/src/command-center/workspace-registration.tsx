@@ -1,5 +1,5 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { useMessageDelivery } from "@/ypaseo/message-delivery";
+import { useAgentSheets } from "@/ypaseo/agent-sheet-target";
 import { usesDesktopBindings } from "@/keyboard";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
@@ -165,21 +165,24 @@ function useWorkspaceLabelCatalog(
 }
 
 // YPaseo fork: see YPASEO.md (message delivery).
-function useFocusedDelivery(
+function useFocusedAgentSheets(
   serverId: string | null,
   tab?: { target: { kind: string; agentId?: string } },
 ) {
-  const open = useMessageDelivery(serverId);
+  const sheets = useAgentSheets(serverId);
   const id = tab?.target.kind === "agent" ? tab.target.agentId : undefined;
   return useMemo(
     () =>
-      open && id
-        ? () => {
-            clearCommandCenterFocusRestoreElement();
-            open(id);
-          }
-        : undefined,
-    [id, open],
+      id
+        ? sheets.map((sheet) => ({
+            ...sheet,
+            open: () => {
+              clearCommandCenterFocusRestoreElement();
+              sheet.open(id);
+            },
+          }))
+        : [],
+    [id, sheets],
   );
 }
 
@@ -200,7 +203,7 @@ export function useWorkspaceCommandCenterActions(): void {
     : [];
   const activeTabIndex = focusedTabs.findIndex((tab) => tab.tabId === focusedPane?.focusedTabId);
   // YPaseo fork: see YPASEO.md (message delivery).
-  const delivery = useFocusedDelivery(serverId, focusedTabs[activeTabIndex]);
+  const agentSheets = useFocusedAgentSheets(serverId, focusedTabs[activeTabIndex]);
   const activeTabKind =
     activeTabIndex >= 0 ? (focusedTabs[activeTabIndex]?.target.kind ?? null) : null;
   // One narrow projection for the workspace management contribution fields. The registry's snapshot
@@ -318,7 +321,7 @@ export function useWorkspaceCommandCenterActions(): void {
           canPin,
           canShowSetup,
         },
-        messageDelivery: delivery, // YPaseo fork: see YPASEO.md
+        agentSheets, // YPaseo fork: see YPASEO.md
         activeTabKind,
         activeTabIndex,
         activeTabCount: focusedTabs.length,
@@ -336,7 +339,7 @@ export function useWorkspaceCommandCenterActions(): void {
         toggleLabel,
       }),
     [
-      delivery,
+      agentSheets,
       // YPaseo fork: see YPASEO.md (message delivery).
       activeTabIndex,
       archiveWorkspace,

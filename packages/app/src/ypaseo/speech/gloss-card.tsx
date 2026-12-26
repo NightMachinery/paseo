@@ -1,5 +1,6 @@
 // YPaseo fork: see YPASEO.md. Renders a gloss block (gloss.ts): the sentence with its play buttons,
-// its IPA, its translation, then the words, which wrap onto new rows and are spoken when pressed.
+// its IPA, its translation, then the words, which wrap onto new rows. Pressing a word speaks it, and
+// holding it marks it to be asked about (word-question.ts).
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   Text,
@@ -11,6 +12,11 @@ import { Square, Volume2 } from "lucide-react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
 import { PressHighlight } from "@/components/ui/press-highlight";
+import {
+  deriveIdentityColorName,
+  IDENTITY_COLOR_NAMES,
+  identityForeground,
+} from "@/styles/identity-colors";
 import type { Theme } from "@/styles/theme";
 import {
   parseGloss,
@@ -29,6 +35,7 @@ import {
   useSpeak,
   useSpokenSpeed,
 } from "./use-speech";
+import { useIsAsked, useToggleWordQuestion } from "./word-question";
 
 const PLAYING_LINE = { ...speechDataSet.line, ...speechDataSet.playing } as const;
 const PARAGRAPH = { paseoMarkdownTag: "p" } as const;
@@ -61,24 +68,43 @@ export const GlossCard = memo(function GlossCard({
   const showMeaning = open || hides === "nothing";
   const reveal =
     hides === "nothing" ? null : <RevealButton hides={hides} open={open} onPress={toggleOpen} />;
+  const { speaker } = gloss;
+  const cardStyle = useMemo(() => [styles.card, speaker && speakerStyles(speaker).card], [speaker]);
+  const nameStyle = useMemo(
+    () => (speaker ? [styles.speaker, speakerStyles(speaker).name] : null),
+    [speaker],
+  );
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.controls} dataSet={markdownCopyDataSet.ignore}>
+        <PlayButton text={spoken} language={language} speed="slow" />
+        <PlayButton text={spoken} language={language} speed="natural" />
+      </View>
+      {showText ? (
+        <Text selectable style={styles.sentence} dataSet={speaker ? undefined : PARAGRAPH}>
+          {gloss.sentence}
+        </Text>
+      ) : null}
+      {showText ? null : reveal}
+    </View>
+  );
   return (
     <View
-      style={styles.card}
+      style={cardStyle}
       testID="gloss-card"
       dataSet={playing ? PLAYING_LINE : speechDataSet.line}
     >
-      <View style={styles.header}>
-        <View style={styles.controls} dataSet={markdownCopyDataSet.ignore}>
-          <PlayButton text={spoken} language={language} speed="slow" />
-          <PlayButton text={spoken} language={language} speed="natural" />
-        </View>
-        {showText ? (
-          <Text selectable style={styles.sentence} dataSet={PARAGRAPH}>
-            {gloss.sentence}
+      {speaker ? (
+        // One paragraph, so that a copy reads "Anna: Guten Morgen!".
+        <View style={styles.spokenBy} dataSet={showText ? PARAGRAPH : markdownCopyDataSet.ignore}>
+          <Text selectable style={nameStyle} testID="gloss-speaker">
+            {`${speaker}: `}
           </Text>
-        ) : null}
-        {showText ? null : reveal}
-      </View>
+          {header}
+        </View>
+      ) : (
+        header
+      )}
       {showText && gloss.ipa ? (
         <Text selectable style={styles.ipa} dataSet={PARAGRAPH}>
           [{unbrokenIpa(gloss.ipa)}]
@@ -99,8 +125,14 @@ export const GlossCard = memo(function GlossCard({
         // The words repeat the sentence, so a copied card carries the lines above and not them.
         <View style={styles.words} dataSet={markdownCopyDataSet.ignore}>
           {gloss.words.map((word, index) => (
-            // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
-            <WordCell key={index} word={word} language={language} showMeaning={showMeaning} />
+            <WordCell
+              // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
+              key={index}
+              word={word}
+              sentence={gloss.sentence}
+              language={language}
+              showMeaning={showMeaning}
+            />
           ))}
         </View>
       ) : null}
@@ -183,10 +215,12 @@ const PLAYING_WORD = { ...speechDataSet.control, ...speechDataSet.playing } as c
 
 function WordCell({
   word,
+  sentence,
   language,
   showMeaning,
 }: {
   word: GlossWord;
+  sentence: string;
   language: string;
   showMeaning: boolean;
 }) {
@@ -194,34 +228,49 @@ function WordCell({
   const readText = useCallback(() => spoken, [spoken]);
   const speed = useSpokenSpeed(readText, language);
   const speak = useSpeak(language);
+  const marked = useIsAsked(readText, sentence);
+  const toggleMark = useToggleWordQuestion();
+  const mark = useCallback(() => toggleMark(spoken, sentence), [toggleMark, spoken, sentence]);
   // In a quiz, pressing a word gives away that word alone.
   const [asked, setAsked] = useState(false);
   const meaningShown = showMeaning || asked;
   const press = useCallback(
     (event: GestureResponderEvent) => {
+      const { shiftKey, metaKey, ctrlKey } = event.nativeEvent as Partial<
+        Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">
+      >;
+      // React Native Web drops a click with Alt held.
+      if (metaKey || ctrlKey) {
+        mark();
+        return;
+      }
       setAsked(true);
-      const { shiftKey } = event.nativeEvent as { shiftKey?: boolean };
       speak(spoken, speed ?? (shiftKey ? "natural" : "slow"));
     },
-    [speak, spoken, speed],
+    [mark, speak, spoken, speed],
   );
   const style = useCallback(
     (state: PressableStateCallbackType & { hovered?: boolean }) => [
       styles.word,
       state.hovered ? styles.highlighted : null,
+      marked && styles.wordMarked,
       speed && styles.wordPlaying,
     ],
-    [speed],
+    [marked, speed],
   );
   const meaning = word.meaning && !meaningShown ? HIDDEN_MEANING : word.meaning;
-  const label = [word.word, meaningShown ? word.meaning : ""].filter(Boolean).join(", ");
+  const label = [word.word, meaningShown ? word.meaning : "", marked ? SPEECH_TEXT.marked : ""]
+    .filter(Boolean)
+    .join(", ");
   return (
     <PressHighlight
       highlightStyle={styles.highlighted}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={marked ? SPEECH_TEXT.unmarkHint : SPEECH_TEXT.markHint}
       disabled={!spoken}
       onPress={press}
+      onLongPress={mark}
       style={style}
       dataSet={speed ? PLAYING_WORD : speechDataSet.control}
       testID="gloss-word"
@@ -229,6 +278,11 @@ function WordCell({
       <Text style={styles.wordText}>{word.word || " "}</Text>
       <Text style={styles.wordIpa}>{unbrokenIpa(word.ipa) || " "}</Text>
       <Text style={styles.wordMeaning}>{meaning || " "}</Text>
+      {marked ? (
+        <View style={styles.mark} testID="gloss-word-mark">
+          <Text style={styles.markText}>?</Text>
+        </View>
+      ) : null}
     </PressHighlight>
   );
 }
@@ -248,6 +302,24 @@ const ThemedStop = withUnistyles(Square, (theme: Theme) => ({
   fill: theme.colors.accentBright,
 }));
 
+const speakerSheet = StyleSheet.create((theme) =>
+  Object.fromEntries(
+    IDENTITY_COLOR_NAMES.flatMap((name) => {
+      const color = identityForeground(name, theme.colorScheme);
+      return [
+        [`${name}Name`, { color }],
+        [`${name}Card`, { borderLeftWidth: 3, borderLeftColor: color }],
+      ];
+    }),
+  ),
+);
+
+/** The name is always written out too: ten colours cannot tell every speaker apart. */
+function speakerStyles(speaker: string) {
+  const color = deriveIdentityColorName(speaker.toLowerCase());
+  return { name: speakerSheet[`${color}Name`], card: speakerSheet[`${color}Card`] };
+}
+
 const styles = StyleSheet.create((theme) => ({
   card: {
     gap: theme.spacing[2],
@@ -256,6 +328,12 @@ const styles = StyleSheet.create((theme) => ({
     borderColor: theme.colors.border,
     borderRadius: theme.borderRadius.lg,
     backgroundColor: theme.colors.surface1,
+  },
+  spokenBy: { gap: theme.spacing[1] },
+  speaker: {
+    fontFamily: theme.fontFamily.ui,
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.medium,
   },
   header: { flexDirection: "row", alignItems: "flex-start", gap: theme.spacing[2] },
   controls: { flexDirection: "row", gap: theme.spacing[1] },
@@ -309,6 +387,24 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.surface0,
   },
   wordPlaying: { borderColor: theme.colors.accentBright },
+  wordMarked: { borderColor: theme.colors.foreground, backgroundColor: theme.colors.surface2 },
+  mark: {
+    position: "absolute",
+    top: -7,
+    right: -7,
+    width: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 9,
+    backgroundColor: theme.colors.foreground,
+  },
+  markText: {
+    color: theme.colors.surface0,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 18,
+    fontWeight: theme.fontWeight.semibold,
+  },
   wordText: {
     color: theme.colors.foreground,
     fontFamily: theme.fontFamily.ui,

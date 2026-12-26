@@ -9,6 +9,7 @@ export interface WorkspaceDraftTabSetup {
   model: string | null;
   thinkingOptionId: string | null;
   providerOptions: Record<string, unknown>;
+  forkChatDisplay?: string; // YPaseo fork: see YPASEO.md (chat display).
   forkSendBehavior?: string; // YPaseo fork: see YPASEO.md (message delivery).
   systemPrompt?: string | null;
 }

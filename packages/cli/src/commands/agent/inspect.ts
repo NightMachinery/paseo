@@ -4,6 +4,7 @@ import { summarizeAgentQueue } from "@getpaseo/protocol/agent-queue";
 import { queueSourceLabel } from "./queue.js";
 import {
   getAgentSendBehavior,
+  getChatDisplay,
   instantDeliveryValue,
   PARENT_AGENT_ID_LABEL,
 } from "@getpaseo/protocol/agent-labels";
@@ -27,6 +28,7 @@ interface AgentInspect {
   Thinking: string;
   // YPaseo fork: see YPASEO.md (message delivery).
   AgentSendBehavior: string;
+  ChatDisplay: string;
   InstantDelivery?: string;
   Status: string;
   Archived: boolean;
@@ -136,6 +138,7 @@ function toInspectData(snapshot: AgentSnapshotPayload): AgentInspect {
     Thinking: snapshot.effectiveThinkingOptionId ?? "auto",
     // YPaseo fork: see YPASEO.md (message delivery).
     AgentSendBehavior: getAgentSendBehavior(snapshot.labels) ?? "default",
+    ChatDisplay: getChatDisplay(snapshot.labels) ?? "default",
     ...(snapshot.provider === "codex"
       ? { InstantDelivery: instantDeliveryValue(snapshot.options?.instant_delivery) }
       : {}),
@@ -170,6 +173,7 @@ function toInspectRows(agent: AgentInspect): InspectRow[] {
     { key: "Thinking", value: agent.Thinking },
     // YPaseo fork: see YPASEO.md (message delivery).
     { key: "Messages from agents", value: agent.AgentSendBehavior },
+    { key: "Chat display", value: agent.ChatDisplay },
     ...(agent.InstantDelivery ? [{ key: "Instant delivery", value: agent.InstantDelivery }] : []),
     { key: "Status", value: agent.Status },
     { key: "Archived", value: String(agent.Archived) },

@@ -149,7 +149,7 @@ import { resolveActiveSendBehavior } from "./input/state";
 import { useKeyboardActionHandler } from "@/hooks/use-keyboard-action-handler";
 import type { KeyboardActionDefinition } from "@/keyboard/keyboard-action-dispatcher";
 import type { MessageInputKeyboardActionKind } from "@/keyboard/actions";
-import { submitAgentInput } from "@/composer/submit";
+import { submitAgentInput } from "@/ypaseo/speech/word-question"; // YPaseo fork: see YPASEO.md.
 import { ComposerRecall } from "@/composer/recall";
 import { useEditNewestQueuedMessage } from "@/composer/edit-newest-queued";
 import { createMessageSubmissionWriter } from "@/composer/submission/writer";
@@ -181,6 +181,7 @@ import { insertAtSelection } from "@/composer/insert-text";
 import { composerWorkspaceAttachment } from "@/composer/attachments/workspace";
 import { forgeItemKey } from "@/composer/attachments/forge-item-key";
 import { RestoredAttachmentPill } from "@/composer/attachments/restored-pill";
+import { WordQuestionPill } from "@/ypaseo/speech/word-question-pill"; // YPaseo fork: see YPASEO.md.
 import type { RestoredQueuedMessage } from "@/composer/queue/actions";
 import { ComposerQueueTrack } from "@/composer/queue/track";
 import { ComposerInputCap } from "@/composer/dock";
@@ -500,6 +501,18 @@ function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): R
       onOpen,
       onRemove,
     });
+  }
+  // YPaseo fork: see YPASEO.md.
+  if (attachment.kind === "word_question") {
+    return (
+      <WordQuestionPill
+        key={`word-question:${attachment.text}:${attachment.sentence}`}
+        question={attachment}
+        index={index}
+        disabled={disabled}
+        onRemove={onRemove}
+      />
+    );
   }
   if (attachment.kind === "agent_attachment") {
     const wire = attachment.attachment;

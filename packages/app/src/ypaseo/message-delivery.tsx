@@ -1,10 +1,8 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { useCallback, useMemo, useState } from "react";
-import { PressHighlight } from "@/components/ui/press-highlight";
+import { useCallback, useMemo } from "react";
 import { Text, View } from "react-native";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Check, Mail } from "lucide-react-native";
-import { create } from "zustand";
+import { withUnistyles } from "react-native-unistyles";
+import { Mail } from "lucide-react-native";
 import {
   AGENT_SEND_BEHAVIOR_LABEL,
   AGENT_SEND_BEHAVIORS,
@@ -16,27 +14,17 @@ import {
 import { AdaptiveModalSheet, FULL_SHEET_SNAP_POINTS } from "@/components/adaptive-modal-sheet";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useSessionStore } from "@/stores/session-store";
+import { useAgentSheets } from "./agent-sheet-target";
+import {
+  AgentSheetChoice,
+  agentSheetStyles as styles,
+  useAgentSheetSave,
+} from "./agent-sheet-choice";
 
 interface Target {
   serverId: string;
   agentId: string;
 }
-const useTarget = create<{ target: Target | null }>(() => ({ target: null }));
-const close = () => useTarget.setState({ target: null });
-
-export function useMessageDelivery(serverId: string | null) {
-  const supported = useSessionStore(
-    (s) => !!serverId && !!s.sessions[serverId]?.serverInfo?.features?.messageDelivery,
-  );
-  const open = useCallback(
-    (agentId: string) => {
-      if (serverId) useTarget.setState({ target: { serverId, agentId } });
-    },
-    [serverId],
-  );
-  return supported ? open : undefined;
-}
-
 const behavior = {
   queue: "Wait for the turn to end",
   steer: "Join the turn",
@@ -59,13 +47,9 @@ const DeliveryIcon = withUnistyles(Mail, (theme) => ({
   size: theme.iconSize.sm,
   color: theme.colors.foreground,
 }));
-const Selected = withUnistyles(Check, (theme) => ({
-  size: theme.iconSize.md,
-  color: theme.colors.foreground,
-}));
 
 export function MessageDeliveryButton({ serverId, agentId }: Target) {
-  const open = useMessageDelivery(serverId);
+  const open = useAgentSheets(serverId).find((sheet) => sheet.kind === "message-delivery")?.open;
   const fromAgents = useSessionStore((s) =>
     getAgentSendBehavior(s.sessions[serverId]?.agents.get(agentId)?.labels),
   );
@@ -97,12 +81,6 @@ export function MessageDeliveryButton({ serverId, agentId }: Target) {
   );
 }
 
-export function MessageDeliveryMenu({ serverId, focused }: { serverId: string; focused: boolean }) {
-  const target = useTarget((s) => s.target);
-  if (!focused || !target || target.serverId !== serverId) return null;
-  return <DeliverySheet {...target} key={target.agentId} />;
-}
-
 function deliveryNotice(status: unknown) {
   switch (status) {
     case "turn":
@@ -116,12 +94,11 @@ function deliveryNotice(status: unknown) {
   }
 }
 
-function DeliverySheet({ serverId, agentId }: Target) {
+export function DeliverySheet({ serverId, agentId, onClose }: Target & { onClose: () => void }) {
   const agent = useSessionStore((s) => s.sessions[serverId]?.agents.get(agentId));
   const client = useSessionStore((s) => s.sessions[serverId]?.client);
   const host = useSessionStore((s) => s.sessions[serverId]?.serverInfo?.features?.messageDelivery);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { saving, error, save } = useAgentSheetSave("Could not save message delivery.");
   const header = useMemo(
     () => ({
       title: "Message delivery",
@@ -133,17 +110,6 @@ function DeliverySheet({ serverId, agentId }: Target) {
     }),
     [agent?.title],
   );
-  const save = useCallback(async (change: () => Promise<unknown>) => {
-    setSaving(true);
-    setError("");
-    try {
-      await change();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save message delivery.");
-    } finally {
-      setSaving(false);
-    }
-  }, []);
   if (!agent || !client || !host) return null;
   const fromAgents = getAgentSendBehavior(agent.labels) ?? "default";
   const speed = instantDeliveryValue(agent.options?.instant_delivery);
@@ -158,9 +124,9 @@ function DeliverySheet({ serverId, agentId }: Target) {
     change: () => Promise<unknown>,
   ) {
     return (
-      <DeliveryChoice
+      <AgentSheetChoice
         key={id}
-        id={id}
+        testID={"message-delivery-" + id}
         label={label}
         help={help}
         checked={checked}
@@ -173,7 +139,7 @@ function DeliverySheet({ serverId, agentId }: Target) {
   return (
     <AdaptiveModalSheet
       visible
-      onClose={close}
+      onClose={onClose}
       testID="message-delivery"
       header={header}
       snapPoints={agent.provider === "codex" ? FULL_SHEET_SNAP_POINTS : undefined}
@@ -229,73 +195,3 @@ function DeliverySheet({ serverId, agentId }: Target) {
     </AdaptiveModalSheet>
   );
 }
-function DeliveryChoice({
-  id,
-  label,
-  help,
-  checked,
-  change,
-  saving,
-  save,
-}: {
-  id: string;
-  label: string;
-  help: string;
-  checked: boolean;
-  change: () => Promise<unknown>;
-  saving: boolean;
-  save: (change: () => Promise<unknown>) => Promise<void>;
-}) {
-  const select = useCallback(() => void save(change), [change, save]);
-  const state = useMemo(() => ({ checked, disabled: saving }), [checked, saving]);
-  const style = checked ? [styles.row, styles.highlight] : styles.row;
-  return (
-    <PressHighlight
-      testID={"message-delivery-" + id}
-      accessibilityRole="radio"
-      aria-checked={checked}
-      accessibilityState={state}
-      accessibilityLabel={label}
-      accessibilityHint={help}
-      disabled={saving}
-      onPress={select}
-      style={style}
-    >
-      <View style={styles.copy}>
-        <Text style={styles.label}>{label}</Text>
-        <Text style={styles.help}>{help}</Text>
-      </View>
-      {checked ? <Selected /> : null}
-    </PressHighlight>
-  );
-}
-
-const styles = StyleSheet.create((theme) => ({
-  body: { paddingHorizontal: theme.spacing[3], paddingBottom: theme.spacing[4] },
-  heading: {
-    fontSize: theme.fontSize.base,
-    fontWeight: "600",
-    color: theme.colors.foreground,
-    marginHorizontal: theme.spacing[3],
-    marginTop: theme.spacing[3],
-    marginBottom: theme.spacing[2],
-  },
-  note: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.foregroundMuted,
-    marginHorizontal: theme.spacing[3],
-    marginBottom: theme.spacing[2],
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: theme.spacing[3],
-    paddingVertical: theme.spacing[2],
-    gap: theme.spacing[2],
-    borderRadius: theme.borderRadius.md,
-  },
-  highlight: { backgroundColor: theme.colors.surface2 },
-  copy: { flex: 1, gap: theme.spacing[1] },
-  label: { fontSize: theme.fontSize.base, color: theme.colors.foreground },
-  help: { fontSize: theme.fontSize.sm, color: theme.colors.foregroundMuted },
-}));

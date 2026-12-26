@@ -63,6 +63,34 @@ function collapse(tail: StreamItem[], options: Partial<CollapseTurnsInput> = {})
 const ids = (items: StreamItem[]) => items.map((item) => item.id);
 
 describe("collapseTurns", () => {
+  it("leaves messages with cards or play links where they stood, above the reply", () => {
+    const say = (id: string): StreamItem =>
+      ({ ...reply(id), text: "[Hola](say:es)" }) as StreamItem;
+    const items = [
+      user("prompt"),
+      say("feedback"),
+      reply("aside"),
+      shell("call"),
+      reply("final"),
+      user("next"),
+      say("only"),
+      reply("answer"),
+    ];
+    const result = collapse(items);
+    expect(ids(result.tail)).toEqual([
+      "prompt",
+      "turn-summary:prompt",
+      "feedback",
+      "final",
+      "next",
+      "only",
+      "answer",
+    ]);
+    expect(result.hostIdByFoldedMessageId.has("feedback")).toBe(false);
+    const expanded = collapse(items, { expandedHostIds: new Set(["prompt"]) });
+    expect([...expanded.nestedItemIds]).toEqual(["aside", "call"]);
+  });
+
   it("keeps every card of the final reply outside the folded turn", () => {
     const items = [
       user("prompt"),

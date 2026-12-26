@@ -6,6 +6,7 @@ import {
 import { PluginResourceComposerAttachmentSchema } from "@/plugins/attachments";
 import { AgentAttachmentSchema } from "@getpaseo/protocol/messages";
 import { z } from "zod";
+import { WordQuestionSchema } from "@/ypaseo/speech/word-question-schema";
 
 export const DRAFT_STORE_VERSION = 5;
 export const FINALIZED_DRAFT_TTL_MS = 5 * 60 * 1000;
@@ -118,6 +119,7 @@ export const UserComposerAttachmentSchema: z.ZodType<UserComposerAttachment> = z
     z.strictObject({ kind: z.literal("github_issue"), item: IssueItemSchema }),
     PluginResourceComposerAttachmentSchema,
     z.strictObject({ kind: z.literal("agent_attachment"), attachment: AgentAttachmentSchema }),
+    WordQuestionSchema, // YPaseo fork: see YPASEO.md.
     z.strictObject({
       kind: z.literal("github_pr"),
       item: ChangeRequestItemSchema,

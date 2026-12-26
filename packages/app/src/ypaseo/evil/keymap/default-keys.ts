@@ -79,11 +79,11 @@ export const DEFAULT_KEYS = `
   ; Vim's repeat; ( and ) are its sentence motions, w and b its word motions, z a its fold toggle.
   "s" :speech-toggle  "S" :speech-natural  "." :speech-repeat
   ")" :speech-line-next  "(" :speech-line-prev  "w" :speech-word-next  "b" :speech-word-prev
-  "z a" :speech-reveal
+  "z a" :speech-reveal  "m" :speech-ask
   "SPC l s" :speech-toggle  "SPC l n" :speech-natural  "SPC l r" :speech-repeat
   "SPC l j" :speech-line-next  "SPC l k" :speech-line-prev
   "SPC l w" :speech-word-next  "SPC l b" :speech-word-prev
-  "SPC l v" :speech-reveal  "SPC l f" :speech-hints
+  "SPC l v" :speech-reveal  "SPC l f" :speech-hints  "SPC l a" :speech-ask
 
   ; SPC n: new.
   "SPC n a" :agent-new  "SPC n t" :terminal-new  "SPC n b" :browser-new
@@ -159,7 +159,7 @@ export const DEFAULT_KEYS = `
            "C-l" "listen"  "C-l s" :speech-toggle  "C-l n" :speech-natural  "C-l r" :speech-repeat
            "C-l j" :speech-line-next  "C-l k" :speech-line-prev
            "C-l w" :speech-word-next  "C-l b" :speech-word-prev
-           "C-l v" :speech-reveal  "C-l f" :speech-hints
+           "C-l v" :speech-reveal  "C-l f" :speech-hints  "C-l a" :speech-ask
            "C-n" :picker-next  "C-p" :picker-prev
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
  :raw     {"C-\\\\ C-n" :escape
@@ -171,7 +171,7 @@ export const DEFAULT_KEYS = `
 
  ; Context maps, after the localleader. Same letter, same idea: m menu, r rename or reload,
  ; y / n yes and no, s stop, D the destructive variant behind its usual confirmation.
- :agent        {"d" :message-delivery  "s" :agent-stop  "r" :tab-reload  "R" :tab-rename  "t" :transcript-open
+ :agent        {"d" :message-delivery  "v" :chat-display  "s" :agent-stop  "r" :tab-reload  "R" :tab-rename  "t" :transcript-open
                 "b" :scroll-bottom  "m" :tab-menu}
  :terminal-tab {"R" :tab-rename  "/" :search  "D" :tab-close  "m" :tab-menu  "y" :yank-id}
  :browser-tab  {"r" :browser-reload  "H" :browser-back  "L" :browser-forward

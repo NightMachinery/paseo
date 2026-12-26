@@ -188,6 +188,13 @@ const test = daemonTest.extend<{
           if (!localStorage.getItem("@paseo:app-settings")) {
             localStorage.setItem("@paseo:app-settings", JSON.stringify({ chatDisplay: "full" }));
           }
+          // YPaseo fork: see YPASEO.md (chat display). A spec that seeds collapsed turns means it.
+          if (!localStorage.getItem("@paseo:settings-migrations")) {
+            localStorage.setItem(
+              "@paseo:settings-migrations",
+              JSON.stringify({ applied: ["ypaseo-chat-display-full"] }),
+            );
+          }
           // The shared daemon often has no projects, which would open first-run setup over the app.
           if (onboardingCompleted && !localStorage.getItem("@paseo:onboarding")) {
             localStorage.setItem(

@@ -147,7 +147,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 
 - **Text that can be heard.** [Play buttons and word cards](docs/ypaseo-speech.md): a
   `[text](say:de)` link gets a speaker, and a `gloss-de` code block becomes a card with a
-  sentence, its pronunciation, its translation and one pressable box per word. The Mac desktop app
+  sentence, its pronunciation, its translation and one pressable box per word, and who says it. The Mac desktop app
   speaks with macOS's own voices through a helper process; every other client plays sound that a
   Mac host makes with `say` (`speech.synthesize_text`, feature `hostSpeech`).
   Code: `packages/app/src/ypaseo/speech/`, `packages/desktop/src/ypaseo-speech.ts`,
@@ -161,7 +161,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/desktop/src/daemon/daemon-manager.ts`. For the host, the usual lines of a request:
   `messages.ts`, `daemon-client-core.ts`, `session.ts`, `websocket-server.ts` and
   `operation-permissions.ts`; and `playEncodedAudio` in `packages/app/src/audio/audio-engine.native.ts`
-  is exported. `packages/app/src/audio/file-playback.ts` pauses a player before letting it go:
+  is exported. A held word is marked to be asked about: `speech/word-question.ts`, stored as an
+  attachment kind of the draft (`attachments/types.ts`, `stores/draft-store/state.ts`,
+  `composer/attachments/submit.ts`, `composer/actions.ts`), turned into text on its way out in
+  `composer/index.tsx`, which also draws its pill; `assistant-file-links/provider.tsx` carries the
+  `agentId`. Messages with something to hear stay visible in a collapsed turn
+  (`agent-stream/turn-collapse/model.ts`). `packages/app/src/audio/file-playback.ts` pauses a player before letting it go:
   `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
   (plugin audio), not reported yet. Fork only; upstream not asked.
   Drop when upstream can speak a chosen part of a reply.
@@ -551,6 +556,16 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   defer until idle with no background work. See [the CLI guide](public-docs/cli.md#message-delivery)
   and [the lifecycle notes](docs/agent-lifecycle.md). Fork only. Drop when
   upstream supports both settings and live changes.
+- **Chat display per agent, Full by default.** `chatDisplay` is `full` for new installs, and a stored
+  `collapseTurns` becomes `full` once, since the old default was written to storage
+  (`hooks/use-settings/storage.ts`, `migrations.ts`). An agent's own choice is the label
+  `ypaseo.chat-display`, read by `useChatDisplay` in `agent-stream/view.tsx`, so it needs no host
+  feature. Set it from the tab menu, the command centre, M-x `chat-display` (`, v`), the CLI's
+  `--chat-display`, or `chatDisplay` in the MCP tools `create_agent` and `update_agent`. The tab
+  menu's sheets of one agent's settings, this and message delivery, are listed in
+  `packages/app/src/ypaseo/agent-sheet-target.ts`. Upstream specs that seed `collapseTurns` rely on
+  the migration marker set in `e2e/support/fixtures.ts`. See [the CLI guide](public-docs/cli.md#chat-display).
+  Fork only. Drop when upstream has a display setting per chat.
 - **An agent's default send behaviour is a daemon setting.** `agents.defaultSendBehavior` in
   `$PASEO_HOME/config.json` (`queue`, the default, `steer` or `interrupt`) decides what an agent's
   send does when neither side specifies it. `packages/server/src/server/ypaseo/send-default.ts` reads and

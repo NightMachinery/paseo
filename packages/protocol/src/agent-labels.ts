@@ -62,6 +62,24 @@ export function getAgentSendBehavior(labels: AgentLabelSource["labels"]) {
   return value === "queue" || value === "steer" || value === "interrupt" ? value : undefined;
 }
 
+// YPaseo fork: see YPASEO.md (chat display). How much of the agent's work its chat shows; without
+// the label, or with "default", each app's own setting decides.
+export const CHAT_DISPLAY_LABEL = "ypaseo.chat-display";
+export const CHAT_DISPLAY_CHOICES = [
+  "default",
+  "full",
+  "collapseToolCalls",
+  "collapseTurns",
+] as const;
+export type ChatDisplayChoice = (typeof CHAT_DISPLAY_CHOICES)[number];
+
+export function getChatDisplay(labels: AgentLabelSource["labels"]) {
+  const value = labels?.[CHAT_DISPLAY_LABEL];
+  return value === "full" || value === "collapseToolCalls" || value === "collapseTurns"
+    ? value
+    : undefined;
+}
+
 export function instantDeliveryValue(value: unknown) {
   if (typeof value !== "boolean") return "default";
   return value ? "on" : "off";

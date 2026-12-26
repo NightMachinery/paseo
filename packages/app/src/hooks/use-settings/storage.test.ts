@@ -186,7 +186,7 @@ describe("loadAppSettingsFromStorage", () => {
 
     expect(result).toEqual(DEFAULT_CLIENT_SETTINGS);
     expect(DEFAULT_CLIENT_SETTINGS.language).toBe("system");
-    expect(DEFAULT_CLIENT_SETTINGS.chatDisplay).toBe("collapseTurns");
+    expect(DEFAULT_CLIENT_SETTINGS.chatDisplay).toBe("full");
     expect(JSON.parse(deps.storage.entries.get(APP_SETTINGS_KEY) ?? "null")).toEqual(
       DEFAULT_CLIENT_SETTINGS,
     );
@@ -863,7 +863,7 @@ describe("appearance settings", () => {
     expect((await loadAppSettingsFromStorage(deps)).chatDisplay).toBe(display);
   });
 
-  it("keeps a stored chat display over the tool call detail level it replaced", async () => {
+  it("shows a chat whole once where turns were collapsed by default, and keeps a later choice", async () => {
     const deps = makeDeps({
       storage: createInMemoryKeyValueStorage({
         [APP_SETTINGS_KEY]: JSON.stringify({
@@ -873,6 +873,9 @@ describe("appearance settings", () => {
       }),
     });
 
+    expect((await loadAppSettingsFromStorage(deps)).chatDisplay).toBe("full");
+    const queryClient = new QueryClient();
+    await saveAppSettings({ queryClient, updates: { chatDisplay: "collapseTurns" }, deps });
     expect((await loadAppSettingsFromStorage(deps)).chatDisplay).toBe("collapseTurns");
   });
 

@@ -5,8 +5,11 @@
 //   ˈɡuːtn̩ | ˈmɔʁɡn̩
 //   good | morning
 //   = Good morning!
+//   @ Anna
 //   ```
 //
+// `=` starts the translation and `@` names the speaker. Lines with a marker not known here are
+// skipped, so that a later addition does not break the card in this version.
 // `gloss-de-hidden` shows only the play buttons until the reader asks for the text, and
 // `gloss-de-quiz` keeps back the translation and the meanings. The fence is one word because the Markdown engine hands over only the first word of a fence line.
 import { isLanguageTag } from "./say-link";
@@ -31,6 +34,8 @@ export interface GlossWord {
 }
 
 export interface Gloss {
+  /** Empty when the block names nobody. */
+  speaker: string;
   sentence: string;
   ipa: string;
   translation: string;
@@ -55,6 +60,9 @@ function cells(line: string | undefined): string[] {
   });
 }
 
+/** A number may follow such a sign in ordinary text: `#1`, `+3`, `~5`. */
+const UNKNOWN_MARKER = /^[#%~&*^+!<>](?!\d)/;
+
 const WORD_JOINER = "\u2060";
 
 /** IPA as shown: a line may end before a stress mark (ˈ ˌ), even inside a word, so join it on. */
@@ -71,15 +79,18 @@ export function withoutIpaJoiners(text: string): string {
 export function parseGloss(source: string, language: string): Gloss {
   const translation: string[] = [];
   const rows: string[] = [];
+  let speaker = "";
   for (const line of source.split(/\r?\n/)) {
     const text = line.trim();
     if (text.startsWith("=")) translation.push(text.slice(1).trim());
-    else if (text) rows.push(text);
+    else if (text.startsWith("@")) speaker = text.slice(1).trim() || speaker;
+    else if (text && !UNKNOWN_MARKER.test(text)) rows.push(text);
   }
   const [words, ipa, meanings] = [cells(rows[0]), cells(rows[1]), cells(rows[2])];
   const count = Math.max(words.length, ipa.length, meanings.length);
   const separator = UNSPACED.has(language.split("-")[0]!.toLowerCase()) ? "" : " ";
   return {
+    speaker,
     sentence: words.filter(Boolean).join(separator),
     ipa: ipa.filter(Boolean).join(" "),
     translation: translation.filter(Boolean).join(" "),

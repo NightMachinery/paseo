@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { prepareMarkdownSource } from "@/components/markdown/source";
 import { createMarkdownClipboardContent } from "@/utils/rich-clipboard";
-import { nativeSayTargets, parseSayUrl, spokenText, spokenWord, withoutSayLinks } from "./say-link";
+import {
+  messagesWithSpeech,
+  nativeSayTargets,
+  parseSayUrl,
+  spokenText,
+  spokenWord,
+  withAskedSayLinks,
+  withoutSayLinks,
+} from "./say-link";
+import type { StreamItem } from "@/types/stream";
 
 describe("parseSayUrl", () => {
   it.each([
@@ -68,8 +77,31 @@ describe("a say link for the native text view", () => {
     ]);
   });
 
+  it("shows which ones are marked to ask about", () => {
+    const source = adapt("[Hola](say:es) and [Adiós](say:es)");
+    const marked = withAskedSayLinks(source, (text) => text === "Adiós");
+    expect(marked).toContain("[Hola\u00a0🔊](say:es?Hola)");
+    expect(marked).toContain("[Adiós\u00a0❓](say:es?Adi%C3%B3s)");
+    expect(withAskedSayLinks(source, () => false)).toBe(source);
+  });
+
   it("leaves code alone, and web sources", () => {
     expect(adapt("`[Hola](say:es)`")).toBe("`[Hola](say:es)`");
     expect(prepareMarkdownSource("[Hola](say:es)").render()).toBe("[Hola](say:es)");
   });
+});
+
+it("finds the messages with something to hear, by a play link or a card", () => {
+  const message = (id: string, text: string): StreamItem => ({
+    kind: "assistant_message",
+    id,
+    text,
+    timestamp: new Date(0),
+  });
+  const found = messagesWithSpeech([
+    message("link", "Say [Hola](say:es)."),
+    message("card", "Look:\n\n```gloss-es\nHola\n```"),
+    message("prose", "I will use a gloss-es card and see [the docs](https://example.com)."),
+  ]);
+  expect([...found]).toEqual(["link", "card"]);
 });

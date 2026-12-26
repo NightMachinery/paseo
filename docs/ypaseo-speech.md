@@ -41,6 +41,23 @@ the | train | goes | today | not
 3. their meanings;
 4. a line that starts with `=`: the translation of the sentence. It may stand anywhere.
 
+In a conversation, name who says the sentence on a line that starts with `@`, which may also stand
+anywhere:
+
+````markdown
+```gloss-de
+@ Anna
+Der | Zug | fährt | heute | nicht.
+= The train isn't running today.
+```
+````
+
+The name stands above the sentence in every mode, in a colour that stays the same for that name,
+and a copy reads `Anna: Der Zug fährt heute nicht.`
+
+Lines that start with another mark (`#`, `%`, `~`, `&`, `*`, `^`, `+`, `!`, `<` or `>`, unless a digit
+follows) are ignored, so that later additions do not break older apps.
+
 `-` leaves a cell empty, or a whole line. Rows of different lengths are shown as far as they go.
 The card shows the sentence with its buttons, the pronunciation, the translation, and one box per
 word, which speaks that word when pressed. Any other client shows the code block as written, so
@@ -56,12 +73,31 @@ first word of a fence line:
 Copying a card copies the sentence, the pronunciation and the translation that are on screen.
 Copying a message as Markdown keeps the block, and turns a `say:` link into its text.
 
+### When the reader asks about a word
+
+The reader can hold a word or a `say:` link to mark it. Their next message then ends with one line
+per mark, after an empty line, or consists of such lines alone:
+
+```text
+Please explain „heute“ in „Der Zug fährt heute nicht.“
+Please explain „der Bahnhof“
+```
+
+The first form is a word of a card in its sentence; the second is the text of a `say:` link. The
+wording is fixed, so instructions for an agent can quote it.
+
 ## Listening
 
 - The speaker speaks slowly, at about two thirds of the natural speed. **1×** on a card is the
-  natural speed. On the small speaker in a sentence that is Shift-click or right-click, and on a
-  phone a long press.
+  natural speed. On the small speaker in a sentence that is Shift-click or right-click.
 - Pressing again stops. Pressing another button stops the first.
+- **Hold** a word of a card, or a speaker or link in a sentence, to ask about it in your next
+  message (⌘-click or Ctrl-click does the same). It gets a question mark, and appears above the text
+  box with a × to take it back; holding it again does that too. Nothing is spoken, and a quiz card
+  keeps its answer. The marks belong to the chat's draft: they stay when you leave the chat and go
+  once the message is sent.
+- Messages with something to hear stay on screen when
+  [the chat collapses its turns](../public-docs/cli.md#chat-display).
 - Every control has a key: see [Listening](ypaseo-modal-keys.md#listening).
 
 ## Where the voice comes from
@@ -91,7 +127,8 @@ reports the `hostSpeech` feature is.
 
 - `packages/app/src/ypaseo/speech/`: `say-link.ts` and `gloss.ts` parse, `gloss-card.tsx` and
   `say-button.web.tsx` render, `player.ts` holds the one thing being spoken, `engine.web.ts` and
-  `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host.
+  `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host, and
+  `word-question.ts` keeps the marked words, as attachments of the draft that are sent as text.
 - `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`. The text goes
   in as input, never as an argument, and without `say`'s embedded `[[ ]]` commands. The request is
   `speech.synthesize_text` in `packages/protocol/src/ypaseo/speech.ts`.

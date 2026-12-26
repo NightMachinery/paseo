@@ -1,5 +1,5 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { getAgentSendBehavior } from "@getpaseo/protocol/agent-labels";
+import { forkChoices, type ForkChoices } from "@/ypaseo/fork-delivery";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import type {
@@ -94,7 +94,7 @@ function buildChatHistoryAttachment(input: {
 
 function buildForkDraftSetup(
   agent: ForkAgentSource,
-  forkSendBehavior?: string,
+  choices: ForkChoices,
 ): WorkspaceDraftTabSetup | undefined {
   if (!agent.provider) {
     return undefined;
@@ -107,7 +107,7 @@ function buildForkDraftSetup(
     model: agent.model ?? agent.runtimeInfo?.model ?? null,
     thinkingOptionId: agent.thinkingOptionId ?? agent.runtimeInfo?.thinkingOptionId ?? null,
     providerOptions: { ...agent.options },
-    forkSendBehavior, // YPaseo fork: see YPASEO.md (message delivery).
+    ...choices, // YPaseo fork: see YPASEO.md (message delivery).
   };
 }
 
@@ -144,7 +144,7 @@ export function useForkAgent(
       }
       // YPaseo fork: see YPASEO.md (message delivery).
       const source = useSessionStore.getState().sessions[serverId]?.agents.get(agentId);
-      const draftSetup = buildForkDraftSetup(agent, getAgentSendBehavior(source?.labels));
+      const draftSetup = buildForkDraftSetup(agent, forkChoices(source?.labels));
       const prepareForkDraft = async () => {
         const draftId = generateDraftId();
         const payload = await client.buildAgentForkContext(agentId, boundary);

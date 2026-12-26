@@ -128,7 +128,8 @@ useful keys:
 - `SPC i`, the composer: `i` into it, `s` send, `m` next agent mode, `M` pick a model, `e` next
   effort, `v` dictation, `f` attach a file, `a` insert an agent's ID, `d` insert one from the desk.
   While typing, `@@` offers the agents' IDs too, also on a phone.
-- `SPC l`, listen: `s` play or stop, `n` at natural speed, `r` once more (see "Listening").
+- `SPC l`, listen: `s` play or stop, `n` at natural speed, `r` once more, `a` ask about the
+  word (see "Listening").
 - `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree.
 - `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer,
   `u` usage, `H` the hosts menu, `P` a plugin's item in the sidebar (Agent desk, for one).
@@ -209,6 +210,7 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 | `)` / `(` | `j` / `k` | `C-l j` / `C-l k` | mark the next or previous line                      |
 | `w` / `b` | `w` / `b` | `C-l w` / `C-l b` | mark the next or previous word of the card          |
 | `z a`     | `v`       | `C-l v`           | show or hide the card's text or meaning             |
+| `m`       | `a`       | `C-l a`           | mark the word (or the line's link) to ask about it  |
 | `f`       | `f`       | `C-l f`           | play something by hint; `SPC l f` has the words too |
 | `ESC`     | `ESC`     |                   | stop the voice, then drop the mark                  |
 
@@ -217,6 +219,8 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
   own takes over from an old mark.
 - Marking never plays. `)` and `(` scroll through the chat to find the next line, and take a count.
 - From a text box the draft and the caret stay as they are.
+- `m` asks about the marked word in your next message: it appears above the text box, and `m` again
+  takes it back.
 - On Windows and Linux, `C-l` in a text box hides Paseo's Ctrl+L (go to the message box).
 
 ### Recent places
@@ -253,7 +257,8 @@ letters mean the same thing everywhere: `m` menu, `r` rename or reload, `o` open
 stop, and a capital `D` for the destructive action, behind its usual confirmation.
 
 - An agent tab: `, s` stop the agent, `, r` reload, `, R` rename, `, t` the transcript, `, b` to
-  the bottom, `, m` the tab's menu.
+  the bottom, `, d` how messages reach it, `, v` how much of its work the chat shows, `, m` the
+  tab's menu.
 - A permission request: `, y` allow once, `, a` always allow, `, n` deny.
 - A question from the agent: `, 1` to `, 9` pick an option, `, o` write an answer.
 - A terminal tab: `, R` rename, `, /` find, `, y` copy its id, `, m` the tab's menu, `, D` close.

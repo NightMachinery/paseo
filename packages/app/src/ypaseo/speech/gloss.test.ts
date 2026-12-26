@@ -33,6 +33,7 @@ describe("parseGloss", () => {
       "de",
     );
     expect(gloss).toEqual({
+      speaker: "",
       sentence: "Guten Morgen!",
       ipa: "ˈɡuːtn̩ ˈmɔʁɡn̩",
       translation: "Good morning!",
@@ -59,6 +60,22 @@ describe("parseGloss", () => {
 
   it("joins words without spaces where the language has none", () => {
     expect(parseGloss("水 | を | 飲む", "ja-JP").sentence).toBe("水を飲む");
+  });
+
+  it("reads who says it, wherever the line stands", () => {
+    const rows = "Guten | Morgen!\nˈɡuːtn̩ | ˈmɔʁɡn̩\ngood | morning\n= Good morning!";
+    const plain = parseGloss(rows, "de");
+    expect(parseGloss(`@ Anna Berg\n${rows}`, "de")).toEqual({ ...plain, speaker: "Anna Berg" });
+    expect(parseGloss(rows.replace("\n=", "\n@Anna\n="), "de")).toEqual({
+      ...plain,
+      speaker: "Anna",
+    });
+  });
+
+  it("passes over lines a newer agent may write, but not a sentence that looks like one", () => {
+    const rows = "Guten | Morgen!\n-\ngood | morning";
+    expect(parseGloss(`# later\n% later\n${rows}\n~ later`, "de")).toEqual(parseGloss(rows, "de"));
+    expect(parseGloss("#1 | ist | hier", "de").sentence).toBe("#1 ist hier");
   });
 
   it("reads a block that has only begun to arrive", () => {

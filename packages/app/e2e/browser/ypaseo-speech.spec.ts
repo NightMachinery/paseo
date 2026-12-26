@@ -24,6 +24,7 @@ ${FENCE}gloss-de
 Der | Zug | fährt | heute | nicht.
 deːɐ̯ | tsuːk | fɛːɐ̯t | ˈhɔʏtə | nɪçt
 the | train | goes | today | not
+@ Anna
 = The train isn't running today.
 ${FENCE}
 
@@ -294,6 +295,64 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await expect(tags.first()).toBeVisible();
       await shot(page, "evil-word-hints");
       await press(page, "Escape");
+    });
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+const pills = (page: Page): Locator => page.getByTestId("word-question-pill");
+
+test("a held word is asked about in the next message", async ({ page }) => {
+  test.setTimeout(120_000);
+  const agent = await openLesson(page, { evil: true });
+  const lastSent = page.getByTestId("user-message").last();
+  try {
+    const [plain, , quiz] = [0, 1, 2].map((index) => cards(page).nth(index));
+    await expect(plain!.getByTestId("gloss-speaker")).toHaveText("Anna:");
+
+    await test.step("the mouse: hold to mark, again to unmark, × on the pill", async () => {
+      const word = quiz!.getByTestId("gloss-word").nth(1);
+      await word.click({ delay: 900 });
+      await expect(quiz!.getByTestId("gloss-word-mark")).toHaveCount(1);
+      await expect(pills(page)).toHaveCount(1);
+      await expect(quiz!).not.toContainText("would like");
+      await word.click({ delay: 900 });
+      await expect(pills(page)).toHaveCount(0);
+      const link = page.getByTestId("say-link-button").nth(2);
+      await link.click({ delay: 900 });
+      await expect(pills(page)).toContainText("der Bahnhof");
+      await shootThemes(page, "asked");
+      expect(await spokenSoFar(page)).toEqual([]);
+    });
+
+    await test.step("the keys, and the marks outlive a reload", async () => {
+      await composer(page).click();
+      await page.keyboard.type("Next, please.");
+      for (let i = 0; i < 4 && (await badge(page).textContent()) !== "NORMAL"; i++) {
+        await press(page, "Escape");
+      }
+      await press(page, "( ( ( m");
+      await expect(pills(page)).toHaveCount(1);
+      await press(page, "w w w m");
+      await expect(cursor(page)).toContainText("fährt");
+      await expect(pills(page)).toHaveCount(2);
+      await shot(page, "asked-keys");
+      await page.reload();
+      await expect(pills(page)).toHaveCount(2, { timeout: 30_000 });
+    });
+
+    await test.step("sent as lines at the end", async () => {
+      await composer(page).click();
+      await expect(badge(page)).toHaveText("INSERT");
+      await press(page, "Enter");
+      await expect(lastSent).toContainText(
+        "Next, please.\n\nPlease explain „der Bahnhof“\nPlease explain „fährt“ in „Der Zug fährt heute nicht.“",
+        { useInnerText: true },
+      );
+      await expect(pills(page)).toHaveCount(0);
+      await expect(page.getByTestId("gloss-word-mark")).toHaveCount(0);
+      await shot(page, "asked-sent");
     });
   } finally {
     await agent.cleanup();

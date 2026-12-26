@@ -113,6 +113,7 @@ describe("canonical CLI surface", () => {
     for (const cmd of [run, update]) {
       expect(cmd?.helpInformation()).toContain("--instant-delivery");
       expect(cmd?.helpInformation()).toContain("--agent-send-behavior");
+      expect(cmd?.helpInformation()).toContain("--chat-display");
     }
     expect(scheduleCreate?.helpInformation()).toContain("--thinking <id>");
   });

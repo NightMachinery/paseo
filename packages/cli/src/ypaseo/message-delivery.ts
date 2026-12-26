@@ -1,10 +1,35 @@
-// YPaseo fork: see YPASEO.md (message delivery).
+// YPaseo fork: see YPASEO.md (message delivery, chat display).
 import { Option } from "commander";
-import { AGENT_SEND_BEHAVIORS, INSTANT_DELIVERY_CHOICES } from "@getpaseo/protocol/agent-labels";
+import {
+  AGENT_SEND_BEHAVIOR_LABEL,
+  AGENT_SEND_BEHAVIORS,
+  CHAT_DISPLAY_CHOICES,
+  CHAT_DISPLAY_LABEL,
+  INSTANT_DELIVERY_CHOICES,
+  type ChatDisplayChoice,
+} from "@getpaseo/protocol/agent-labels";
 
 export interface DeliveryOptions {
   agentSendBehavior?: (typeof AGENT_SEND_BEHAVIORS)[number];
   instantDelivery?: (typeof INSTANT_DELIVERY_CHOICES)[number];
+  chatDisplay?: ChatDisplayChoice;
+}
+
+export function chatDisplayOption() {
+  return new Option(
+    "--chat-display <display>",
+    "How much of the agent's work its chat shows; default follows each app's setting",
+  ).choices([...CHAT_DISPLAY_CHOICES]);
+}
+
+/** The options that are kept as labels. */
+export function choiceLabels(options: DeliveryOptions): Record<string, string> {
+  return {
+    ...(options.agentSendBehavior
+      ? { [AGENT_SEND_BEHAVIOR_LABEL]: options.agentSendBehavior }
+      : {}),
+    ...(options.chatDisplay ? { [CHAT_DISPLAY_LABEL]: options.chatDisplay } : {}),
+  };
 }
 
 export function behaviorOption() {

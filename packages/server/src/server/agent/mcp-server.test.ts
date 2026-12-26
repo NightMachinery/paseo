@@ -2185,6 +2185,7 @@ describe("create_agent MCP tool", () => {
       settings: { modeId: "auto", thinkingOptionId: "think-hard" },
       // YPaseo fork: see YPASEO.md (message delivery).
       agentSendBehavior: "queue",
+      chatDisplay: "full",
       instantDelivery: "off",
       labels: { source: "mcp" },
     });
@@ -2200,7 +2201,11 @@ describe("create_agent MCP tool", () => {
       }),
       undefined,
       {
-        labels: { source: "mcp", "ypaseo.agent-send-behavior": "queue" },
+        labels: {
+          source: "mcp",
+          "ypaseo.agent-send-behavior": "queue",
+          "ypaseo.chat-display": "full",
+        },
         workspaceId: "workspace-created",
         background: false,
       },
@@ -6457,6 +6462,28 @@ describe("update_agent MCP tool", () => {
     });
     spies.agentManager.getAgent.mockReturnValue({ provider: "claude" } as ManagedAgent);
     await expect(tool.handler(input)).rejects.toThrow("Instant delivery requires a Codex agent.");
+  });
+
+  // YPaseo fork: see YPASEO.md (chat display).
+  it("sets how much of an agent's work its chat shows, and nothing unknown", async () => {
+    const { agentManager, agentStorage, spies } = createTestDeps();
+    const server = await createAgentMcpServer({
+      agentManager,
+      agentStorage,
+      providerSnapshotManager: createOpenCodeManager().manager,
+      logger,
+    });
+    const tool = registeredTool(server, "update_agent");
+    spies.agentManager.getAgent.mockReturnValue({ provider: "claude" } as ManagedAgent);
+    for (const chatDisplay of ["full", "collapseToolCalls", "collapseTurns", "default"]) {
+      await invokeToolWithParsedInput(tool, { agentId: "agent-1", chatDisplay });
+      expect(spies.agentManager.updateAgentMetadata).toHaveBeenLastCalledWith("agent-1", {
+        labels: { "ypaseo.chat-display": chatDisplay },
+      });
+    }
+    await expect(
+      invokeToolWithParsedInput(tool, { agentId: "agent-1", chatDisplay: "never" }),
+    ).rejects.toThrow();
   });
 
   it("updates runtime settings before metadata", async () => {

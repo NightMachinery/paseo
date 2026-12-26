@@ -26,6 +26,7 @@ const TEXT = {
   nothingHidden: "This line hides nothing",
   lastWord: "Last word",
   firstWord: "First word",
+  pickWord: "Pick a word of the card first",
 } as const;
 
 let cursor: { line: HTMLElement; word: HTMLElement | null; newestRow: string | null } | null = null;
@@ -98,10 +99,12 @@ function currentLine(box: HTMLElement): HTMLElement | null {
   return linesIn(box).findLast((line) => top(line) < bottom) ?? null;
 }
 
-function press(element: HTMLElement, natural = false): void {
-  const init = { bubbles: true, cancelable: true, shiftKey: natural };
-  element.dispatchEvent(new MouseEvent("click", init));
+function press(element: HTMLElement, keys: { shiftKey?: boolean; metaKey?: boolean } = {}): void {
+  element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
 }
+
+const linkButton = (line: HTMLElement) =>
+  line.querySelector<HTMLElement>('[data-testid="say-link-button"]');
 
 function play(natural: boolean): boolean {
   const box = chatBox();
@@ -113,14 +116,26 @@ function play(natural: boolean): boolean {
     return true;
   }
   if (word) {
-    press(word, natural);
+    press(word, { shiftKey: natural });
     return true;
   }
   const card = line.querySelector<HTMLElement>(
     `[data-testid="gloss-play-${natural ? "natural" : "slow"}"]`,
   );
   if (card) press(card);
-  else press(line.querySelector<HTMLElement>('[data-testid="say-link-button"]') ?? line, natural);
+  else press(linkButton(line) ?? line, { shiftKey: natural });
+  return true;
+}
+
+/** Marks the word at the cursor, or the line's `say:` link, for the next message; or unmarks it. */
+function ask(): boolean {
+  const box = chatBox();
+  const line = box && currentLine(box);
+  if (!line) return false;
+  const target = cursor?.word?.isConnected ? cursor.word : linkButton(line);
+  if (target) press(target, { metaKey: true });
+  else if (line.querySelector(WORD)) showEvilFeedback(TEXT.pickWord);
+  else showEvilFeedback(line.querySelector(REVEAL) ? TEXT.hidden : TEXT.noWords);
   return true;
 }
 
@@ -290,6 +305,15 @@ export const SPEECH_COMMANDS: readonly EvilCommandDefinition[] = [
     label: "Show or hide the card's text or meaning",
     aliases: ["gloss", "quiz", "answer", "translation", "fold"],
     run: reveal,
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-ask",
+    label: "Mark the word to ask about it",
+    description:
+      "Marks the word at the speech cursor, or the line's play link, to be asked about in your next message. Again: takes the mark back.",
+    aliases: ["question", "explain", "clarify", "gloss"],
+    run: ask,
   },
   {
     ...NEEDS_LINE,
