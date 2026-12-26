@@ -16,6 +16,7 @@ import { REGION_COMMANDS } from "../commands/regions.web";
 import { SCROLL_COMMANDS } from "../commands/scroll.web";
 import { PICKER_COMMANDS } from "../commands/pickers.web";
 import { INSERT_AGENT_ID_COMMANDS } from "../commands/insert-agent-id.web";
+import { SPEECH_COMMANDS } from "../commands/speech.web";
 import { RECENT_COMMANDS } from "../commands/recent-places.web";
 import { SIDEBAR_ACTION_COMMANDS } from "../commands/sidebar-actions.web";
 import { STOCK_COMMANDS } from "../commands/stock-commands";
@@ -33,6 +34,7 @@ export const EVIL_COMMAND_DEFINITIONS = [
   ...STOCK_COMMANDS,
   ...PICKER_COMMANDS,
   ...INSERT_AGENT_ID_COMMANDS,
+  ...SPEECH_COMMANDS,
   ...KEYMAP_FILE_COMMANDS,
   ...HINT_COMMANDS,
   ...LIST_COMMANDS,

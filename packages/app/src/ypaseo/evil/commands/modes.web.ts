@@ -8,6 +8,7 @@ import { openPalette } from "../engine/palette.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled } from "../settings";
 import { openFromStockDialog } from "./dialog.web";
 import { clearListCursor } from "./list-adapters.web";
+import { escapeSpeech } from "./speech.web";
 import type { EvilCommandDefinition } from "./registry";
 import { dispatchAction, runBindingAction } from "./stock";
 
@@ -31,7 +32,7 @@ function escapeOneStep(): boolean {
     selectBox(null);
     return true;
   }
-  if (clearListCursor()) {
+  if (clearListCursor() || escapeSpeech()) {
     return true;
   }
   if (getEvilAppState().pathname.startsWith("/settings")) {

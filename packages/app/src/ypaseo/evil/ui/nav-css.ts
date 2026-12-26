@@ -15,6 +15,8 @@ export const EVIL_NAV_CSS = `
   border:1.5px solid var(--ev-accent);border-radius:6px;
   box-shadow:0 0 0 2px var(--ev-accent-soft);background:var(--ev-accent-soft)}
 
+[data-ypaseo-speech-cursor]{outline:2px solid var(--ev-accent);outline-offset:2px;border-radius:6px}
+
 .ev-position{font-family:var(--ev-mono-font);font-variant-numeric:tabular-nums;
   color:var(--ev-text)}
 `;

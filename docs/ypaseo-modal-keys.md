@@ -101,7 +101,8 @@ composer by itself counts as Normal mode, so it is not typed into the box.
 3. then the text box: you leave Insert mode, and the box stays **selected** (a dashed outline),
    so `i` returns to it with the caret where it was;
 4. then the selection or the list cursor clears;
-5. then the page's own Escape (on Settings, it leaves Settings).
+5. then a voice that is speaking stops, and after it the listening cursor goes (see "Listening");
+6. then the page's own Escape (on Settings, it leaves Settings).
 
 **Escape never stops a running agent.** Stop it with `C-c` in the composer (as in a terminal;
 with text selected in the box, `C-c` copies instead) or with `, s` in Normal mode.
@@ -126,6 +127,7 @@ useful keys:
   diagnostics, version).
 - `SPC i`, the composer: `i` into it, `s` send, `m` next agent mode, `M` pick a model, `e` next
   effort, `v` dictation, `f` attach a file.
+- `SPC l`, listen: `s` play or stop, `n` at natural speed, `r` once more (see "Listening").
 - `SPC n`, new: `a` agent, `t` terminal, `b` browser tab, `w` workspace, `W` worktree.
 - `SPC o`, open: `s` Settings, `h` home, `l` sessions, `a` schedules, `p` the file explorer,
   `u` usage, `H` the hosts menu, `P` a plugin's item in the sidebar (Agent desk, for one).
@@ -193,6 +195,29 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
 - A count before a motion repeats it: `5j` (on `G` and `g g` it picks a prompt instead).
   Counts stop at 999.
 
+### Listening
+
+Replies can hold [text that can be heard](ypaseo-speech.md): lines with a speaker, and cards that
+take a sentence apart. These keys work in the focused pane's chat, from any region:
+
+| Normal    | `SPC l …` | In a text box     | What it does                                        |
+| --------- | --------- | ----------------- | --------------------------------------------------- |
+| `s`       | `s`       | `C-s`, `C-l s`    | play the line slowly, or stop                       |
+| `S`       | `n`       | `C-l n`           | the same at natural speed                           |
+| `.`       | `r`       | `C-;`, `C-l r`    | hear the last thing again, at the same speed        |
+| `)` / `(` | `j` / `k` | `C-l j` / `C-l k` | mark the next or previous line                      |
+| `w` / `b` | `w` / `b` | `C-l w` / `C-l b` | mark the next or previous word of the card          |
+| `z a`     | `v`       | `C-l v`           | show or hide the card's text or meaning             |
+| `f`       | `f`       | `C-l f`           | play something by hint; `SPC l f` has the words too |
+| `ESC`     | `ESC`     |                   | stop the voice, then drop the mark                  |
+
+- The **marked** line or word has an outline, and `s` plays it. With nothing marked, `s` plays the
+  lowest line on screen, which at the end of a chat is the newest. A new reply with lines of its
+  own takes over from an old mark.
+- Marking never plays. `)` and `(` scroll through the chat to find the next line, and take a count.
+- From a text box the draft and the caret stay as they are.
+- On Windows and Linux, `C-l` in a text box hides Paseo's Ctrl+L (go to the message box).
+
 ### Recent places
 
 A **place** is a workspace together with the tab focused in it. Evil keeps the places you visit
@@ -253,7 +278,8 @@ shorter labels. The shape and mark tell you what the key will do.
 
 - A blue point with a chevron opens a destination, such as a workspace, tab, link or file.
 - A violet speech bubble with a return arrow selects the composer, queues or sends a message.
-- A teal capsule with a dot controls dictation, voice or playback.
+- A teal capsule with a dot controls dictation, voice or playback. The words of a word card get
+  tags only from `SPC l f`.
 - An amber square with three bars opens a menu or picker, or chooses an ordinary menu item.
 - A heavy rounded red border with a cross closes or dismisses something.
 - A red tag with clipped corners and a cross stops, deletes, archives, discards or rewinds.

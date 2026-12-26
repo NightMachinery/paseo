@@ -11,6 +11,7 @@ export const DEFAULT_KEYS = `
  {"SPC" "leader"  "SPC b" "tab"  "SPC d" "workspace"  "SPC f" "files"  "SPC g" "git"
   "SPC h" "help"  "SPC i" "composer"  "SPC n" "new"  "SPC o" "open"  "SPC p" "project"
   "SPC q" "session"  "SPC s" "search"  "SPC t" "toggle"  "SPC w" "window"
+  "SPC l" "listen"  "z" "fold"
   "g" "go"  "y" "yank"  "[" "previous"  "]" "next"  "C-w" "window"
 
   ; Help and pickers.
@@ -73,6 +74,16 @@ export const DEFAULT_KEYS = `
   "SPC i m" :mode-cycle  "SPC i M" :model-picker  "SPC i e" :effort-cycle  "SPC i s" :send
   "SPC i a" :insert-agent-id  "SPC i d" :insert-agent-id-from-desk
   "M-'" :dictation-toggle
+
+  ; SPC l: hearing the focused chat's lines and word cards. s says, S at natural speed, and . is
+  ; Vim's repeat; ( and ) are its sentence motions, w and b its word motions, z a its fold toggle.
+  "s" :speech-toggle  "S" :speech-natural  "." :speech-repeat
+  ")" :speech-line-next  "(" :speech-line-prev  "w" :speech-word-next  "b" :speech-word-prev
+  "z a" :speech-reveal
+  "SPC l s" :speech-toggle  "SPC l n" :speech-natural  "SPC l r" :speech-repeat
+  "SPC l j" :speech-line-next  "SPC l k" :speech-line-prev
+  "SPC l w" :speech-word-next  "SPC l b" :speech-word-prev
+  "SPC l v" :speech-reveal  "SPC l f" :speech-hints
 
   ; SPC n: new.
   "SPC n a" :agent-new  "SPC n t" :terminal-new  "SPC n b" :browser-new
@@ -143,6 +154,12 @@ export const DEFAULT_KEYS = `
  :insert  {"C-c" :agent-stop  "M-'" :dictation-toggle
            "M-DEL" :kill-word-backward
            "C-r" "insert"  "C-r a" :insert-agent-id  "C-r d" :insert-agent-id-from-desk
+           ; C-l has SPC l's letters. Option is left alone: Option+s types a letter.
+           "C-s" :speech-toggle  "C-;" :speech-repeat
+           "C-l" "listen"  "C-l s" :speech-toggle  "C-l n" :speech-natural  "C-l r" :speech-repeat
+           "C-l j" :speech-line-next  "C-l k" :speech-line-prev
+           "C-l w" :speech-word-next  "C-l b" :speech-word-prev
+           "C-l v" :speech-reveal  "C-l f" :speech-hints
            "C-n" :picker-next  "C-p" :picker-prev
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
  :raw     {"C-\\\\ C-n" :escape

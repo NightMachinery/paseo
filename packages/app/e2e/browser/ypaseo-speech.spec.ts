@@ -1,0 +1,301 @@
+// YPaseo fork: see YPASEO.md. Text that can be heard: `say:` links and gloss cards in a chat, by mouse
+// and by Evil's keys, from Normal and from the composer. The voice is a fake desktop bridge that
+// records what it was asked to say, so nothing is heard while this runs.
+import { copyFile, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { Locator } from "@playwright/test";
+import { expect, test, type Page } from "../support/fixtures";
+import { expectComposerVisible } from "../support/helpers/composer";
+import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
+import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
+
+/** Copies of the screenshots worth keeping, outside the test output directory. */
+const EVIDENCE_DIR = process.env.YPASEO_SPEECH_EVIDENCE_DIR;
+
+const FENCE = "```";
+const REPLY = `Good morning is [Guten Morgen!](say:de), and **[„Bis bald.“](say:de)** ends a visit.
+
+| English | German |
+| --- | --- |
+| the station | [der Bahnhof](say:de) |
+| the ticket | [die Fahrkarte](say:de) |
+
+${FENCE}gloss-de
+Der | Zug | fährt | heute | nicht.
+deːɐ̯ | tsuːk | fɛːɐ̯t | ˈhɔʏtə | nɪçt
+the | train | goes | today | not
+= The train isn't running today.
+${FENCE}
+
+${FENCE}gloss-de-hidden
+Wo | ist | der | Bahnhof?
+voː | ɪst | deːɐ̯ | ˈbaːnhoːf
+where | is | the | station
+= Where is the station?
+${FENCE}
+
+${FENCE}gloss-de-quiz
+Ich | möchte | einen | Kaffee.
+ɪç | ˈmœçtə | ˈaɪnən | ˈkafe
+I | would like | a | coffee
+= I would like a coffee.
+${FENCE}
+
+That is all.`;
+
+interface Spoken {
+  text: string;
+  language: string;
+  speed: string;
+}
+
+/** Makes the fake bridge a Mac with a voice: `ypaseo_speak` lasts until it is stopped or replaced. */
+async function installVoice(page: Page): Promise<void> {
+  await installLocalDesktopHost(page, "/tmp");
+  await page.addInitScript(() => {
+    const desktop = window.paseoDesktop!;
+    const invoke = desktop.invoke!;
+    const spoken: unknown[] = [];
+    let finish: ((outcome: string) => void) | null = null;
+    Object.assign(window, { spoken });
+    desktop.platform = "darwin";
+    desktop.invoke = async (command, args) => {
+      if (command === "ypaseo_prepare_speech") return null;
+      if (command !== "ypaseo_speak" && command !== "ypaseo_stop_speaking") {
+        return invoke(command, args);
+      }
+      finish?.("stopped");
+      finish = null;
+      if (command === "ypaseo_stop_speaking") return null;
+      spoken.push(args);
+      return new Promise((resolve) => (finish = resolve));
+    };
+  });
+}
+
+const spokenSoFar = (page: Page) =>
+  page.evaluate(() => (window as unknown as { spoken: Spoken[] }).spoken);
+
+const lastSpoken = async (page: Page) => (await spokenSoFar(page)).at(-1);
+
+const de = (text: string, speed = "slow"): Spoken => ({ text, language: "de", speed });
+
+const playing = (page: Page): Locator => page.locator("[data-ypaseo-playing]");
+const cursor = (page: Page): Locator => page.locator("[data-ypaseo-speech-cursor]");
+const cards = (page: Page): Locator => page.getByTestId("gloss-card");
+const badge = (page: Page): Locator => page.getByTestId("ypaseo-evil-mode");
+const composer = (page: Page): Locator =>
+  page.getByTestId("message-input-root").filter({ visible: true }).locator("textarea").first();
+
+async function press(page: Page, keys: string): Promise<void> {
+  for (const key of keys.split(" ")) await page.keyboard.press(key === "SPC" ? "Space" : key);
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  const path = test.info().outputPath(`${name}.png`);
+  await page.screenshot({ path, animations: "disabled" });
+  if (!EVIDENCE_DIR) return;
+  await mkdir(EVIDENCE_DIR, { recursive: true });
+  await copyFile(path, join(EVIDENCE_DIR, `${name}.png`));
+}
+
+async function openLesson(page: Page, { evil = false } = {}) {
+  await installVoice(page);
+  await page.addInitScript(
+    ([on]) => {
+      localStorage.setItem("@paseo:app-settings", JSON.stringify({ theme: "auto" }));
+      if (on)
+        localStorage.setItem(
+          "ypaseo-evil-settings",
+          JSON.stringify({ state: { enabled: true }, version: 0 }),
+        );
+    },
+    [evil],
+  );
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  const agent = await seedMockAgentWorkspace({
+    repoPrefix: "speech-",
+    title: "Travel phrases",
+    featureValues: {
+      mockStreamingAssistantResponse: REPLY,
+      mockStreamingAssistantIntervalMs: 5,
+    },
+  });
+  try {
+    await openAgentRoute(page, agent);
+    await expectComposerVisible(page);
+    await agent.client.sendAgentMessage(agent.agentId, "Teach me some travel phrases.");
+    await agent.client.waitForFinish(agent.agentId, 60_000);
+    await expect(page.getByTestId("assistant-message").last()).toContainText("That is all.");
+    await expect(cards(page)).toHaveCount(3);
+    return agent;
+  } catch (error) {
+    await agent.cleanup();
+    throw error;
+  }
+}
+
+/** A resize can remount the chat's rows. */
+async function show(target: Locator): Promise<void> {
+  await expect(() => target.scrollIntoViewIfNeeded({ timeout: 1000 })).toPass({ timeout: 15_000 });
+}
+
+async function shootThemes(page: Page, name: string): Promise<void> {
+  const sizes = [
+    [1280, 1100, "wide"],
+    [390, 844, "phone"],
+  ] as const;
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const [width, height, label] of sizes) {
+      await page.setViewportSize({ width, height });
+      await show(cards(page).first());
+      await shot(page, `${name}-${theme}-${label}`);
+      if (label === "phone") {
+        await show(page.getByTestId("say-link-button").first());
+        await shot(page, `${name}-${theme}-${label}-top`);
+      }
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 1100 });
+}
+
+test("say links and gloss cards speak when pressed, and never by themselves", async ({ page }) => {
+  test.setTimeout(120_000);
+  const domErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && /In HTML|nested/.test(message.text())) {
+      domErrors.push(message.text());
+    }
+  });
+  const agent = await openLesson(page);
+  try {
+    expect(await spokenSoFar(page)).toEqual([]);
+    expect(domErrors).toEqual([]);
+    const buttons = page.getByTestId("say-link-button");
+    await expect(buttons).toHaveCount(4);
+
+    await buttons.nth(1).click();
+    expect(await lastSpoken(page)).toEqual(de("Bis bald."));
+    await expect(playing(page)).toHaveCount(1);
+    await buttons.nth(1).click();
+    await expect(playing(page)).toHaveCount(0);
+    await buttons.nth(2).click({ modifiers: ["Shift"] });
+    expect(await lastSpoken(page)).toEqual(de("der Bahnhof", "natural"));
+
+    const [plain, hidden, quiz] = [0, 1, 2].map((index) => cards(page).nth(index));
+    await plain!.getByTestId("gloss-play-slow").click();
+    expect(await lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht."));
+    await expect(playing(page)).toHaveCount(1);
+    await plain!.getByTestId("gloss-word").nth(4).click();
+    expect(await lastSpoken(page)).toEqual(de("nicht"));
+
+    await expect(hidden!).not.toContainText("Bahnhof");
+    await expect(quiz!).toContainText("Ich möchte einen Kaffee.");
+    await expect(quiz!).not.toContainText("coffee");
+    await quiz!.getByTestId("gloss-word").nth(1).click();
+    await expect(quiz!).toContainText("would like");
+    await expect(quiz!).not.toContainText("coffee");
+    await press(page, "Escape");
+    await shootThemes(page, "cards");
+
+    await hidden!.getByTestId("gloss-reveal").click();
+    await expect(hidden!).toContainText("Where is the station?");
+    await quiz!.getByTestId("gloss-reveal").click();
+    await expect(quiz!).toContainText("I would like a coffee.");
+    await shootThemes(page, "opened");
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+test("Evil's keys reach every control, and the composer keeps its draft", async ({ page }) => {
+  test.setTimeout(120_000);
+  const agent = await openLesson(page, { evil: true });
+  try {
+    await test.step("from the composer: play, repeat, step and stop", async () => {
+      await composer(page).click();
+      await expect(badge(page)).toHaveText("INSERT");
+      await page.keyboard.type("Half a draft");
+      await press(page, "ArrowLeft ArrowLeft");
+      await press(page, "Control+s");
+      expect(await lastSpoken(page)).toEqual(de("Ich möchte einen Kaffee."));
+      await press(page, "Control+s");
+      await expect(playing(page)).toHaveCount(0);
+      await press(page, "Control+;");
+      expect(await spokenSoFar(page)).toHaveLength(2);
+      await press(page, "Control+l n");
+      await expect(playing(page)).toHaveCount(0);
+      await press(page, "Control+l k");
+      await expect(cursor(page)).toHaveCount(1);
+      await press(page, "Control+l k");
+      await press(page, "Control+l s");
+      expect(await lastSpoken(page)).toEqual(de("Wo ist der Bahnhof?"));
+      await press(page, "Control+s");
+      await expect(composer(page)).toBeFocused();
+      await expect(composer(page)).toHaveValue("Half a draft");
+      expect(await composer(page).evaluate((box: HTMLTextAreaElement) => box.selectionStart)).toBe(
+        "Half a dra".length,
+      );
+    });
+
+    await test.step("from Normal: lines, words, reveal, repeat", async () => {
+      for (let i = 0; i < 4 && (await badge(page).textContent()) !== "NORMAL"; i++) {
+        await press(page, "Escape");
+      }
+      await expect(badge(page)).toHaveText("NORMAL");
+      await press(page, "Escape Escape");
+      await expect(cursor(page)).toHaveCount(0);
+      await press(page, "(");
+      const count = (await spokenSoFar(page)).length;
+      await expect(cards(page).nth(2)).toHaveAttribute("data-ypaseo-speech-cursor", "");
+      expect(await spokenSoFar(page)).toHaveLength(count);
+      await press(page, "z a");
+      await expect(cards(page).nth(2)).toContainText("I would like a coffee.");
+      await press(page, "z a");
+      await expect(cards(page).nth(2)).not.toContainText("I would like a coffee.");
+      await press(page, "w w");
+      await expect(cursor(page)).toContainText("möchte");
+      await press(page, "s");
+      expect(await lastSpoken(page)).toEqual(de("möchte"));
+      await press(page, "s");
+      await press(page, "S");
+      expect(await lastSpoken(page)).toEqual(de("möchte", "natural"));
+      await press(page, "Escape");
+      await expect(playing(page)).toHaveCount(0);
+      await press(page, ".");
+      expect(await lastSpoken(page)).toEqual(de("möchte", "natural"));
+      await press(page, "Escape");
+      await press(page, "( w");
+      await expect(cards(page).nth(1)).not.toContainText("Bahnhof");
+      await press(page, "( S");
+      expect(await lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht.", "natural"));
+      await shot(page, "evil-cursor");
+      await press(page, "( s");
+      expect(await lastSpoken(page)).toEqual(de("die Fahrkarte"));
+      await press(page, ") s");
+      expect(await lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht."));
+      await press(page, "Escape Escape");
+      await expect(cursor(page)).toHaveCount(0);
+    });
+
+    await test.step("hints: f covers the buttons, SPC l f the words too", async () => {
+      const tags = page.locator(".ev-hint");
+      await press(page, "f");
+      await expect(tags.first()).toBeVisible();
+      await shot(page, "evil-hints");
+      await press(page, "Escape");
+      await expect(tags).toHaveCount(0);
+      await press(page, "SPC l");
+      await page.waitForTimeout(700);
+      await shot(page, "evil-which-key");
+      await press(page, "f");
+      await expect(tags.first()).toBeVisible();
+      await shot(page, "evil-word-hints");
+      await press(page, "Escape");
+    });
+  } finally {
+    await agent.cleanup();
+  }
+});

@@ -208,6 +208,18 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
     ],
   },
   {
+    title: "Listening",
+    entries: [
+      row(["speech-toggle"], "Play or stop the line (or word), slowly"),
+      row(["speech-natural"], "The same at natural speed"),
+      row(["speech-repeat"], "Hear the last thing again"),
+      row(["speech-line-prev", "speech-line-next"], "Previous / next line"),
+      row(["speech-word-prev", "speech-word-next"], "Previous / next word"),
+      row(["speech-reveal"], "Show or hide the text or meaning"),
+      row(["speech-hints"], "Play something by its hint"),
+    ],
+  },
+  {
     title: "Help",
     entries: [
       row(["cheatsheet"], "This cheatsheet"),

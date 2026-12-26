@@ -1,0 +1,307 @@
+// YPaseo fork: see YPASEO.md. Hearing the focused chat from the keyboard: its `say:` links and gloss
+// cards (ypaseo/speech). A cursor marks one line, or one word of a card; moving it plays nothing.
+// The commands press the controls the mouse would, so a hidden card keeps its text to itself. They
+// act on the focused pane's chat from any region and from its composer, whose draft and caret stay.
+import { speechPlayer } from "../../speech/player";
+import { SPEECH_TEXT, speechDataSet } from "../../speech/use-speech";
+import { isVisible, regionElement } from "../engine/focus.web";
+import { showEvilFeedback } from "../engine/store";
+import { startHintsIn } from "./hints.web";
+import type { EvilCommandDefinition } from "./registry";
+
+const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
+const WORD = '[data-testid="gloss-word"]';
+const CONTROLS = '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"]';
+const REVEAL = '[data-testid="gloss-reveal"]';
+const PLAYING = "[data-ypaseo-playing]";
+const CURSOR = "data-ypaseo-speech-cursor";
+/** Pages of the transcript to look through for the next line; only the rows near it are mounted. */
+const MAX_PAGES = 12;
+
+const TEXT = {
+  noNewer: "No newer line to hear",
+  noOlder: "No older line to hear",
+  noWords: "This line has no words to pick",
+  hidden: "Show the text first",
+  nothingHidden: "This line hides nothing",
+  lastWord: "Last word",
+  firstWord: "First word",
+  noVoice: "This device has no voice for that language",
+} as const;
+
+let cursor: { line: HTMLElement; word: HTMLElement | null; newestRow: string | null } | null = null;
+
+function chatBox(): HTMLElement | null {
+  const chats = regionElement("main")?.querySelectorAll<HTMLElement>(
+    '[data-testid="agent-chat-scroll"]',
+  );
+  return [...(chats ?? [])].find(isVisible) ?? null;
+}
+
+const top = (element: HTMLElement) => element.getBoundingClientRect().top;
+
+/** The mounted lines, as read: down the page, then along the row. */
+function linesIn(box: HTMLElement): HTMLElement[] {
+  const lines = [...box.querySelectorAll<HTMLElement>(LINE)].filter(isVisible);
+  const rects = new Map(lines.map((line) => [line, line.getBoundingClientRect()]));
+  return lines.sort((a, b) => {
+    const [x, y] = [rects.get(a)!, rects.get(b)!];
+    return Math.abs(x.top - y.top) > 4 ? x.top - y.top : x.left - y.left;
+  });
+}
+
+function onScreen(element: HTMLElement, box: HTMLElement): boolean {
+  const [line, view] = [element.getBoundingClientRect(), box.getBoundingClientRect()];
+  return line.bottom > view.top && line.top < view.bottom;
+}
+
+const rowOf = (line: HTMLElement | undefined) =>
+  line?.closest<HTMLElement>("[data-message-id]")?.dataset.messageId ?? null;
+
+function clearMarks(): void {
+  document.querySelectorAll(`[${CURSOR}]`).forEach((marked) => marked.removeAttribute(CURSOR));
+}
+
+function setCursor(box: HTMLElement, line: HTMLElement, word: HTMLElement | null): void {
+  clearMarks();
+  cursor = { line, word, newestRow: rowOf(linesIn(box).at(-1)) };
+  const marked = word ?? line;
+  marked.setAttribute(CURSOR, "");
+  marked.scrollIntoView({ block: "nearest" });
+}
+
+/** A step of the Escape ladder: stops the voice, then drops the cursor. */
+export function escapeSpeech(): boolean {
+  if (speechPlayer.stop()) return true;
+  if (!cursor) return false;
+  cursor = null;
+  clearMarks();
+  return true;
+}
+
+/** The marked line, unless it scrolled away or a newer message brought lines of its own. */
+function cursorLine(box: HTMLElement): HTMLElement | null {
+  if (!cursor) return null;
+  const { line, newestRow } = cursor;
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const replaced = atEnd && rowOf(linesIn(box).at(-1)) !== newestRow;
+  if (line.isConnected && box.contains(line) && onScreen(line, box) && !replaced) return line;
+  cursor = null;
+  clearMarks();
+  return null;
+}
+
+/** The marked line, else the lowest one on screen: at the end of the chat, the newest. */
+function currentLine(box: HTMLElement): HTMLElement | null {
+  const marked = cursorLine(box);
+  if (marked) return marked;
+  const bottom = box.getBoundingClientRect().bottom;
+  return linesIn(box).findLast((line) => top(line) < bottom) ?? null;
+}
+
+function press(element: HTMLElement, natural = false): void {
+  const init = { bubbles: true, cancelable: true, shiftKey: natural };
+  element.dispatchEvent(new MouseEvent("click", init));
+}
+
+function play(natural: boolean): boolean {
+  const box = chatBox();
+  const line = box && currentLine(box);
+  if (!line) return false;
+  const word = cursor?.word?.isConnected ? cursor.word : null;
+  if ((word ?? line).matches(PLAYING)) {
+    speechPlayer.stop();
+    return true;
+  }
+  if (word) {
+    press(word, natural);
+    return true;
+  }
+  const card = line.querySelector<HTMLElement>(
+    `[data-testid="gloss-play-${natural ? "natural" : "slow"}"]`,
+  );
+  if (card) press(card);
+  else press(line.querySelector<HTMLElement>('[data-testid="say-link-button"]') ?? line, natural);
+  return true;
+}
+
+function repeat(): boolean {
+  const again = speechPlayer.repeat();
+  if (!again) return false;
+  again.then(
+    (outcome) => outcome === "no-voice" && showEvilFeedback(TEXT.noVoice),
+    () => showEvilFeedback(SPEECH_TEXT.failed),
+  );
+  return true;
+}
+
+async function frames(count: number): Promise<void> {
+  for (let left = count; left > 0; left--) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
+/** The line `step` away, scrolling the virtualized transcript until it is mounted. */
+async function findLine(box: HTMLElement, step: 1 | -1): Promise<HTMLElement | null> {
+  const from = cursorLine(box);
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const lines = linesIn(box);
+    if (from) {
+      const next = lines[lines.indexOf(from) + step];
+      if (from.isConnected && lines.includes(from) && next) return next;
+    } else {
+      // Without a cursor, moving up starts at the lowest line on screen, and moving down at the
+      // first one.
+      const visible = lines.filter((line) => onScreen(line, box));
+      const first = step < 0 ? visible.at(-1) : visible[0];
+      if (first) return first;
+    }
+    const before = box.scrollTop;
+    if (step < 0) box.dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true }));
+    box.scrollTop += step * box.clientHeight * 0.8;
+    await frames(3);
+    if (Math.abs(box.scrollTop - before) < 1) return null;
+    if (from && !from.isConnected) {
+      // The marked row unmounted behind: whatever is on screen now lies past it.
+      const visible = linesIn(box).filter((line) => onScreen(line, box));
+      const found = step < 0 ? visible.at(-1) : visible[0];
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+async function moveLine(step: 1 | -1, count: number): Promise<void> {
+  const box = chatBox();
+  if (!box) return;
+  for (let i = 0; i < count; i++) {
+    const back = box.scrollTop;
+    const line = await findLine(box, step);
+    if (!line) {
+      box.scrollTop = back;
+      showEvilFeedback(step < 0 ? TEXT.noOlder : TEXT.noNewer);
+      return;
+    }
+    setCursor(box, line, null);
+  }
+}
+
+function moveWord(step: 1 | -1, count: number): boolean {
+  const box = chatBox();
+  const line = box && currentLine(box);
+  if (!line) return false;
+  const words = [...line.querySelectorAll<HTMLElement>(WORD)];
+  if (words.length === 0) {
+    showEvilFeedback(line.querySelector(REVEAL) ? TEXT.hidden : TEXT.noWords);
+    return true;
+  }
+  const at = cursor?.word ? words.indexOf(cursor.word) : -1;
+  const outside = step > 0 ? -1 : words.length;
+  const target = (at >= 0 ? at : outside) + step * count;
+  const index = Math.min(Math.max(target, 0), words.length - 1);
+  if (index !== target) showEvilFeedback(step > 0 ? TEXT.lastWord : TEXT.firstWord);
+  setCursor(box, line, words[index]!);
+  return true;
+}
+
+function reveal(): boolean {
+  const box = chatBox();
+  const line = box && currentLine(box);
+  if (!line) return false;
+  const button = line.querySelector<HTMLElement>(REVEAL);
+  if (button) press(button);
+  else showEvilFeedback(TEXT.nothingHidden);
+  return true;
+}
+
+const hasLines = () => chatBox()?.querySelector(LINE) != null;
+
+const NEEDS_LINE = { when: hasLines, need: "a chat with a line to hear" } as const;
+
+export const SPEECH_COMMANDS: readonly EvilCommandDefinition[] = [
+  {
+    ...NEEDS_LINE,
+    id: "speech-toggle",
+    label: "Play or stop the line, slowly",
+    description:
+      "Speaks the line or word at the speech cursor, or without one the newest line on screen. Again: stops.",
+    aliases: ["say", "speak", "listen", "audio", "pronounce", "stop"],
+    run: () => play(false),
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-natural",
+    label: "Play or stop the line at natural speed",
+    aliases: ["say", "speak", "listen", "audio", "normal", "fast"],
+    run: () => play(true),
+  },
+  {
+    id: "speech-repeat",
+    label: "Play the last thing heard again",
+    description: "Speaks what was last played once more, from its start and at the same speed.",
+    aliases: ["say", "speak", "listen", "again", "replay"],
+    when: () => speechPlayer.canRepeat(),
+    need: "something played before",
+    run: repeat,
+  },
+  {
+    // Lines further up may not be mounted yet, so this looks rather than refusing.
+    id: "speech-line-next",
+    label: "Next line to hear",
+    aliases: ["say", "speak", "listen", "sentence"],
+    when: () => chatBox() !== null,
+    need: "an agent's chat",
+    repeatable: true,
+    run: (count) => {
+      void moveLine(1, count);
+      return true;
+    },
+  },
+  {
+    id: "speech-line-prev",
+    label: "Previous line to hear",
+    aliases: ["say", "speak", "listen", "sentence"],
+    when: () => chatBox() !== null,
+    need: "an agent's chat",
+    repeatable: true,
+    run: (count) => {
+      void moveLine(-1, count);
+      return true;
+    },
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-word-next",
+    label: "Next word of the card",
+    aliases: ["say", "speak", "listen", "gloss"],
+    repeatable: true,
+    run: (count) => moveWord(1, count),
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-word-prev",
+    label: "Previous word of the card",
+    aliases: ["say", "speak", "listen", "gloss"],
+    repeatable: true,
+    run: (count) => moveWord(-1, count),
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-reveal",
+    label: "Show or hide the card's text or meaning",
+    aliases: ["gloss", "quiz", "answer", "translation", "fold"],
+    run: reveal,
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-hints",
+    label: "Play a line or a word by its hint",
+    aliases: ["say", "speak", "listen", "avy", "gloss"],
+    run: () => {
+      const root = chatBox();
+      if (!root) return false;
+      const skip = (element: HTMLElement) => !element.matches(CONTROLS);
+      return startHintsIn({ root, overlay: null, preferred: root, skip, name: "speech" }, "click");
+    },
+  },
+];
