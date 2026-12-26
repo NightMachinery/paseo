@@ -5,6 +5,12 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 3 (2026-12-26, Paseo 0.19.2)
+
+- Programs can offer workspaces to start in the New workspace project list ([workspace starters](docs/ypaseo-workspace-starters.md)). `SPC n s` lists them.
+- Each app tells its host its Y version; `paseo apps` and the agent tool `list_apps` show them. This is the first version that is told.
+- So an app with any version also knows what came just before: the name of who says a card's sentence (`@ Name`), holding a word to ask about it, and the chat display setting of each chat.
+
 ## Y 1 (until 2026-12-26, Paseo 0.19.2)
 
 - Everything before the versions were counted. These builds do not tell a host their version. The
