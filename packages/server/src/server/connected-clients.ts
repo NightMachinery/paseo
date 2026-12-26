@@ -89,6 +89,8 @@ function toSessionSummary(
     platform: record.clientInfo?.platform ?? null,
     clientType: record.clientType,
     appVersion: record.appVersion,
+    // YPaseo fork: see YPASEO.md
+    ...(record.clientInfo?.yVersion ? { yVersion: record.clientInfo.yVersion } : {}),
     transport,
     ...(record.viaSessionId ? { viaSessionId: record.viaSessionId } : {}),
     ...(record.servesHostLink ? { servesHostLink: true } : {}),

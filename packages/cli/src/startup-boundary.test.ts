@@ -153,7 +153,9 @@ describe("CLI startup import boundary", () => {
       });
 
       expect(run.status).toBe(0);
-      expect(run.stdout.trim()).toBe(pkg.version);
+      // YPaseo fork: its own version follows upstream's.
+      expect(run.stdout.trim()).toMatch(/^\S+ \(Y \d+\)$/);
+      expect(run.stdout.split(" ")[0]).toBe(pkg.version);
       const loadedFileUrls = run.stderr
         .split("\n")
         .filter((line) => line.startsWith("LOAD:"))

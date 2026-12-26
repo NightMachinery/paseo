@@ -21,6 +21,8 @@ import {
   type HostOperations,
   type ToolHosts,
 } from "../host-operations/index.js";
+import { resolvePaseoHome } from "../../paseo-home.js";
+import { listKnownApps } from "../../../ypaseo/known-apps.js";
 import { AgentDirectory } from "../directory.js";
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
@@ -1545,6 +1547,23 @@ function createToolCatalog(
     async () => ({
       content: [],
       structuredContent: ensureValidJson(await hostResolver.directory()),
+    }),
+  );
+
+  // YPaseo fork: see YPASEO.md
+  registerTool(
+    "list_apps",
+    {
+      title: "List apps",
+      description:
+        "List the phone, desktop and web apps that have connected to this host in the last 90 days, with the YPaseo version (`yVersion`) each had when last seen. Use it to check that every app the user works with knows a feature before relying on it. A null `yVersion` is an app older than version 2 or an official one.",
+      inputSchema: {},
+    },
+    async () => ({
+      content: [],
+      structuredContent: ensureValidJson(
+        await listKnownApps(options.paseoHome ?? resolvePaseoHome()),
+      ),
     }),
   );
 

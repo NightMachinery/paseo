@@ -141,6 +141,21 @@ The desktop app is built with `PASEO_DESKTOP_BUILDER_CONFIG=electron-builder.ypa
 inputs (signing keys, Firebase and Expo configuration), install the results
 and run the upstream merge automatically are kept outside this repository.
 
+## Versions
+
+Every build that is handed out has a **Y version** of its own, one number
+beside upstream's version, so anyone can tell which build a device has
+([docs/ypaseo-version.md](docs/ypaseo-version.md)). Just before such a build:
+
+```bash
+npm run ypaseo:bump -- "What is new, in one line" "Another change"
+```
+
+Commit the two files it changes, on their own, and build from that commit. The
+build wrappers refuse any other (`npm run ypaseo:bump -- --check`). The merge
+of an upstream release gets its version from the script that takes the merge
+in. Never lower the number: Android would refuse the app as an update.
+
 ## Ledger of local changes
 
 Each entry: what it is, where it lives, upstream link, when to drop it.
@@ -170,6 +185,17 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
   (plugin audio), not reported yet. Fork only; upstream not asked.
   Drop when upstream can speak a chosen part of a reply.
+- **Y version.** [What it is and how to ask for it](docs/ypaseo-version.md); see **Versions**
+  above. The number is `packages/protocol/src/ypaseo/version.ts`, its history
+  `YPASEO-CHANGELOG.md`, both raised by `scripts/ypaseo-bump.mjs`. An app sends it in the hello's
+  `clientInfo`, a host in its `features`; the host keeps each app's last one
+  (`packages/server/src/ypaseo/known-apps.ts`, `protocol/src/ypaseo/known-apps.ts`), listed by
+  `paseo apps` (`packages/cli/src/ypaseo/apps.ts`) and the agent tool `list_apps`. Upstream lines
+  touched: the usual ones of a request, `daemon-clients.ts`, `connected-clients.ts`,
+  `connected-hosts/index.ts`, `paseo-tools.ts`, `tool-metadata.ts`, the tool catalog, `cli.ts`
+  (`--version`), `app.config.js` (Android's version code), `devices/client-info*.ts` and the
+  screens that show versions (About, a host's page, connected clients). Permanent while this fork
+  exists.
 - **Workspace starters.** [For program authors](docs/ypaseo-workspace-starters.md): a JSON file in
   `$PASEO_HOME/workspace-starters` puts a row below "Scratch workspace" in the New workspace
   project picker; its items open a Local workspace with given agent settings and first message.
@@ -277,7 +303,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   https://github.com/getpaseo/paseo/pull/10239. Drop when it (or an
   equivalent CLI visibility control) ships.
 - **YPaseo app variant (Android).** `app.config.js`, `scripts/build-apk.mjs`,
-  `packages/app/ypaseo-version.json`, `packages/app/src/utils/app-version.ts`.
+  `packages/app/src/utils/app-version.ts`.
   Separate application id, own Firebase and Expo project, own version shown in
   About. Permanent while this fork exists.
 - **YPaseo desktop variant.** `packages/desktop/electron-builder.ypaseo.yml`,

@@ -1,3 +1,4 @@
+import { yVersionLabel } from "@getpaseo/protocol/ypaseo/version";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -150,7 +151,9 @@ function formatSessionHint(
 ): string {
   const transport = formatTransportLabel(session.transport, viaHostName, t);
   const platform = formatClientPlatformLabel(session.clientType, session.platform, t);
-  const detail = session.appVersion ? `${platform} ${session.appVersion}` : platform;
+  // YPaseo fork: see YPASEO.md
+  const versions = [session.appVersion, session.yVersion && yVersionLabel(session.yVersion)];
+  const detail = [platform, ...versions].filter(Boolean).join(" ");
   return detail === transport ? transport : `${transport} · ${detail}`;
 }
 

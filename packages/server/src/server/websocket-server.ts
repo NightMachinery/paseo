@@ -24,6 +24,8 @@ import { createToolHosts } from "./agent/host-operations/index.js";
 import { HOST_ROUTE_OPCODE } from "@getpaseo/protocol/binary-frames/index";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
 import { ConnectedHosts } from "./connected-hosts/index.js";
+import { Y_VERSION } from "@getpaseo/protocol/ypaseo/version";
+import { knownAppsOf, type KnownApps } from "../ypaseo/known-apps.js";
 import {
   buildConnectedClientsSnapshot,
   createConnectedClientsNotifier,
@@ -668,6 +670,7 @@ export class VoiceAssistantWebSocketServer {
   private readonly paseoHome: string;
   private readonly connectedHosts: ConnectedHosts;
   private readonly connectedClientsNotifier = createConnectedClientsNotifier();
+  private readonly knownApps: KnownApps; // YPaseo fork: see YPASEO.md
 
   toolHosts() {
     return createToolHosts(this.connectedHosts);
@@ -794,6 +797,7 @@ export class VoiceAssistantWebSocketServer {
     agentMessageQueueStore?: AgentMessageQueueStore,
   ) {
     this.logger = logger.child({ module: "websocket-server" });
+    this.knownApps = knownAppsOf(paseoHome, this.logger);
     this.workspaceSetupRuntime = workspaceSetupRuntime;
     this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
     this.advertiseDaemonStatusRpc = wsConfig.daemonStatusRpc !== false;
@@ -2112,6 +2116,7 @@ export class VoiceAssistantWebSocketServer {
     }
 
     this.clearPendingConnection(ws);
+    if (!pluginId) this.knownApps.hello(ws, message);
     const admitted = applySessionPermissionCeiling(pending.admission, message.sessionPermissions);
     pending.admission = admitted;
     pending.identity.clientId = clientId;
@@ -2372,6 +2377,7 @@ export class VoiceAssistantWebSocketServer {
         modelUpgrade: true,
         ...(hostCanSpeak ? { hostSpeech: true } : {}),
         workspaceStarters: true,
+        yVersion: Y_VERSION,
         workspaceSetupObservation: true,
         workspaceSortTimes: true,
         // COMPAT(providersSnapshot): keep optional until all clients rely on snapshot flow.
@@ -2701,6 +2707,7 @@ export class VoiceAssistantWebSocketServer {
       error?: Error;
     },
   ): Promise<void> {
+    this.knownApps.goodbye(ws);
     this.hostLinks.get(ws)?.close();
     this.hostLinks.delete(ws);
 

@@ -18,6 +18,8 @@ export type HelloClientPlatform = z.infer<typeof HelloClientPlatformSchema>;
 export const HelloClientInfoSchema = z.object({
   name: z.string().max(128).optional(),
   platform: HelloClientPlatformSchema.optional(),
+  /** YPaseo fork: its own version. */
+  yVersion: z.number().int().optional(),
 });
 export type HelloClientInfo = z.infer<typeof HelloClientInfoSchema>;
 
@@ -40,6 +42,7 @@ export const DaemonSessionSummarySchema = z.object({
   platform: z.string().nullable(),
   clientType: WSClientTypeSchema,
   appVersion: z.string().nullable(),
+  yVersion: z.number().int().optional(),
   transport: DaemonSessionTransportSchema,
   viaSessionId: z.string().optional(),
   servesHostLink: z.boolean().optional(),

@@ -1,6 +1,7 @@
 import { RewindStoppedError } from "../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
 import { synthesizeSpeechRequest } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
 import { listStartersRequest } from "../ypaseo/workspace-starters.js"; // YPaseo fork: see YPASEO.md
+import { listKnownAppsRequest } from "../ypaseo/known-apps.js"; // YPaseo fork: see YPASEO.md
 import { RewindNotAppliedError } from "./agent/agent-sdk-types.js"; // YPaseo fork: see YPASEO.md
 import { syncsWorkspaceSplits } from "@getpaseo/protocol/workspace-tab-layout";
 import { NativeTranscriptError, NativeTranscriptSnapshots } from "./agent/native-transcript.js";
@@ -3640,6 +3641,9 @@ export class Session {
       // YPaseo fork: see YPASEO.md
       case "workspace.starters.list.request":
         return listStartersRequest(msg, this.sessionLogger).then((response) => this.emit(response));
+      // YPaseo fork: see YPASEO.md
+      case "daemon.known_apps.list.request":
+        return listKnownAppsRequest(msg, this.paseoHome).then((response) => this.emit(response));
       case "set_agent_model_request":
         return this.agentConfigSession.handleSetAgentModelRequest(msg);
       case "set_agent_feature_request":

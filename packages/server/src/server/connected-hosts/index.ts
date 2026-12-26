@@ -1,5 +1,6 @@
 export { DaemonLinkEndpoint, VirtualHostSocket } from "./link.js";
 export { ConnectedHostSession } from "./session.js";
+import { Y_VERSION } from "@getpaseo/protocol/ypaseo/version";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -274,6 +275,7 @@ export class ConnectedHosts {
       ...(this.self.version ? { appVersion: this.self.version } : {}),
       clientInfo: {
         name: this.self.label,
+        yVersion: Y_VERSION, // YPaseo fork: see YPASEO.md
       },
       hostLink: true,
     });

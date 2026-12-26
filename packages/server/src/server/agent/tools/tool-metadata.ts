@@ -55,6 +55,8 @@ export const BUILTIN_TOOL_METADATA = {
 
   // Orchestration (hosts, workspaces, agents, prompts, permissions, providers, scripts, terminals)
   list_hosts: { group: "orchestration", scope: "both", permission: "daemon.read" },
+  // YPaseo fork: see YPASEO.md
+  list_apps: { group: "orchestration", scope: "both", permission: "daemon.read" },
   create_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },
   list_workspaces: { group: "orchestration", scope: "both", permission: "workspace.read" },
   archive_workspace: { group: "orchestration", scope: "both", permission: "workspace.manage" },

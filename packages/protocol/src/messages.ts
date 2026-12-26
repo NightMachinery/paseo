@@ -2512,6 +2512,7 @@ export type {
 } from "./ypaseo/model-upgrade.js";
 import { synthesizeRequest, synthesizeResponse } from "./ypaseo/speech.js";
 import { listStartersRequest, listStartersResponse } from "./ypaseo/workspace-starters.js";
+import { listKnownAppsRequest, listKnownAppsResponse } from "./ypaseo/known-apps.js";
 
 export const SetAgentModelRequestMessageSchema = z.object({
   type: z.literal("set_agent_model_request"),
@@ -4156,6 +4157,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   modelUpgrade.applyRequest,
   synthesizeRequest,
   listStartersRequest,
+  listKnownAppsRequest,
   SetAgentModelRequestMessageSchema,
   SetAgentThinkingRequestMessageSchema,
   SetAgentFeatureRequestMessageSchema,
@@ -4710,6 +4712,8 @@ export const ServerInfoStatusPayloadSchema = z
         modelUpgrade: z.boolean().optional(),
         hostSpeech: z.boolean().optional(),
         workspaceStarters: z.boolean().optional(),
+        /** The fork's own version. */
+        yVersion: z.number().int().optional(),
         workspaceSetupObservation: z.boolean().optional(),
         workspaceSortTimes: z.boolean().optional(),
         // COMPAT(canonicalSubmittedPrompts): added in v0.2.6, remove gate after 2027-01-30.
@@ -8664,6 +8668,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   modelUpgrade.applyResponse,
   synthesizeResponse,
   listStartersResponse,
+  listKnownAppsResponse,
   SetAgentModelResponseMessageSchema,
   SetAgentThinkingResponseMessageSchema,
   SetAgentFeatureResponseMessageSchema,

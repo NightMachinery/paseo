@@ -14,8 +14,8 @@ describe("resolveForkVersion", () => {
   it("reports a fork build's name, version and revision", () => {
     constants.expoConfig = {
       name: "YPaseo",
-      extra: { forkVersion: "1.0.0", diagnosticRevision: "abc1234" },
+      extra: { forkVersion: "Y 7", diagnosticRevision: "abc1234" },
     };
-    expect(resolveForkVersion()).toEqual({ name: "YPaseo", version: "1.0.0", revision: "abc1234" });
+    expect(resolveForkVersion()).toEqual({ name: "YPaseo", version: "Y 7", revision: "abc1234" });
   });
 });

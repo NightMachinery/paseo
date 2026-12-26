@@ -53,7 +53,8 @@ Der | Zug | fährt | heute | nicht.
 ````
 
 The name stands above the sentence in every mode, in a colour that stays the same for that name,
-and a copy reads `Anna: Der Zug fährt heute nicht.`
+and a copy reads `Anna: Der Zug fährt heute nicht.` Older apps do
+not know this line; every app that tells a [Y version](ypaseo-version.md) (Y 2 or later) does.
 
 Lines that start with another mark (`#`, `%`, `~`, `&`, `*`, `^`, `+`, `!`, `<` or `>`, unless a digit
 follows) are ignored, so that later additions do not break older apps.

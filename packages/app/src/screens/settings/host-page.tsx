@@ -1,3 +1,4 @@
+import { yVersionLabel } from "@getpaseo/protocol/ypaseo/version";
 import {
   ArrowDown,
   ArrowUp,
@@ -182,7 +183,12 @@ function HostStatusBadges({ serverId }: { serverId: string }) {
     statusDotColor = theme.colors.statusDotDanger;
   }
   const connectionBadge = formatActiveConnectionBadge(activeConnection, theme, t);
-  const versionBadgeText = formatDaemonVersionBadge(daemonVersion);
+  const yVersion = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.yVersion,
+  );
+  const versionBadgeText = formatDaemonVersionBadge(
+    yVersion ? `${daemonVersion} · ${yVersionLabel(yVersion)}` : daemonVersion, // YPaseo fork
+  );
   const statusDotStyle = useMemo(
     () => [styles.statusDot, { backgroundColor: statusDotColor }],
     [statusDotColor],

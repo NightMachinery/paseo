@@ -610,7 +610,7 @@ function ForkVersionRow() {
         </Text>
         {fork.revision ? <Text style={settingsStyles.rowHint}>{fork.revision}</Text> : null}
       </View>
-      <Text style={styles.aboutValue}>{formatVersionWithPrefix(fork.version)}</Text>
+      <Text style={styles.aboutValue}>{fork.version}</Text>
     </View>
   );
 }

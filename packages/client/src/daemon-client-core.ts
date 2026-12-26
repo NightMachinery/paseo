@@ -7328,6 +7328,18 @@ export class DaemonClientCore {
     return starters;
   }
 
+  // YPaseo fork: see YPASEO.md
+  async listKnownApps(): Promise<{
+    yVersion: number;
+    apps: import("@getpaseo/protocol/ypaseo/known-apps").KnownApp[];
+  }> {
+    const { yVersion, apps } = await this.sendCorrelatedSessionRequest({
+      message: { type: "daemon.known_apps.list.request" },
+      responseType: "daemon.known_apps.list.response",
+    });
+    return { yVersion, apps };
+  }
+
   async getPluginCatalog(): Promise<PluginCatalogEntry[]> {
     if (this.config.createPluginClientBundleStore && !this.pluginClientBundleStore) {
       const serverInfo = this.getLastServerInfoMessage();

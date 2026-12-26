@@ -1,4 +1,5 @@
 import { Command, Option } from "commander";
+import { Y_VERSION, yVersionLabel } from "@getpaseo/protocol/ypaseo/version";
 import { withOutput } from "./output/with-output.js";
 import {
   addDaemonHostOption,
@@ -7,7 +8,8 @@ import {
 } from "./utils/command-options.js";
 import { resolveCliVersion } from "./version.js";
 
-const VERSION = resolveCliVersion();
+// YPaseo fork: see YPASEO.md
+const VERSION = `${resolveCliVersion()} (${yVersionLabel(Y_VERSION)})`;
 
 interface CommandManifestEntry {
   readonly name: string;
@@ -26,6 +28,13 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
     args: [],
     description: "Manage hosts connected to the selected daemon",
     load: async () => (await import("./commands/host/index.js")).createHostCommand(),
+  },
+  // YPaseo fork: see YPASEO.md
+  {
+    name: "apps",
+    args: [],
+    description: "List the apps that have connected to the daemon, with their versions",
+    load: async () => (await import("./ypaseo/apps.js")).createAppsCommand(),
   },
   {
     name: "ls",

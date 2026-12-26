@@ -1,4 +1,5 @@
 import type { HelloClientInfo, HelloClientPlatform } from "@getpaseo/protocol/daemon-clients";
+import { Y_VERSION } from "@getpaseo/protocol/ypaseo/version";
 import { getIsElectron } from "@/constants/platform";
 import { getDesktopHost } from "@/desktop/host";
 
@@ -29,6 +30,7 @@ export function resolveAppClientIdentity(): {
     return {
       clientType: "mobile",
       clientInfo: {
+        yVersion: Y_VERSION, // YPaseo fork: see YPASEO.md
         platform: mapDesktopPlatform(desktop?.platform),
         ...(label ? { name: label.slice(0, 128) } : {}),
       },
@@ -40,6 +42,7 @@ export function resolveAppClientIdentity(): {
   return {
     clientType: "browser",
     clientInfo: {
+      yVersion: Y_VERSION, // YPaseo fork: see YPASEO.md
       platform: "web",
       ...(browserName ? { name: browserName } : {}),
     },

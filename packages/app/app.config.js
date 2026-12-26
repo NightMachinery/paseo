@@ -11,6 +11,13 @@ const withPasteInput = require("./plugins/with-paste-input");
 const withAndroidScroll = require("./modules/paseo-scroll/app.plugin");
 const withAndroidDisplayMetrics = require("./modules/paseo-display-metrics/app.plugin");
 const { getNativeReleaseVersion } = require("./native-release-version");
+
+// YPaseo fork: its own version, raised by `npm run ypaseo:bump`.
+const Y_VERSION = Number(
+  /Y_VERSION = (\d+)/.exec(
+    fs.readFileSync(path.join(__dirname, "../protocol/src/ypaseo/version.ts"), "utf8"),
+  )[1],
+);
 const appVariant = process.env.APP_VARIANT ?? "production";
 const isFdroidBuild = process.env.PASEO_FDROID_BUILD === "1";
 const isWatchdogBuild = process.env.PASEO_WATCHDOG_BUILD === "1";
@@ -96,8 +103,11 @@ const variants = {
   // A personal fork build. Its own package id lets it install beside the official app.
   ypaseo: {
     name: "YPaseo",
-    // The fork's own version, shown beside upstream's; bump it in ypaseo-version.json.
-    forkVersion: require("./ypaseo-version.json").version,
+    // The fork's own version, shown beside upstream's.
+    forkVersion: `Y ${Y_VERSION}`,
+    // Android installs only a build with an equal or greater code, so it follows our version.
+    // Upstream's versions made codes up to 19002 before.
+    androidVersionCode: 1_000_000 + Y_VERSION,
     packageId: "sh.paseo.ypaseo",
     icon: "./assets/images/ypaseo/icon.png",
     androidIcon: {
@@ -167,7 +177,7 @@ export default {
       usesCleartextTraffic: true,
       permissions: buildProfile.androidPermissions,
       package: variant.packageId,
-      versionCode: nativeReleaseVersion.androidVersionCode,
+      versionCode: variant.androidVersionCode ?? nativeReleaseVersion.androidVersionCode,
       ...(variant.googleServicesFile ? { googleServicesFile: variant.googleServicesFile } : {}),
     },
     web: {
