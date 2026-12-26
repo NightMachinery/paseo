@@ -14,7 +14,7 @@ function localTime(iso: string): string {
 export const knownAppSchema: OutputSchema<KnownApp> = {
   idField: "id",
   columns: [
-    { header: "NAME", field: (app) => app.name ?? app.id },
+    { header: "NAME", field: (app) => app.name ?? "(not told)" },
     { header: "PLATFORM", field: (app) => (app.kind === "host" ? "host" : (app.platform ?? "")) },
     { header: "Y", field: (app) => (app.yVersion ? yVersionLabel(app.yVersion) : "not told") },
     { header: "PASEO", field: (app) => app.paseoVersion ?? "" },

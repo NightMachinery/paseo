@@ -63,12 +63,21 @@ it("shows an updated app once, with its new version", async () => {
   expect(await apps.list()).toMatchObject([{ yVersion: 8, connected: true }]);
 });
 
-it("lists other hosts and apps without a version, but no probes, CLIs or agents", async () => {
+it("keeps what an app said when one of its connections says nothing", async () => {
+  const apps = open();
+  const { clientInfo: _, ...silent } = phone;
+  apps.hello({}, silent);
+  expect(await apps.list()).toMatchObject([{ name: null, yVersion: null, connected: true }]);
+  apps.hello({}, phone);
+  apps.hello({}, silent);
+  expect(await apps.list()).toMatchObject([{ name: "Phone", platform: "android", yVersion: 7 }]);
+});
+
+it("lists other hosts and apps without a version, but no CLIs or agents", async () => {
   const apps = open();
   apps.hello({}, { clientId: "a", clientType: "browser", clientInfo: { name: "Firefox" } });
   time += 1;
   apps.hello({}, { clientId: "b", clientType: "cli", hostLink: true, clientInfo: { yVersion: 7 } });
-  apps.hello({}, { clientId: "cid_phone", clientType: "mobile" });
   apps.hello({}, { clientId: "c", clientType: "cli", clientInfo: { yVersion: 7 } });
   apps.hello({}, { clientId: "d", clientType: "mcp", clientInfo: { yVersion: 7 } });
   const listed = await apps.list();

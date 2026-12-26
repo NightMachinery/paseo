@@ -37,22 +37,25 @@ export class KnownApps {
   /** Call when a socket has said hello. CLI and MCP clients are not apps. */
   hello(socket: object, hello: Hello): void {
     const isApp = hello.clientType === "mobile" || hello.clientType === "browser";
-    // A short probe of a connection says nothing about its app.
-    if (!hello.clientInfo || !(isApp || hello.hostLink)) return;
-    const { name, platform, yVersion } = hello.clientInfo;
+    if (!isApp && !hello.hostLink) return;
+    const { clientInfo } = hello;
     // The client id is part of what resumes a session, so only its hash is shown.
     const id = createHash("sha256").update(hello.clientId).digest("hex").slice(0, 12);
     this.connected.set(socket, id);
-    const app: StoredApp = {
-      id,
-      kind: hello.hostLink ? "host" : "app",
-      name: name ?? null,
-      platform: platform ?? null,
-      yVersion: yVersion ?? null,
-      paseoVersion: hello.appVersion ?? null,
-      lastSeen: new Date(this.now()).toISOString(),
-    };
-    this.save((apps) => apps.set(id, app));
+    const lastSeen = new Date(this.now()).toISOString();
+    this.save((apps) => {
+      // Older apps say who they are on some of their connections only.
+      const about = clientInfo ?? apps.get(id);
+      apps.set(id, {
+        id,
+        kind: hello.hostLink ? "host" : "app",
+        name: about?.name ?? null,
+        platform: about?.platform ?? null,
+        yVersion: about?.yVersion ?? null,
+        paseoVersion: hello.appVersion ?? null,
+        lastSeen,
+      });
+    });
   }
 
   goodbye(socket: object): void {

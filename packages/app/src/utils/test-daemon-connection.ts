@@ -10,6 +10,7 @@ import { createAppWebSocketFactory } from "@/runtime/websocket-factory";
 import { createHostLogger } from "@/runtime/host-logger";
 import { getOrCreateClientId } from "./client-id";
 import { resolveAppVersion } from "./app-version";
+import { resolveAppClientIdentity } from "@/devices/client-info";
 import {
   buildDaemonWebSocketUrl,
   buildRelayWebSocketUrl,
@@ -158,6 +159,8 @@ export async function buildClientConfig(
   const base = {
     clientId,
     clientType: "mobile" as const,
+    // YPaseo fork: a probe that connects first stays as the app's connection, so it says who it is.
+    clientInfo: resolveAppClientIdentity().clientInfo,
     appVersion: deps.resolveAppVersion() ?? undefined,
     suppressSendErrors: true,
     webSocketFactory: createAppWebSocketFactory(),
