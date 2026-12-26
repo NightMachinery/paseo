@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, test } from "vitest";
 
@@ -8,6 +8,8 @@ import { createWorktree } from "../../utils/worktree.js";
 import {
   createDaemonTestContext,
   createTempGithubRepoName,
+  githubLoginConfig,
+  githubRepoUrl,
   type DaemonTestContext,
 } from "../test-utils/index.js";
 
@@ -91,13 +93,10 @@ githubTest(
       "private=true",
     ]);
     cleanupRepos.add(repoFullName);
-    const token = encodeURIComponent(run(repository, "gh", ["auth", "token"]));
-    run(repository, "git", [
-      "remote",
-      "add",
-      "origin",
-      `https://x-access-token:${token}@github.com/${repoFullName}.git`,
-    ]);
+    run(repository, "git", ["remote", "add", "origin", githubRepoUrl(repoFullName)]);
+    for (const [key, value] of githubLoginConfig(homedir())) {
+      run(repository, "git", ["config", "--add", key, value]);
+    }
     run(repository, "git", ["push", "-u", "origin", "main"]);
 
     const context = await createDaemonTestContext({ autoArchiveAfterMerge: true });

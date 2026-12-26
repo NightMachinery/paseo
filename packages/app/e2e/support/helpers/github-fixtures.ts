@@ -1,6 +1,11 @@
 import { execFileSync, execSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
+import {
+  githubLoginConfig,
+  githubRepoUrl,
+} from "../../../../server/src/server/test-utils/temp-github-repo";
 
 export function hasGithubAuth(): boolean {
   try {
@@ -81,17 +86,22 @@ function git(args: string[], cwd: string): string {
   }).trim();
 }
 
+/** The clone keeps the login of `githubLoginConfig` in its own config: no token, just the helper. */
+function cloneFromGithub(fullName: string, clonePath: string, options: string[]): void {
+  const login = githubLoginConfig(homedir()).flatMap(([key, value]) => ["-c", `${key}=${value}`]);
+  git(["clone", "--quiet", ...login, ...options, githubRepoUrl(fullName), clonePath], "/tmp");
+}
+
 async function seedPr(args: {
   spec: PrSpec;
   branch: string;
   index: number;
   basePath: string;
-  authedUrl: string;
   fullName: string;
   repoName: string;
   defaultBranch: string;
 }): Promise<{ fixture: GhPrFixture; localPath: string }> {
-  const { spec, branch, index, basePath, authedUrl, fullName, repoName, defaultBranch } = args;
+  const { spec, branch, index, basePath, fullName, repoName, defaultBranch } = args;
 
   const createArgs = [
     "pr",
@@ -139,9 +149,7 @@ async function seedPr(args: {
   }
 
   const localPath = await mkdtemp(path.join("/tmp", `${repoName}-ws-${index}-`));
-  git(["clone", authedUrl, localPath, "--quiet", "-b", branch], basePath);
-  // Clean remote URL (no embedded token) so gh can parse owner/repo
-  git(["remote", "set-url", "origin", `https://github.com/${fullName}.git`], localPath);
+  cloneFromGithub(fullName, localPath, ["-b", branch]);
   git(["config", "user.email", "e2e@paseo.test"], localPath);
   git(["config", "user.name", "Paseo E2E"], localPath);
   git(["config", "commit.gpgsign", "false"], localPath);
@@ -196,11 +204,11 @@ export async function createTempGithubRepo(options: {
 
   const owner = gh(["api", "user", "--jq", ".login"]);
   const fullName = `${owner}/${repoName}`;
-  const token = gh(["auth", "token"]);
-  const authedUrl = `https://x-access-token:${token}@github.com/${fullName}.git`;
 
-  // Switch remote to authed URL for subsequent pushes
-  git(["remote", "set-url", "origin", authedUrl], basePath);
+  git(["remote", "set-url", "origin", githubRepoUrl(fullName)], basePath);
+  for (const [key, value] of githubLoginConfig(homedir())) {
+    git(["config", "--add", key, value], basePath);
+  }
 
   // Create a branch + commit for each PR spec
   const branches: string[] = [];
@@ -228,7 +236,6 @@ export async function createTempGithubRepo(options: {
       branch: branches[i],
       index: i,
       basePath,
-      authedUrl,
       fullName,
       repoName,
       defaultBranch,
@@ -267,15 +274,9 @@ export async function createTempGithubRepo(options: {
 export async function cloneGithubRepoDefaultBranchOnly(
   repo: Pick<GhRepoFixture, "fullName" | "name" | "defaultBranch">,
 ): Promise<GhDefaultBranchClone> {
-  const token = gh(["auth", "token"]);
-  const authedUrl = `https://x-access-token:${token}@github.com/${repo.fullName}.git`;
   const clonePath = await mkdtemp(path.join("/tmp", `${repo.name}-${repo.defaultBranch}-only-`));
 
-  execFileSync(
-    "git",
-    ["clone", "--quiet", "--single-branch", "--branch", repo.defaultBranch, authedUrl, clonePath],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
+  cloneFromGithub(repo.fullName, clonePath, ["--single-branch", "--branch", repo.defaultBranch]);
   git(["config", "user.email", "e2e@paseo.test"], clonePath);
   git(["config", "user.name", "Paseo E2E"], clonePath);
   git(["config", "commit.gpgsign", "false"], clonePath);

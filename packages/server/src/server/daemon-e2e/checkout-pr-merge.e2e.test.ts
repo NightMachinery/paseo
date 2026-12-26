@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
+import { homedir, tmpdir } from "os";
 import path from "path";
 import { z } from "zod";
 
 import {
   createDaemonTestContext,
   createTempGithubRepoName,
+  githubLoginConfig,
+  githubRepoUrl,
   type DaemonTestContext,
 } from "../test-utils/index.js";
 import { createWorktree as createWorktreePrimitive } from "../../utils/worktree.js";
@@ -84,10 +86,6 @@ function createPrivateRepo(repoName: string): void {
   execSync(`gh api -X POST user/repos -f name=${repoName} -f private=true`, {
     stdio: "pipe",
   });
-}
-
-function getGhToken(): string {
-  return execSync("gh auth token", { stdio: "pipe" }).toString().trim();
 }
 
 function formatCommandError(error: unknown): string {
@@ -197,14 +195,11 @@ describe("daemon checkout PR merge loop", () => {
         repoFullName = `${owner}/${repoName}`;
         createPrivateRepo(repoName);
 
-        const token = encodeURIComponent(getGhToken());
-        execSync(
-          `git remote add origin https://x-access-token:${token}@github.com/${repoFullName}.git`,
-          {
-            cwd: repoDir,
-            stdio: "pipe",
-          },
-        );
+        const inRepo = { cwd: repoDir, stdio: "pipe" } as const;
+        execFileSync("git", ["remote", "add", "origin", githubRepoUrl(repoFullName)], inRepo);
+        for (const [key, value] of githubLoginConfig(homedir())) {
+          execFileSync("git", ["config", "--add", key, value], inRepo);
+        }
         execSync("git push -u origin main", { cwd: repoDir, stdio: "pipe" });
 
         const worktree = await createWorktreePrimitive({

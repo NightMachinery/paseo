@@ -1,12 +1,14 @@
 import { beforeEach, afterEach, describe, expect, test } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync, existsSync, realpathSync } from "fs";
-import { tmpdir } from "os";
+import { homedir, tmpdir } from "os";
 import path from "path";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 
 import {
   createDaemonTestContext,
   createTempGithubRepoName,
+  githubLoginConfig,
+  githubRepoUrl,
   type DaemonTestContext,
 } from "../test-utils/index.js";
 import {
@@ -90,10 +92,6 @@ function createPrivateRepo(repoName: string): void {
   });
 }
 
-function getGhToken(): string {
-  return execSync("gh auth token", { stdio: "pipe" }).toString().trim();
-}
-
 function deleteRepoBestEffort(fullName: string | null): void {
   if (!fullName) {
     return;
@@ -131,14 +129,11 @@ describe("daemon checkout ship loop", () => {
         repoFullName = `${owner}/${repoName}`;
         createPrivateRepo(repoName);
 
-        const token = encodeURIComponent(getGhToken());
-        execSync(
-          `git remote add origin https://x-access-token:${token}@github.com/${repoFullName}.git`,
-          {
-            cwd: repoDir,
-            stdio: "pipe",
-          },
-        );
+        const inRepo = { cwd: repoDir, stdio: "pipe" } as const;
+        execFileSync("git", ["remote", "add", "origin", githubRepoUrl(repoFullName)], inRepo);
+        for (const [key, value] of githubLoginConfig(homedir())) {
+          execFileSync("git", ["config", "--add", key, value], inRepo);
+        }
         execSync("git push -u origin main", { cwd: repoDir, stdio: "pipe" });
 
         const worktree = await createLegacyWorktreeForTest({
