@@ -5,6 +5,10 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 9 (2026-12-27, Paseo 0.19.2)
+
+- On phones, a new agent without messages has the button for switching workspaces too.
+
 ## Y 8 (2026-12-26, Paseo 0.19.2)
 
 - A host can limit [the modes it offers](docs/ypaseo-provider-modes.md) for a provider, and Codex has a mode "As configured" that leaves approvals and sandbox to its own settings.
