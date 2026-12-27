@@ -32,6 +32,10 @@ is for. Read it before changing anything on this branch.
 - If the change is generally useful, propose it upstream (Discussion first,
   per `CONTRIBUTING.md`) and link it in the ledger. A change upstream adopts is
   a change we stop carrying.
+- Remove a change's worktree as soon as its commits are merged into `ypaseo`,
+  or pushed to the branch of its upstream PR, once `git status` there is clean
+  and nothing runs in it. An open PR is no reason to keep it: the branch stays,
+  and `git worktree add` brings the checkout back.
 
 ## Merging upstream
 
