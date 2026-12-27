@@ -121,6 +121,7 @@ import { applyLegacyDaemonWorkspaceOwnership } from "@/workspace/legacy-daemon-w
 import type { WorkspaceFileOpenRequest } from "@/workspace/file-open";
 import { buildDraftAgentSetup, type ClientSlashCommand } from "@/client-slash-commands";
 import { useAgentWaitingOnUnavailableHost } from "@/ypaseo/offline-host"; // YPaseo fork: see YPASEO.md
+import { WorkspaceSwitcher } from "@/ypaseo/ws-switcher/workspace-switcher"; // YPaseo fork: see YPASEO.md
 
 interface ChatAgentStateShape {
   serverId: string | null;
@@ -1637,7 +1638,9 @@ const AgentStreamSection = memo(function AgentStreamSection({
     );
   }
   if (!agent) {
-    return null;
+    // YPaseo fork: see YPASEO.md ("Workspace switcher"). A new agent has no transcript to carry the
+    // button. Its import row is as tall as the tracks of a chat, so 0 keeps the button's height.
+    return draft ? <WorkspaceSwitcher bottomOffset={0} /> : null;
   }
   return (
     <AgentStreamView
