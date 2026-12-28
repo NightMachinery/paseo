@@ -433,6 +433,15 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   offline. Upstream PR #8329, waiting on a maintainer decision about retention
   (overlaps issue #9036); drop when merged. Upstream's version is ported to #8355's
   empty reasons (`no-audio`, `no-transcript`); the fork keeps the older three.
+- **A failed dictation stays in the message.** It leaves the mark `[voice KEY 0:12, failed]` where its
+  words would have gone, and under the text a pill with the reason, "Try again" (the words take the
+  mark's place) and a button to remove it. The mark is part of the draft, so it survives a restart;
+  it is edited as one piece, and sending asks before it leaves one out. The audio is the entry under
+  "Recent dictations". `packages/app/src/ypaseo/failed-dictation/`; upstream lines touched:
+  `hooks/use-dictation*.ts` (`onFailedRecording`), `dictation/recordings/keeper.ts` (`savedId`) and
+  `composer/input/input.tsx`. An empty result still shows in the recorder. Browser test
+  `ypaseo-failed-dictation.spec.ts`. Fork only; upstream not asked. Drop when upstream keeps a failed
+  dictation in the draft.
 - **No "Set up worktree scripts" callout.** `packages/app/src/ypaseo/` (`local-changes.ts`,
   `worktree-setup-callout-source.tsx`), imported by `packages/app/src/app/_layout.tsx`.
   Upstream Discussion #9197 (and issue #9192, which makes it recur); drop when

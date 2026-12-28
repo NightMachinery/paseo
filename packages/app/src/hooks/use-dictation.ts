@@ -10,6 +10,7 @@ import {
 import { pcm16PeakFromBase64 } from "@/dictation/pcm-level";
 import { getDictationRecordingStore, type DictationRecordingOutcome } from "@/dictation/recordings";
 import { DictationRecordingKeeper } from "@/dictation/recordings/keeper";
+import { pcmDurationMs } from "@/dictation/recordings/store";
 import { SilenceMonitor, systemSilenceClock } from "@/dictation/silence-monitor";
 import { useDictationAudioSource } from "@/hooks/use-dictation-audio-source";
 import { i18n } from "@/i18n/i18next";
@@ -32,6 +33,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     onPartialTranscript,
     onError,
     onPermanentFailure,
+    onFailedRecording,
     canStart,
     canConfirm,
     enableDuration = false,
@@ -80,6 +82,11 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
   useEffect(() => {
     onPermanentFailureRef.current = onPermanentFailure;
   }, [onPermanentFailure]);
+
+  const onFailedRecordingRef = useRef(onFailedRecording);
+  useEffect(() => {
+    onFailedRecordingRef.current = onFailedRecording;
+  }, [onFailedRecording]);
 
   const isRecordingRef = useRef(isRecording);
   useEffect(() => {
@@ -196,6 +203,20 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     setEmptyReason(null);
   }, []);
 
+  // YPaseo fork: see YPASEO.md. The composer keeps a failed recording as a mark in its text. One
+  // that could not be saved stays here, where it can still be retried.
+  const handOverFailedRecording = useCallback(async () => {
+    const durationMs = pcmDurationMs(senderRef.current?.getSegments() ?? []);
+    const id = await keeperRef.current?.savedId();
+    if (!id || !onFailedRecordingRef.current) return;
+    if (isRecordingRef.current || isProcessingRef.current) return;
+    setStatus("idle");
+    setDuration(0);
+    setError(null);
+    clearStreamingState();
+    onFailedRecordingRef.current({ id, durationMs });
+  }, [clearStreamingState]);
+
   const startNewStream = useCallback(async (reason: string) => {
     await senderRef.current?.restartStream(reason);
   }, []);
@@ -287,13 +308,14 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
         saveRecording();
         recordOutcome({ kind: "failed", error: normalized.message });
         onPermanentFailureRef.current?.(normalized, { requestId: failureId });
+        void handOverFailedRecording();
       } else {
         setStatus("idle");
       }
 
       reportError(normalized, "Failed to complete dictation");
     },
-    [recordOutcome, reportError, saveRecording, stopDurationTracking],
+    [handOverFailedRecording, recordOutcome, reportError, saveRecording, stopDurationTracking],
   );
 
   const audio = useDictationAudioSource({

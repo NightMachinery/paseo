@@ -76,9 +76,12 @@ export async function installSyntheticMicrophone(
 
 /**
  * Answers dictation stream requests in place of the daemon. Each finish is
- * answered with the next queued transcript; everything else reaches the daemon.
+ * answered with the next queued transcript or error; everything else reaches the daemon.
  */
-export async function installDictationTranscriptHarness(page: Page, transcripts: string[]) {
+export async function installDictationTranscriptHarness(
+  page: Page,
+  transcripts: (string | { error: string })[],
+) {
   const queue = [...transcripts];
   let resolveAudioChunk!: () => void;
   const audioChunk = new Promise<void>((resolve) => {
@@ -110,14 +113,20 @@ export async function installDictationTranscriptHarness(page: Page, transcripts:
         return;
       }
       if (type === "dictation_stream_finish" && dictationId) {
+        const next = queue.shift() ?? "";
         sendSessionMessage(ws, {
           type: "dictation_stream_finish_accepted",
           payload: { dictationId, timeoutMs: 5_000 },
         });
-        sendSessionMessage(ws, {
-          type: "dictation_stream_final",
-          payload: { dictationId, text: queue.shift() ?? "" },
-        });
+        sendSessionMessage(
+          ws,
+          typeof next === "string"
+            ? { type: "dictation_stream_final", payload: { dictationId, text: next } }
+            : {
+                type: "dictation_stream_error",
+                payload: { dictationId, error: next.error, retryable: false },
+              },
+        );
         return;
       }
 

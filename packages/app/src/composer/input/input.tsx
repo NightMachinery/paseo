@@ -101,6 +101,18 @@ import {
   type EditingTextInputProps,
 } from "@/components/ui/text-input";
 
+// YPaseo fork: see YPASEO.md (a failed dictation stays in the message).
+import { FailedDictationPills } from "@/ypaseo/failed-dictation/pills";
+import {
+  addFailedDictation,
+  hasFailedDictation,
+  keepMarksWhole,
+} from "@/ypaseo/failed-dictation/token";
+import {
+  sendWithoutFailedDictations,
+  useFailedDictationKeys,
+} from "@/ypaseo/failed-dictation/use-failed-dictations";
+
 const ComposerTextInput = withUnistyles(EditingTextInput, (theme) => ({
   placeholderTextColor: theme.colors.foregroundExtraMuted,
 }));
@@ -1450,12 +1462,18 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const [webTextArea, setWebTextArea] = useState<HTMLElement | null>(null);
     const appliedTextReplacementKeyRef = useRef(textReplacement.key);
     const webTextareaRef = useRef<HTMLElement | null>(null);
-    const updateLiveTextPresence = useCallback((text: string) => {
-      const nextHasLiveText = text.trim().length > 0;
-      if (hasLiveTextRef.current === nextHasLiveText) return;
-      hasLiveTextRef.current = nextHasLiveText;
-      setHasLiveText(nextHasLiveText);
-    }, []);
+    const { keys: failedDictations, follow: followFailedDictations } =
+      useFailedDictationKeys(value);
+    const updateLiveTextPresence = useCallback(
+      (text: string) => {
+        followFailedDictations(text);
+        const nextHasLiveText = text.trim().length > 0;
+        if (hasLiveTextRef.current === nextHasLiveText) return;
+        hasLiveTextRef.current = nextHasLiveText;
+        setHasLiveText(nextHasLiveText);
+      },
+      [followFailedDictations],
+    );
 
     // One editor stays mounted through every layout mode, so this ref only follows
     // the editor's own mount and unmount.
@@ -1522,6 +1540,9 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       };
     }, [editingSession]);
     const getLiveText = useCallback(() => valueRef.current, []);
+    const focusEditor = useCallback(() => {
+      if (hasFinePointer()) textInputRef.current?.focus();
+    }, []);
     const composerHeight = useComposerHeight({
       getText: getLiveText,
       textareaRef: webTextareaRef,
@@ -1664,7 +1685,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           replaceText,
           attachments,
           cwd,
-          autoSend,
+          // YPaseo fork: with a failed dictation in the text, the user sends it.
+          autoSend: autoSend && !hasFailedDictation(valueRef.current),
         });
       },
       [
@@ -1677,6 +1699,12 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         defaultSendBehavior,
         dictationWrap,
       ],
+    );
+
+    const handleFailedRecording = useCallback(
+      (recording: { id: string; durationMs: number }) =>
+        replaceText(addFailedDictation(valueRef.current, recording)),
+      [replaceText],
     );
 
     const handleDictationError = useCallback(
@@ -1733,6 +1761,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       client,
       onTranscript: handleDictationTranscript,
       onError: handleDictationError,
+      onFailedRecording: handleFailedRecording,
       canStart: canStartDictation,
       canConfirm: canConfirmDictation,
       enableDuration: true,
@@ -1872,21 +1901,28 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     }, [resetComposerHeight]);
 
     const handleSendMessage = useCallback(() => {
-      const liveValue = textInputRef.current?.getText() ?? valueRef.current;
-      if (!preserveHeightOnSubmit) {
-        updateLiveTextPresence("");
-      }
-      sendMessageImpl({
-        value: liveValue,
-        attachments,
-        hasExternalContent,
-        allowEmptySubmit,
-        cwd,
-        isAgentRunning,
-        onSubmit,
-        onMinimizeHeight: minimizeInputHeight,
-        preserveHeightOnSubmit,
-        exitFullscreen,
+      sendWithoutFailedDictations({
+        text: textInputRef.current?.getText() ?? valueRef.current,
+        hasMore: attachments.length > 0 || hasExternalContent || allowEmptySubmit,
+        send: (liveValue) => {
+          if (!preserveHeightOnSubmit) {
+            updateLiveTextPresence("");
+          }
+          sendMessageImpl({
+            value: liveValue,
+            attachments,
+            hasExternalContent,
+            allowEmptySubmit,
+            cwd,
+            isAgentRunning,
+            onSubmit,
+            onMinimizeHeight: minimizeInputHeight,
+            preserveHeightOnSubmit,
+            exitFullscreen,
+          });
+        },
+        keepEditing: focusEditor,
+        notify: toast.error,
       });
     }, [
       allowEmptySubmit,
@@ -1899,20 +1935,38 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       preserveHeightOnSubmit,
       updateLiveTextPresence,
       exitFullscreen,
+      focusEditor,
+      toast,
     ]);
 
     const handleQueueMessage = useCallback(
       () =>
-        queueMessageImpl({
-          value: textInputRef.current?.getText() ?? valueRef.current,
-          attachments,
-          cwd,
-          onQueue,
-          replaceText,
-          onMinimizeHeight: minimizeInputHeight,
-          exitFullscreen,
+        sendWithoutFailedDictations({
+          text: textInputRef.current?.getText() ?? valueRef.current,
+          hasMore: attachments.length > 0,
+          send: (liveValue) =>
+            queueMessageImpl({
+              value: liveValue,
+              attachments,
+              cwd,
+              onQueue,
+              replaceText,
+              onMinimizeHeight: minimizeInputHeight,
+              exitFullscreen,
+            }),
+          keepEditing: focusEditor,
+          notify: toast.error,
         }),
-      [attachments, cwd, onQueue, replaceText, minimizeInputHeight, exitFullscreen],
+      [
+        attachments,
+        cwd,
+        onQueue,
+        replaceText,
+        minimizeInputHeight,
+        exitFullscreen,
+        focusEditor,
+        toast,
+      ],
     );
 
     const handleDefaultSendAction = useCallback(() => {
@@ -1923,10 +1977,15 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         handleSendMessage,
         handleQueueMessage,
       });
-      if (hasFinePointer()) {
-        textInputRef.current?.focus();
-      }
-    }, [defaultSendBehavior, isAgentRunning, onQueue, handleQueueMessage, handleSendMessage]);
+      focusEditor();
+    }, [
+      defaultSendBehavior,
+      isAgentRunning,
+      onQueue,
+      handleQueueMessage,
+      handleSendMessage,
+      focusEditor,
+    ]);
 
     const handleAlternateSendAction = useCallback(() => {
       runAlternateSendAction({
@@ -2070,12 +2129,17 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
 
     const handleInputChange = useCallback(
       (nextValue: string) => {
+        const whole = keepMarksWhole(valueRef.current, nextValue);
+        if (whole) {
+          replaceText(whole.text, { start: whole.caret, end: whole.caret });
+          return;
+        }
         updateComposerHeightForText?.(valueRef.current, nextValue);
         valueRef.current = nextValue;
         updateLiveTextPresence(nextValue);
         onChangeText(nextValue);
       },
-      [onChangeText, updateComposerHeightForText, updateLiveTextPresence],
+      [onChangeText, replaceText, updateComposerHeightForText, updateLiveTextPresence],
     );
 
     const handleInputFocus = useCallback(() => {
@@ -2352,6 +2416,13 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
               {t(`message.dictation.${dictationStartError}`)}
             </Text>
           ) : null}
+          <FailedDictationPills
+            keys={failedDictations}
+            client={client}
+            wrap={dictationWrap}
+            getText={getLiveText}
+            replaceText={replaceText}
+          />
           <View style={isFullscreen ? styles.hiddenToolbar : buttonRowStyle}>
             {/* Toolbar left: attachment button + agent controls */}
             <View style={styles.leftButtonGroup}>
@@ -2406,6 +2477,11 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         mode.showVoice,
         showOverlay,
         dictationStartError,
+        failedDictations,
+        client,
+        dictationWrap,
+        getLiveText,
+        replaceText,
         handleVoicePress,
         isDictationStartEnabled,
         voiceButtonAccessibilityLabel,

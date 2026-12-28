@@ -17,6 +17,8 @@ export interface UseDictationOptions {
   onPartialTranscript?: (text: string, meta: { requestId: string }) => void;
   onError?: (error: Error) => void;
   onPermanentFailure?: (error: Error, context: { requestId: string }) => void;
+  /** YPaseo fork: see YPASEO.md. The failed recording is on this device, and its place is taken. */
+  onFailedRecording?: (recording: { id: string; durationMs: number }) => void;
   canStart?: () => boolean;
   canConfirm?: () => boolean;
   enableDuration?: boolean;

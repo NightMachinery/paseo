@@ -49,6 +49,12 @@ export class DictationRecordingKeeper {
     await this.deps.store.setOutcome(entry.id, outcome);
   }
 
+  /** YPaseo fork: see YPASEO.md. The entry's id once it is stored; null if it was not saved. */
+  async savedId(): Promise<string | null> {
+    const entry = this.current;
+    return entry && (await entry.saved) ? entry.id : null;
+  }
+
   /** Starts over for a new recording. */
   forget(): void {
     this.current = null;
