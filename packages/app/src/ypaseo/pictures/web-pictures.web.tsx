@@ -25,7 +25,8 @@ export function GatedPicture(props: ComponentProps<"img">) {
   const { src = "", alt } = props;
   const mayLoad = allowed === "any" || allowed.has(src) || /^(?:data|blob):/i.test(src);
   if (!mayLoad) return <span data-testid="refused-picture">{alt}</span>;
-  return <img {...props} alt={alt} />;
+  // The referrer would tell the picture's site where the reader has YPaseo open.
+  return <img {...props} alt={alt} referrerPolicy="no-referrer" />;
 }
 
 /** `children` is what stands there when an agent wrote such a link itself. */

@@ -1,4 +1,4 @@
-type ImageDecoder = (
+export type ImageDecoder = (
   uri: string,
   success: (width: number, height: number) => void,
   failure: (error: unknown) => void,

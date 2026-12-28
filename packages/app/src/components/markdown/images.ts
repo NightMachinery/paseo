@@ -1,4 +1,3 @@
-import { Image } from "react-native";
 import { isWeb } from "@/constants/platform";
 import { useMemo, useEffect, useId } from "react";
 import { useFetchQueries } from "@/data/query";
@@ -17,6 +16,7 @@ import { resolveMarkdownPreviewImageSource } from "./image-source";
 import { prepareMarkdownSource, type MarkdownDestinations } from "./source";
 import { decodeMarkdownImage, getMarkdownImageStatus } from "./image-decoding";
 // YPaseo fork: see YPASEO.md (pictures from the internet).
+import { measurePicture } from "@/ypaseo/pictures/measure-picture";
 import { useRemotePictures, useShownPictures } from "@/ypaseo/pictures/use-remote-pictures";
 
 const urls = createAssistantImageAcquisitionCache<{ uri: string; attachment: AttachmentMetadata }>({
@@ -138,7 +138,7 @@ export function useMarkdownSource(
       gcTime: 0,
       queryFn: () => {
         if (!uri) throw new Error("No image URL to decode");
-        return decodeMarkdownImage(uri, Image.getSize);
+        return decodeMarkdownImage(uri, measurePicture);
       },
     })),
   );

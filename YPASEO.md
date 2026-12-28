@@ -442,6 +442,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `composer/input/input.tsx`. An empty result still shows in the recorder. Browser test
   `ypaseo-failed-dictation.spec.ts`. Fork only; upstream not asked. Drop when upstream keeps a failed
   dictation in the draft.
+- **Text put into the box by the app grows it on Android.** Android measures a text input again only
+  when it is rendered with the new text, and a replacement (`replaceText`: a retried dictation,
+  for example) sends no change event, so the box kept its old height and hid the words. One added
+  render in `packages/app/src/components/ui/text-input/text-input.native.tsx`, tested in
+  `text-input.native.test.tsx`. Upstream has the same gap; not reported yet. Drop when fixed there.
 - **No "Set up worktree scripts" callout.** `packages/app/src/ypaseo/` (`local-changes.ts`,
   `worktree-setup-callout-source.tsx`), imported by `packages/app/src/app/_layout.tsx`.
   Upstream Discussion #9197 (and issue #9192, which makes it recur); drop when

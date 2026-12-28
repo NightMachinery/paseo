@@ -20,9 +20,14 @@ const PNG = Buffer.from(
 
 async function startPictureServer() {
   const asked: string[] = [];
+  const referrers: string[] = [];
   const server = createServer((request, response) => {
     const path = request.url ?? "";
-    asked.push(path);
+    // Another program may look at a port that has just opened. No planted address is "/", and a
+    // browser always says what it fetches for.
+    const isStranger = path === "/" && !request.headers["sec-fetch-dest"];
+    if (!isStranger) asked.push(path);
+    if (request.headers.referer) referrers.push(request.headers.referer);
     const isMissing = path.startsWith("/missing");
     response.writeHead(isMissing ? 404 : 200, {
       "content-type": "image/png",
@@ -34,6 +39,7 @@ async function startPictureServer() {
   const { port } = server.address() as AddressInfo;
   return {
     asked,
+    referrers,
     origin: `http://127.0.0.1:${port}`,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
@@ -113,6 +119,8 @@ test("a reply fetches nothing by itself, and a tap only what was tapped", async 
     await expect
       .poll(() => new Set(pictures.asked))
       .toEqual(new Set(["/in-link?d=secret", "/line?d=secret"]));
+    // Neither measuring nor drawing it says where YPaseo is open.
+    expect(pictures.referrers).toEqual([]);
 
     // The app forgets the taps when it starts again.
     await page.reload();

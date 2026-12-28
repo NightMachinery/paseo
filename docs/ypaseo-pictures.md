@@ -15,6 +15,7 @@ picture from the internet in text an agent wrote until the reader taps it.
 - **One tap loads that one address.** The app remembers it until it is closed. There is no "always
   from this host", because the next address there could carry something else.
 - A picture inside a link loads on a tap and does not open the link.
+- The picture's site is not told where YPaseo is open: no request carries a referrer.
 - If it does not load, the place says so, and another tap tries again.
 
 Files from the workspace or a host and pictures embedded in the text (`data:`) appear as before.

@@ -91,6 +91,9 @@ export const EditingTextInput = forwardRef<EditingTextInputHandle, EditingTextIn
         getText: () => textRef.current,
         replaceText: (nextText, selection) => {
           textRef.current = nextText;
+          // YPaseo fork: see YPASEO.md. No change event follows a replacement, so render here too, or
+          // Android keeps the height of the old text.
+          bumpTextRevision();
           if (inputRef.current?.replaceText) {
             inputRef.current.replaceText(nextText, selection);
             return;

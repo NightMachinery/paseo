@@ -130,6 +130,18 @@ describe("EditingTextInputNative", () => {
     expect(handleRef.current?.getText()).toBe("");
   });
 
+  // Android measures the input again only when this prop changes.
+  it("renders a replacement text, which the input is measured by", () => {
+    const handleRef = createRef<EditingTextInputHandle>();
+    act(() =>
+      root?.render(<EditingTextInput ref={handleRef} initialValue="one" onPasteImages={noop} />),
+    );
+    const input = container?.querySelector("input");
+    act(() => handleRef.current?.replaceText("one, two"));
+    expect(input?.defaultValue).toBe("one, two");
+    expect(container?.querySelector("input")).toBe(input);
+  });
+
   it("replaces the native input when resetting the editor", () => {
     const handleRef = createRef<EditingTextInputHandle>();
 

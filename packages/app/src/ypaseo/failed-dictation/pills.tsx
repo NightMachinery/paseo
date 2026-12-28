@@ -90,7 +90,7 @@ function Pill({
   return (
     <View style={styles.pill} testID="failed-dictation">
       <ThemedMicOff size={ICON_SIZE.sm} uniProps={failedIcon} />
-      <Text style={styles.words} numberOfLines={2} testID="failed-dictation-reason">
+      <Text style={styles.words} numberOfLines={4} testID="failed-dictation-reason">
         <Text style={styles.title}>{`Dictation${length} failed`}</Text>
         {why ? `  ${why}` : ""}
       </Text>
