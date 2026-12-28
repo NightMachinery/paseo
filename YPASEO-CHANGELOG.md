@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 14 (2026-12-29, Paseo 0.19.2)
+
+- On Android, the words of a dictation that worked on the second try show at once
+- In the browser version, a tapped picture no longer tells its site where YPaseo is open
+
 ## Y 13 (2026-12-28, Paseo 0.19.2)
 
 - A failed dictation stays in the message as a pill, to try again or remove
