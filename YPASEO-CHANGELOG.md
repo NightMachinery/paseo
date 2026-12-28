@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 12 (2026-12-28, Paseo 0.19.2)
+
+- Pictures from the internet in a chat load after a tap; Settings > Chat and panes has a switch per device
+- A previewed HTML file can no longer open an address by itself
+
 ## Y 11 (2026-12-28, Paseo 0.19.2)
 
 - Agents on a host the app cannot reach show as disconnected, instead of the last state it heard.
