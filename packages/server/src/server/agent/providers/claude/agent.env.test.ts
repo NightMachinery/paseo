@@ -29,6 +29,13 @@ function createQueryMock(events: unknown[]): Query {
   } as Query;
 }
 
+// YPaseo fork: see YPASEO.md
+async function readSubmittedContent(prompt: ClaudeQueryInput["prompt"]) {
+  if (typeof prompt === "string") throw new Error("expected SDK input stream");
+  const next = await prompt[Symbol.asyncIterator]().next();
+  return next.value?.message.content;
+}
+
 describe("Claude SDK env", () => {
   test.each(
     ["node", "bun", process.execPath].flatMap((command) =>
@@ -157,6 +164,143 @@ describe("Claude SDK env", () => {
       await session.close();
       expect(session.usageSession?.()).toBeNull();
     }
+  });
+
+  // YPaseo fork: see YPASEO.md
+  describe("noTools", () => {
+    const init = {
+      type: "system",
+      subtype: "init",
+      session_id: "persisted-no-tools",
+      model: "opus",
+      permissionMode: "default",
+      tools: ["StructuredOutput"],
+      mcp_servers: [],
+    };
+    const result = {
+      type: "result",
+      subtype: "success",
+      uuid: "answer",
+      result: "ignored",
+      structured_output: { text: "a@\u2060b\u2060" },
+      usage: { input_tokens: 1, output_tokens: 1 },
+      total_cost_usd: 0,
+    };
+    const config = {
+      provider: "claude",
+      cwd: process.cwd(),
+      noTools: true,
+      answerSchema: { type: "object" },
+      modeId: "bypassPermissions",
+      systemPrompt: "Only releases",
+      pluginAppendSystemPrompt: ["bad"],
+    };
+    test.each([
+      ["extra tool", [{ ...init, tools: ["Bash"] }]],
+      ["MCP", [{ ...init, mcp_servers: [{ name: "paseo" }] }]],
+      ["missing init", []],
+      [
+        "call after init",
+        [init, { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash" }] } }],
+      ],
+      [
+        "streamed call",
+        [
+          init,
+          {
+            type: "stream_event",
+            event: { content_block: { type: "server_tool_use", name: "web_search" } },
+          },
+        ],
+      ],
+    ] as const)("fails and interrupts on %s", async (_, events) => {
+      const query = createQueryMock([...events, result]);
+      const client = new ClaudeAgentClient({
+        logger: createTestLogger(),
+        queryFactory: () => query,
+        resolveBinary: async () => "/test/claude",
+      });
+      const session = await client.createSession(config);
+      try {
+        await expect(session.run("read @note")).rejects.toThrow(/noTools/);
+        expect(query.interrupt).toHaveBeenCalled();
+      } finally {
+        await session.close();
+      }
+    });
+    test("restores isolated options after a restart", async () => {
+      const launches: ClaudeQueryInput["options"][] = [];
+      const sent: Promise<unknown>[] = [];
+      const client = () =>
+        new ClaudeAgentClient({
+          logger: createTestLogger(),
+          resolveBinary: async () => "/test/claude",
+          queryFactory: ({ options, prompt }) => {
+            sent.push(readSubmittedContent(prompt));
+            launches.push(options);
+            return createQueryMock([init, result]);
+          },
+        });
+      const first = await client().createSession(config);
+      const answer = await first.run("/read @note");
+      expect(answer.finalText).toBe('{"text":"a@b\u2060"}');
+      const handle = first.describePersistence()!;
+      await first.close();
+      const resumed = await client().resumeSession(handle);
+      try {
+        await expect(resumed.setMode?.("bypassPermissions")).rejects.toThrow("default mode");
+        await resumed.run("again @note");
+        expect(launches).toHaveLength(2);
+        expect(launches[1].resume).toBe(init.session_id);
+        expect(await Promise.all(sent)).toEqual([
+          [{ type: "text", text: "Text: /read @\u2060note" }],
+          [{ type: "text", text: "again @\u2060note" }],
+        ]);
+        for (const options of launches) {
+          expect(options).toMatchObject({
+            tools: [],
+            strictMcpConfig: true,
+            skills: [],
+            plugins: [],
+            settingSources: [],
+            extraArgs: { "safe-mode": null },
+            permissionMode: "default",
+            settings: { autoMemoryEnabled: false, disableAllHooks: true },
+            outputFormat: { type: "json_schema", schema: config.answerSchema },
+            env: { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" },
+          });
+          expect(options.systemPrompt).toBe("Answer using only the supplied text.\nOnly releases");
+          for (const key of [
+            "mcpServers",
+            "agents",
+            "hooks",
+            "additionalDirectories",
+            "allowedTools",
+            "allowDangerouslySkipPermissions",
+          ])
+            expect(options).not.toHaveProperty(key);
+        }
+      } finally {
+        await resumed.close();
+      }
+    });
+    test.each([
+      "allowedTools",
+      "additionalDirectories",
+      "extraArgs",
+      "settings",
+      "sandbox",
+      "skills",
+      "agents",
+      "tools",
+      "mcpServers",
+      "plugins",
+    ])("refuses %s", async (key) => {
+      const client = new ClaudeAgentClient({ logger: createTestLogger() });
+      await expect(
+        client.createSession({ ...config, providerOptions: { [key]: [] } }),
+      ).rejects.toThrow(key);
+    });
   });
 
   test("resume uses current plugin instructions and excludes them from persistence", async () => {

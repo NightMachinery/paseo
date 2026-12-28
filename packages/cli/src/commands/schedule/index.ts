@@ -1,3 +1,4 @@
+import { addNoToolsFlags } from "../../ypaseo/no-tools.js"; // YPaseo fork: see YPASEO.md
 import { Command, Option } from "commander";
 import { withOutput } from "../../output/index.js";
 import { addJsonAndDaemonHostOptions } from "../../utils/command-options.js";
@@ -106,5 +107,10 @@ export function createScheduleCommand(): Command {
       .option("--no-expires-in", "Clear the expiration"),
   ).action(withOutput(runUpdateCommand));
 
+  // YPaseo fork: see YPASEO.md
+  for (const command of schedule.commands) {
+    if (command.name() === "create" || command.name() === "update")
+      addNoToolsFlags(command, command.name() === "update");
+  }
   return schedule;
 }

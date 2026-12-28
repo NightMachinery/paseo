@@ -463,6 +463,9 @@ function buildSerializableConfig(config: AgentSessionConfig): SerializableAgentC
       preapproved: config.toolPolicy.preapproved.map((grant) => ({ ...grant })),
     };
   }
+  // YPaseo fork: see YPASEO.md
+  if (config.noTools) serializable.noTools = true;
+  if (config.answerSchema) serializable.answerSchema = config.answerSchema;
   if (config.systemPrompt) {
     serializable.systemPrompt = config.systemPrompt;
   }

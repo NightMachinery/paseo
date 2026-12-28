@@ -1,3 +1,4 @@
+import { type NoToolsFlags, requireSupport } from "../../ypaseo/no-tools.js"; // YPaseo fork: see YPASEO.md
 import type { Command } from "commander";
 import type { ListResult } from "../../output/index.js";
 import {
@@ -13,7 +14,8 @@ import {
   type ScheduleCommandOptions,
 } from "./shared.js";
 
-export interface ScheduleUpdateOptions extends ScheduleCommandOptions {
+export interface ScheduleUpdateOptions extends ScheduleCommandOptions, NoToolsFlags {
+  // YPaseo fork: see YPASEO.md
   every?: string;
   cron?: string;
   timezone?: string;
@@ -35,6 +37,7 @@ export async function runUpdateCommand(
 ): Promise<ListResult<ScheduleInspectRow>> {
   const input = parseScheduleUpdateInput({
     id,
+    flags: options, // YPaseo fork: see YPASEO.md
     every: options.every,
     cron: options.cron,
     timezone: options.timezone,
@@ -52,6 +55,7 @@ export async function runUpdateCommand(
   });
   const { client } = await connectScheduleClient(options.daemonTarget);
   try {
+    requireSupport(client, input.newAgentConfig); // YPaseo fork: see YPASEO.md
     await requireNewAgentSchedule(client, id);
     const payload = await client.scheduleUpdate(input);
     if (payload.error || !payload.schedule) {

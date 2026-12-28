@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { parseStoredAgentRecord } from "./agent/agent-storage.js"; // YPaseo fork: see YPASEO.md
 import type { StoredAgentRecord } from "./agent/agent-storage.js";
 import {
   buildConfigOverrides,
@@ -27,6 +28,18 @@ function createRecord(overrides?: Partial<StoredAgentRecord>): StoredAgentRecord
 }
 
 describe("persistence hooks", () => {
+  // YPaseo fork: see YPASEO.md
+  test("noTools and the schema survive disk storage, changed modes and forked handles", () => {
+    const config = { noTools: true, model: "other", answerSchema: { type: "object" } };
+    for (const persistence of [null, { provider: "claude", sessionId: "forked" }]) {
+      const stored = parseStoredAgentRecord(
+        JSON.parse(JSON.stringify(createRecord({ config, persistence, lastModeId: "default" }))),
+      );
+      expect(buildConfigOverrides(stored)).toMatchObject(config);
+      expect(buildSessionConfig(stored)).toMatchObject(config);
+    }
+  });
+
   test("buildConfigOverrides prefers the last live mode over the creation-time mode", () => {
     const record = createRecord({
       lastModeId: "bypass",

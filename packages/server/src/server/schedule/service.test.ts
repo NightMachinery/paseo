@@ -348,6 +348,190 @@ describe("ScheduleService", () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
+  // YPaseo fork: see YPASEO.md
+  describe("noTools", () => {
+    const schema = {
+      type: "object",
+      properties: { email: { type: "string" } },
+      required: ["email"],
+      additionalProperties: false,
+    };
+    const command = (script: string) => ({ argv: [process.execPath, "-e", script] });
+    const before = command("process.stdout.write('release @note')");
+    const after = command("process.stdout.write(require('fs').readFileSync(0,'utf8'))");
+    function fixture(answer = '{"email":"a@b"}') {
+      const manager = new AgentManager({
+        logger: createTestLogger(),
+        clients: createTestAgentClients(),
+      });
+      vi.spyOn(manager, "assertNoToolsProvider").mockImplementation((provider) => {
+        if (provider !== "claude") throw new Error("Unsupported provider");
+      });
+      const run = vi
+        .spyOn(manager, "runAgent")
+        .mockResolvedValue({ sessionId: "test", timeline: [], finalText: answer });
+      vi.spyOn(manager, "waitForAgentEvent").mockResolvedValue({
+        status: "idle",
+        permission: null,
+        lastMessage: "stale answer",
+      });
+      const service = createScheduleService({
+        paseoHome: tempDir,
+        logger: createTestLogger(),
+        agentManager: manager,
+        agentStorage,
+        providerSnapshotManager: NO_UNATTENDED_SCHEDULE_POLICY,
+        archiveWorkspace: async () => {},
+        createAgent: async (input) => {
+          expect(input.config).toMatchObject({ noTools: true });
+          const snapshot = { id: "00000000-0000-0000-0000-000000000323" } as Awaited<
+            ReturnType<ScheduleServiceOptions["createAgent"]>
+          >["snapshot"];
+          return {
+            snapshot,
+            liveSnapshot: snapshot,
+            initialPromptStarted: false,
+            initialPromptError: null,
+          };
+        },
+      });
+      const create = (
+        fields: import("@getpaseo/protocol/schedule/types").NoToolsScheduleConfig & {
+          isolation?: "worktree";
+          provider?: string;
+        },
+      ) =>
+        service.create({
+          prompt: "/review @page",
+          cadence: { type: "every", everyMs: 60000 },
+          target: { type: "new-agent", config: { provider: "claude", cwd: tempDir, ...fields } },
+        });
+      return { service, create, run };
+    }
+    test("commands receive bounded data and the exact checked answer, legacy edits preserve all fields", async () => {
+      const { service, create, run } = fixture();
+      const fields = { noTools: true, before, after, answerSchema: schema };
+      const { id } = await create(fields);
+      expect(
+        (await service.update({ id, name: "watch", newAgentConfig: { archiveOnFinish: false } }))
+          .target,
+      ).toMatchObject({ config: fields });
+      const result = await service.runOnce(id);
+      expect(result.runs[0]).toMatchObject({
+        status: "succeeded",
+        output: '{"email":"a@b"}\n{"email":"a@b"}',
+      });
+      expect(run.mock.calls[0][1]).toMatch(
+        /^Text: \/review @page\n.*strangers.*\n([0-9a-f]{16})\nrelease @note\n\1$/,
+      );
+      const cleared = await service.update({
+        id,
+        newAgentConfig: { before: null, after: null, answerSchema: null, noTools: null },
+      });
+      expect(cleared.target).toEqual({
+        type: "new-agent",
+        config: { provider: "claude", cwd: tempDir, archiveOnFinish: false },
+      });
+      expect((await service.update({ id, newAgentConfig: fields })).target).toMatchObject({
+        config: fields,
+      });
+    });
+    test("invalid combinations never reach the provider", async () => {
+      const { create, service } = fixture();
+      for (const fields of [
+        { before },
+        { after },
+        { answerSchema: schema },
+        { noTools: true, after },
+        { noTools: true, isolation: "worktree" as const },
+        { noTools: true, provider: "codex" },
+        { noTools: true, before: { argv: [] } },
+        { noTools: true, answerSchema: { type: "bogus" } },
+      ]) {
+        await expect(create(fields)).rejects.toThrow();
+      }
+      const { id } = await create({ noTools: true, before, after, answerSchema: schema });
+      for (const patch of [
+        { noTools: false },
+        { answerSchema: null },
+        { isolation: "worktree" as const },
+        { provider: "codex" },
+      ]) {
+        await expect(service.update({ id, newAgentConfig: patch })).rejects.toThrow();
+      }
+      const existing = await service.create({
+        prompt: "p",
+        cadence: { type: "every", everyMs: 60000 },
+        target: { type: "agent", agentId: "00000000-0000-0000-0000-000000000323" },
+      });
+      await expect(
+        service.update({ id: existing.id, newAgentConfig: { noTools: true } }),
+      ).rejects.toThrow("new-agent");
+    });
+    test("MCP protects every input of a command schedule under the write lock", async () => {
+      const { create, service } = fixture();
+      const { id } = await create({ noTools: true, before, after, answerSchema: schema });
+      const help =
+        "Use `paseo schedule create` or `paseo schedule update` in a shell. If you have no shell access, ask the user or an agent that has it.";
+      for (const [field, input, systemPrompt] of [
+        ["prompt", { prompt: "changed" }],
+        ["model", { newAgentConfig: { model: "other" } }],
+        ["provider", { newAgentConfig: { provider: "other" } }],
+        ["folder", { newAgentConfig: { cwd: "elsewhere" } }],
+        ["noTools", { newAgentConfig: { noTools: null } }],
+        ["system prompt", {}, "changed"],
+        ["answerSchema", { newAgentConfig: { answerSchema: null } }],
+      ] as const) {
+        await expect(service.update({ id, ...input }, { systemPrompt })).rejects.toThrow(
+          "The " + field + " can't be changed with this tool on a schedule with commands. " + help,
+        );
+      }
+      expect(await service.update({ id, name: "new" }, {})).toMatchObject({ name: "new" });
+    });
+    test.each([
+      ["process.stderr.write('oops');process.exitCode=7", "exit 7): oops"],
+      ["setInterval(()=>{},1000)", "timeout"],
+      ["process.stdout.write('a'.repeat(524289))", "512 KiB"],
+      ["process.stdout.write(Buffer.from([255]))", "UTF-8"],
+    ])("before fails closed for %s", async (script, error) => {
+      const { create, service, run } = fixture();
+      const { id } = await create({
+        noTools: true,
+        before: { ...command(script), timeoutSeconds: 1 },
+      });
+      expect((await service.runOnce(id)).runs[0]).toMatchObject({
+        status: "failed",
+        error: expect.stringContaining(error),
+      });
+      expect(run).not.toHaveBeenCalled();
+    });
+    test("empty before skips the agent", async () => {
+      const { create, service, run } = fixture();
+      const { id } = await create({ noTools: true, before: command("console.log('  ')") });
+      expect((await service.runOnce(id)).runs[0]).toMatchObject({
+        status: "succeeded",
+        output: "Skipped: the command before the run printed nothing.",
+      });
+      expect(run).not.toHaveBeenCalled();
+    });
+    test.each([
+      ["{}", "answerSchema"],
+      ["not json", "JSON"],
+      ['{"email":"ok"}', "exit 8"],
+    ])("checks %s before after", async (answer, error) => {
+      const { create, service } = fixture(answer);
+      const { id } = await create({
+        noTools: true,
+        answerSchema: schema,
+        after: command("process.exitCode=8"),
+      });
+      expect((await service.runOnce(id)).runs[0]).toMatchObject({
+        status: "failed",
+        error: expect.stringContaining(error),
+      });
+    });
+  });
+
   test("ticks due schedules and records run history on disk", async () => {
     const service = createScheduleService({
       paseoHome: tempDir,

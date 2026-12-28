@@ -35,6 +35,9 @@ const SERIALIZABLE_CONFIG_SCHEMA = z
       .strict()
       .nullable()
       .optional(),
+    // YPaseo fork: see YPASEO.md
+    noTools: z.boolean().optional(),
+    answerSchema: z.record(z.string(), z.unknown()).optional(),
     systemPrompt: z.string().nullable().optional(),
     mcpServers: z.record(z.string(), z.any()).nullable().optional(),
   })
@@ -107,6 +110,9 @@ export type SerializableAgentConfig = Pick<
   | "thinkingOptionId"
   | "providerOptions"
   | "toolPolicy"
+  // YPaseo fork: see YPASEO.md
+  | "noTools"
+  | "answerSchema"
   | "systemPrompt"
   | "mcpServers"
 >;

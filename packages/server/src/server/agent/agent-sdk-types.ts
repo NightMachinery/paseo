@@ -145,6 +145,7 @@ export function filterSelectableAgentModels(
 }
 
 export interface ProviderSnapshotEntry {
+  supportsNoTools?: boolean; // YPaseo fork: see YPASEO.md
   provider: AgentProvider;
   status: ProviderStatus;
   enabled: boolean;
@@ -198,6 +199,7 @@ export interface AgentCapabilityFlags {
   supportsSessionListing?: boolean;
   supportsDynamicModes: boolean;
   supportsMcpServers: boolean;
+  supportsNoTools?: boolean; // YPaseo fork: see YPASEO.md
   /** When false, HTTP MCP servers (such as Paseo's loopback endpoint) are not supported even if stdio MCP works. */
   supportsHttpMcpServers?: boolean;
   supportsNativePaseoTools?: boolean;
@@ -750,6 +752,9 @@ export class RewindAppliedError extends Error {
 }
 
 export interface AgentSessionConfig {
+  // YPaseo fork: see YPASEO.md
+  noTools?: boolean;
+  answerSchema?: Record<string, unknown>;
   provider: AgentProvider;
   cwd: string;
   /**

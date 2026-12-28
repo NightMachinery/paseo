@@ -1201,6 +1201,7 @@ export class ProviderSnapshotManager {
           iconSvg: definition.iconSvg,
           docsUrl: definition.docsUrl,
           defaultModeId: definition.defaultModeId ?? null,
+          ...(definition.supportsNoTools ? { supportsNoTools: true } : {}), // YPaseo fork: see YPASEO.md
           ...(definition.supportsLaunchWrap ? { launchWrap: true } : {}),
         }),
       });

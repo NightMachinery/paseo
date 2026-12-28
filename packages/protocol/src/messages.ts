@@ -522,6 +522,7 @@ const AgentModelDefinitionSchema = z.object({
 }) satisfies z.ZodType<AgentModelDefinition>;
 
 export const ProviderSnapshotEntrySchema = z.object({
+  supportsNoTools: z.boolean().optional(), // YPaseo fork: see YPASEO.md
   provider: AgentProviderSchema,
   status: ProviderStatusSchema,
   enabled: z.boolean().optional().default(true),
@@ -569,6 +570,7 @@ const AgentCapabilityFlagsSchema: z.ZodType<AgentCapabilityFlags> = z
     supportsSessionListing: z.boolean().optional(),
     supportsDynamicModes: z.boolean(),
     supportsMcpServers: z.boolean(),
+    supportsNoTools: z.boolean().optional(), // YPaseo fork: see YPASEO.md
     supportsReasoningStream: z.boolean(),
     supportsToolInvocations: z.boolean(),
     // COMPAT(rewind): added in v0.1.X, drop when floor >= v0.1.X.
@@ -636,6 +638,9 @@ const ToolPolicySchema = z.object({
 });
 
 const AgentSessionConfigSchema = z.object({
+  // YPaseo fork: see YPASEO.md
+  noTools: z.boolean().optional(),
+  answerSchema: z.record(z.string(), z.unknown()).optional(),
   provider: AgentProviderSchema,
   cwd: z.string(),
   modeId: z.string().optional(),
@@ -4778,6 +4783,7 @@ export const ServerInfoStatusPayloadSchema = z
         // COMPAT(audioAttachments): added in v0.21.3, remove gate after 2027-07-01.
         // Older hosts drop `role: "audio"` attachments, so the app offers audio only here.
         audioAttachments: z.boolean().optional(),
+        noToolsSchedules: z.boolean().optional(), // YPaseo fork: see YPASEO.md
       })
       .optional(),
   })

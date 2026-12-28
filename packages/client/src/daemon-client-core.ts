@@ -1,3 +1,7 @@
+import type {
+  NoToolsScheduleConfig,
+  UpdateScheduleNewAgentConfig,
+} from "@getpaseo/protocol/schedule/types"; // YPaseo fork: see YPASEO.md
 import {
   DiffStreamRouter,
   DiffSubscriptionError,
@@ -1042,7 +1046,8 @@ export interface CreateScheduleOptions {
       }
     | {
         type: "new-agent";
-        config: {
+        config: NoToolsScheduleConfig & {
+          // YPaseo fork: see YPASEO.md
           provider: AgentProvider;
           cwd: string;
           modeId?: string;
@@ -1065,15 +1070,8 @@ export interface InspectScheduleOptions {
   id: string;
   requestId?: string;
 }
-export interface UpdateScheduleNewAgentConfig {
-  provider?: string;
-  model?: string | null;
-  modeId?: string | null;
-  thinkingOptionId?: string | null;
-  archiveOnFinish?: boolean;
-  isolation?: "local" | "worktree";
-  cwd?: string;
-}
+export type { UpdateScheduleNewAgentConfig }; // YPaseo fork: see YPASEO.md
+
 export interface UpdateScheduleOptions {
   id: string;
   name?: string | null;

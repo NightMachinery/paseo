@@ -17,6 +17,22 @@ export const ScheduleCadenceSchema = z.discriminatedUnion("type", [
 ]);
 export type ScheduleCadence = z.infer<typeof ScheduleCadenceSchema>;
 
+// YPaseo fork: see YPASEO.md
+export const ScheduleCommandSchema = z.object({
+  argv: z.array(z.string()).min(1),
+  timeoutSeconds: z.number().int().positive().max(2147483).optional(),
+});
+export type ScheduleCommand = z.infer<typeof ScheduleCommandSchema>;
+export const NoToolsScheduleFields = {
+  noTools: z.boolean().optional(),
+  before: ScheduleCommandSchema.optional(),
+  after: ScheduleCommandSchema.optional(),
+  answerSchema: z.record(z.string(), z.unknown()).optional(),
+};
+export type NoToolsScheduleConfig = {
+  [K in keyof typeof NoToolsScheduleFields]?: z.infer<(typeof NoToolsScheduleFields)[K]>;
+};
+
 export const ScheduleTargetSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("agent"),
@@ -25,6 +41,7 @@ export const ScheduleTargetSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("new-agent"),
     config: z.object({
+      ...NoToolsScheduleFields, // YPaseo fork: see YPASEO.md
       provider: AgentProviderSchema,
       cwd: z.string().trim().min(1),
       modeId: z.string().trim().min(1).optional(),
@@ -101,6 +118,11 @@ export interface CreateScheduleInput {
 }
 
 export interface UpdateScheduleNewAgentConfig {
+  // YPaseo fork: see YPASEO.md
+  noTools?: boolean | null;
+  before?: ScheduleCommand | null;
+  after?: ScheduleCommand | null;
+  answerSchema?: Record<string, unknown> | null;
   provider?: string;
   model?: string | null;
   modeId?: string | null;

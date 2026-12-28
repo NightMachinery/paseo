@@ -75,6 +75,7 @@ export function buildConfigOverrides(record: StoredAgentRecord): Partial<AgentSe
     thinkingOptionId: record.config?.thinkingOptionId ?? undefined,
     providerOptions: record.config?.providerOptions ?? undefined,
     toolPolicy: record.config?.toolPolicy ?? undefined,
+    ...(record.config?.noTools ? { noTools: true, answerSchema: record.config?.answerSchema } : {}), // YPaseo fork: see YPASEO.md
     systemPrompt: record.config?.systemPrompt ?? undefined,
     mcpServers: record.config?.mcpServers ?? undefined,
   });
@@ -96,6 +97,7 @@ export function buildSessionConfig(
     thinkingOptionId: overrides.thinkingOptionId,
     providerOptions: overrides.providerOptions,
     toolPolicy: overrides.toolPolicy,
+    ...(overrides.noTools ? { noTools: true, answerSchema: overrides.answerSchema } : {}), // YPaseo fork: see YPASEO.md
     systemPrompt: overrides.systemPrompt,
     mcpServers: overrides.mcpServers,
   });

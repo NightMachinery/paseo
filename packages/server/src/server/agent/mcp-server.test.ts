@@ -6966,6 +6966,43 @@ describe("update_workspace MCP tool", () => {
 describe("create_schedule MCP tool", () => {
   const logger = createTestLogger();
 
+  // YPaseo fork: see YPASEO.md
+  it("noTools MCP rejects both commands with the shell instructions in both descriptions", async () => {
+    const { agentManager, agentStorage } = createTestDeps();
+    const createOrReplace = vi.fn(async (input: CreateScheduleInput) =>
+      createStoredSchedule(input),
+    );
+    const server = await createAgentMcpServer({
+      agentManager,
+      agentStorage,
+      providerSnapshotManager: createOpenCodeManager().manager,
+      scheduleService: { createOrReplace } as unknown as ScheduleService,
+      logger,
+    });
+    const expected =
+      "The commands before and after a run can't be set with this tool. Use `paseo schedule create` or `paseo schedule update` in a shell. If you have no shell access, ask the user or an agent that has it.";
+    const args = {
+      prompt: "p",
+      cron: "0 9 * * *",
+      provider: "claude",
+      noTools: true,
+      answerSchema: { type: "object" },
+    };
+    for (const name of ["create_schedule", "update_schedule"]) {
+      const tool = registeredTool(server, name);
+      expect(tool).toMatchObject({ description: expect.stringContaining(expected) });
+      for (const field of ["before", "after"]) {
+        await expect(
+          invokeToolWithParsedInput(tool, { ...args, id: "test", [field]: { argv: ["printf"] } }),
+        ).rejects.toThrow(expected);
+      }
+    }
+    await invokeToolWithParsedInput(registeredTool(server, "create_schedule"), args);
+    expect(createOrReplace.mock.calls[0][0].target).toMatchObject({
+      config: { noTools: true, answerSchema: args.answerSchema },
+    });
+  });
+
   it("requires provider for schedules", async () => {
     const { agentManager, agentStorage } = createTestDeps();
     const createOrReplace = vi.fn(async (input: CreateScheduleInput) =>
@@ -7353,7 +7390,7 @@ describe("update_schedule MCP tool", () => {
     stored = makeStoredSchedule(),
   ): ScheduleService {
     return {
-      update,
+      update: (input: UpdateScheduleInput) => update(input), // YPaseo fork: see YPASEO.md
       inspect: vi.fn(async () => stored),
     } as unknown as ScheduleService;
   }

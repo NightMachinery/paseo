@@ -1,3 +1,10 @@
+import {
+  patchNoTools,
+  checkSchedule,
+  preparePrompt,
+  finishAnswer,
+  protectCommands,
+} from "../../ypaseo/no-tools/schedule.js"; // YPaseo fork: see YPASEO.md
 import { formatSystemNotificationPrompt } from "../agent/agent-messages/index.js";
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
@@ -143,6 +150,7 @@ function applyNewAgentConfig(
   if (patch.isolation !== undefined) {
     config.isolation = patch.isolation;
   }
+  patchNoTools(config, patch); // YPaseo fork: see YPASEO.md
   return { ...target, config };
 }
 
@@ -292,6 +300,7 @@ type ScheduleAgentManager = Pick<
     AgentManager,
     | "createAgentFromRecord"
     | "getRegisteredProviderIds"
+    | "assertNoToolsProvider" // YPaseo fork: see YPASEO.md
     | "resumeAgentFromPersistence"
     | "runAgent"
     | "waitForAgentEvent"
@@ -342,6 +351,7 @@ export class ScheduleService {
   ) => Promise<ScheduleExecutionResult>;
   private readonly runningScheduleIds = new Set<string>();
   private readonly heartbeatStops = new Map<string, () => Promise<void>>();
+  private commands = new AbortController(); // YPaseo fork: see YPASEO.md
   private recovering = false;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -363,6 +373,7 @@ export class ScheduleService {
   }
 
   async start(): Promise<void> {
+    if (this.commands.signal.aborted) this.commands = new AbortController(); // YPaseo fork: see YPASEO.md
     if (this.tickTimer) {
       return;
     }
@@ -386,6 +397,7 @@ export class ScheduleService {
   }
 
   async stop(): Promise<void> {
+    this.commands.abort(); // YPaseo fork: see YPASEO.md
     if (this.tickTimer) {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
@@ -395,6 +407,7 @@ export class ScheduleService {
   async create(input: CreateScheduleInput): Promise<StoredSchedule> {
     const prompt = normalizePrompt(input.prompt);
     validateScheduleCadence(input.cadence);
+    checkSchedule(input.target, this.agentManager); // YPaseo fork: see YPASEO.md
     return this.createScheduleRecord(input, {
       name: trimOptionalName(input.name),
       prompt,
@@ -440,6 +453,7 @@ export class ScheduleService {
     const name = trimOptionalName(input.name);
     const prompt = normalizePrompt(input.prompt);
     validateScheduleCadence(input.cadence);
+    checkSchedule(input.target, this.agentManager); // YPaseo fork: see YPASEO.md
     if (name === null) {
       return this.createScheduleRecord(input, { name, prompt, target: input.target });
     }
@@ -450,6 +464,7 @@ export class ScheduleService {
         return this.buildScheduleRecord(input, { name, prompt, target: inputTarget });
       },
       update: async (current) => {
+        protectCommands(current, prompt, inputTarget); // YPaseo fork: see YPASEO.md
         const now = this.now();
         const cadence = mergeScheduleCadenceTimezone(current.cadence, input.cadence);
         const runOnCreate = input.runOnCreate ?? cadence.type === "every";
@@ -532,7 +547,11 @@ export class ScheduleService {
     return requireSchedule(await this.store.update(id, update), id);
   }
 
-  async update(input: UpdateScheduleInput): Promise<StoredSchedule> {
+  async update(
+    input: UpdateScheduleInput,
+    mcp?: { systemPrompt?: unknown },
+  ): Promise<StoredSchedule> {
+    // YPaseo fork: see YPASEO.md
     const next = await this.store.update(input.id, async (schedule) => {
       const now = this.now();
       let updated: StoredSchedule = schedule;
@@ -572,6 +591,9 @@ export class ScheduleService {
         updated = { ...updated, expiresAt: input.expiresAt };
       }
 
+      // YPaseo fork: see YPASEO.md
+      if (mcp) protectCommands(schedule, updated.prompt, updated.target, mcp.systemPrompt);
+      checkSchedule(updated.target, this.agentManager);
       return { ...updated, updatedAt: now.toISOString() };
     });
     return requireSchedule(next, input.id);
@@ -1163,11 +1185,27 @@ export class ScheduleService {
       };
     }
 
+    return this.executeNewAgent(schedule, runId); // YPaseo fork: see YPASEO.md
+  }
+
+  // YPaseo fork: see YPASEO.md
+  private async executeNewAgent(
+    schedule: StoredSchedule,
+    runId: string,
+  ): Promise<ScheduleExecutionResult> {
     const config = schedule.target.type === "new-agent" ? schedule.target.config : null;
     if (!config) {
       throw new Error(`Schedule ${schedule.id} target changed during execution`);
     }
+    checkSchedule(schedule.target, this.agentManager); // YPaseo fork: see YPASEO.md
     await this.assertNewAgentCwdDirectory(config.cwd);
+    // YPaseo fork: see YPASEO.md
+    const signal = this.commands.signal;
+    const prompt = config.noTools
+      ? await preparePrompt(config, schedule.prompt, signal)
+      : schedule.prompt;
+    if (prompt === null)
+      return { agentId: null, output: "Skipped: the command before the run printed nothing." };
     let workspace: PersistedWorkspaceRecord | null = null;
     let agentId: string | null = null;
     try {
@@ -1207,7 +1245,7 @@ export class ScheduleService {
       if (created.initialPromptError) {
         throw created.initialPromptError;
       }
-      const result = await this.agentManager.runAgent(agent.id, schedule.prompt);
+      const result = await this.agentManager.runAgent(agent.id, prompt); // YPaseo fork: see YPASEO.md
       const waitResult = await this.agentManager.waitForAgentEvent(agent.id, {
         waitForActive: true,
       });
@@ -1220,6 +1258,8 @@ export class ScheduleService {
       if (waitResult.status === "error") {
         throw new Error(waitResult.lastMessage ?? `Scheduled agent ${agent.id} failed`);
       }
+      if (config.noTools)
+        return { agentId, output: await finishAnswer(config, result.finalText, signal) }; // YPaseo fork: see YPASEO.md
       const timelineText = curateAgentActivity(result.timeline);
       return {
         agentId: agent.id,
@@ -1293,6 +1333,7 @@ function buildScheduleAgentConfig(
     title: config.title,
     // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01.
     providerOptions: foldFeatureValues(config).providerOptions,
+    ...(config.noTools ? { noTools: true, answerSchema: config.answerSchema } : {}), // YPaseo fork: see YPASEO.md
     systemPrompt: config.systemPrompt,
     mcpServers: config.mcpServers as AgentSessionConfig["mcpServers"],
   };

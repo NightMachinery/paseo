@@ -69,6 +69,7 @@ export type { AgentProviderDefinition };
 export { AGENT_PROVIDER_DEFINITIONS, getAgentProviderDefinition };
 
 export interface ProviderDefinition extends AgentProviderDefinition {
+  supportsNoTools?: boolean; // YPaseo fork: see YPASEO.md
   /** Effective inputs after overrides and inheritance; plugin registrations are owned separately. */
   configuration: Omit<ResolvedProvider, "createBaseClient" | "contract"> | null;
   iconSvg?: string;
@@ -785,6 +786,7 @@ function createRegistryEntry(
     catalogRefresh:
       resolved.definition.catalogRefresh ?? modelClient.catalogRefresh ?? "background",
     configuration,
+    supportsNoTools: modelClient.capabilities?.supportsNoTools === true, // YPaseo fork: see YPASEO.md
     enabled: resolved.enabled,
     derivedFromProviderId: resolved.derivedFromProviderId,
     supportsExactMcpPreapproval: resolved.contract.supportsExactMcpPreapproval,
@@ -942,12 +944,15 @@ function addDerivedProviders(
         providerOptions: configuredProviderOptions(override),
         createBaseClient: (logger) => {
           const acpOptions = {
+            supportsNoTools:
+              override.options?.noTools === true && override.options.supportsMcpServers === false, // YPaseo fork: see YPASEO.md
             logger,
             command,
             env: override.env,
             providerId,
             label: override.label ?? providerId,
           };
+          if (acpOptions.supportsNoTools) return new GenericACPAgentClient(acpOptions); // YPaseo fork: see YPASEO.md
           if (providerId === "cursor") {
             return new CursorACPAgentClient(acpOptions);
           }

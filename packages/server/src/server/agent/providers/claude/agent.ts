@@ -1,3 +1,11 @@
+import {
+  assertClaudeOptions,
+  noToolsOptions,
+  guardPrompt,
+  restoreAnswer,
+  scratchDirectory,
+  claudeMessageGuard,
+} from "../../../../ypaseo/no-tools/claude.js"; // YPaseo fork: see YPASEO.md
 import { resolveClaudeNativeTranscript } from "../../native-transcript-source.js";
 import type { NativeTranscriptAgent } from "../../agent-sdk-types.js";
 import { setImmediate } from "node:timers/promises";
@@ -411,6 +419,7 @@ const CLAUDE_CAPABILITIES: AgentCapabilityFlags = {
   supportsSessionListing: true,
   supportsDynamicModes: true,
   supportsMcpServers: true,
+  supportsNoTools: true, // YPaseo fork: see YPASEO.md
   supportsReasoningStream: true,
   supportsToolInvocations: true,
   supportsRewindConversation: true,
@@ -1135,6 +1144,11 @@ function coerceSessionMetadata(metadata: AgentMetadata | undefined): Partial<Age
   const providerOptions = ClaudeProviderOptionsSchema.safeParse(metadata.providerOptions);
   if (providerOptions.success) {
     result.providerOptions = providerOptions.data;
+  }
+  // YPaseo fork: see YPASEO.md
+  if (metadata.noTools === true) {
+    result.noTools = true;
+    if (isMetadata(metadata.answerSchema)) result.answerSchema = metadata.answerSchema;
   }
   if (typeof metadata.systemPrompt === "string") {
     result.systemPrompt = metadata.systemPrompt;
@@ -1866,6 +1880,8 @@ export class ClaudeAgentClient implements AgentClient {
     options?: AgentCreateSessionOptions,
   ): Promise<AgentSession> {
     const claudeConfig = this.assertConfig(config);
+    if (config.noTools)
+      claudeConfig.cwd = await scratchDirectory(launchContext?.agentId ?? config.cwd); // YPaseo fork: see YPASEO.md
     return new ClaudeAgentSession(claudeConfig, {
       defaults: this.defaults,
       runtimeSettings: this.runtimeSettings,
@@ -1888,7 +1904,11 @@ export class ClaudeAgentClient implements AgentClient {
     launchContext?: AgentLaunchContext,
   ): Promise<AgentSession> {
     const metadata = coerceSessionMetadata(handle.metadata);
-    const merged: Partial<AgentSessionConfig> = { ...metadata, ...overrides };
+    const merged: Partial<AgentSessionConfig> = {
+      ...metadata,
+      ...overrides,
+      ...(metadata.noTools ? { noTools: true, answerSchema: metadata.answerSchema } : {}),
+    }; // YPaseo fork: see YPASEO.md
     if (!merged.cwd) {
       throw new Error("Claude resume requires the original working directory in metadata");
     }
@@ -1898,6 +1918,10 @@ export class ClaudeAgentClient implements AgentClient {
       cwd: merged.cwd,
     };
     const claudeConfig = this.assertConfig(mergedConfig);
+    if (mergedConfig.noTools)
+      claudeConfig.cwd = launchContext?.agentId
+        ? await scratchDirectory(launchContext.agentId)
+        : (metadata.cwd ?? (await scratchDirectory(mergedConfig.cwd))); // YPaseo fork: see YPASEO.md
     const session = new ClaudeAgentSession(claudeConfig, {
       defaults: this.defaults,
       runtimeSettings: this.runtimeSettings,
@@ -2170,6 +2194,18 @@ export class ClaudeAgentClient implements AgentClient {
   private assertConfig(config: AgentSessionConfig): ClaudeAgentConfig {
     if (config.provider !== "claude") {
       throw new Error(`ClaudeAgentClient received config for provider '${config.provider}'`);
+    }
+    // YPaseo fork: see YPASEO.md
+    if (config.noTools) {
+      assertClaudeOptions(config.providerOptions);
+      const command = this.runtimeSettings?.command;
+      if (
+        command &&
+        ((command.mode === "append" && command.args?.length) ||
+          (command.mode === "replace" && command.argv.length > 1))
+      )
+        throw new Error("Claude noTools refuses extra command arguments");
+      config = { ...config, modeId: "default" };
     }
     const model = config.model?.trim();
     const providerOptions =
@@ -3155,6 +3191,8 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   async setMode(modeId: string): Promise<void> {
+    if (this.config.noTools && modeId !== "default")
+      throw new Error("Claude noTools requires default mode"); // YPaseo fork: see YPASEO.md
     // Validate mode
     if (!VALID_CLAUDE_MODES.has(modeId)) {
       const validModesList = Array.from(VALID_CLAUDE_MODES).join(", ");
@@ -3334,6 +3372,7 @@ class ClaudeAgentSession implements AgentSession {
     }
     const fastModeChanged =
       (providerOptions.fast_mode === true) !== (this.config.providerOptions.fast_mode === true);
+    if (this.config.noTools) assertClaudeOptions(providerOptions); // YPaseo fork: see YPASEO.md
     const ultracodeChanged = providerOptions.ultracode !== this.config.providerOptions.ultracode;
     if (ultracodeChanged) this.assertUltracodeChangeSupported(providerOptions.ultracode);
     if (fastModeChanged || ultracodeChanged) {
@@ -4166,7 +4205,9 @@ class ClaudeAgentSession implements AgentSession {
     this.queryStarting = true;
     let query: Query;
     try {
-      const options = await this.buildOptions(launchMode);
+      const options = this.config.noTools
+        ? await this.buildNoToolsOptions()
+        : await this.buildOptions(launchMode); // YPaseo fork: see YPASEO.md
       // Closure can finish while launch options are being prepared.
       if (this.closed) throw new Error("Claude session is closed");
       this.logger.debug({ options: summarizeClaudeOptionsForLog(options) }, "claude query");
@@ -4179,6 +4220,7 @@ class ClaudeAgentSession implements AgentSession {
       query = claudeQuery(
         { prompt: input.iterable, options },
         {
+          noTools: this.config.noTools, // YPaseo fork: see YPASEO.md
           runtimeSettings: this.runtimeSettings,
           launchEnv: this.launchEnv,
           wrap: this.wrap,
@@ -4323,6 +4365,21 @@ class ClaudeAgentSession implements AgentSession {
         // an autonomous turn (see consumeSessionStateChange).
         { CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
       ],
+    });
+  }
+
+  // YPaseo fork: see YPASEO.md
+  private async buildNoToolsOptions(): Promise<ClaudeOptions> {
+    this.lastOptionsModel = this.config.model ?? null;
+    const binding: Pick<ClaudeOptions, "sessionId" | "resume"> = {};
+    if (this.pendingFreshSessionId) binding.sessionId = this.pendingFreshSessionId;
+    else if (this.claudeSessionId) binding.resume = this.claudeSessionId;
+    return noToolsOptions(this.config, {
+      ...binding,
+      ...this.resolveThinkingConfig(),
+      pathToClaudeCodeExecutable: await this.resolveBinary(),
+      env: this.harnessEnvironment,
+      persistSession: this.persistSession,
     });
   }
 
@@ -4539,6 +4596,9 @@ class ClaudeAgentSession implements AgentSession {
       content.push(slashCommand);
     }
 
+    // YPaseo fork: see YPASEO.md. This includes steers and subsequent turns.
+    if (this.config.noTools)
+      for (const block of content) if (block.type === "text") block.text = guardPrompt(block.text);
     const messageId = randomUUID();
     this.rememberUserMessageId(messageId);
 
@@ -4950,10 +5010,21 @@ class ClaudeAgentSession implements AgentSession {
         "provider.claude.raw_event",
       );
     };
+    const checkMessage = this.config.noTools ? claudeMessageGuard() : undefined; // YPaseo fork: see YPASEO.md
     const handlePumpedMessage = async (message: SDKMessage): Promise<boolean> => {
       if (!this.ownsQuery(activeQuery)) return true;
       this.processingSdkMessages++;
       try {
+        // YPaseo fork: see YPASEO.md
+        if (checkMessage) {
+          try {
+            checkMessage(message);
+          } catch (error) {
+            void activeQuery.interrupt().catch(() => {});
+            activeQuery.close();
+            throw error;
+          }
+        }
         const backgroundWork = this.runtimeSafety.observe(message);
         if (message.type === "system" && message.subtype === "task_notification")
           this.backgroundStops.get(message.task_id)?.(message.status);
@@ -5447,7 +5518,7 @@ class ClaudeAgentSession implements AgentSession {
         break;
       case "assistant": {
         const timelineItems = await this.mapBlocksToTimeline(message.message.content, {
-          suppressAssistantText: options?.suppressAssistantText ?? false,
+          suppressAssistantText: Boolean(this.config.noTools || options?.suppressAssistantText), // YPaseo fork: see YPASEO.md
           suppressReasoning: options?.suppressReasoning ?? false,
         });
         for (const item of timelineItems) {
@@ -5858,6 +5929,26 @@ class ClaudeAgentSession implements AgentSession {
     }
   }
 
+  // YPaseo fork: see YPASEO.md
+  private appendNoToolsAnswer(
+    message: Extract<SDKMessage, { type: "result"; subtype: "success" }>,
+    events: AgentStreamEvent[],
+  ): boolean {
+    const text = this.config.answerSchema
+      ? JSON.stringify(message.structured_output)
+      : message.result;
+    if (typeof text !== "string") {
+      events.push(this.buildTurnFailedEvent("Missing Claude noTools answer"));
+      return false;
+    }
+    events.push({
+      type: "timeline",
+      provider: "claude",
+      item: { type: "assistant_message", text: restoreAnswer(text), messageId: message.uuid },
+    });
+    return true;
+  }
+
   private appendTurnOutcomeEvents(
     message: Extract<SDKMessage, { type: "result" }>,
     turnMetrics: AgentMetric[],
@@ -5883,6 +5974,12 @@ class ClaudeAgentSession implements AgentSession {
     this.releaseWithheldErrorReply(events);
     if (message.subtype === "success") {
       events.push(...this.sidechainTracker.finishAll("completed"));
+      // YPaseo fork: see YPASEO.md. Use the SDK's terminal answer, never a partial reply.
+      if (this.config.noTools) {
+        if (!this.appendNoToolsAnswer(message, events)) return;
+        events.push({ type: "turn_completed", provider: "claude", usage, metrics: turnMetrics });
+        return;
+      }
       // Built-in slash commands (e.g. /voice, /usage, "Unknown command: …")
       // run client-side in the Claude CLI with no model turn — output_tokens
       // is 0 and the user-visible text is carried in `result`. Surface it only

@@ -126,6 +126,7 @@ export function normalizeAgentModelCatalog(models: AgentModelDefinition[]): Agen
 }
 
 export interface ProviderSnapshotEntry {
+  supportsNoTools?: boolean; // YPaseo fork: see YPASEO.md
   provider: AgentProvider;
   status: ProviderStatus;
   enabled: boolean;
@@ -192,6 +193,7 @@ export interface AgentCapabilityFlags {
   supportsSessionListing?: boolean;
   supportsDynamicModes: boolean;
   supportsMcpServers: boolean;
+  supportsNoTools?: boolean; // YPaseo fork: see YPASEO.md
   supportsReasoningStream: boolean;
   supportsToolInvocations: boolean;
   supportsRewindConversation?: boolean;
@@ -600,6 +602,9 @@ export interface ToolPolicy {
 }
 
 export interface AgentSessionConfig {
+  // YPaseo fork: see YPASEO.md
+  noTools?: boolean;
+  answerSchema?: Record<string, unknown>;
   provider: AgentProvider;
   cwd: string;
   /**

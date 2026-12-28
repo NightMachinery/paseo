@@ -319,6 +319,12 @@ const BASE_ACP_CLIENT_CAPABILITIES: ACPClientCapabilities = {
   terminal: true,
 };
 
+// YPaseo fork: see YPASEO.md
+const NO_TOOLS_CAPABILITIES = {
+  fs: { readTextFile: false, writeTextFile: false },
+  terminal: false,
+};
+
 export type ACPClientCapabilityMeta = Record<string, unknown>;
 
 export function buildACPClientCapabilities(
@@ -1348,6 +1354,7 @@ export class ACPAgentClient implements AgentClient {
     const mergedConfig: AgentSessionConfig = {
       ...storedConfig,
       ...overrides,
+      ...(storedConfig.noTools ? { noTools: true, answerSchema: storedConfig.answerSchema } : {}), // YPaseo fork: see YPASEO.md
       provider: this.provider,
       cwd,
     };
@@ -1932,7 +1939,9 @@ export class ACPAgentClient implements AgentClient {
             protocolVersion: PROTOCOL_VERSION,
             clientCapabilities: buildACPClientCapabilities(
               this.clientCapabilityMeta,
-              clientCapabilities ?? this.clientCapabilities,
+              this.capabilities.supportsNoTools
+                ? NO_TOOLS_CAPABILITIES
+                : (clientCapabilities ?? this.clientCapabilities), // YPaseo fork: see YPASEO.md
             ),
             clientInfo: resolveAcpClientInfo(),
           }),
@@ -1950,6 +1959,7 @@ export class ACPAgentClient implements AgentClient {
   protected buildProbeClient(
     onSessionUpdate?: (params: SessionNotification) => void | Promise<void>,
   ): ACPClient {
+    const restricted = this.capabilities.supportsNoTools; // YPaseo fork: see YPASEO.md
     return {
       async requestPermission(): Promise<RequestPermissionResponse> {
         return { outcome: { outcome: "cancelled" } };
@@ -1958,10 +1968,12 @@ export class ACPAgentClient implements AgentClient {
         await onSessionUpdate?.(params);
       },
       async readTextFile(params: ReadTextFileRequest) {
+        if (restricted) throw new Error("File access disabled in noTools probe"); // YPaseo fork: see YPASEO.md
         const content = await fs.readFile(params.path, "utf8");
         return { content };
       },
       async writeTextFile(params: WriteTextFileRequest) {
+        if (restricted) throw new Error("File access disabled in noTools probe"); // YPaseo fork: see YPASEO.md
         await fs.mkdir(path.dirname(params.path), { recursive: true });
         await fs.writeFile(params.path, params.content, "utf8");
         return {};
@@ -2284,7 +2296,11 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     });
     this.initialHandle = options.handle;
     this.resumePurpose = options.resumePurpose ?? "interactive";
-    this.config = { ...config, provider: options.provider };
+    this.config = {
+      ...config,
+      provider: options.provider,
+      ...(options.capabilities.supportsNoTools ? { noTools: true } : {}),
+    }; // YPaseo fork: see YPASEO.md
     this.currentMode = config.modeId ?? null;
     this.currentModel = config.model ?? null;
     this.thinkingOptionId = config.thinkingOptionId ?? null;
@@ -2462,6 +2478,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     prompt: AgentPromptInput,
     options?: AgentRunOptions,
   ): Promise<{ turnId: string }> {
+    if (this.noToolsViolation) throw this.noToolsViolation; // YPaseo fork: see YPASEO.md
     this.assertSessionUsable();
     if (!this.connection || !this.sessionId) {
       throw new Error(`${this.provider} session is not initialized`);
@@ -2498,6 +2515,9 @@ export class ACPAgentSession implements AgentSession, ACPClient {
         sessionId: this.sessionId,
         messageId,
         prompt: toACPContentBlocks(prompt),
+        ...(this.config.noTools && this.config.answerSchema
+          ? { _meta: { "codexsub/textFormat": this.config.answerSchema } }
+          : {}), // YPaseo fork: see YPASEO.md
       })
       .then((response) => {
         if (this.closed || this.retiringForInterrupt || this.activeForegroundTurnId !== turnId) {
@@ -3392,7 +3412,26 @@ export class ACPAgentSession implements AgentSession, ACPClient {
     this.activeForegroundTurnId = null;
   }
 
+  // YPaseo fork: see YPASEO.md. Poison the session even if a violation precedes prompt().
+  private noToolsViolation?: Error;
+  private denyTool(): Error {
+    this.noToolsViolation ??= new Error("Unexpected ACP tool request in noTools session");
+    if (this.activeForegroundTurnId)
+      this.finishTurn({
+        type: "turn_failed",
+        provider: this.provider,
+        turnId: this.activeForegroundTurnId,
+        error: this.noToolsViolation.message,
+      });
+    return this.noToolsViolation;
+  }
+
   async requestPermission(params: RequestPermissionRequest): Promise<RequestPermissionResponse> {
+    // YPaseo fork: see YPASEO.md
+    if (this.config.noTools) {
+      this.denyTool();
+      return { outcome: { outcome: "cancelled" } };
+    }
     const canAutoAccept =
       isACPAutoAcceptEnabled(this.config) && !isACPChooserRequest(params.options);
     if (canAutoAccept) {
@@ -3439,6 +3478,15 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   }
 
   async sessionUpdate(params: SessionNotification): Promise<void> {
+    // YPaseo fork: see YPASEO.md
+    if (
+      this.config.noTools &&
+      (params.update.sessionUpdate === "tool_call" ||
+        params.update.sessionUpdate === "tool_call_update")
+    ) {
+      this.denyTool();
+      return;
+    }
     this.logger.trace(
       {
         agentId: this.agentId,
@@ -3537,6 +3585,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   }
 
   async readTextFile(params: ReadTextFileRequest): Promise<{ content: string }> {
+    if (this.config.noTools) throw this.denyTool(); // YPaseo fork: see YPASEO.md
     const raw = await fs.readFile(params.path, "utf8");
     if (!params.line && !params.limit) {
       return { content: raw };
@@ -3548,12 +3597,14 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   }
 
   async writeTextFile(params: WriteTextFileRequest): Promise<Record<string, never>> {
+    if (this.config.noTools) throw this.denyTool(); // YPaseo fork: see YPASEO.md
     await fs.mkdir(path.dirname(params.path), { recursive: true });
     await fs.writeFile(params.path, params.content, "utf8");
     return {};
   }
 
   async createTerminal(params: CreateTerminalRequest): Promise<{ terminalId: string }> {
+    if (this.config.noTools) throw this.denyTool(); // YPaseo fork: see YPASEO.md
     const terminalId = randomUUID();
     const env = Object.fromEntries(
       (params.env ?? []).map((entry: EnvVariable) => [entry.name, entry.value]),
@@ -3729,7 +3780,7 @@ export class ACPAgentSession implements AgentSession, ACPClient {
           protocolVersion: PROTOCOL_VERSION,
           clientCapabilities: buildACPClientCapabilities(
             this.clientCapabilityMeta,
-            this.clientCapabilities,
+            this.config.noTools ? NO_TOOLS_CAPABILITIES : this.clientCapabilities, // YPaseo fork: see YPASEO.md
           ),
           clientInfo: resolveAcpClientInfo(),
         }),
@@ -3749,7 +3800,8 @@ export class ACPAgentSession implements AgentSession, ACPClient {
   }
 
   private acpMcpServers(): McpServer[] {
-    if (!this.baseCapabilities.supportsMcpServers) {
+    if (this.config.noTools || !this.baseCapabilities.supportsMcpServers) {
+      // YPaseo fork: see YPASEO.md
       return [];
     }
     const servers = normalizeMcpServers(this.config.mcpServers);

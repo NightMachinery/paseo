@@ -1,3 +1,4 @@
+import { rejectCommands, toolNotice } from "../../../ypaseo/no-tools/schedule.js"; // YPaseo fork: see YPASEO.md
 // YPaseo fork: see YPASEO.md (message delivery).
 import { choiceLabels, creationDelivery, deliveryFields } from "../../ypaseo/message-delivery.js";
 // YPaseo fork: see YPASEO.md (message delivery).
@@ -468,6 +469,9 @@ function resolveScheduleUpdateProviderAndModel(params: {
 }
 
 interface ScheduleUpdateToolInput {
+  // YPaseo fork: see YPASEO.md
+  noTools?: boolean | null;
+  answerSchema?: Record<string, unknown> | null;
   id: string;
   every?: string;
   cron?: string;
@@ -609,6 +613,9 @@ function buildScheduleUpdateInput(input: ScheduleUpdateToolInput): UpdateSchedul
     model: input.model,
   });
   const newAgentConfig = {
+    // YPaseo fork: see YPASEO.md
+    ...(input.noTools !== undefined ? { noTools: input.noTools } : {}),
+    ...(input.answerSchema !== undefined ? { answerSchema: input.answerSchema } : {}),
     ...(providerModelPatch.provider !== undefined ? { provider: providerModelPatch.provider } : {}),
     ...(providerModelPatch.model !== undefined ? { model: providerModelPatch.model } : {}),
     ...(input.mode !== undefined ? { modeId: input.mode } : {}),
@@ -3075,9 +3082,13 @@ function createToolCatalog(
     "create_schedule",
     {
       title: "Create schedule",
-      description: "Create a recurring schedule that starts a new agent on a cron cadence.",
+      description:
+        "Create a recurring schedule that starts a new agent on a cron cadence." + toolNotice, // YPaseo fork: see YPASEO.md
       inputSchema: z
         .object({
+          // YPaseo fork: see YPASEO.md
+          noTools: z.boolean().optional(),
+          answerSchema: z.record(z.string(), z.unknown()).optional(),
           prompt: z.string().trim().min(1, "prompt is required"),
           cron: z.string().trim().min(1, "cron is required"),
           timezone: z
@@ -3101,21 +3112,28 @@ function createToolCatalog(
           maxRuns: z.number().int().positive().optional(),
           expiresIn: scheduleDurationInputSchema.optional(),
         })
+        .passthrough() // YPaseo fork: see YPASEO.md. Reject commands before stripping unknown inputs.
         .superRefine(addScheduleCadenceIssue),
       outputSchema: ScheduleSummarySchema.shape,
     },
-    async ({
-      prompt,
-      cron,
-      timezone,
-      name,
-      provider,
-      cwd,
-      isolation,
-      archiveOnFinish,
-      maxRuns,
-      expiresIn,
-    }) => {
+    async (input) => {
+      // YPaseo fork: see YPASEO.md
+      rejectCommands(input);
+      const {
+        prompt,
+        cron,
+        timezone,
+        name,
+        provider,
+        cwd,
+        isolation,
+        archiveOnFinish,
+        maxRuns,
+        expiresIn,
+        noTools,
+        answerSchema,
+      } = input;
+      const target = resolveNewAgentScheduleTarget({ provider, cwd, isolation, archiveOnFinish });
       if (!scheduleService) {
         throw new Error("Schedule service is not configured");
       }
@@ -3127,7 +3145,14 @@ function createToolCatalog(
           cron,
           ...(timezone !== undefined ? { timezone } : {}),
         }),
-        target: resolveNewAgentScheduleTarget({ provider, cwd, isolation, archiveOnFinish }),
+        target: {
+          ...target,
+          config: {
+            ...target.config,
+            ...(noTools !== undefined ? { noTools } : {}),
+            ...(answerSchema ? { answerSchema } : {}),
+          },
+        }, // YPaseo fork: see YPASEO.md
         ...(name?.trim() ? { name: name.trim() } : {}),
         ...(maxRuns === undefined ? {} : { maxRuns }),
         ...(expiresAt === undefined ? {} : { expiresAt }),
@@ -3404,10 +3429,14 @@ function createToolCatalog(
     {
       title: "Update schedule",
       description:
-        "Update an existing schedule. Only provided fields are changed; omitted fields remain unchanged.",
+        "Update an existing schedule. Only provided fields are changed; omitted fields remain unchanged." +
+        toolNotice, // YPaseo fork: see YPASEO.md
       inputSchema: z
         .object({
           id: z.string(),
+          // YPaseo fork: see YPASEO.md
+          noTools: z.boolean().nullable().optional(),
+          answerSchema: z.record(z.string(), z.unknown()).nullable().optional(),
           cron: z.string().optional().describe("New cron expression."),
           timezone: z
             .string()
@@ -3465,8 +3494,12 @@ function createToolCatalog(
         throw new Error("Schedule service is not configured");
       }
 
+      // YPaseo fork: see YPASEO.md
+      rejectCommands(input);
       await requireScheduleTarget(input.id, "new-agent");
-      const schedule = await scheduleService.update(buildScheduleUpdateInput(input));
+      const schedule = await scheduleService.update(buildScheduleUpdateInput(input), {
+        systemPrompt: input.systemPrompt,
+      });
 
       return {
         content: [],

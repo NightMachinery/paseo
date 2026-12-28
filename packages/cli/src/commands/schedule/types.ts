@@ -1,3 +1,7 @@
+import type {
+  NoToolsScheduleConfig,
+  UpdateScheduleNewAgentConfig,
+} from "@getpaseo/protocol/schedule/types"; // YPaseo fork: see YPASEO.md
 export type ScheduleStatus = "active" | "paused" | "completed";
 
 export type ScheduleCadence =
@@ -22,7 +26,8 @@ export type ScheduleTarget =
     }
   | {
       type: "new-agent";
-      config: {
+      config: NoToolsScheduleConfig & {
+        // YPaseo fork: see YPASEO.md
         provider: string;
         cwd: string;
         modeId?: string;
@@ -138,13 +143,7 @@ export interface ScheduleRunOncePayload {
   error: string | null;
 }
 
-export interface UpdateScheduleNewAgentConfig {
-  provider?: string;
-  model?: string | null;
-  modeId?: string | null;
-  cwd?: string;
-  archiveOnFinish?: boolean;
-}
+export type { UpdateScheduleNewAgentConfig }; // YPaseo fork: see YPASEO.md
 
 export interface UpdateScheduleInput {
   id: string;
@@ -163,6 +162,7 @@ export interface ScheduleUpdatePayload {
 }
 
 export interface ScheduleDaemonClient {
+  getLastServerInfoMessage(): { features?: { noToolsSchedules?: boolean } } | null; // YPaseo fork: see YPASEO.md
   scheduleCreate(input: CreateScheduleInput): Promise<ScheduleCreatePayload>;
   scheduleList(): Promise<ScheduleListPayload>;
   scheduleInspect(input: { id: string }): Promise<ScheduleInspectPayload>;

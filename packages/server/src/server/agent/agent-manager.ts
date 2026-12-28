@@ -238,6 +238,8 @@ function toSerializableAgentConfig(config: AgentSessionConfig): SerializableAgen
           toolPolicy: { preapproved: config.toolPolicy.preapproved.map((grant) => ({ ...grant })) },
         }
       : {}),
+    // YPaseo fork: see YPASEO.md
+    ...(config.noTools ? { noTools: true, answerSchema: config.answerSchema } : {}),
     ...(config.systemPrompt ? { systemPrompt: config.systemPrompt } : {}),
     ...(config.mcpServers ? { mcpServers: config.mcpServers } : {}),
   };
@@ -434,6 +436,11 @@ function buildStoredAgentConfig(record: StoredAgentRecord): AgentSessionConfig {
     config.providerOptions = record.config.providerOptions;
   }
   if (record.config.toolPolicy != null) config.toolPolicy = record.config.toolPolicy;
+  // YPaseo fork: see YPASEO.md
+  if (record.config.noTools) {
+    config.noTools = true;
+    config.answerSchema = record.config.answerSchema;
+  }
   if (record.config.systemPrompt != null) {
     config.systemPrompt = record.config.systemPrompt;
   }
@@ -931,6 +938,8 @@ function normalizePersistenceForConfig(
     metadata: {
       ...metadata,
       cwd: config.cwd,
+      // YPaseo fork: see YPASEO.md
+      ...(config.noTools ? { noTools: true, answerSchema: config.answerSchema } : {}),
       ...(config.mcpServers ? { mcpServers: config.mcpServers } : {}),
     },
   };
@@ -1146,6 +1155,19 @@ function toPersistenceHandle(
   };
 }
 
+// YPaseo fork: see YPASEO.md
+function restoreNoTools(
+  config: AgentSessionConfig,
+  record: StoredAgentRecord | null,
+  metadata: Partial<AgentSessionConfig>,
+) {
+  const source = record?.config?.noTools ? record.config : metadata;
+  if (source.noTools) {
+    config.noTools = true;
+    config.answerSchema = source.answerSchema;
+  }
+}
+
 function toResumeConfigFromStored(storedRecord: StoredAgentRecord): AgentSessionConfig {
   return {
     provider: storedRecord.provider,
@@ -1155,6 +1177,10 @@ function toResumeConfigFromStored(storedRecord: StoredAgentRecord): AgentSession
     thinkingOptionId: storedRecord.config?.thinkingOptionId ?? undefined,
     providerOptions: storedRecord.config?.providerOptions ?? undefined,
     toolPolicy: storedRecord.config?.toolPolicy ?? undefined,
+    // YPaseo fork: see YPASEO.md
+    ...(storedRecord.config?.noTools
+      ? { noTools: true, answerSchema: storedRecord.config?.answerSchema }
+      : {}),
     systemPrompt: storedRecord.config?.systemPrompt ?? undefined,
     mcpServers: storedRecord.config?.mcpServers ?? undefined,
   };
@@ -1194,6 +1220,10 @@ function buildSwitchTargetSessionConfig(
     ...(input.thinkingOptionId ? { thinkingOptionId: input.thinkingOptionId } : {}),
     ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
     ...(source.baseConfig?.toolPolicy ? { toolPolicy: source.baseConfig.toolPolicy } : {}),
+    // YPaseo fork: see YPASEO.md
+    ...(source.baseConfig?.noTools
+      ? { noTools: true, answerSchema: source.baseConfig?.answerSchema }
+      : {}),
     ...(source.baseConfig?.systemPrompt ? { systemPrompt: source.baseConfig.systemPrompt } : {}),
     ...(source.baseConfig?.mcpServers ? { mcpServers: source.baseConfig.mcpServers } : {}),
     ...(source.internal ? { internal: true } : {}),
@@ -1423,6 +1453,12 @@ export class AgentManager {
         });
       }
     }
+  }
+
+  // YPaseo fork: see YPASEO.md
+  assertNoToolsProvider(provider: AgentProvider): void {
+    if (this.clients.get(provider)?.capabilities.supportsNoTools !== true)
+      throw new Error("Provider '" + provider + "' does not support noTools");
   }
 
   getRegisteredProviderIds(): AgentProvider[] {
@@ -2238,7 +2274,8 @@ export class AgentManager {
   ): Promise<ManagedAgent> {
     this.assertAcceptingAgentRegistrations();
     config = this.withConvertedOptions(config);
-    if (this.pluginLifecycle && !config.internal) {
+    if (this.pluginLifecycle && !config.internal && !config.noTools) {
+      // YPaseo fork: see YPASEO.md
       const sent = exposeFeatureValuesToHook(config);
       const request = await this.pluginLifecycle.before("agent.create.before", {
         config: sent,
@@ -2273,7 +2310,7 @@ export class AgentManager {
     const launchContext = await this.buildLaunchContext(
       resolvedAgentId,
       client,
-      storedConfig.cwd,
+      storedConfig, // YPaseo fork: see YPASEO.md
       paseoToolPolicy,
       options?.env,
       {
@@ -2392,6 +2429,7 @@ export class AgentManager {
     // settled before the config is prepared, because a history load reads an archived
     // agent whose working directory may be gone.
     const record = this.registry ? await this.registry.get(resolvedAgentId) : null;
+    restoreNoTools(mergedConfig, record, metadata); // YPaseo fork: see YPASEO.md
     const purpose = await resolveResumePurpose(record, resumeOptions?.purpose, mergedConfig.cwd);
     const currentResumeOptions = { purpose } satisfies AgentResumeSessionOptions;
 
@@ -2413,7 +2451,7 @@ export class AgentManager {
     const launchContext = await this.buildLaunchContext(
       resolvedAgentId,
       client,
-      storedConfig.cwd,
+      storedConfig, // YPaseo fork: see YPASEO.md
       paseoToolPolicy,
       launchEnv,
       {
@@ -2505,7 +2543,7 @@ export class AgentManager {
     const launchContext = await this.buildLaunchContext(
       resolvedAgentId,
       client,
-      storedConfig.cwd,
+      storedConfig, // YPaseo fork: see YPASEO.md
       paseoToolPolicy,
       undefined,
       {
@@ -2995,7 +3033,7 @@ export class AgentManager {
       const launchContext = await this.buildLaunchContext(
         agentId,
         targetClient,
-        storedConfig.cwd,
+        storedConfig, // YPaseo fork: see YPASEO.md
         paseoToolPolicy,
         source.launchEnv,
         {
@@ -3209,6 +3247,9 @@ export class AgentManager {
     const refreshConfig = {
       ...existing.config,
       ...overrides,
+      ...(existing.config.noTools
+        ? { noTools: true, answerSchema: existing.config.answerSchema }
+        : {}), // YPaseo fork: see YPASEO.md
       provider,
     } as AgentSessionConfig;
     const { storedConfig, launchConfig, paseoToolPolicy } = await this.prepareSessionConfig(
@@ -3221,7 +3262,7 @@ export class AgentManager {
     const launchContext = await this.buildLaunchContext(
       agentId,
       client,
-      storedConfig.cwd,
+      storedConfig, // YPaseo fork: see YPASEO.md
       paseoToolPolicy,
       existing.launchEnv,
       {
@@ -8946,11 +8987,24 @@ export class AgentManager {
     agentId: string,
     options: NormalizeConfigOptions = {},
   ): Promise<PreparedSessionConfig> {
+    // YPaseo fork: see YPASEO.md. Every launch, including a provider switch or resume.
+    if (config.noTools) {
+      this.assertNoToolsProvider(config.provider);
+      config = {
+        ...config,
+        mcpServers: undefined,
+        toolPolicy: undefined,
+        daemonAppendSystemPrompt: undefined,
+        pluginAppendSystemPrompt: undefined,
+      };
+    }
     const storedConfig = await this.normalizeConfig(stripInternalPaseoMcpServer(config), {
       env: options.env,
       purpose: options.purpose,
       resolveDefaultModel: options.resolveDefaultModel,
     });
+    if (storedConfig.noTools)
+      return { storedConfig, launchConfig: storedConfig, paseoToolPolicy: { enabled: false } }; // YPaseo fork: see YPASEO.md
     const voiceActive = this.hasActiveVoiceTools(agentId);
     const paseoToolPolicy = this.paseoToolsEnabled
       ? this.resolvePaseoToolPolicy(storedConfig.provider)
@@ -8983,7 +9037,7 @@ export class AgentManager {
   private async buildLaunchContext(
     agentId: string,
     client: AgentClient,
-    cwd: string,
+    config: AgentSessionConfig, // YPaseo fork: see YPASEO.md
     paseoToolPolicy: ProviderPaseoToolsPolicy | undefined,
     env?: Record<string, string>,
     opening?: {
@@ -8998,6 +9052,9 @@ export class AgentManager {
       internal?: boolean;
     },
   ): Promise<AgentLaunchContext> {
+    // YPaseo fork: see YPASEO.md
+    if (config.noTools) return { agentId, env: {} };
+    const cwd = config.cwd;
     let appendSystemPrompt: string[] | undefined;
     let mcpServers: AgentSessionConfig["mcpServers"];
     let mcpServerOwners: Record<string, string> | undefined;

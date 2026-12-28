@@ -1,3 +1,5 @@
+import { createScheduleCommand } from "./index.js"; // YPaseo fork: see YPASEO.md
+import { requireSupport } from "../../ypaseo/no-tools.js"; // YPaseo fork: see YPASEO.md
 import { describe, expect, test, vi } from "vitest";
 
 import { selectDaemonTarget } from "../../utils/daemon-target.js";
@@ -22,6 +24,70 @@ const baseCron = {
   provider: "claude",
 };
 
+// YPaseo fork: see YPASEO.md
+describe("noTools flags", () => {
+  test("Commander only sets tools on an explicit update", () => {
+    for (const [args, value] of [
+      [[], undefined],
+      [["--tools"], true],
+      [["--no-tools"], false],
+    ] as const) {
+      const command = createScheduleCommand().commands.find((item) => item.name() === "update")!;
+      command.parseOptions([...args]);
+      expect(command.opts().tools).toBe(value);
+    }
+  });
+  test("parses shell quoting and JSON argv without expanding shell syntax", () => {
+    const input = parseScheduleCreateInput({
+      ...baseOptions,
+      flags: {
+        tools: false,
+        before: "printf '%s' \"a b\" '' a\\ b $HOME",
+        beforeTimeout: "5",
+        afterJson: '["cat","a b"]',
+        afterTimeout: "7",
+        answerSchema: "package.json",
+      },
+    });
+    expect(input.target).toMatchObject({
+      config: {
+        noTools: true,
+        before: { argv: ["printf", "%s", "a b", "", "a b", "$HOME"], timeoutSeconds: 5 },
+        after: { argv: ["cat", "a b"], timeoutSeconds: 7 },
+        answerSchema: expect.any(Object),
+      },
+    });
+  });
+  test("updates and clears each field without replacing omitted keys", () => {
+    expect(
+      parseScheduleUpdateInput({
+        id: "s",
+        flags: { tools: false, beforeJson: '["echo"]', after: "cat" },
+      }).newAgentConfig,
+    ).toEqual({ noTools: true, before: { argv: ["echo"] }, after: { argv: ["cat"] } });
+    const config = parseScheduleUpdateInput({
+      id: "s",
+      flags: { tools: true, clearBefore: true, clearAfter: true, clearAnswerSchema: true },
+    }).newAgentConfig;
+    expect(config).toEqual({ noTools: null, before: null, after: null, answerSchema: null });
+    expect(() => requireSupport({ getLastServerInfoMessage: () => null }, config)).toThrow(
+      "Update the Paseo daemon",
+    );
+    expect(() =>
+      requireSupport({ getLastServerInfoMessage: () => null }, { model: "m" }),
+    ).not.toThrow();
+  });
+  test.each([
+    { before: "'" },
+    { before: "a", beforeJson: "[]" },
+    { afterTimeout: "1" },
+    { before: "a", beforeTimeout: "1s" },
+    { afterJson: '["a",3]' },
+    { before: "a", clearBefore: true },
+  ])("rejects malformed or contradictory options %j", (flags) => {
+    expect(() => parseScheduleUpdateInput({ id: "s", flags })).toThrow();
+  });
+});
 describe("parseScheduleCreateInput cwd/host validation", () => {
   test("no host, no cwd → defaults to process.cwd()", () => {
     const input = parseScheduleCreateInput(baseOptions);

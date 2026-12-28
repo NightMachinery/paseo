@@ -1,3 +1,4 @@
+import { noToolsEnv } from "../../../../ypaseo/no-tools/claude.js"; // YPaseo fork: see YPASEO.md
 import { type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { query, type Options, type Query, type SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 
@@ -18,6 +19,7 @@ export type ClaudeQueryInput = Parameters<typeof query>[0] & { options: ClaudeOp
 export type ClaudeQueryFactory = (input: ClaudeQueryInput) => Query;
 
 export interface ClaudeQueryContext {
+  noTools?: boolean; // YPaseo fork: see YPASEO.md
   runtimeSettings?: ProviderRuntimeSettings;
   launchEnv?: Record<string, string>;
   /** Start Claude Code as `[...wrap, command, ...args]`. */
@@ -105,6 +107,12 @@ function applyRuntimeSettingsToClaudeOptions(
       // or the user overrides the command via runtime settings, use that directly.
       const isDefaultRuntime = resolved.command === "node" || resolved.command === "bun";
       const providerEnvSpec = createClaudeSpawnEnvSpec(spawnOptions.env, context);
+      // YPaseo fork: see YPASEO.md. Guard the final overlay after runtime and launch env.
+      if (context.noTools) {
+        if (!resolved.args.includes("--safe-mode"))
+          throw new Error("Claude SDK omitted --safe-mode");
+        Object.assign(providerEnvSpec.envOverlay, noToolsEnv);
+      }
       // Keep the SDK's own version marker. Without it and without an entrypoint, Claude Code
       // labels the process a bare `claude -p` run (`sdk-cli`) and never writes the automatic
       // chat title (`ai-title`) to the transcript. The SDK sets this to its own version on

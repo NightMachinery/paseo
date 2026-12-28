@@ -1,3 +1,9 @@
+import {
+  type NoToolsFlags,
+  createFields,
+  updateFields,
+  displayFields,
+} from "../../ypaseo/no-tools.js"; // YPaseo fork: see YPASEO.md
 import type { DaemonTarget } from "../../utils/daemon-target.js";
 import { connectToDaemon, getDaemonHost } from "../../utils/client.js";
 import type { CommandError, CommandOptions } from "../../output/index.js";
@@ -139,6 +145,7 @@ function resolveScheduleTarget(args: {
 }
 
 export function parseScheduleCreateInput(options: {
+  flags?: NoToolsFlags; // YPaseo fork: see YPASEO.md
   prompt: string;
   every?: string;
   cron?: string;
@@ -192,6 +199,7 @@ export function parseScheduleCreateInput(options: {
       message: "--thinking cannot be empty",
     } satisfies CommandError;
   }
+  const fields = createFields(options.flags, targetValue); // YPaseo fork: see YPASEO.md
   const hasExplicitNewAgentOption =
     options.provider !== undefined ||
     options.mode !== undefined ||
@@ -204,6 +212,7 @@ export function parseScheduleCreateInput(options: {
     return {
       type: "new-agent",
       config: {
+        ...fields, // YPaseo fork: see YPASEO.md
         provider: resolvedProviderModel.provider,
         cwd: cwdInput ?? process.cwd(),
         ...(resolvedProviderModel.model ? { model: resolvedProviderModel.model } : {}),
@@ -247,6 +256,7 @@ function resolveRunOnCreate(
 }
 
 export interface ScheduleUpdateOptionsInput {
+  flags?: NoToolsFlags; // YPaseo fork: see YPASEO.md
   id: string;
   every?: string;
   cron?: string;
@@ -421,7 +431,7 @@ function parseUpdatePrompt(options: ScheduleUpdateOptionsInput): string | undefi
 function buildNewAgentConfigPatch(
   options: ScheduleUpdateOptionsInput,
 ): UpdateScheduleNewAgentConfig | undefined {
-  const patch: UpdateScheduleNewAgentConfig = {};
+  const patch: UpdateScheduleNewAgentConfig = updateFields(options.flags ?? {}); // YPaseo fork: see YPASEO.md
   if (options.provider !== undefined) {
     const resolved = resolveProviderAndModel({
       provider: options.provider,
@@ -491,6 +501,7 @@ export function toScheduleRow(schedule: ScheduleListItem | ScheduleRecord): Sche
     name: schedule.name,
     cadence: formatCadence(schedule.cadence),
     target: formatTarget(schedule.target),
+    ...(schedule.target.type === "new-agent" ? displayFields(schedule.target.config) : {}), // YPaseo fork: see YPASEO.md
     status: describeStatus(schedule),
     nextRunAt: schedule.nextRunAt,
     lastRunAt: schedule.lastRunAt,

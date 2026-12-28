@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  NoToolsScheduleFields, // YPaseo fork: see YPASEO.md
   ScheduleCadenceSchema,
   ScheduleRunSchema,
   ScheduleSummarySchema,
@@ -12,10 +13,22 @@ const ScheduleCreateNewAgentConfigSchema = ScheduleTargetSchema.options[1].shape
 const ScheduleCreateTargetSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("self"),
+    // YPaseo fork: see YPASEO.md
+    config: z.never().optional(),
+    noTools: z.never().optional(),
+    before: z.never().optional(),
+    after: z.never().optional(),
+    answerSchema: z.never().optional(),
     agentId: z.guid(),
   }),
   z.object({
     type: z.literal("agent"),
+    // YPaseo fork: see YPASEO.md
+    config: z.never().optional(),
+    noTools: z.never().optional(),
+    before: z.never().optional(),
+    after: z.never().optional(),
+    answerSchema: z.never().optional(),
     agentId: z.guid(),
   }),
   z.object({
@@ -78,6 +91,11 @@ export const ScheduleRunOnceRequestSchema = z.object({
 });
 
 const ScheduleUpdateNewAgentConfigSchema = z.object({
+  // YPaseo fork: see YPASEO.md
+  noTools: NoToolsScheduleFields.noTools.nullable(),
+  before: NoToolsScheduleFields.before.nullable(),
+  after: NoToolsScheduleFields.after.nullable(),
+  answerSchema: NoToolsScheduleFields.answerSchema.nullable(),
   provider: z.string().trim().min(1).optional(),
   model: z.string().trim().min(1).nullable().optional(),
   modeId: z.string().trim().min(1).nullable().optional(),

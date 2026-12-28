@@ -17,6 +17,7 @@ import {
 } from "./diagnostic-utils.js";
 
 interface GenericACPAgentClientOptions {
+  supportsNoTools?: boolean; // YPaseo fork: see YPASEO.md
   logger: Logger;
   command: [string, ...string[]];
   env?: Record<string, string>;
@@ -53,7 +54,9 @@ export class GenericACPAgentClient extends ACPAgentClient {
         env: options.env,
       },
       defaultCommand: options.command,
-      capabilities: DEFAULT_ACP_CAPABILITIES,
+      capabilities: options.supportsNoTools
+        ? { ...DEFAULT_ACP_CAPABILITIES, supportsMcpServers: false, supportsNoTools: true }
+        : DEFAULT_ACP_CAPABILITIES, // YPaseo fork: see YPASEO.md
       // ACP agents advertise slash commands with available_commands_update after
       // session/new, so the first listCommands() waits for that batch.
       waitForInitialCommands: options.waitForInitialCommands ?? true,

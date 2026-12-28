@@ -1,3 +1,4 @@
+import { type NoToolsFlags, requireSupport } from "../../ypaseo/no-tools.js"; // YPaseo fork: see YPASEO.md
 import type { Command } from "commander";
 import type { SingleResult } from "../../output/index.js";
 import { scheduleSchema } from "./schema.js";
@@ -10,7 +11,8 @@ import {
   type ScheduleRow,
 } from "./shared.js";
 
-export interface ScheduleCreateOptions extends ScheduleCommandOptions {
+export interface ScheduleCreateOptions extends ScheduleCommandOptions, NoToolsFlags {
+  // YPaseo fork: see YPASEO.md
   every?: string;
   cron?: string;
   timezone?: string;
@@ -35,6 +37,7 @@ export async function runCreateCommand(
   const runNow = runNowSource === "cli" ? Boolean(options.runNow) : undefined;
   const input = parseScheduleCreateInput({
     prompt,
+    flags: options, // YPaseo fork: see YPASEO.md
     every: options.every,
     cron: options.cron,
     timezone: options.timezone,
@@ -52,6 +55,7 @@ export async function runCreateCommand(
   });
   const { client } = await connectScheduleClient(options.daemonTarget);
   try {
+    if (input.target.type === "new-agent") requireSupport(client, input.target.config); // YPaseo fork: see YPASEO.md
     const payload = await client.scheduleCreate(input);
     if (payload.error || !payload.schedule) {
       throw new Error(payload.error ?? "Schedule creation failed");

@@ -2615,6 +2615,7 @@ export class VoiceAssistantWebSocketServer {
         uploadedImageAttachments: true,
         // COMPAT(audioAttachments): added in v0.21.3, remove gate after 2027-07-01.
         audioAttachments: true,
+        noToolsSchedules: true, // YPaseo fork: see YPASEO.md
       },
     };
   }
