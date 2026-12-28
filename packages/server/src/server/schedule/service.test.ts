@@ -514,6 +514,16 @@ describe("ScheduleService", () => {
       });
       expect(run).not.toHaveBeenCalled();
     });
+    test("an after command need not read the answer", async () => {
+      // Larger than a pipe's buffer, so the write is still pending when the command exits.
+      const { create, service } = fixture(JSON.stringify({ email: "x".repeat(300_000) }));
+      const { id } = await create({
+        noTools: true,
+        answerSchema: schema,
+        after: { argv: ["/usr/bin/true"] },
+      });
+      expect((await service.runOnce(id)).runs[0]).toMatchObject({ status: "succeeded" });
+    });
     test.each([
       ["{}", "answerSchema"],
       ["not json", "JSON"],

@@ -157,7 +157,10 @@ export async function runCommand(
       collect(stderr, chunk);
     });
     child.once("error", (error) => stop(error.message));
-    child.stdin.once("error", (error) => stop("stdin: " + error.message));
+    // A command may finish without reading its input; its exit code decides.
+    child.stdin.once("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EPIPE") stop("stdin: " + error.message);
+    });
     child.once("close", (code, exitSignal) => {
       clearTimeout(timer);
       signal.removeEventListener("abort", abort);
