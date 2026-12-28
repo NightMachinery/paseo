@@ -177,6 +177,8 @@ export function editPatch(
   if (maxRuns !== schedule.maxRuns) patch.maxRuns = maxRuns;
   const config = selectionPatch(original, state, modified);
   applyRestrictions(config, original, state, modified);
+  // No tools hides the mode, and the stored one belongs to the previous provider.
+  if (state.noTools.config.noTools && config.provider && original.modeId) config.modeId = null;
   if (Object.keys(config).length) patch.newAgentConfig = config;
   return patch;
 }

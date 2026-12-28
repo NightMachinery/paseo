@@ -57,6 +57,20 @@ test("a rename preserves implicit defaults, commands, limits and schema", () => 
   expect(model.getEditPatch(null)).toStrictEqual({ id: "s", name: "New" });
 });
 
+test("another provider does not inherit the hidden mode of the previous one", () => {
+  const model = edit({ ...saved, modeId: "bypass" } as NoToolsScheduleConfig);
+  const other = { ...entry, provider: "other", label: "Other" };
+  model.applyProviderSnapshot("local", {
+    entries: [entry, { ...other, models: [{ ...entry.models[0], provider: "other" }] }],
+  });
+  model.setModel("other", "test");
+  expect(model.getEditPatch(null).newAgentConfig).toMatchObject({
+    provider: "other",
+    model: "test",
+    modeId: null,
+  });
+});
+
 test.each([
   { noTools: true, before: saved.before },
   { noTools: true, answerSchema: saved.answerSchema },
