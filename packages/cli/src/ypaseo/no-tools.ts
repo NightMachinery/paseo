@@ -1,3 +1,4 @@
+import { split } from "@getpaseo/protocol/ypaseo/command-line";
 import { readFileSync } from "node:fs";
 import type { Command } from "commander";
 import type {
@@ -41,33 +42,6 @@ export function addNoToolsFlags(command: Command, update: boolean) {
   }
 }
 
-function words(text: string): string[] {
-  const argv: string[] = [];
-  let quote = "",
-    arg = "",
-    started = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (!quote && /\s/.test(char)) {
-      if (started) argv.push(arg);
-      arg = "";
-      started = false;
-      continue;
-    }
-    started = true;
-    if (char === quote) quote = "";
-    else if (!quote && (char === "'" || char === '"')) quote = char;
-    else if (char === "\\" && quote !== "'") {
-      if (i + 1 === text.length) throw new Error("Unfinished command escape");
-      if (quote && !['"', "\\", "$", "`", "\n"].includes(text[i + 1])) arg += char;
-      else if (text[++i] !== "\n") arg += text[i];
-    } else arg += char;
-  }
-  if (quote) throw new Error("Unclosed command quote");
-  if (started) argv.push(arg);
-  return argv;
-}
-
 function commandOption(
   phase: "before" | "after",
   cmd?: string,
@@ -80,7 +54,7 @@ function commandOption(
     if (timeout !== undefined) throw new Error("--" + phase + "-timeout needs a command");
     return;
   }
-  const argv: unknown = json === undefined ? words(cmd ?? "") : JSON.parse(json);
+  const argv: unknown = json === undefined ? split(cmd ?? "") : JSON.parse(json);
   if (
     !Array.isArray(argv) ||
     !argv.every((arg) => typeof arg === "string" && !arg.includes("\0")) ||
