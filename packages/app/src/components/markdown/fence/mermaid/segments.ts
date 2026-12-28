@@ -1,23 +1,29 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Definition, RootContent } from "mdast";
-import { parseGlossFence } from "@/ypaseo/speech/gloss"; // YPaseo fork: see YPASEO.md.
+// YPaseo fork: see YPASEO.md (word cards, pictures from the internet).
+import { parseGlossFence } from "@/ypaseo/speech/gloss";
+import { PICTURE_FENCE } from "@/ypaseo/pictures/remote-picture";
 
 export interface Segment {
-  kind: "markdown" | "mermaid" | "gloss";
+  kind: "markdown" | "mermaid" | "gloss" | "picture";
   id: string;
   source: string;
   /** The fence of a gloss block. */
   fence?: string;
 }
 
-function fenceKind(language: string | null | undefined): "mermaid" | "gloss" | null {
+function fenceKind(
+  language: string | null | undefined,
+): Exclude<Segment["kind"], "markdown"> | null {
   if (language?.toLowerCase() === "mermaid") return "mermaid";
+  if (language === PICTURE_FENCE) return "picture";
   return parseGlossFence(language) ? "gloss" : null;
 }
 
 /** Native enriched-markdown has no fenced-block override. Only diagrams and glosses leave its engine. */
 export function splitMermaidFences(markdown: string): Segment[] {
-  if (!/mermaid|gloss-/i.test(markdown)) return [{ kind: "markdown", id: "0", source: markdown }];
+  if (!/mermaid|gloss-|ypaseo-picture/i.test(markdown))
+    return [{ kind: "markdown", id: "0", source: markdown }];
   const segments: Segment[] = [];
   const definitions = new Map<string, Definition>();
   let cursor = 0;

@@ -66,8 +66,13 @@ object ImageDownloader {
     headers: Map<String, String> = emptyMap(),
     callback: (Bitmap?) -> Unit,
   ) {
-    val headers = ImageCache.normalizedHeaders(headers)
-    val requestKey = ImageCache.requestKey(url, headers)
+    val written = ImageCache.normalizedHeaders(headers)
+    val requestKey = ImageCache.requestKey(url, written)
+    if (!RemotePictureGate.allows(url, written)) {
+      callback(null)
+      return
+    }
+    val headers = RemotePictureGate.toSend(written)
 
     ImageCache.getOriginal(requestKey)?.let {
       callback(it)

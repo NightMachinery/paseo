@@ -156,7 +156,7 @@ test("reloading a timeline reserves image height without a load-time scroll jump
     fileName: "reload-geometry-image.png",
   });
   const imageAgent = await createSettledMockAgent(workspace, "Reload image geometry");
-  const delivery = await serveDelayedImage(path.join(workspace.repoPath, image.relativePath));
+  const delivery = await serveDelayedImage(page, path.join(workspace.repoPath, image.relativePath));
   try {
     delivery.release();
     await emitSettledAssistantImage(workspace.client, imageAgent, image, delivery.url);
@@ -259,7 +259,7 @@ test("pending assistant images reserve their decoded height", async ({
     height: 24,
   });
   const agent = await createSettledMockAgent(workspace, "Pending image geometry");
-  const delivery = await serveDelayedImage(path.join(workspace.repoPath, image.relativePath));
+  const delivery = await serveDelayedImage(page, path.join(workspace.repoPath, image.relativePath));
   const { url } = delivery;
   try {
     await emitSettledAssistantImage(workspace.client, agent, image, url);
@@ -281,7 +281,14 @@ test("pending assistant images reserve their decoded height", async ({
 });
 
 /** Serve the fixture's real PNG bytes; release controls when the decoder can finish. */
-async function serveDelayedImage(file: string) {
+async function serveDelayedImage(page: Page, file: string) {
+  // YPaseo fork: see YPASEO.md. A picture from the internet waits for a tap by default.
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "ypaseo-picture-settings",
+      JSON.stringify({ state: { loadByThemselves: true }, version: 0 }),
+    ),
+  );
   let release!: () => void;
   let ready: Promise<void>;
   let requested!: () => void;

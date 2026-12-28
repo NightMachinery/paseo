@@ -33,6 +33,11 @@ import { MermaidFence, splitMermaidFences, type Segment } from "./fence/mermaid"
 // YPaseo fork: see YPASEO.md (play buttons and word cards).
 import { GlossSegment } from "@/ypaseo/speech/gloss-card";
 import { useNativeSayLinks } from "@/ypaseo/speech/native-say-links";
+// YPaseo fork: see YPASEO.md (pictures from the internet).
+import { HeldPictureBox } from "@/ypaseo/pictures/held-picture";
+import { heldPictureId, type HeldPicture } from "@/ypaseo/pictures/remote-picture";
+import { loadPicture } from "@/ypaseo/pictures/settings";
+import { ShownPicturesContext } from "@/ypaseo/pictures/use-remote-pictures";
 
 export type { MarkdownDestinations };
 export type MarkdownSoftBreaks = "break" | "join";
@@ -143,6 +148,7 @@ type ReadMarkdownLink =
   | { kind: "web"; url: string }
   | { kind: "command"; command: string }
   | { kind: "source"; source: AssistantFileLinkSource }
+  | { kind: "picture"; held: HeldPicture }
   | { kind: "inert" };
 
 /** The text view, with the long press its menu needs on native. */
@@ -198,7 +204,7 @@ const MarkdownPart = memo(function MarkdownPart({
     if (!streaming || preStabilized) return text;
     return (stabilizerRef.current ??= createStreamingMarkdownStabilizer()).stabilize(text);
   }, [streaming, preStabilized, text]);
-  const { markdown, imageSources, linkRecognition, linkSource } = useMarkdownSource(
+  const { markdown, imageSources, shown, linkRecognition, linkSource } = useMarkdownSource(
     stabilizedText,
     resolveHostImageContext(destinations, imageContext, environment),
     {
@@ -212,6 +218,11 @@ const MarkdownPart = memo(function MarkdownPart({
   // What a link is, for pressing it and for its menu alike.
   const readLink = useStableEvent(({ url, sourceType }: LinkPressEvent): ReadMarkdownLink => {
     if (streaming && url === PENDING_MARKDOWN_LINK) return { kind: "inert" };
+    const pictureId = heldPictureId(url);
+    if (pictureId !== null) {
+      const held = shown.pictures.held.get(pictureId);
+      return held ? { kind: "picture", held } : { kind: "inert" };
+    }
     const command = commandHints && matchCommandLink(url, sourceType, commandHints.names);
     if (command) return { kind: "command", command };
     const forgeUrl = sourceType === "text" ? activeForgeShorthand?.resolve(url) : null;
@@ -231,6 +242,8 @@ const MarkdownPart = memo(function MarkdownPart({
       commandHints?.insert(link.command);
     } else if (link.kind === "source") {
       actions.open(link.source, "preferred");
+    } else if (link.kind === "picture") {
+      loadPicture(link.held.address);
     }
   });
   const describeLink = useStableEvent((pressed: LinkPressEvent): LinkMenuSubject | null => {
@@ -241,6 +254,7 @@ const MarkdownPart = memo(function MarkdownPart({
     const web = (url: string) =>
       isHttpUrl(url) ? ({ kind: "web", url, workspace } as const) : null;
     if (link.kind === "web") return web(link.url);
+    if (link.kind === "picture") return link;
     if (link.kind !== "source") return null;
     const inspection = actions.inspect(link.source);
     if (inspection?.kind === "url") return web(inspection.url);
@@ -256,7 +270,7 @@ const MarkdownPart = memo(function MarkdownPart({
       isWeb ? [{ kind: "markdown", id: "0", source: markdown }] : splitMermaidFences(markdown),
     [markdown],
   );
-  return (
+  const rendered = (
     <MarkdownStreamingContext.Provider value={streaming}>
       <LinkMenu describeLink={describeLink}>
         <MarkdownBlockStack imageSources={imageSources}>
@@ -264,6 +278,8 @@ const MarkdownPart = memo(function MarkdownPart({
             const key = `${segment.kind}:${segment.id}`;
             if (segment.kind === "gloss")
               return <GlossSegment key={key} code={segment.source} language={segment.fence} />;
+            if (segment.kind === "picture")
+              return <HeldPictureBox key={key} code={segment.source} />;
             return segment.kind === "mermaid" ? (
               <MermaidFence key={key} code={segment.source} />
             ) : (
@@ -283,6 +299,7 @@ const MarkdownPart = memo(function MarkdownPart({
                 onLinkPress={pressLink}
                 onImagePress={pressImage}
                 renderers={isWeb ? WEB_RENDERERS : undefined}
+                imageRequestHeaders={shown.headers}
               />
             );
           })}
@@ -290,5 +307,8 @@ const MarkdownPart = memo(function MarkdownPart({
       </LinkMenu>
       {image ? <AttachmentLightbox source={image} onClose={closeImage} /> : null}
     </MarkdownStreamingContext.Provider>
+  );
+  return (
+    <ShownPicturesContext.Provider value={shown.pictures}>{rendered}</ShownPicturesContext.Provider>
   );
 });

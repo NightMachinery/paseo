@@ -32,6 +32,10 @@ import { parseGlossFence } from "@/ypaseo/speech/gloss";
 import { GlossCard } from "@/ypaseo/speech/gloss-card";
 import { isSayUrl, parseSayUrl } from "@/ypaseo/speech/say-link";
 import { SayLink } from "@/ypaseo/speech/say-button.web";
+// YPaseo fork: see YPASEO.md (pictures from the internet).
+import { HeldPictureBox } from "@/ypaseo/pictures/held-picture";
+import { heldPictureId, PICTURE_FENCE } from "@/ypaseo/pictures/remote-picture";
+import { GatedPicture, HeldPictureLink } from "@/ypaseo/pictures/web-pictures.web";
 
 const ThemedCodeBlock = withUnistyles(HighlightedCodeBlock);
 const codeStyle = (theme: Theme) => ({
@@ -46,6 +50,7 @@ function WebCodeBlock({ code, language }: CodeBlockRendererProps) {
   if (language?.toLowerCase() === "mermaid") return <MermaidFence code={code} />;
   const gloss = parseGlossFence(language);
   if (gloss) return <GlossCard code={code} {...gloss} />;
+  if (language === PICTURE_FENCE) return <HeldPictureBox code={code} />;
   return <ThemedCodeBlock code={code} language={language} uniProps={codeStyle} />;
 }
 
@@ -71,6 +76,10 @@ function WebLink(props: LinkRendererProps) {
   if (isSayUrl(props.link.url)) {
     const say = parseSayUrl(props.link.url);
     return say ? <SayLink language={say.language}>{props.children}</SayLink> : props.children;
+  }
+  const pictureId = heldPictureId(props.link.url);
+  if (pictureId !== null) {
+    return <HeldPictureLink id={pictureId}>{props.children}</HeldPictureLink>;
   }
   return <InteractiveWebLink {...props} />;
 }
@@ -166,4 +175,5 @@ export const WEB_RENDERERS: MarkdownRenderers = {
   codeBlock: WebCodeBlock,
   link: WebLink,
   blockquote: WebBlockquote,
+  image: GatedPicture,
 };

@@ -3,6 +3,7 @@ import type {
   AssistantFileLinkPath,
   AssistantFileLinkSource,
 } from "@/assistant-file-links";
+import type { HeldPicture } from "@/ypaseo/pictures/remote-picture"; // YPaseo fork: see YPASEO.md.
 
 export interface Point {
   x: number;
@@ -25,6 +26,7 @@ type PathInspection = Extract<AssistantFileLinkInspection, { kind: "path" }>;
 /** What a link in Markdown leads to. */
 export type LinkMenuSubject =
   | { kind: "web"; url: string; workspace: LinkMenuWorkspace | null }
+  | { kind: "picture"; held: HeldPicture }
   | {
       kind: "path";
       source: AssistantFileLinkSource;
@@ -33,7 +35,7 @@ export type LinkMenuSubject =
     };
 
 export type OpenedLink =
-  | Extract<LinkMenuSubject, { kind: "web" }>
+  | Extract<LinkMenuSubject, { kind: "web" | "picture" }>
   | (Extract<LinkMenuSubject, { kind: "path" }> & {
       lookup: Promise<AssistantFileLinkPath | null>;
       /** Null while the host is being asked, and when nothing matches. */

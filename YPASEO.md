@@ -211,6 +211,16 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
   (plugin audio), not reported yet. Fork only; upstream not asked.
   Drop when upstream can speak a chosen part of a reply.
+- **Pictures from the internet after a tap.** [What it does and how](docs/ypaseo-pictures.md): text an
+  agent wrote does not load a picture from the internet by itself, because its address can carry the
+  chat away. Decided 2026-12-28. Code: `packages/app/src/ypaseo/pictures/`. Upstream lines touched,
+  under `packages/app/src/components/markdown/`: `source.ts` (`picturePlace`, `holdPictures` in
+  `render`), `images.ts`, `renderer.tsx` (the context, the press, `imageRequestHeaders`),
+  `renderers.web.tsx`, `fence/mermaid/segments.ts` and `link-menu/`; `screens/settings-screen.tsx`;
+  in `packages/react-native-enriched-markdown`: `renderers.image` (`src` and `lib`),
+  `ImageDownloader.kt` and `ENRMImageDownloader.m` (iOS not built or tested here). After a merge that
+  adds a place where agent text becomes a picture, check it with `ypaseo-pictures.spec.ts`. Fork only;
+  upstream not asked. Drop when upstream asks before it loads one.
 - **A previewed HTML file stays where it is.** `frame-src data: blob:` in
   `packages/app/public/index.html`: the browser checks this rule of the page around a frame whenever
   the frame navigates, also when the page inside started it. A new kind of frame in the app needs its

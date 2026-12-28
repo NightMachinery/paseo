@@ -26,6 +26,7 @@ import { openUrlInWorkspaceBrowser } from "@/desktop/browser/open-url-in-workspa
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { useWorkspaceFileActions, WorkspaceFileActionItems } from "@/workspace/file-actions";
+import { HeldPictureMenu } from "@/ypaseo/pictures/held-picture-menu"; // YPaseo fork: see YPASEO.md.
 import type { OpenedLink } from "./types";
 
 const TEST_ID = "markdown-link-menu";
@@ -38,6 +39,7 @@ const ThemedExternalLink = withUnistyles(ExternalLink);
 const ThemedCopy = withUnistyles(Copy);
 
 export function LinkMenuSurface({ link }: { link: OpenedLink }): ReactElement {
+  if (link.kind === "picture") return <HeldPictureMenu held={link.held} testID={TEST_ID} />;
   return link.kind === "web" ? <WebLinkMenu link={link} /> : <PathLinkMenu link={link} />;
 }
 

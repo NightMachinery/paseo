@@ -16,6 +16,8 @@ import type { AttachmentMetadata } from "@/attachments/types";
 import { resolveMarkdownPreviewImageSource } from "./image-source";
 import { prepareMarkdownSource, type MarkdownDestinations } from "./source";
 import { decodeMarkdownImage, getMarkdownImageStatus } from "./image-decoding";
+// YPaseo fork: see YPASEO.md (pictures from the internet).
+import { useRemotePictures, useShownPictures } from "@/ypaseo/pictures/use-remote-pictures";
 
 const urls = createAssistantImageAcquisitionCache<{ uri: string; attachment: AttachmentMetadata }>({
   capacity: 500,
@@ -63,6 +65,8 @@ export function useMarkdownSource(
     [text, workspaceRoot, commandNames, forgeReferencePattern, destinations],
   );
   const sources = [...new Set(prepared.images.map((image) => image.source))];
+  // Text an agent may have written. What an "https" surface shows was written by other people.
+  const remote = useRemotePictures(!httpsOnly);
   const acquisitions = sources.map((source) => {
     if (httpsOnly) return null;
     const resolved = resolveMarkdownPreviewImageSource({
@@ -118,13 +122,15 @@ export function useMarkdownSource(
   results.forEach((result, index) => {
     if (result.data) resolved.set(sources[index]!, result.data.uri);
   });
-  const displayUrls = sources.map(
-    (source) =>
-      resolved.get(source) ?? (/^(https?:|data:|blob:)/i.test(source) ? source : undefined),
-  );
+  const displayUrls = sources.map((source) => resolved.get(source) ?? remote.urlOf(source));
   const decoded = useFetchQueries(
     displayUrls.map((uri, index) => ({
-      queryKey: ["markdownImageDecode", occurrenceKey, uri ?? sources[index]],
+      queryKey: [
+        "markdownImageDecode",
+        occurrenceKey,
+        uri ?? sources[index],
+        remote.tapsOn(sources[index]!),
+      ],
       refetchOnReconnect: true,
       enabled: uri !== undefined,
       immutableWhen: () => true,
@@ -149,8 +155,21 @@ export function useMarkdownSource(
     sources.filter((_source, index) => statuses[index] === "unavailable"),
   );
   const pendingImages = new Set(sources.filter((_source, index) => statuses[index] === "pending"));
+  for (const source of sources) {
+    const url = remote.tappedUrlOf(source);
+    if (url !== undefined) resolved.set(source, url);
+  }
+  const heldImages = prepared.images.map(({ source, alt }, index) =>
+    remote.hold(source, alt, index, unavailableImages.has(source)),
+  );
+  const shown = useShownPictures(
+    heldImages.flatMap((held) => held ?? []),
+    resolved.values(),
+    remote.isHeldBack,
+  );
   return {
-    markdown: prepared.render(resolved, unavailableImages, pendingImages),
+    markdown: prepared.render(resolved, unavailableImages, pendingImages, heldImages),
+    shown,
     linkRecognition: prepared.linkRecognition,
     linkSource: prepared.linkSource,
     imageSources: Object.fromEntries([...resolved].map(([source, url]) => [url, source])),

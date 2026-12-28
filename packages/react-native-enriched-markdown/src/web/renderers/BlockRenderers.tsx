@@ -192,7 +192,13 @@ function BlankLineRenderer({ node, style }: RendererProps) {
   );
 }
 
-function ImageRenderer({ node, styles, parentType, callbacks }: RendererProps) {
+function ImageRenderer({
+  node,
+  styles,
+  parentType,
+  callbacks,
+  capabilities,
+}: RendererProps) {
   const url = node.attributes?.url;
   if (!url) return null;
 
@@ -208,8 +214,9 @@ function ImageRenderer({ node, styles, parentType, callbacks }: RendererProps) {
     parentType !== 'Link' &&
     parentType !== 'TableCell' &&
     parentType !== 'TableHeaderCell';
+  const Img = capabilities.renderers?.image ?? 'img';
   if (!interactive) {
-    return <img src={url} alt={alt} title={title} style={imgStyle} />;
+    return <Img src={url} alt={alt} title={title} style={imgStyle} />;
   }
 
   const press = () => callbacks.onImagePress?.({ url, altText: markdownAlt });
@@ -222,7 +229,7 @@ function ImageRenderer({ node, styles, parentType, callbacks }: RendererProps) {
   };
 
   return (
-    <img
+    <Img
       src={url}
       alt={alt}
       title={title}

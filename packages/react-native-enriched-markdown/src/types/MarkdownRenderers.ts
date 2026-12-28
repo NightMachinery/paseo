@@ -25,4 +25,6 @@ export interface MarkdownRenderers {
   blockquote?: ComponentType<BlockquoteRendererProps>;
   codeBlock?: ComponentType<CodeBlockRendererProps>;
   link?: ComponentType<LinkRendererProps>;
+  /** Takes the props of the library's `img`, which would fetch any address. */
+  image?: ComponentType<ComponentProps<'img'>>;
 }

@@ -45,6 +45,16 @@ NSString *ENRMImageCacheKey(NSString *url, NSDictionary<NSString *, NSString *> 
   return [NSString stringWithFormat:@"%@|%@", url, hash];
 }
 
+// YPaseo fork: see YPASEO.md (pictures from the internet). When the app names the addresses that may
+// load, in a header that is never sent, no other one does.
+static NSString *const kAllowedPicturesHeader = @"x-ypaseo-allowed-pictures";
+
+static BOOL ENRMMayLoadRemoteImage(NSString *url, NSDictionary<NSString *, NSString *> *headers)
+{
+  NSString *allowed = headers[kAllowedPicturesHeader];
+  return allowed == nil || [[allowed componentsSeparatedByString:@"\n"] containsObject:url];
+}
+
 @implementation ENRMImageDownloader {
   NSURLSession *_session;
   NSURLSession *_headerSession;
@@ -107,6 +117,14 @@ NSString *ENRMImageCacheKey(NSString *url, NSDictionary<NSString *, NSString *> 
     completion(local);
     return;
   }
+
+  if (!ENRMMayLoadRemoteImage(url, headers)) {
+    completion(nil);
+    return;
+  }
+  NSMutableDictionary<NSString *, NSString *> *sent = [headers mutableCopy];
+  [sent removeObjectForKey:kAllowedPicturesHeader];
+  headers = sent;
 
   @synchronized(_inFlightRequests) {
     NSMutableArray *existing = _inFlightRequests[cacheKey];

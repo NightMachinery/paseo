@@ -211,7 +211,8 @@ function ImageRenderer({
   node,
   styles,
   parentType,
-  callbacks
+  callbacks,
+  capabilities
 }) {
   const url = node.attributes?.url;
   if (!url) return null;
@@ -220,8 +221,9 @@ function ImageRenderer({
   const alt = markdownAlt || title || filenameFromUrl(url) || 'Image';
   const imgStyle = node.attributes?.isInline ? styles.inlineImage : styles.image;
   const interactive = callbacks.onImagePress != null && parentType !== 'Link' && parentType !== 'TableCell' && parentType !== 'TableHeaderCell';
+  const Img = capabilities.renderers?.image ?? 'img';
   if (!interactive) {
-    return /*#__PURE__*/_jsx("img", {
+    return /*#__PURE__*/_jsx(Img, {
       src: url,
       alt: alt,
       title: title,
@@ -239,7 +241,7 @@ function ImageRenderer({
       press();
     }
   };
-  return /*#__PURE__*/_jsx("img", {
+  return /*#__PURE__*/_jsx(Img, {
     src: url,
     alt: alt,
     title: title,
