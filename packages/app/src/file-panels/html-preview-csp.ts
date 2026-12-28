@@ -3,7 +3,8 @@
 // WebSocket, beacon, remote script, remote font, remote image, and form posts are
 // all refused. Agent-written HTML is not trusted markup.
 //
-// What this does NOT stop: the document navigating itself. No CSP directive
+// What this does NOT stop: the document navigating itself. (YPaseo fork: `frame-src` of the page
+// around the frame does, see public/index.html.) No CSP directive of the document's own
 // available in current browsers prevents it — `navigate-to` was dropped from CSP3
 // and is unenforced, and `<meta http-equiv="refresh">` needs no script at all
 // (both verified against the Chromium this app ships against). So a hostile page

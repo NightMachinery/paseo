@@ -211,6 +211,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
   (plugin audio), not reported yet. Fork only; upstream not asked.
   Drop when upstream can speak a chosen part of a reply.
+- **A previewed HTML file stays where it is.** `frame-src data: blob:` in
+  `packages/app/public/index.html`: the browser checks this rule of the page around a frame whenever
+  the frame navigates, also when the page inside started it. A new kind of frame in the app needs its
+  scheme added there. Browser test `ypaseo-html-preview.spec.ts`. Fork only; upstream not asked.
+  Drop when upstream closes the gap that `SECURITY.md` describes.
 - **Y version.** [What it is and how to ask for it](docs/ypaseo-version.md); see **Versions**
   above. The number is `packages/protocol/src/ypaseo/version.ts`, its history
   `YPASEO-CHANGELOG.md`, both raised by `scripts/ypaseo-bump.mjs`. An app sends it in the hello's
