@@ -1,13 +1,13 @@
 // YPaseo fork: see YPASEO.md. `n` and `N`: the next or previous workspace that needs the user
 // (waiting for a permission or an answer, finished unread, failed), in sidebar order, wrapping.
 // The status comes from the same derivation the sidebar's status dots use
-// (deriveEffectiveWorkspaceStatus over the session store), not from the DOM. The order is the
+// (deriveShownWorkspaceStatus over the session store), not from the DOM. The order is the
 // sidebar's rendered rows, then any other workspace (in a collapsed project, say) after them.
 
 import { useCreateFlowStore } from "@/stores/create-flow-store";
 import { navigateToWorkspace } from "@/stores/navigation-active-workspace-store";
 import { useSessionStore } from "@/stores/session-store";
-import { deriveEffectiveWorkspaceStatus } from "@/workspace-status";
+import { deriveShownWorkspaceStatus } from "@/workspace-status";
 import { getEvilAppState } from "../engine/app-state";
 import { sidebarElement, isVisible } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
@@ -51,10 +51,11 @@ function workspaceStatuses(): WorkspaceStatusView {
       known.push(key);
       buckets.set(
         key,
-        deriveEffectiveWorkspaceStatus({
+        deriveShownWorkspaceStatus({
           serverId,
           workspace,
           pendingCreateAttempts,
+          hostDisconnected: session.hostDisconnected,
           workspaceAgentActivity: session.workspaceAgentActivity,
         }).status,
       );

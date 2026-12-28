@@ -6,6 +6,7 @@ import { ProjectIconView } from "@/components/project-icon-view";
 import { getStatusBucketLabel } from "@/hooks/sidebar-status-view-model";
 import { densityIconBox, densityIconProps } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
+import { DisconnectedMark } from "@/ypaseo/disconnected-hosts/mark";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import {
   getProjectStatusBadgeContent,
@@ -199,9 +200,9 @@ function ProjectStatusBadge({
     >
       {content.kind === "alert" ? (
         <ThemedCircleAlert size={STATUS_INDICATOR_ALERT_SIZE} uniProps={needsInputColorMapping} />
-      ) : (
-        <ProjectStatusDot bucket={content.bucket} />
-      )}
+      ) : null}
+      {content.kind === "disconnected" ? <DisconnectedMark /> : null}
+      {content.kind === "dot" ? <ProjectStatusDot bucket={content.bucket} /> : null}
     </View>
   );
 }

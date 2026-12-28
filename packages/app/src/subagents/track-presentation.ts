@@ -7,6 +7,7 @@ import type { AgentLifecycleStatus } from "@getpaseo/protocol/agent-lifecycle";
 import { STATUS_BUCKET_ORDER } from "@/utils/sidebar-agent-state";
 import type { SubagentRow } from "./select";
 import { isFinishedSubagent } from "./archive-finished";
+import { DISCONNECTED_LABEL } from "@/ypaseo/disconnected-hosts/state";
 import { providerSubagentLifecycleStatus } from "./provider-store";
 
 function presentationStatus(row: SubagentRow) {
@@ -61,11 +62,11 @@ export function buildSubagentRowPresentationData(row: SubagentRow): SubagentRowP
   };
 }
 
-type ActiveStatusBucket = Exclude<SidebarStateBucket, "done">;
+type ActiveStatusBucket = Exclude<SidebarStateBucket, "done" | "disconnected">;
 
 /** The sidebar's list order, minus the state that earns no mark. */
 const ACTIVE_STATUS_BUCKET_ORDER = STATUS_BUCKET_ORDER.filter(
-  (bucket): bucket is ActiveStatusBucket => bucket !== "done",
+  (bucket): bucket is ActiveStatusBucket => bucket !== "done" && bucket !== "disconnected",
 );
 
 /** One state the pill reports, and how many children are in it. */
@@ -95,7 +96,16 @@ export interface SubagentPillPresentation {
 export function buildSubagentPillPresentation(
   t: TFunction,
   rows: readonly SubagentRow[],
+  hostDisconnected?: boolean,
 ): SubagentPillPresentation {
+  // YPaseo fork: see YPASEO.md (Disconnected hosts). Which children work is not known.
+  if (hostDisconnected) {
+    const label = totalLabel(t, rows.length);
+    return {
+      segments: [{ bucket: "disconnected", text: label }],
+      accessibilityLabel: `${label}, ${DISCONNECTED_LABEL}`,
+    };
+  }
   const counts = summarizeSubagentStatus(rows);
   if (counts.length === 0) {
     const label = totalLabel(t, rows.length);

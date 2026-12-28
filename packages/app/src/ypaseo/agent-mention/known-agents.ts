@@ -13,6 +13,7 @@ export function knownAgents(): KnownAgent[] {
           return {
             agent,
             serverId,
+            disconnected: session.hostDisconnected,
             workspace: workspace ? (workspace.title ?? workspace.name) : null,
             project: workspace
               ? {

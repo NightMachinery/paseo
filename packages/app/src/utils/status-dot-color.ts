@@ -27,6 +27,9 @@ export function getStatusDotColor(input: {
   if (bucket === "attention") {
     return theme.colors.statusDotSuccess;
   }
+  if (bucket === "disconnected") {
+    return theme.colors.foregroundMuted;
+  }
   if (bucket === "done") {
     return showDoneAsInactive ? theme.colors.border : null;
   }

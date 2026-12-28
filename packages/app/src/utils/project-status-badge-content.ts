@@ -4,6 +4,7 @@ export type ProjectStatusBadgeDotBucket = "failed" | "attention" | "running";
 
 export type ProjectStatusBadgeContent =
   | { kind: "alert" }
+  | { kind: "disconnected" }
   | { kind: "dot"; bucket: ProjectStatusBadgeDotBucket };
 
 /**
@@ -21,6 +22,9 @@ export function getProjectStatusBadgeContent(
 ): ProjectStatusBadgeContent | null {
   if (statusBucket === "needs_input") {
     return { kind: "alert" };
+  }
+  if (statusBucket === "disconnected") {
+    return { kind: "disconnected" };
   }
   if (statusBucket === "failed" || statusBucket === "attention" || statusBucket === "running") {
     return { kind: "dot", bucket: statusBucket };

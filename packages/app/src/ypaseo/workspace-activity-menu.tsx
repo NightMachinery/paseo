@@ -161,7 +161,8 @@ function WorkspaceActivityList({
       return workspaceAgentCandidates({
         workspaceId,
         agents: session.agents.values(),
-        isRunning: (agentId) => selectAgentTurnPresentation(session, agentId).isActive,
+        isRunning: (agentId) =>
+          !session.hostDisconnected && selectAgentTurnPresentation(session, agentId).isActive,
       }).map((candidate) => JSON.stringify(candidate));
     }),
   );

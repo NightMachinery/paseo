@@ -40,6 +40,8 @@ export interface KnownAgent {
   project: { name: string; path: string } | null;
   /** The host's name when the app knows several hosts. */
   host: string | null;
+  /** The host cannot be reached, so the agent's status is not known. */
+  disconnected?: boolean;
 }
 
 const CURRENT = "this agent";
@@ -49,13 +51,15 @@ const STATUS_LABELS = {
   needs_input: "needs input",
   running: "running",
   failed: "failed",
+  disconnected: "disconnected",
 } as const;
 
 function status(bucket: keyof typeof STATUS_LABELS, label: string = STATUS_LABELS[bucket]) {
   return { bucket, label };
 }
 
-function agentStatus(agent: KnownAgent["agent"]): PlaceEntry["status"] {
+function agentStatus({ agent, disconnected }: KnownAgent): PlaceEntry["status"] {
+  if (disconnected) return status("disconnected");
   if (agent.pendingPermissions.length > 0) return status("needs_input");
   if (agent.status === "running") return status("running");
   return agent.status === "error" ? status("failed") : null;
@@ -127,7 +131,7 @@ export function mainAgentRows(
         age: (now.getTime() - agent.lastActivityAt.getTime()) / 1000,
         current,
         detail: details(otherWorkspace),
-        status: agentStatus(agent),
+        status: agentStatus(entry),
       };
     });
 }

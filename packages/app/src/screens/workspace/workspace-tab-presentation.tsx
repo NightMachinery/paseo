@@ -12,6 +12,8 @@ import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import type { SurfaceBackdrop } from "@/styles/surface-backdrop";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { hasUnsavedDraft, useDraftStore } from "@/stores/draft-store";
+import { useSessionStore } from "@/stores/session-store";
+import { shownStateBucket } from "@/ypaseo/disconnected-hosts/state";
 import { usePanelInstanceAttributes } from "@/panels/panel-instance-attributes";
 
 export interface WorkspaceTabPresentation {
@@ -83,6 +85,13 @@ function WorkspaceTabPresentationResolverInner({
   );
   const modified = attributes.modified || draftModified;
 
+  // YPaseo fork: see YPASEO.md (Disconnected hosts). A browser tab loads on this device.
+  const hostDisconnected = useSessionStore((state) => state.sessions[serverId]?.hostDisconnected);
+  const statusBucket =
+    tab.kind === "browser"
+      ? descriptor.statusBucket
+      : shownStateBucket(descriptor.statusBucket, hostDisconnected);
+
   const presentation = useMemo(
     () => ({
       key: tab.key,
@@ -94,13 +103,13 @@ function WorkspaceTabPresentationResolverInner({
       showCloseButton: registration.showCloseButton,
       titleState: descriptor.titleState,
       icon: descriptor.icon,
-      statusBucket: descriptor.statusBucket,
+      statusBucket,
     }),
     [
       descriptor.icon,
       descriptor.label,
       descriptor.tooltip,
-      descriptor.statusBucket,
+      statusBucket,
       descriptor.subtitle,
       descriptor.titleState,
       tab.key,

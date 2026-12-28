@@ -42,6 +42,11 @@ export function createWorkspaceVisibilityPolicy<T extends { workspaceKey: string
   };
 }
 
+// Workspaces on an unreachable host claim no slot past the limit either.
+function isActiveBucket(bucket: SidebarStateBucket): boolean {
+  return bucket !== "done" && bucket !== "disconnected";
+}
+
 function isOpenWorkspace(
   item: SidebarGroupItem,
   selection: ActiveWorkspaceSelection | null,
@@ -64,7 +69,8 @@ export function selectSidebarGroupVisibility<T extends SidebarGroupItem>(
 
   items.forEach((item, index) => {
     const inBaseline =
-      index < limit || (policy.kind === "workspaces" && policy.getStatusBucket(item) !== "done");
+      index < limit ||
+      (policy.kind === "workspaces" && isActiveBucket(policy.getStatusBucket(item)));
     if (inBaseline) {
       baseline.push(item);
     } else if (leadingItem === null && isOpenWorkspace(item, selection)) {

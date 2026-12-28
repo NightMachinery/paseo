@@ -4,10 +4,12 @@ import {
   type AgentStateBucketInput,
 } from "@getpaseo/protocol/agent-state-bucket";
 
-export type SidebarStateBucket = "needs_input" | "failed" | "running" | "attention" | "done";
+type AgentStateBucket = ReturnType<typeof deriveAgentStateBucket>;
+/** YPaseo fork: `disconnected` is the state of an agent whose host cannot be reached; see YPASEO.md. */
+export type SidebarStateBucket = AgentStateBucket | "disconnected";
 export type SidebarAttentionReason = AgentAttentionReason;
 
-export function deriveSidebarStateBucket(input: AgentStateBucketInput): SidebarStateBucket {
+export function deriveSidebarStateBucket(input: AgentStateBucketInput): AgentStateBucket {
   return deriveAgentStateBucket(input);
 }
 
@@ -26,6 +28,8 @@ const STATUS_BUCKET_PRIORITY: readonly SidebarStateBucket[] = [
   "running",
   "attention",
   "done",
+  // Only when nothing is known: a project that also lives on a reachable host shows that host.
+  "disconnected",
 ];
 
 /**
@@ -39,6 +43,7 @@ export const STATUS_BUCKET_ORDER: readonly SidebarStateBucket[] = [
   "attention",
   "running",
   "done",
+  "disconnected",
 ] as const;
 
 /**
@@ -48,7 +53,7 @@ export const STATUS_BUCKET_ORDER: readonly SidebarStateBucket[] = [
 export function aggregateSidebarStateBuckets(
   buckets: Iterable<SidebarStateBucket>,
 ): SidebarStateBucket {
-  let bestRank = STATUS_BUCKET_PRIORITY.length - 1;
+  let bestRank = STATUS_BUCKET_PRIORITY.length;
   for (const bucket of buckets) {
     const rank = STATUS_BUCKET_PRIORITY.indexOf(bucket);
     if (rank !== -1 && rank < bestRank) {

@@ -5,6 +5,7 @@ export type DesktopBadgeWorkspaceStatus = WorkspaceDescriptor["status"];
 
 interface WorkspaceStatusSession {
   workspaces: ReadonlyMap<string, WorkspaceDescriptor>;
+  hostDisconnected?: boolean;
 }
 
 interface WorkspaceStatusSource {
@@ -30,7 +31,7 @@ export function selectMacDockBadgeCount(
 ): number | undefined {
   let actionableCount = 0;
   for (const session of Object.values(state.sessions)) {
-    if (!session) continue;
+    if (!session || session.hostDisconnected) continue;
     for (const workspace of session.workspaces.values()) {
       // A hidden background workspace would leave the badge pointing at nothing in the sidebar.
       if (workspace.background && !options.showBackground) continue;
@@ -45,7 +46,7 @@ export function createMacDockBadgeCountSelector(
   options: DockBadgeOptions = {},
 ): (state: WorkspaceStatusSource) => number | undefined {
   return memoizeOnSessionMaps<WorkspaceStatusSession, WorkspaceStatusSource, number | undefined>(
-    (session) => [session.workspaces],
+    (session) => [session.workspaces, session.hostDisconnected],
     (state) => selectMacDockBadgeCount(state, options),
   );
 }

@@ -103,6 +103,7 @@ import { projectIconCache } from "@/projects/icon-cache";
 import { createPerformanceTrace } from "@/performance/native-trace";
 import { revokePushNotifications } from "@/push-notifications";
 import { createAppWebSocketFactory } from "./websocket-factory";
+import { createDisconnectedHostTracker } from "@/ypaseo/disconnected-hosts/state";
 
 export type HostRuntimeConnectionStatus = "idle" | "connecting" | "online" | "offline" | "error";
 export type PairingNavigationTarget = "openProject" | "hostRoot" | "hostSettings";
@@ -1969,6 +1970,10 @@ export class HostRuntimeStore {
   private lastConnectionStatusByServer = new Map<string, HostRuntimeConnectionStatus>();
   private lastOnlineEpochByServer = new Map<string, number>();
   private connectionStatusStartedAtByServer = new Map<string, number>();
+  // YPaseo fork: see YPASEO.md (Disconnected hosts).
+  private disconnectedHosts = createDisconnectedHostTracker((serverId, disconnected) =>
+    useSessionStore.getState().setHostDisconnected(serverId, disconnected),
+  );
   private directorySyncByServer = new Map<string, DirectorySync>();
   private nextCancellationRequestId = 0;
   private timelineReplicaByServer = new Map<string, TimelineReplica>();
@@ -2785,9 +2790,11 @@ export class HostRuntimeStore {
         this.lastOnlineEpochByServer.set(host.serverId, initialSnapshot.connectionEpoch);
       }
       this.connectionStatusStartedAtByServer.set(host.serverId, Date.now());
+      this.disconnectedHosts.update(host.serverId, isHostRuntimeConnected(initialSnapshot));
       controller.subscribe(() => {
         const snapshot = controller.getSnapshot();
         this.syncSessionReplica(snapshot.serverId, snapshot);
+        this.disconnectedHosts.update(snapshot.serverId, isHostRuntimeConnected(snapshot));
         this.syncDirectoryConnection(snapshot.serverId);
         this.syncHostDiscovery(snapshot.serverId);
         this.emit(snapshot.serverId);
@@ -2877,6 +2884,7 @@ export class HostRuntimeStore {
   private clearHostReplica(serverId: string): void {
     useSessionStore.getState().clearSession(serverId);
     useWorkspaceSetupStore.getState().clearServer(serverId);
+    this.disconnectedHosts.forget(serverId);
   }
 
   private syncDirectoryConnection(serverId: string): void {

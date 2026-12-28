@@ -2,7 +2,10 @@ import { useShallow } from "zustand/shallow";
 import { useCreateFlowStore, type PendingCreateAttempt } from "@/stores/create-flow-store";
 import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
 import type { WorkspaceAgentActivity } from "@/utils/workspace-agent-activity";
+import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { resolveWorkspaceMapKeyByIdentity } from "@/utils/workspace-identity";
+
+import { shownStateBucket } from "@/ypaseo/disconnected-hosts/state";
 
 interface EffectiveWorkspaceStatus {
   status: WorkspaceDescriptor["status"];
@@ -36,6 +39,17 @@ export function deriveEffectiveWorkspaceStatus(input: {
   return { status: input.workspace.status, enteredAt: input.workspace.statusEnteredAt };
 }
 
+/**
+ * The status a mark shows: the effective one, or "disconnected" while the host cannot be reached.
+ * YPaseo fork: see YPASEO.md (Disconnected hosts).
+ */
+export function deriveShownWorkspaceStatus(
+  input: Parameters<typeof deriveEffectiveWorkspaceStatus>[0] & { hostDisconnected?: boolean },
+): { status: SidebarStateBucket; enteredAt: Date | null } {
+  const { status, enteredAt } = deriveEffectiveWorkspaceStatus(input);
+  return { status: shownStateBucket(status, input.hostDisconnected), enteredAt };
+}
+
 function getPendingInitialAgentCreateStartedAt(input: {
   serverId: string;
   workspaceId: string;
@@ -63,11 +77,12 @@ export function useWorkspaceStatus(serverId: string, workspaceId: string) {
       const key = resolveWorkspaceMapKeyByIdentity({ workspaces: session.workspaces, workspaceId });
       const workspace = key ? session.workspaces.get(key) : null;
       if (!workspace) return null;
-      return deriveEffectiveWorkspaceStatus({
+      return deriveShownWorkspaceStatus({
         serverId,
         workspace,
         pendingCreateAttempts,
         workspaceAgentActivity: session.workspaceAgentActivity,
+        hostDisconnected: session.hostDisconnected,
       }).status;
     }),
   );

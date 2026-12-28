@@ -6,6 +6,7 @@ export type FaviconStatus = "none" | "running" | "attention";
 interface FaviconAgentSession {
   agents: ReadonlyMap<string, Agent>;
   workspaces: ReadonlyMap<string, Pick<WorkspaceDescriptor, "background">>;
+  hostDisconnected?: boolean;
 }
 
 interface FaviconAgentSource {
@@ -29,7 +30,7 @@ export function deriveFaviconStatus(
   let hasAttention = false;
   let hasNeedsInput = false;
   for (const session of Object.values(state.sessions)) {
-    if (!session) continue;
+    if (!session || session.hostDisconnected) continue;
     for (const agent of session.agents.values()) {
       if (agent.background || agent.archivedAt) continue;
       if (!options.showBackground && isInBackgroundWorkspace(agent, session)) continue;
@@ -50,7 +51,7 @@ export function createFaviconStatusSelector(
   options: FaviconStatusOptions = {},
 ): (state: FaviconAgentSource) => FaviconStatus {
   return memoizeOnSessionMaps<FaviconAgentSession, FaviconAgentSource, FaviconStatus>(
-    (session) => [session.agents, session.workspaces],
+    (session) => [session.agents, session.workspaces, session.hostDisconnected],
     (state) => deriveFaviconStatus(state, options),
   );
 }

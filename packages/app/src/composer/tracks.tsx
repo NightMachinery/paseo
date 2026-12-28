@@ -26,6 +26,7 @@ import { isWeb } from "@/constants/platform";
 import { usePanelAwareHorizontalScrollGesture } from "@/mobile-panels/gestures";
 import { getStatusDotColor } from "@/utils/status-dot-color";
 import { STATUS_INDICATOR_FILLED_DOT_SIZE } from "@/utils/status-indicator-geometry";
+import { DisconnectedMark } from "@/ypaseo/disconnected-hosts/mark";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
 import { COMPOSER_PILL_CLEARANCE, composerPillStyles } from "./pill-styles";
 
@@ -349,10 +350,13 @@ export function ComposerTrackMark({
       </View>
     );
   }
+  if (bucket === "disconnected") {
+    return <DisconnectedMark />;
+  }
   return <View style={dotColorStyle(bucket)} />;
 }
 
-function dotColorStyle(bucket: Exclude<SidebarStateBucket, "running">) {
+function dotColorStyle(bucket: Exclude<SidebarStateBucket, "running" | "disconnected">) {
   switch (bucket) {
     case "needs_input":
       return styles.dotNeedsInput;

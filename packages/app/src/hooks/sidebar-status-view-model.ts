@@ -2,6 +2,8 @@ import type { TFunction } from "i18next";
 import { STATUS_BUCKET_ORDER } from "@/utils/sidebar-agent-state";
 import type { SidebarWorkspaceEntry } from "@/hooks/sidebar-workspaces-view-model";
 
+import { DISCONNECTED_LABEL } from "@/ypaseo/disconnected-hosts/state";
+
 export type StatusBucket = SidebarWorkspaceEntry["statusBucket"];
 
 export { STATUS_BUCKET_ORDER };
@@ -12,9 +14,10 @@ const STATUS_BUCKET_LABEL_KEYS = {
   attention: "sidebar.statusBucket.readyToReview",
   running: "sidebar.statusBucket.working",
   done: "sidebar.statusBucket.done",
-} as const satisfies Record<StatusBucket, string>;
+} as const satisfies Record<Exclude<StatusBucket, "disconnected">, string>;
 
 export function getStatusBucketLabel(bucket: StatusBucket, t: TFunction): string {
+  if (bucket === "disconnected") return DISCONNECTED_LABEL; // YPaseo fork: see YPASEO.md.
   return t(STATUS_BUCKET_LABEL_KEYS[bucket]);
 }
 

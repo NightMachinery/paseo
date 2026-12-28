@@ -179,6 +179,7 @@ describe("buildStatusGroups", () => {
         statusEnteredAt: d("2026-01-01T00:00:00Z"),
       }),
       ws({ workspaceKey: "srv:dn", statusBucket: "done", statusEnteredAt: null }),
+      ws({ workspaceKey: "srv:dc", statusBucket: "disconnected", statusEnteredAt: null }),
     ];
 
     const groups = buildStatusGroups(workspaces, emptyProjectNames, i18n.t);
@@ -242,6 +243,7 @@ describe("getStatusBucketLabel", () => {
         "À relire",
         "En cours",
         "Terminé",
+        "Disconnected", // YPaseo fork: fork-only text is in English.
       ]);
     } finally {
       await i18n.changeLanguage("en");

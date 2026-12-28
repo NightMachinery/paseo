@@ -20,6 +20,8 @@ import { useAgentFactsLine } from "@/panels/agent-facts-line";
 import { getPanelManifest } from "@/panels/panel-manifest";
 import { useSheetPanePage } from "@/screens/workspace/sheet-pane";
 import type { SheetTab } from "@/stores/workspace-layout-store";
+import { useSessionStore } from "@/stores/session-store";
+import { shownStateBucket } from "@/ypaseo/disconnected-hosts/state";
 import type { SubagentRow } from "./select";
 import type { ArchiveFinishedStatus } from "./use-archive-finished";
 import {
@@ -56,11 +58,17 @@ const IDLE_ARCHIVE_FINISHED_STATUS: ArchiveFinishedStatus = { kind: "idle" };
 
 const ROW_ICON_SIZE = 14;
 
+function useHostDisconnected(serverId: string): boolean {
+  return useSessionStore((state) => Boolean(state.sessions[serverId]?.hostDisconnected));
+}
+
 function useRowPresentation(row: SubagentRow, serverId: string): WorkspaceTabPresentation {
   const icon = useProviderIcon(row.provider, serverId);
   const data = buildSubagentRowPresentationData(row);
+  const hostDisconnected = useHostDisconnected(serverId);
   return {
     ...data,
+    statusBucket: shownStateBucket(data.statusBucket, hostDisconnected),
     tooltip: data.label,
     modified: false,
     showCloseButton: getPanelManifest(data.kind).showCloseButton,
@@ -80,6 +88,7 @@ export function SubagentsTrack({
   onDetachSubagent,
 }: SubagentsTrackProps): ReactElement | null {
   const { t } = useTranslation();
+  const hostDisconnected = useHostDisconnected(serverId);
   const sheetPanePage = useSheetPanePage();
 
   const isArchivingFinished = archiveFinishedStatus.kind === "archiving";
@@ -88,7 +97,7 @@ export function SubagentsTrack({
     return null;
   }
 
-  const pill = buildSubagentPillPresentation(t, rows);
+  const pill = buildSubagentPillPresentation(t, rows, hostDisconnected);
   const finishedCount = countFinishedSubagents(rows);
   const showArchiveFinished = finishedCount > 0 || isArchivingFinished || isArchiveFinishedFailed;
   const sheets = rows.map(sheetTabFor);

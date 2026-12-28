@@ -22,6 +22,8 @@ import { useAppSettings } from "@/hooks/use-settings";
 import { densityIconBox } from "@/styles/density";
 import type { Theme } from "@/styles/theme";
 import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
+import { DisconnectedMark } from "@/ypaseo/disconnected-hosts/mark";
+import { DISCONNECTED_LABEL } from "@/ypaseo/disconnected-hosts/state";
 import { getStatusDotColor } from "@/utils/status-dot-color";
 import {
   STATUS_INDICATOR_ALERT_SIZE,
@@ -175,6 +177,16 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
     [showArchiveIndicator],
   );
 
+  // YPaseo fork: see YPASEO.md (Disconnected hosts). The host's name says why the mark is grey.
+  const isDisconnected = workspace.statusBucket === "disconnected";
+  const shownHostBadge = useMemo(
+    () =>
+      hostBadge && isDisconnected
+        ? { ...hostBadge, label: `${hostBadge.label} · ${DISCONNECTED_LABEL.toLowerCase()}` }
+        : (hostBadge ?? null),
+    [hostBadge, isDisconnected],
+  );
+
   let leadingVisual: ReactNode;
   if (isSelectionMode) {
     leadingVisual = (
@@ -227,7 +239,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
               backdrop={backdrop}
               currentBranch={workspace.currentBranch}
               projectName={leadingProjectName}
-              hostBadge={hostBadge ?? null}
+              hostBadge={shownHostBadge}
               prHint={workspace.prHint}
               serviceSummary={serviceSummary}
               labels={labels}
@@ -280,6 +292,14 @@ function WorkspaceStatusIndicator({
     return (
       <View style={styles.workspaceStatusDot} testID="workspace-status-indicator-loading">
         <StatusRing />
+      </View>
+    );
+  }
+
+  if (bucket === "disconnected") {
+    return (
+      <View style={styles.workspaceStatusDot} testID="workspace-status-indicator-disconnected">
+        <DisconnectedMark />
       </View>
     );
   }
@@ -349,6 +369,7 @@ function getStatusDotColorStyle(bucket: SidebarStateBucket) {
     case "attention":
       return styles.statusDotAttention;
     case "done":
+    case "disconnected":
       return null;
   }
 }

@@ -1125,6 +1125,24 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `AgentPanelContent`, and its term in the unavailable-state condition). Fork only; upstream
   not yet asked. Drop when upstream shows the unavailable state for a chat restored from the
   cache.
+- **Disconnected hosts: their agents show as disconnected.** Upstream keeps drawing the last state
+  it heard, so an agent on an unreachable host stays "working" or idle for as long as the host is
+  away. After 5 seconds without a connection (`DISCONNECTED_AFTER_MS`, so a short drop does not
+  flicker) every mark of that host's agents, terminals and subagents becomes a hollow grey circle:
+  sidebar rows, tabs, the parent and subagents pills, search, the workspace switcher and the `@@`
+  list. Grouping by status gets a last group "Disconnected", a row's host label reads
+  "<host> · disconnected", and an open chat that was working says "Disconnected · was working when
+  last seen" instead of the running loader and timer. A project on several hosts shows it only
+  when none can be reached. The tab icon, the dock badge and "next workspace that needs you" leave
+  the host out. Plugins still get the last known state, beside the host's own status.
+  Code: `packages/app/src/ypaseo/disconnected-hosts/` (`state.ts` the timer and
+  `shownStateBucket`, `mark.tsx`, `turn-note.tsx`), `deriveShownWorkspaceStatus` in
+  `workspace-status/index.ts`, and `hostDisconnected` on the session in `stores/session-store.ts`,
+  which `runtime/host-runtime.ts` sets. New surfaces must use `deriveShownWorkspaceStatus` or
+  `shownStateBucket`, not the raw state. Upstream lines touched: the `disconnected` member of
+  `SidebarStateBucket` (`utils/sidebar-agent-state.ts`) and the places that switch over it.
+  Test: `e2e/browser/ypaseo-disconnected-hosts.spec.ts`. Fork only; upstream not yet asked. Drop
+  when upstream marks agents of an unreachable host.
 - **Full access mode for the `agy-acp` provider.** An ACP provider with the
   `fullAccessMarkerDir` option (set by the paseo-agy-driver setup) gets a synthetic **Full access**
   mode after agy's own, modelled on upstream's Copilot Allow All. It runs agy in `default` with

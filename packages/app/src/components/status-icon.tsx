@@ -12,6 +12,8 @@ import {
   STATUS_INDICATOR_DOT_SIZE,
 } from "@/utils/status-indicator-geometry";
 import type { Theme } from "@/styles/theme";
+import { DisconnectedMark } from "@/ypaseo/disconnected-hosts/mark";
+import { DISCONNECTED_LABEL } from "@/ypaseo/disconnected-hosts/state";
 
 interface StatusIconProps {
   children: ReactNode;
@@ -69,6 +71,14 @@ export function StatusIcon({
         </View>
       ) : null}
       {statusDotColor ? <View style={statusDotStyle} /> : null}
+      {bucket === "disconnected" ? (
+        <View
+          style={[styles.statusDisconnected, { backgroundColor: styles[backdrop].borderColor }]}
+          accessibilityLabel={DISCONNECTED_LABEL}
+        >
+          <DisconnectedMark />
+        </View>
+      ) : null}
       {showNeedsInputAlert ? (
         <View style={styles.statusAlertOverlay}>
           <ThemedCircleAlert size={STATUS_INDICATOR_ALERT_SIZE} uniProps={needsInputAlertMapping} />
@@ -98,6 +108,14 @@ const styles = StyleSheet.create((theme) => ({
     position: "absolute",
     right: getStatusRingOffset(DEFAULT_STATUS_DOT_OFFSET, STATUS_INDICATOR_DOT_SIZE),
     bottom: getStatusRingOffset(DEFAULT_STATUS_DOT_OFFSET, STATUS_INDICATOR_DOT_SIZE),
+  },
+  // One pixel of the surface around the mark, as the dots have.
+  statusDisconnected: {
+    position: "absolute",
+    right: DEFAULT_STATUS_DOT_OFFSET - 1,
+    bottom: DEFAULT_STATUS_DOT_OFFSET - 1,
+    padding: 1,
+    borderRadius: theme.borderRadius.full,
   },
   surface0: { borderColor: theme.colors.surface0 },
   surface1: { borderColor: theme.colors.surface1 },

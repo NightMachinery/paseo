@@ -25,7 +25,8 @@ import { useSessionStore } from "@/stores/session-store";
 import type { Theme } from "@/styles/theme";
 import { getStatusDotColor } from "@/utils/status-dot-color";
 import { formatCompactTimeAgo } from "@/utils/time";
-import { deriveEffectiveWorkspaceStatus } from "@/workspace-status";
+import { DisconnectedMark } from "@/ypaseo/disconnected-hosts/mark";
+import { deriveShownWorkspaceStatus } from "@/workspace-status";
 import type { RecentPlace } from "../evil/commands/recent";
 import {
   HOLD_MS,
@@ -91,7 +92,7 @@ function haptic(kind: "open" | "tick"): void {
   void done.catch(() => {});
 }
 
-type Bucket = ReturnType<typeof deriveEffectiveWorkspaceStatus>["status"];
+type Bucket = ReturnType<typeof deriveShownWorkspaceStatus>["status"];
 
 interface Summary {
   key: string;
@@ -105,6 +106,7 @@ const STATUS_TEXT: Record<Bucket, string> = {
   running: "working",
   attention: "finished",
   done: "idle",
+  disconnected: "disconnected",
 };
 
 function summariesEqual(a: readonly Summary[], b: readonly Summary[]): boolean {
@@ -133,7 +135,8 @@ function useSummaries(
         if (!session || !workspace) {
           return { key, name: storedNames[key] ?? place.workspaceId, bucket: null };
         }
-        const { status } = deriveEffectiveWorkspaceStatus({
+        const { status } = deriveShownWorkspaceStatus({
+          hostDisconnected: session.hostDisconnected,
           serverId: place.serverId,
           workspace,
           pendingCreateAttempts,
@@ -462,9 +465,10 @@ const DOT_STYLE = {
   running: "dotRunning",
   attention: "dotAttention",
   done: "dotDone",
-} as const satisfies Record<Bucket, string>;
+} as const satisfies Record<Exclude<Bucket, "disconnected">, string>;
 
 function StatusDot({ bucket }: { bucket: Bucket | null }) {
+  if (bucket === "disconnected") return <DisconnectedMark />;
   return <View style={[styles.dot, styles[DOT_STYLE[bucket ?? "done"]]]} />;
 }
 

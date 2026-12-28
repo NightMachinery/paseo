@@ -93,10 +93,15 @@ async function recordTurnEndFrames(
         userRow: boxOf(userRow),
         replyVisible: boxOf(replyRow) !== null,
       });
-      if (state.active) requestAnimationFrame(() => setTimeout(sample, 0));
+    };
+    // YPaseo fork: see YPASEO.md (Disconnected hosts). While the host is away for long, a note
+    // stands in the running footer's place; it says neither running nor completed.
+    const tick = () => {
+      if (!document.querySelector('[data-testid="turn-disconnected-note"]')) sample();
+      if (state.active) requestAnimationFrame(() => setTimeout(tick, 0));
     };
     window.__turnEndFrames = state;
-    requestAnimationFrame(() => setTimeout(sample, 0));
+    requestAnimationFrame(() => setTimeout(tick, 0));
   }, input);
 }
 

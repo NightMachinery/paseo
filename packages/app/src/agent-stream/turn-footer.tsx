@@ -20,6 +20,7 @@ import type { TurnFooterHost } from "./layout";
 import { AssistantForkMenu } from "@/components/assistant-fork-menu";
 import { SyncedLoader } from "@/components/synced-loader";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { DisconnectedTurnNote } from "@/ypaseo/disconnected-hosts/turn-note";
 
 const ThemedSyncedLoader = withUnistyles(SyncedLoader);
 const workingIndicatorColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
@@ -48,6 +49,7 @@ export type InFlightTurnForkHandler = (target: AssistantForkTarget) => Promise<v
 
 export const TurnFooter = memo(function TurnFooter({
   isRunning,
+  hostDisconnected = false,
   inFlightTurnStartedAt,
   host,
   strategy,
@@ -56,6 +58,8 @@ export const TurnFooter = memo(function TurnFooter({
   onForkInFlightTurn,
 }: {
   isRunning: boolean;
+  /** YPaseo fork: see YPASEO.md (Disconnected hosts). Whether the turn still runs is not known. */
+  hostDisconnected?: boolean;
   inFlightTurnStartedAt: Date | null;
   host: TurnFooterHost | null;
   strategy: TurnContentStrategy;
@@ -63,6 +67,15 @@ export const TurnFooter = memo(function TurnFooter({
   onForkAssistantTurn?: AssistantTurnForkHandler;
   onForkInFlightTurn?: InFlightTurnForkHandler;
 }) {
+  if (isRunning && hostDisconnected) {
+    return (
+      <TurnFooterRow>
+        <View style={stylesheet.turnFooterSlot}>
+          <DisconnectedTurnNote />
+        </View>
+      </TurnFooterRow>
+    );
+  }
   if (isRunning) {
     return (
       <TurnFooterRow>

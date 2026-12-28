@@ -3,7 +3,13 @@
 // status buckets (the same ones the sidebar's status dots show) and navigates.
 
 /** The sidebar's status buckets (utils/sidebar-agent-state.ts). */
-export type AttentionBucket = "needs_input" | "failed" | "running" | "attention" | "done";
+export type AttentionBucket =
+  | "needs_input"
+  | "failed"
+  | "running"
+  | "attention"
+  | "done"
+  | "disconnected";
 
 /** Waiting for a permission or an answer, finished and unread, or failed. */
 export function needsAttention(bucket: AttentionBucket): boolean {

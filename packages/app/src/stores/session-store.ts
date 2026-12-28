@@ -654,6 +654,9 @@ export interface SessionState {
   // Server metadata (from server_info handshake)
   serverInfo: DaemonServerInfo | null;
 
+  /** YPaseo fork: the host has been unreachable for a while, so agent states here are stale. */
+  hostDisconnected?: boolean;
+
   // Hydration status
   hasHydratedAgents: boolean;
   hasHydratedWorkspaces: boolean;
@@ -730,6 +733,7 @@ interface SessionStoreActions {
   updateSessionClient: (serverId: string, client: DaemonClient, clientGeneration?: number) => void;
   setViewedTimelineSync: (serverId: string, sync: ViewedTimelineOwner | null) => void;
   updateSessionServerInfo: (serverId: string, info: DaemonServerInfo) => void;
+  setHostDisconnected: (serverId: string, disconnected: boolean) => void;
 
   // Audio state
   setIsPlayingAudio: (serverId: string, playing: boolean) => void;
@@ -1130,6 +1134,20 @@ export const useSessionStore = create<SessionStore>()(
             sessions: {
               ...prev.sessions,
               [serverId]: { ...session, viewedTimelineSync },
+            },
+          };
+        });
+      },
+
+      setHostDisconnected: (serverId, disconnected) => {
+        set((prev) => {
+          const session = prev.sessions[serverId];
+          if (!session || Boolean(session.hostDisconnected) === disconnected) return prev;
+          return {
+            ...prev,
+            sessions: {
+              ...prev.sessions,
+              [serverId]: { ...session, hostDisconnected: disconnected },
             },
           };
         });

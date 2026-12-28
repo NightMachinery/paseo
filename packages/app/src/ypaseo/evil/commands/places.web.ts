@@ -17,7 +17,8 @@ import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { buildDeterministicWorkspaceTabId } from "@/workspace-tabs/identity";
 import type { WorkspaceTab } from "@/workspace-tabs/model";
-import { deriveEffectiveWorkspaceStatus } from "@/workspace-status";
+import type { SidebarStateBucket } from "@/utils/sidebar-agent-state";
+import { deriveShownWorkspaceStatus } from "@/workspace-status";
 import { getEvilAppState } from "../engine/app-state";
 import { focusedTabIn, isVisible, shownWorkspaceTabs } from "../engine/focus.web";
 import { useEvilUiStore } from "../engine/store";
@@ -68,7 +69,7 @@ function joinDetail(parts: readonly (string | null | undefined)[]): string | nul
 interface KnownWorkspace {
   serverId: string;
   workspace: WorkspaceDescriptor;
-  status: WorkspaceDescriptor["status"];
+  status: SidebarStateBucket;
 }
 
 /** Every workspace the hosts know, not being archived, keyed serverId:workspaceId. */
@@ -84,10 +85,11 @@ function knownWorkspaces(): Map<string, KnownWorkspace> {
       if (workspace.archivingAt) {
         continue;
       }
-      const status = deriveEffectiveWorkspaceStatus({
+      const status = deriveShownWorkspaceStatus({
         serverId,
         workspace,
         pendingCreateAttempts,
+        hostDisconnected: session.hostDisconnected,
         workspaceAgentActivity: session.workspaceAgentActivity,
       }).status;
       known.set(workspaceKey(serverId, workspace.id), { serverId, workspace, status });

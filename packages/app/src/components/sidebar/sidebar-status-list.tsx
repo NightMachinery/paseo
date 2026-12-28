@@ -85,6 +85,7 @@ import { DraggableList, type DraggableRenderItemInfo } from "@/components/dragga
 import type { DraggableListDragHandleProps } from "@/components/draggable-list.types";
 import { useLongPressDragInteraction } from "@/components/sidebar/use-long-press-drag-interaction";
 import { StatusGroupHeaderActions } from "@/ypaseo/status-group-actions";
+import { DisconnectedMark } from "@/ypaseo/disconnected-hosts/mark";
 
 // Themed icon wrappers
 const mutedGroupIconProps = densityIconProps("sm", (theme) => ({
@@ -617,6 +618,8 @@ function StatusGroupIcon({ bucket }: { bucket: StatusBucket }) {
       return <ThemedCircleDot uniProps={runningGroupIconProps} />;
     case "done":
       return <ThemedCircleCheck uniProps={mutedGroupIconProps} />;
+    case "disconnected":
+      return <DisconnectedMark />;
   }
 }
 
