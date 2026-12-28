@@ -5,6 +5,10 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 11 (2026-12-28, Paseo 0.19.2)
+
+- Agents on a host the app cannot reach show as disconnected, instead of the last state it heard.
+
 ## Y 10 (2026-12-28, Paseo 0.19.2)
 
 - [Schedules without tools](docs/ypaseo-no-tools-schedules.md): a run can let the model only read and answer, for text written by strangers. A command before the run fetches the text and one after it gets the checked answer.
