@@ -2,6 +2,29 @@ import { pluginGallery } from "./plugin-gallery";
 
 export const en = {
   // YPaseo fork: see YPASEO.md
+  noToolsSchedules: {
+    label: "No tools",
+    hint: "The model only reads and answers. Use it when a run reads text written by strangers.",
+    before: "Command before",
+    beforeHint:
+      "Runs first in the schedule's folder. The model reads what it prints; if it prints nothing, the run is skipped.",
+    format: "Answer format",
+    formatHint: "A JSON Schema. A run whose answer doesn't fit it fails.",
+    after: "Command after",
+    afterHint: "Gets the checked answer as JSON on its standard input.",
+    limit: "Limit (s)",
+    limitLabel: "{{name}} time limit in seconds (default 120)",
+    confirmTitle: "Turn tools back on?",
+    confirmMessage: "The commands and the answer format will be removed.",
+    turnOn: "Turn tools back on",
+    unsupported: "{{provider}} can't run without tools. Choose another provider or turn this off.",
+    updateHost: "Choose a host that supports schedules without tools.",
+    invalidCommand: "Check the command, quotes and backslashes.",
+    invalidSchema: "Enter a valid JSON object.",
+    invalidTimeout: "Use a whole number from 1 to 2147483 seconds.",
+    missingCommand: "Enter a command or clear its time limit.",
+    missingSchema: "Command after needs an answer format.",
+  },
   modelUpgrade: {
     older: "{{count}} agents use an older {{family}}.",
     olderOne: "One agent uses an older {{family}}.",

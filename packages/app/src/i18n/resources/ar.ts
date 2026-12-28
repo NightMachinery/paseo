@@ -3,6 +3,7 @@ import { pluginSettings } from "./plugin-settings";
 
 export const ar: TranslationResources = {
   // YPaseo fork: see YPASEO.md
+  noToolsSchedules: en.noToolsSchedules,
   modelUpgrade: {
     older: "عدد الوكلاء الذين يستخدمون إصدارًا أقدم من {{family}} هو {{count}}.",
     olderOne: "وكيل واحد يستخدم إصدارًا أقدم من {{family}}.",

@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md
+import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
 import {
   forwardRef,
   useCallback,
@@ -83,6 +85,7 @@ type FormTextInputProps = AdaptiveTextInputProps & {
   leading?: ReactNode;
   /** The value is rejected; the border and focus ring turn to the danger color. */
   invalid?: boolean;
+  monospace?: boolean; // YPaseo fork: see YPASEO.md
 };
 
 type FlatFormTextInputStyle = ViewStyle & TextStyle;
@@ -175,7 +178,18 @@ function assignTextInputRef(
 
 export const FormTextInput = forwardRef<EditingTextInputHandle, FormTextInputProps>(
   function FormTextInput(
-    { size: sizeProp, leading, invalid = false, style, onFocus, onBlur, editable, ...props },
+    // YPaseo fork: see YPASEO.md
+    {
+      size: sizeProp,
+      leading,
+      invalid = false,
+      monospace,
+      style,
+      onFocus,
+      onBlur,
+      editable,
+      ...props
+    },
     ref,
   ) {
     const [focused, setFocused] = useState(false);
@@ -209,8 +223,14 @@ export const FormTextInput = forwardRef<EditingTextInputHandle, FormTextInputPro
       [onBlur],
     );
     const inputStyle = useMemo(
-      () => [formInputStyles.input, inputSizeStyle, splitStyle.inputStyle],
-      [inputSizeStyle, splitStyle.inputStyle],
+      // YPaseo fork: see YPASEO.md
+      () => [
+        formInputStyles.input,
+        inputSizeStyle,
+        splitStyle.inputStyle,
+        monospace && formInputStyles.mono,
+      ],
+      [inputSizeStyle, splitStyle.inputStyle, monospace],
     ) as AdaptiveTextInputProps["style"];
     const chromeStyle = useCallback(
       ({ hovered = false }: PressableStateCallbackType & { hovered?: boolean }) => [
@@ -246,7 +266,12 @@ export const FormTextInput = forwardRef<EditingTextInputHandle, FormTextInputPro
     );
 
     return (
-      <Pressable disabled={isDisabled} style={chromeStyle}>
+      // YPaseo fork: see YPASEO.md
+      <Pressable
+        disabled={isDisabled}
+        style={chromeStyle}
+        dataSet={monospace ? CODE_SURFACE_DATASET : undefined}
+      >
         {leading}
         <AdaptiveTextInput
           ref={setInputRef}
@@ -340,6 +365,7 @@ const formInputStyles = StyleSheet.create((theme) => {
       outlineColor: "transparent",
       outlineWidth: 0,
     },
+    mono: { fontFamily: theme.fontFamily.mono }, // YPaseo fork: see YPASEO.md
     inputSm: {
       ...geometry.fieldTextSm,
     },

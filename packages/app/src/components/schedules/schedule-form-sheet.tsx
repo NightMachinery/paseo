@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md
+import { NoToolsFields } from "@/ypaseo/no-tools-schedules/fields";
 import equal from "fast-deep-equal";
 import {
   useCallback,
@@ -118,6 +120,9 @@ function selectScheduleHosts(
     hosts.map((host) => ({
       serverId: host.serverId,
       label: host.label,
+      // YPaseo fork: see YPASEO.md
+      noToolsSchedules:
+        state.sessions[host.serverId]?.serverInfo?.features?.noToolsSchedules === true,
       supportsWorkspaceMultiplicity:
         state.sessions[host.serverId]?.serverInfo?.features?.workspaceMultiplicity === true,
     }));
@@ -334,24 +339,8 @@ function OpenScheduleFormSheet({
     await persistPreferences();
     const maxRuns = parseMaxRuns(state.maxRuns);
     if (mode === "edit" && schedule) {
-      await updateSchedule({
-        id: schedule.id,
-        name: state.name.trim() || null,
-        prompt: state.prompt.trim(),
-        ...(state.submitCadence ? { cadence: state.submitCadence } : {}),
-        newAgentConfig: {
-          provider,
-          model: state.selectedModel || null,
-          modeId: state.selectedMode || null,
-          thinkingOptionId: state.selectedThinkingOptionId || null,
-          cwd,
-          ...(state.submitArchiveOnFinish !== undefined
-            ? { archiveOnFinish: state.submitArchiveOnFinish }
-            : {}),
-          ...(state.submitIsolation !== undefined ? { isolation: state.submitIsolation } : {}),
-        },
-        maxRuns,
-      });
+      // YPaseo fork: see YPASEO.md
+      await updateSchedule(model.getEditPatch(maxRuns));
       return true;
     }
 
@@ -365,7 +354,9 @@ function OpenScheduleFormSheet({
           provider,
           cwd,
           model: state.selectedModel || undefined,
-          modeId: state.selectedMode || undefined,
+          // YPaseo fork: see YPASEO.md
+          ...state.noTools.config,
+          modeId: state.noTools.draft.enabled ? undefined : state.selectedMode || undefined,
           thinkingOptionId: state.selectedThinkingOptionId || undefined,
           ...(state.submitArchiveOnFinish !== undefined
             ? { archiveOnFinish: state.submitArchiveOnFinish }
@@ -377,7 +368,7 @@ function OpenScheduleFormSheet({
       ...(maxRuns != null ? { maxRuns } : {}),
     });
     return true;
-  }, [createSchedule, mode, persistPreferences, schedule, state, updateSchedule]);
+  }, [createSchedule, mode, model, persistPreferences, schedule, state, updateSchedule]); // YPaseo fork: see YPASEO.md
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) {
@@ -782,6 +773,9 @@ function ScheduleTargetFields({
           renderOption={renderThinkingOption}
         />
       ) : null}
+
+      {/* YPaseo fork: see YPASEO.md */}
+      <NoToolsFields model={model} state={state} />
 
       {state.disclosure.showModeField ? (
         <SelectField

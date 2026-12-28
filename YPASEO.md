@@ -457,10 +457,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   upstream fixes it.
 - **[Schedules without tools](docs/ypaseo-no-tools-schedules.md).** The daemon can feed a page
   to Claude or an explicitly configured text-only ACP provider and send a validated answer to a
-  fixed command. The session keeps its restrictions when reopened. The CLI owns command edits,
-  including edits by agents with shell access. See `packages/server/src/ypaseo/no-tools/` and
-  `packages/cli/src/ypaseo/no-tools.ts`. Local to this fork. Drop when upstream enforces equivalent
-  isolation through restarts and protects command inputs on every MCP write.
+  fixed command. The session keeps its restrictions when reopened. The app and CLI share command
+  quoting in `packages/protocol/src/ypaseo/command-line.ts`. The app shows a No tools badge and
+  sends only the fields you edit. See `packages/app/src/ypaseo/no-tools-schedules/`,
+  `packages/server/src/ypaseo/no-tools/` and `packages/cli/src/ypaseo/no-tools.ts`. Local to this
+  fork. Drop when upstream offers equivalent editing, enforces isolation through restarts and
+  protects command inputs on every MCP write.
 - **A scheduled prompt waits for its busy agent.** Upstream fails a due run whose target agent is
   working ("already has an active run"), and that failure counts against `maxRuns`, so a one-shot
   heartbeat was lost. Here `tick()` in `packages/server/src/server/schedule/service.ts` leaves the

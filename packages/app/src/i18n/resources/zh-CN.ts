@@ -3,6 +3,7 @@ import { pluginSettings } from "./plugin-settings";
 
 export const zhCN: TranslationResources = {
   // YPaseo fork: see YPASEO.md
+  noToolsSchedules: en.noToolsSchedules,
   modelUpgrade: {
     older: "{{count}} 个智能体使用旧版 {{family}}。",
     olderOne: "1 个智能体使用旧版 {{family}}。",

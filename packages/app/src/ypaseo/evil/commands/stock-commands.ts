@@ -12,6 +12,7 @@ import { focusedPaneTabCount } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
 import type { AgentSheetKind } from "../../agent-sheet-target";
 import type { EvilCommandDefinition } from "./registry";
+import { visibleTestId, pressTestId } from "./dom-actions.web";
 import { revealActiveSidebarRow } from "./sidebar-actions.web";
 import { tabNumberFeedback, tabNumberTarget } from "./tab-number";
 import {
@@ -236,6 +237,13 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     label: "Update agents to latest models",
     aliases: ["upgrade", "bump", "latest model"],
     run: () => runContribution("model-upgrade:update-agent-models"),
+  },
+  {
+    id: "schedule-toggle-no-tools",
+    label: "Toggle No tools for this schedule",
+    need: "a schedule form with the No tools switch",
+    when: () => Boolean(visibleTestId(["schedule-no-tools"])),
+    run: () => pressTestId(["schedule-no-tools"]),
   },
   // Pickers and help.
   {

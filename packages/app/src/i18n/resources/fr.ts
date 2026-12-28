@@ -3,6 +3,7 @@ import { pluginSettings } from "./plugin-settings";
 
 export const fr: TranslationResources = {
   // YPaseo fork: see YPASEO.md
+  noToolsSchedules: en.noToolsSchedules,
   modelUpgrade: {
     older: "{{count}} agents utilisent une ancienne version de {{family}}.",
     olderOne: "Un agent utilise une ancienne version de {{family}}.",

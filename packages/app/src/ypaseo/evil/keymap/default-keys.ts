@@ -201,6 +201,8 @@ export const DEFAULT_KEYS = `
 
  ; Reached by name (M-x) on purpose.
  :keyless [:undo-rewind :voice-mute-toggle
+           ; Only used while editing a schedule on a supported host.
+           :schedule-toggle-no-tools
            ; Bulk edits require the review sheet and are infrequent.
            :update-agent-models
            ; Paseo's own command center; SPC SPC (find) is evil's way in.

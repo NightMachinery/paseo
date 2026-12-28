@@ -1,3 +1,5 @@
+// YPaseo fork: see YPASEO.md
+import { NoToolsBadge } from "@/ypaseo/no-tools-schedules/fields";
 import { MoreVertical, Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react-native";
 import { useCallback, useState, type ReactElement } from "react";
 import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
@@ -234,6 +236,10 @@ export function ScheduleRow({
             <Text style={styles.target} numberOfLines={1}>
               {targetLabel}
             </Text>
+            {/* YPaseo fork: see YPASEO.md */}
+            {schedule.target.type === "new-agent" && schedule.target.config.noTools ? (
+              <NoToolsBadge />
+            ) : null}
             <ScheduleMeta
               schedule={schedule}
               state={state}

@@ -3,6 +3,7 @@ import { pluginSettings } from "./plugin-settings";
 
 export const ko: TranslationResources = {
   // YPaseo fork: see YPASEO.md
+  noToolsSchedules: en.noToolsSchedules,
   modelUpgrade: {
     older: "에이전트 {{count}}개가 이전 {{family}} 버전을 사용합니다.",
     olderOne: "에이전트 1개가 이전 {{family}} 버전을 사용합니다.",

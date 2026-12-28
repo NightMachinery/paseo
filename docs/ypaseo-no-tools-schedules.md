@@ -26,6 +26,14 @@ paseo schedule create --name "Release watch" --cron "0 9 * * *" \
 
 Use `paseo schedule ls --json`, `paseo schedule inspect ID` and `paseo schedule logs ID` to check the settings and results.
 
+## In the app
+
+Open **Schedules**, create a schedule, and choose a project and a supported model. Turn on **No tools**. Runs use the project folder. The switch appears on hosts that support this feature.
+
+Enter **Command before** and **Command after** as single lines with quoted arguments. Leave either time limit blank for 120 seconds. Paste the JSON Schema itself into **Answer format**. You need a format only if you use **Command after**.
+
+Look for the **No tools** badge in the list. You can rename the schedule without changing its commands. To remove both commands and the format, switch **No tools** off, confirm, then save.
+
 ## Commands and answers
 
 The daemon runs `--before CMD` and `--after CMD` as its own user in the schedule folder. Quotes and backslashes group arguments. There is no shell expansion or pipeline. Use `--before-json` or `--after-json` with a JSON array of strings for exact arguments. Keep credentials out of arguments, which are visible in schedule details. These programs have the daemon user's file and network access. Never execute commands from a model answer.
@@ -42,7 +50,7 @@ Use the same flags with `paseo schedule update ID`. Omitted fields survive an ed
 paseo schedule update ID --clear-before --clear-after --clear-answer-schema --tools
 ```
 
-MCP can set `noTools` and `answerSchema`. To add or remove a command, use the CLI. Once commands are present, the CLI is also required to change the prompt, system prompt, folder, model, provider or answer schema, or to enable tools. An agent with shell access can do this directly.
+MCP can set `noTools` and `answerSchema`. Use the app or CLI to add or remove commands. Once commands are present, also use the app or CLI to change the prompt, folder, model, provider or answer schema, or to enable tools. MCP also blocks system prompt changes. An agent with shell access can use the CLI directly.
 
 Use local isolation and a new-agent target. Update the daemon if the CLI reports missing support. Claude runs in an empty folder with attachments disabled. A missing initialization report, an unexpected tool or any MCP server fails the run. The only permitted tool is `StructuredOutput`.
 

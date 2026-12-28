@@ -3,6 +3,7 @@ import { pluginSettings } from "./plugin-settings";
 
 export const ja: TranslationResources = {
   // YPaseo fork: see YPASEO.md
+  noToolsSchedules: en.noToolsSchedules,
   modelUpgrade: {
     older: "{{count}} 件のエージェントが古い {{family}} を使用中です。",
     olderOne: "1 件のエージェントが古い {{family}} を使用中です。",

@@ -1,3 +1,12 @@
+// YPaseo fork: see YPASEO.md
+import {
+  draftFrom,
+  editPatch,
+  needsConfirmation,
+  resolveNoTools,
+  type NoToolsState,
+  type TextField,
+} from "@/ypaseo/no-tools-schedules/model";
 import type {
   AgentMode,
   AgentModelDefinition,
@@ -39,6 +48,7 @@ export interface ScheduleFormHost {
   serverId: string;
   label: string;
   supportsWorkspaceMultiplicity?: boolean;
+  noToolsSchedules?: boolean; // YPaseo fork: see YPASEO.md
 }
 
 export interface ScheduleFormSnapshot {
@@ -117,6 +127,7 @@ export interface ScheduleFormState {
   disclosure: ScheduleDisclosureState;
   canSubmit: boolean;
   submitError: string | null;
+  noTools: NoToolsState; // YPaseo fork: see YPASEO.md
 }
 
 export interface ScheduleFormModel {
@@ -138,6 +149,10 @@ export interface ScheduleFormModel {
   setCadence: (value: ScheduleCadence) => void;
   setIsolation: (value: "local" | "worktree") => void;
   setArchiveOnFinish: (value: boolean) => void;
+  // YPaseo fork: see YPASEO.md
+  setNoTools: (enabled: boolean, confirm: () => Promise<boolean>) => Promise<void>;
+  setNoToolsText: (key: TextField, value: string) => void;
+  getEditPatch: (maxRuns: number | null) => ReturnType<typeof editPatch>;
   setSubmitError: (value: string | null) => void;
 }
 
@@ -554,6 +569,8 @@ function resolveCanSubmit(state: ScheduleFormState): boolean {
   if (state.targetKind === "agent") {
     return state.submitCadence !== undefined;
   }
+  // YPaseo fork: see YPASEO.md
+  if (Object.keys(state.noTools.errors).length) return false;
   if (state.prompt.trim().length === 0) {
     return false;
   }
@@ -578,23 +595,37 @@ function updateDerivedState(input: {
   targets: readonly ScheduleProjectTarget[];
   providerEntries: readonly ProviderSnapshotEntry[];
 }): ScheduleFormState {
-  const modeOptions = resolveModeOptions(input.providerEntries, input.state.selectedProvider);
+  // YPaseo fork: see YPASEO.md
+  const noTools = resolveNoTools(
+    input.state.noTools.draft,
+    input.state.targetKind === "new-agent" &&
+      input.hosts.some(
+        (host) => host.serverId === input.state.selectedServerId && host.noToolsSchedules,
+      ),
+    resolveSelectedEntry(input.providerEntries, input.state.selectedProvider),
+  );
+  const modeOptions = noTools.draft.enabled
+    ? []
+    : resolveModeOptions(input.providerEntries, input.state.selectedProvider);
   const availableThinkingOptions = resolveThinkingOptions(
     input.providerEntries,
     input.state.selectedProvider,
     input.state.selectedModel,
   );
-  const canUseWorktreeIsolation = resolveCanUseWorktreeIsolation({
-    state: input.state,
-    hosts: input.hosts,
-    targets: input.targets,
-  });
+  // YPaseo fork: see YPASEO.md
+  const canUseWorktreeIsolation =
+    !noTools.draft.enabled &&
+    resolveCanUseWorktreeIsolation({
+      state: input.state,
+      hosts: input.hosts,
+      targets: input.targets,
+    });
   const canSubmitWorkspaceLifecycleOptions = selectedHostSupportsWorkspaceMultiplicity({
     hosts: input.hosts,
     selectedServerId: input.state.selectedServerId,
   });
   const effectiveIsolation = resolveEffectiveIsolation({
-    isolation: input.state.isolation,
+    isolation: noTools.draft.enabled ? "local" : input.state.isolation, // YPaseo fork: see YPASEO.md
     canUseWorktreeIsolation,
     selectedServerId: input.state.selectedServerId,
     providerResolutionByServerId: input.state.providerResolutionByServerId,
@@ -631,7 +662,10 @@ function updateDerivedState(input: {
     submitArchiveOnFinish: canSubmitWorkspaceLifecycleOptions
       ? input.state.archiveOnFinish
       : undefined,
-    submitIsolation: canSubmitWorkspaceLifecycleOptions ? effectiveIsolation : undefined,
+    // YPaseo fork: see YPASEO.md
+    noTools,
+    submitIsolation:
+      noTools.draft.enabled || canSubmitWorkspaceLifecycleOptions ? effectiveIsolation : undefined,
   };
   const disclosure = resolveDisclosure(nextState);
   return { ...nextState, disclosure, canSubmit: resolveCanSubmit({ ...nextState, disclosure }) };
@@ -705,6 +739,7 @@ function buildInitialState(snapshot: ScheduleFormSnapshot): ScheduleFormState {
     },
     canSubmit: false,
     submitError: null,
+    noTools: resolveNoTools(draftFrom(config), false, null), // YPaseo fork: see YPASEO.md
   };
   return updateDerivedState({
     state,
@@ -867,7 +902,7 @@ export function openScheduleForm(snapshot: ScheduleFormSnapshot): ScheduleFormMo
     );
   }
   let providerEntries: ProviderSnapshotEntry[] = [];
-  let userModified = { ...INITIAL_USER_MODIFIED, isolation: false };
+  let userModified = { ...INITIAL_USER_MODIFIED, isolation: false, cadence: false }; // YPaseo fork: see YPASEO.md
   const timezone = snapshot.defaults.timezone ?? DEFAULT_TIMEZONE;
   let state = buildInitialState(snapshot);
 
@@ -1122,6 +1157,7 @@ export function openScheduleForm(snapshot: ScheduleFormSnapshot): ScheduleFormMo
       publish({ ...state, maxRuns: value });
     },
     setCadence(value) {
+      userModified.cadence = true; // YPaseo fork: see YPASEO.md
       const cadence = normalizeScheduleFormCadence(value, timezone);
       publish({ ...state, cadence, submitCadence: cadence });
     },
@@ -1131,6 +1167,25 @@ export function openScheduleForm(snapshot: ScheduleFormSnapshot): ScheduleFormMo
     },
     setArchiveOnFinish(value) {
       publish({ ...state, archiveOnFinish: value });
+    },
+    // YPaseo fork: see YPASEO.md
+    getEditPatch(maxRuns) {
+      return editPatch(snapshot.schedule, state, userModified, maxRuns);
+    },
+    async setNoTools(enabled, confirm) {
+      const draft = state.noTools.draft;
+      if (closed || enabled === draft.enabled || !state.noTools.visible) return;
+      if (!enabled && needsConfirmation(draft, initialAgentConfig) && !(await confirm())) return;
+      publish({
+        ...state,
+        noTools: { ...state.noTools, draft: enabled ? { ...draft, enabled } : draftFrom() },
+      });
+    },
+    setNoToolsText(key, value) {
+      publish({
+        ...state,
+        noTools: { ...state.noTools, draft: { ...state.noTools.draft, [key]: value } },
+      });
     },
     setSubmitError(value) {
       publish({ ...state, submitError: value });
