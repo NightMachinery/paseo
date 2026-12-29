@@ -11,6 +11,7 @@ import {
 } from "@/utils/review-attachments";
 import { workspaceFileAttachmentToAgentAttachment } from "@/attachments/workspace-file";
 import { pluginResourceAttachmentToAgentAttachment } from "@/plugins/attachments";
+import { isCardMark } from "@/ypaseo/speech/word-question-schema"; // YPaseo fork: see YPASEO.md.
 
 export type ComposerAttachmentSubmitFormat = "forge" | "legacy-github";
 
@@ -55,8 +56,8 @@ export function splitComposerAttachmentsForSubmit(
       continue;
     }
 
-    // YPaseo fork: see YPASEO.md. Sent as text (ypaseo/speech/word-question.ts).
-    if (attachment.kind === "word_question") continue;
+    // YPaseo fork: see YPASEO.md. Sent as text (ypaseo/speech/submit.ts).
+    if (isCardMark(attachment)) continue;
 
     if (attachment.kind === "agent_attachment") {
       agentAttachments.push(attachment.attachment);

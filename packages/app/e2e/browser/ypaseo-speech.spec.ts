@@ -656,3 +656,176 @@ test("a client without a voice of its own plays what its Mac host reads", async 
     await agent.cleanup();
   }
 });
+
+const EXERCISES = `Now write it yourself:
+
+${FENCE}gloss-de-write
+@ Anna (thinks)
+Ich | muss | vorsichtig | sein.
+ɪç | mʊs | ˈfoːɐ̯zɪçtɪç | zaɪ̯n
+I | must | careful | be
+= I need to be careful.
+
+Wie | viel | kosten | deine | Stiefel?
+viː | fiːl | ˈkɔstn̩ | ˈdaɪ̯nə | ˈʃtiːfl̩
+how | much | cost | your | boots
+= How much are your boots?
+${FENCE}
+
+${FENCE}gloss-de-blank
+Ich | gehe | mit | mein[em] | Hund | in | [den] | Park.
+ɪç | ˈɡeːə | mɪt | ˈmaɪ̯nəm | hʊnt | ɪn | deːn | paʁk
+I | walk | with | my | dog | into | the | park
+= I am going to the park with my dog.
+${FENCE}
+
+${FENCE}gloss-de-order
+Morgen | fahren | wir | mit | dem | Zug.
+ˈmɔʁɡn̩ | ˈfaːʁən | viːɐ̯ | mɪt | deːm | tsuːk
+tomorrow | travel | we | with | the | train
+= Tomorrow we are taking the train.
+${FENCE}
+
+That is all.`;
+const boxes = (page: Page): Locator => page.getByTestId("exercise-box");
+const SENT_ANSWERS = `„I need to be careful.“ → Ich muss sein vorsichtig
+„Ich gehe mit mein___ Hund in ___ Park.“ → em, den
+„Tomorrow we are taking the train.“ → Morgen fahren wir
+
+---
+Opened: while writing: „vorsichtig“`;
+
+test("exercises are written in the chat and go out with the next message", async ({ page }) => {
+  test.setTimeout(150_000);
+  const agent = await openLesson(page, { reply: EXERCISES, cardCount: 0 });
+  const lastSent = page.getByTestId("user-message").last();
+  try {
+    await expect(boxes(page)).toHaveCount(5);
+    await expect(page.getByTestId("exercise-card").first()).not.toContainText("vorsichtig");
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await shot(page, `exercises-${theme}-wide`);
+      await page.setViewportSize({ width: 390, height: 1300 });
+      await show(boxes(page).first());
+      await shot(page, `exercises-${theme}-phone`);
+      await page.setViewportSize({ width: 1280, height: 1100 });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+
+    // Help opens in steps: the words' meanings, one word, the sentence.
+    const first = page.getByTestId("exercise").first();
+    await first.getByTestId("gloss-reveal").click();
+    await expect(first).toContainText("careful");
+    await expect(first).not.toContainText("vorsichtig");
+    await first.getByTestId("gloss-word").nth(2).click();
+    await expect(first.getByTestId("gloss-word").nth(2)).toContainText("vorsichtig");
+    await expect.poll(() => lastSpoken(page)).toEqual(de("vorsichtig"));
+
+    // A long answer grows its box instead of scrolling in it.
+    const box = boxes(page).first();
+    const height = (await box.boundingBox())!.height;
+    await box.click();
+    await page.keyboard.type("Ich muss sein vorsichtig ".repeat(12));
+    expect((await box.boundingBox())!.height).toBeGreaterThan(height * 1.5);
+    await shot(page, "exercises-long");
+    await box.fill("Ich muss sein vorsichtig");
+    expect((await box.boundingBox())!.height).toBe(height);
+
+    await boxes(page).nth(2).click();
+    await page.keyboard.type("em");
+    await press(page, "Enter");
+    await expect(boxes(page).nth(3)).toBeFocused();
+    await page.keyboard.type("den");
+    await press(page, "Enter");
+    await expect(boxes(page).nth(4)).toBeFocused();
+    const chips = page.getByTestId("exercise-chip");
+    await expect(chips).toHaveCount(6);
+    for (const word of ["wir", "Morgen", "wir", "fahren"]) {
+      await chips.filter({ hasText: new RegExp(`^${word}$`) }).click();
+    }
+    await expect(boxes(page).nth(4)).toHaveValue("Morgen fahren");
+    await boxes(page).nth(4).click();
+    await press(page, "End");
+    await page.keyboard.type(" wir");
+    await shot(page, "exercises-written");
+
+    // Written answers outlive a reload.
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await expect(boxes(page).first()).toHaveValue("Ich muss sein vorsichtig", { timeout: 30_000 });
+    await expect(composer(page)).toHaveAttribute("placeholder", "Send your 3 answers");
+    await boxes(page).last().click();
+    await press(page, "Enter");
+    await expect(composer(page)).toBeFocused();
+    await press(page, "Enter");
+    await expect(lastSent).toContainText(SENT_ANSWERS, { useInnerText: true });
+    await agent.client.waitForFinish(agent.agentId, 60_000);
+    await expect(page.getByTestId("exercise-sent").first()).toHaveText("Ich muss sein vorsichtig");
+    await expect(boxes(page)).toHaveCount(6);
+    await show(page.getByTestId("exercise").first());
+    await shot(page, "exercises-sent");
+    await page.getByTestId("exercise").first().getByTestId("gloss-translation").click();
+    await expect(page.getByTestId("exercise-answer")).toContainText("Ich muss vorsichtig sein.");
+    await shot(page, "exercises-compared");
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+test("Evil's keys write exercises without the mouse", async ({ page }) => {
+  test.setTimeout(150_000);
+  const agent = await openLesson(page, { reply: EXERCISES, cardCount: 0, evil: true });
+  try {
+    await expect(boxes(page)).toHaveCount(5);
+    await composer(page).click();
+    await press(page, "Escape");
+    await expect(badge(page)).toHaveText(/normal/i);
+    await press(page, "SPC l i");
+    await expect(boxes(page).first()).toBeFocused();
+    await expect(badge(page)).toHaveText(/insert/i);
+    await page.keyboard.type("Ich muss vorsichtig sein");
+    await press(page, "Enter");
+    await expect(boxes(page).nth(1)).toBeFocused();
+    await press(page, "Shift+Enter");
+    await expect(boxes(page).first()).toBeFocused();
+    await press(page, "Enter");
+
+    // Help without leaving the box.
+    const second = page.getByTestId("exercise").nth(1);
+    await press(page, "Control+l v");
+    await expect(second).toContainText("boots");
+    await expect(boxes(page).nth(1)).toBeFocused();
+    await page.keyboard.type("Wie");
+
+    // Escape, on to the next exercise, and into its box.
+    await press(page, "Escape");
+    await expect(badge(page)).toHaveText(/normal/i);
+    await page.keyboard.type(")");
+    await expect(page.getByTestId("exercise").nth(2)).toHaveAttribute(
+      "data-ypaseo-speech-cursor",
+      "",
+    );
+    await shot(page, "exercises-evil");
+    await press(page, "i");
+    await expect(boxes(page).nth(2)).toBeFocused();
+    await page.keyboard.type("em");
+    await press(page, "Enter");
+    await page.keyboard.type("den");
+    await press(page, "Enter");
+    await expect(boxes(page).nth(4)).toBeFocused();
+    await page.keyboard.type("Morgen");
+    await press(page, "Enter");
+    await expect(composer(page)).toBeFocused();
+    await page.keyboard.type("Is that right?");
+    await press(page, "Enter");
+    const sent = page.getByTestId("user-message").last();
+    await expect(sent).toContainText("Is that right?\n\n„I need to be careful.“ → Ich muss", {
+      useInnerText: true,
+    });
+    await expect(sent).toContainText("„How much are your boots?“ → Wie");
+    await expect(sent).toContainText("→ em, den");
+    await expect(sent).toContainText("→ Morgen");
+  } finally {
+    await agent.cleanup();
+  }
+});

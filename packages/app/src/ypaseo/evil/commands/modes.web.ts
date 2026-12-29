@@ -8,7 +8,7 @@ import { openPalette } from "../engine/palette.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled } from "../settings";
 import { openFromStockDialog } from "./dialog.web";
 import { clearListCursor } from "./list-adapters.web";
-import { escapeSpeech } from "./speech.web";
+import { enterMarkedBox, escapeSpeech } from "./speech.web";
 import type { EvilCommandDefinition } from "./registry";
 import { dispatchAction, runBindingAction } from "./stock";
 
@@ -41,12 +41,15 @@ function escapeOneStep(): boolean {
   return true;
 }
 
-/** `i`: back into the text box Escape left, or else into the focused pane's composer. */
+/** `i`: back into the text box Escape left, else the marked exercise, else the focused pane's composer. */
 function enterInsert(): boolean {
   const box = selectedTextBox();
   if (box) {
     selectBox(null);
     box.focus();
+    return true;
+  }
+  if (enterMarkedBox()) {
     return true;
   }
   if (!isWorkspaceShown()) {

@@ -181,7 +181,9 @@ import { insertAtSelection } from "@/composer/insert-text";
 import { composerWorkspaceAttachment } from "@/composer/attachments/workspace";
 import { forgeItemKey } from "@/composer/attachments/forge-item-key";
 import { RestoredAttachmentPill } from "@/composer/attachments/restored-pill";
+import { answersPlaceholder } from "@/ypaseo/speech/exercise-answer"; // YPaseo fork: see YPASEO.md.
 import { WordQuestionPill } from "@/ypaseo/speech/word-question-pill"; // YPaseo fork: see YPASEO.md.
+import { isExerciseAnswer } from "@/ypaseo/speech/word-question-schema"; // YPaseo fork: see YPASEO.md.
 import type { RestoredQueuedMessage } from "@/composer/queue/actions";
 import { ComposerQueueTrack } from "@/composer/queue/track";
 import { ComposerInputCap } from "@/composer/dock";
@@ -416,7 +418,8 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
     handleRemoveAttachment,
     labels,
   } = args;
-  if (selectedAttachments.length === 0 && pendingFiles.length === 0) return null;
+  // YPaseo fork: see YPASEO.md. An answer stands in its card and has no pill here.
+  if (selectedAttachments.every(isExerciseAnswer) && pendingFiles.length === 0) return null;
   return (
     <View style={styles.attachmentTray} testID="composer-attachment-tray">
       {selectedAttachments.map((attachment, index) =>
@@ -453,7 +456,7 @@ interface RenderComposerAttachmentPillArgs {
   labels: RenderAttachmentTrayArgs["labels"];
 }
 
-function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): ReactElement {
+function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): ReactElement | null {
   const { attachment, index, disabled, onOpen, onRemove, labels } = args;
   if (attachment.kind === "image") {
     return (
@@ -503,6 +506,7 @@ function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): R
     });
   }
   // YPaseo fork: see YPASEO.md.
+  if (attachment.kind === "exercise_answer") return null;
   if (attachment.kind === "word_question") {
     return (
       <WordQuestionPill
@@ -2865,7 +2869,7 @@ function ComposerContentImpl({
         onPasteImages={handleNativePasteImages}
         client={client}
         isReadyForDictation={isDictationReady}
-        placeholder={messagePlaceholder}
+        placeholder={answersPlaceholder(selectedAttachments) ?? messagePlaceholder}
         autoFocus={messageInputAutoFocus}
         autoFocusKey={`${serverId}:${agentId}:${autoFocusKey ?? ""}`}
         disabled={isSubmitLoading}

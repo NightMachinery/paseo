@@ -12,6 +12,9 @@ export const cardSchema = z.object({
   everText: z.boolean(),
   everTranslation: z.boolean(),
   everWords: z.record(z.string(), z.enum(["text", "meaning"])),
+  /** An exercise: its word boxes are shown, and what the reader sent as the answer. */
+  help: z.boolean().optional(),
+  sent: z.array(z.string()).optional(),
 });
 export type CardState = z.infer<typeof cardSchema>;
 export const CLOSED: CardState = {

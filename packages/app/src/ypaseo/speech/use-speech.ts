@@ -8,6 +8,16 @@ import { speechEngine } from "./engine";
 import { speechPlayer, type Playback } from "./player";
 import type { SpeechSpeed } from "./types";
 
+/** Not every phone knows the names of languages. */
+function languageName(tag: string): string {
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "language" }).of(tag);
+    return name && name !== tag ? `in ${name}` : "here";
+  } catch {
+    return "here";
+  }
+}
+
 export const SPEECH_TEXT = {
   slow: "Play slowly",
   natural: "Play at natural speed",
@@ -21,6 +31,13 @@ export const SPEECH_TEXT = {
   showText: "Show the text",
   translate: "Show the translation",
   quiz: "Guess first, then show the translation",
+  goodAnswer: "A good answer",
+  compare: "Show a good answer",
+  help: "Help",
+  answer: "Show the answer",
+  write: (language: string) => `Write it ${languageName(language)}`,
+  writeAgain: "Write it again",
+  takeOut: (word: string) => `Take out ${word}`,
   coverHint: "Press to cover it again",
   hide: "Hide again",
   covered: (index: number, count: number) => `Covered word ${index + 1} of ${count}`,

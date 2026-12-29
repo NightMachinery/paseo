@@ -67,6 +67,7 @@ import {
 } from "./history-start-settle-scheduler";
 // YPaseo fork: see YPASEO.md ("Prompt pill").
 import { useNativePromptJump } from "@/ypaseo/prompt-pill/use-native-prompt-jump";
+import { ExerciseRoom } from "@/ypaseo/speech/exercise-room-view";
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const foregroundMutedColorMapping = (theme: Theme) => ({
@@ -123,8 +124,6 @@ function distanceFromEnd(input: {
 }): number {
   return Math.max(0, input.contentHeight - input.viewportHeight - input.offsetY);
 }
-const viewportStyle: ViewStyle = { flex: 1 };
-
 function keyExtractor(item: { id: string }): string {
   return item.id;
 }
@@ -841,7 +840,8 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     isListPlaced &&
     historyStartPaginationState.visible;
   return (
-    <View style={viewportStyle}>
+    // YPaseo fork: see YPASEO.md (exercise-room-view.tsx).
+    <ExerciseRoom listRef={listRef} header={topOverlayInset}>
       <LegendList<StreamItem>
         ref={listRef}
         data={rows}
@@ -888,7 +888,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       {canExpandDrawDistance ? (
         <InitialDrawDistanceExpansion schedule={drawDistanceExpansion.schedule} />
       ) : null}
-    </View>
+    </ExerciseRoom>
   );
 }
 

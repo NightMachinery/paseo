@@ -8,12 +8,9 @@ import { useAssistantFileLinkEnvironment } from "@/assistant-file-links/provider
 import { isNative } from "@/constants/platform";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useDraftStore } from "@/stores/draft-store";
-import type { WordQuestion } from "./word-question-schema";
+import { isWordQuestion, type WordQuestion } from "./word-question-schema";
 
 const NONE: readonly { kind: string }[] = [];
-
-export const isWordQuestion = (value: unknown): value is WordQuestion =>
-  typeof value === "object" && value !== null && "kind" in value && value.kind === "word_question";
 
 const isSame = (a: WordQuestion, b: WordQuestion) =>
   a.text === b.text && a.sentence === b.sentence && a.grammar === b.grammar;
@@ -27,13 +24,13 @@ export function wordQuestionLine({ text, sentence, grammar }: WordQuestion): str
 
 type DraftState = ReturnType<typeof useDraftStore.getState>;
 
-function attachmentsOf(state: DraftState, draftKey: string | null) {
+export function attachmentsOf(state: DraftState, draftKey: string | null) {
   const record = draftKey ? state.drafts[draftKey] : undefined;
   return record?.lifecycle === "active" ? (record.input.attachments ?? NONE) : NONE;
 }
 
 /** The draft of the chat this is shown in; null outside a chat. */
-function useChatDraftKey(): string | null {
+export function useChatDraftKey(): string | null {
   const { serverId, agentId } = useAssistantFileLinkEnvironment();
   return serverId && agentId ? buildDraftStoreKey({ serverId, agentId }) : null;
 }

@@ -4,17 +4,26 @@
 // act on the focused pane's chat from any region and from its composer, whose draft and caret stay.
 import { speechPlayer } from "../../speech/player";
 import { SPEECH_TEXT, speechDataSet } from "../../speech/use-speech";
-import { isVisible, regionElement } from "../engine/focus.web";
+import { EXERCISE_BOX } from "../../speech/exercise-focus.web";
+import {
+  isTextBox,
+  isVisible,
+  regionElement,
+  selectBox,
+  selectedTextBox,
+} from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
 import { startHintsIn } from "./hints.web";
 import type { EvilCommandDefinition } from "./registry";
 
 const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
 const WORD = '[data-testid="gloss-word"]';
-const CONTROLS = '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"]';
+const CONTROLS =
+  '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"], [data-testid="exercise-chip"]';
 /** A listening card's button, which stands first, else the translation itself. */
 const REVEAL = '[data-testid="gloss-reveal"], [data-testid="gloss-translation"]';
 const SHOW_TEXT = '[data-testid="gloss-show-text"]';
+const CHIP = '[data-testid="exercise-chip"]';
 const GRAMMAR = '[data-testid="gloss-grammar"]';
 const PLAYING = "[data-ypaseo-playing]";
 const CURSOR = "data-ypaseo-speech-cursor";
@@ -31,6 +40,7 @@ const TEXT = {
   firstWord: "First word",
   noCard: "No card on screen",
   notACard: "This line is not a card",
+  noBox: "No empty box on screen",
 } as const;
 
 let cursor: { line: HTMLElement; word: HTMLElement | null; newestRow: string | null } | null = null;
@@ -69,6 +79,9 @@ function clearMarks(): void {
 function setCursor(box: HTMLElement, line: HTMLElement, word: HTMLElement | null): void {
   clearMarks();
   cursor = { line, word, newestRow: rowOf(linesIn(box).at(-1)) };
+  // The box Escape left would take the next `i` back to it.
+  const left = selectedTextBox();
+  if (left?.matches(EXERCISE_BOX) && !line.contains(left)) selectBox(null);
   const marked = word ?? line;
   marked.setAttribute(CURSOR, "");
   marked.scrollIntoView({ block: "nearest" });
@@ -83,8 +96,18 @@ export function escapeSpeech(): boolean {
   return true;
 }
 
+/** The exercise the reader is writing, or has just left with Escape. */
+function writtenLine(box: HTMLElement): HTMLElement | null {
+  const active = document.activeElement;
+  const text = isTextBox(active) ? active : selectedTextBox();
+  const line = text?.matches(EXERCISE_BOX) ? text.closest<HTMLElement>(LINE) : null;
+  return line && box.contains(line) ? line : null;
+}
+
 /** The marked line, unless it scrolled away or a newer message brought lines of its own. */
 function cursorLine(box: HTMLElement): HTMLElement | null {
+  const written = writtenLine(box);
+  if (written && written !== cursor?.line) setCursor(box, written, null);
   if (!cursor) return null;
   const { line, newestRow } = cursor;
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -232,7 +255,7 @@ function moveWord(step: 1 | -1, count: number): boolean {
   const box = chatBox();
   const line = box && currentLine(box);
   if (!line) return false;
-  const words = [...line.querySelectorAll<HTMLElement>(WORD)];
+  const words = [...line.querySelectorAll<HTMLElement>(`${WORD}, ${CHIP}`)];
   if (words.length === 0) {
     showEvilFeedback(TEXT.noWords);
     return true;
@@ -253,6 +276,27 @@ function reveal(selector: string): boolean {
   const button = line.querySelector<HTMLElement>(selector);
   if (button) press(button);
   else showEvilFeedback(TEXT.nothingHidden);
+  return true;
+}
+
+/** Into the box of the marked exercise, for `i`. */
+export function enterMarkedBox(): boolean {
+  const box = chatBox();
+  const target = box && cursor && cursorLine(box)?.querySelector<HTMLElement>(EXERCISE_BOX);
+  if (!target) return false;
+  target.focus();
+  return true;
+}
+
+/** Into the first empty box on screen, else the first one that is there. */
+function write(): boolean {
+  const box = chatBox();
+  if (!box) return false;
+  const boxes = [...box.querySelectorAll<HTMLTextAreaElement>(EXERCISE_BOX)];
+  const visible = boxes.filter((area) => onScreen(area, box) && !area.disabled);
+  const target = visible.find((area) => !area.value.trim()) ?? visible[0];
+  if (target) target.focus();
+  else showEvilFeedback(TEXT.noBox);
   return true;
 }
 
@@ -358,6 +402,16 @@ export const SPEECH_COMMANDS: readonly EvilCommandDefinition[] = [
       "Your next message asks to explain the grammar of the marked card, or of the newest one on screen. Again: takes it back.",
     aliases: ["question", "explain", "gloss", "sentence"],
     run: grammar,
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-write",
+    label: "Write the exercise",
+    description:
+      "Into the first empty box of the exercises on screen. RET goes on to the next box, and after the last one to the composer; S-RET goes back.",
+    aliases: ["gloss", "answer", "fill", "translate"],
+    typing: true,
+    run: write,
   },
   {
     ...NEEDS_LINE,

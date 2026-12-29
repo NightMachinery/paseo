@@ -181,11 +181,18 @@ in. Never lower the number: Android would refuse the app as an update.
 
 Each entry: what it is, where it lives, upstream link, when to drop it.
 
+- **Lint: no methods that the phone's engine lacks.** `paseo/no-missing-in-hermes`
+  (`scripts/oxlint/paseo-plugin.mjs`, on for `packages/app/src`) refuses `toSorted`, `groupBy` and
+  `fromAsync`, which crash the Android app although every test passes. Drop when upstream has such
+  a rule, or when Hermes has them.
 - **Text that can be heard.** [Play buttons and word cards](docs/ypaseo-speech.md): a
   `[text](say:de)` link gets a speaker, and a `gloss-de` code block becomes a card with a
   sentence, its pronunciation, its translation, the speaker and one box per word. The
   translation and each meaning wait for a press of their own unless the card says `open`. A listening card uncovers one piece per press using
-  the optional `+` line. The Mac desktop app
+  the optional `+` line. On an exercise (`write`, `order`, `blank`) the reader writes the sentence,
+  and the answers go out with the next message (`speech/exercise*.ts`). On a phone,
+  `exercise-room-view.tsx` wraps the chat list (`agent-stream/strategy-native.tsx`) and keeps the
+  exercise in view above the keyboard, with `keyboard/shift/internal/target-lift.ts`. The Mac desktop app
   speaks with macOS's own voices through a helper process; every other client plays sound that a
   Mac host makes with `say` or a Siri voice (`speech.synthesize_text`, feature `hostSpeech`).
   Code: `packages/app/src/ypaseo/speech/`, `packages/desktop/src/ypaseo-speech.ts`,

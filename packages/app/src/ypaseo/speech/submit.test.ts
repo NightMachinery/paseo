@@ -34,7 +34,7 @@ it("sends the marks as lines after the message, by every way out, and keeps the 
     queueMessage,
     outbox: { record },
   } as unknown as Submission;
-  const wrapped = withCardLines(input, "Opened: nothing");
+  const wrapped = withCardLines(input, { line: "Opened: nothing", answers: [] });
   const sent = { message: "Next.", attachments } as never;
   void wrapped.submitMessage(sent);
   wrapped.queueMessage(sent);
@@ -50,7 +50,7 @@ it("sends the marks as lines after the message, by every way out, and keeps the 
 
 it("sends marks without a message of their own", () => {
   const submitMessage = vi.fn();
-  const wrapped = withCardLines({ submitMessage } as never, null);
+  const wrapped = withCardLines({ submitMessage } as never, { line: null, answers: [] });
   void wrapped.submitMessage({ message: "", attachments: [link] } as never);
   expect(submitMessage).toHaveBeenCalledWith({ message: wordQuestionLine(link), attachments: [] });
 });

@@ -37,6 +37,7 @@ import {
 import type { MessageSubmissionRejectionOutcome } from "@/composer/submission/model";
 import type { PickedImageAttachmentInput } from "@/hooks/image-attachment-picker";
 import { i18n } from "@/i18n/i18next";
+import { isCardMark } from "@/ypaseo/speech/word-question-schema"; // YPaseo fork: see YPASEO.md.
 
 export interface AttachmentPersister {
   persistFromBlob: (input: {
@@ -514,7 +515,7 @@ export function openComposerAttachment(input: OpenComposerAttachmentInput): void
   if (
     input.attachment.kind === "file" ||
     input.attachment.kind === "workspace_file" ||
-    input.attachment.kind === "word_question" // YPaseo fork: see YPASEO.md.
+    isCardMark(input.attachment) // YPaseo fork: see YPASEO.md.
   ) {
     return;
   }

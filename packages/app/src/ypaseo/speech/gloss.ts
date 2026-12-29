@@ -15,11 +15,13 @@ import { isLanguageTag } from "./say-link";
 
 /** A last part of 5 to 8 letters names a kind of card, not a variant of the language. */
 const FENCE_PATTERN = /^gloss-(.+?)(?:-(quiz|open|[a-z]{5,8}))?$/i;
+const MODES = ["plain", "open", "quiz", "hidden", "write", "blank", "order"] as const;
 const NOTHING = "-";
 /** Languages written without spaces between words. */
 const UNSPACED = new Set(["ja", "km", "lo", "my", "th", "yue", "zh"]);
 
-export type GlossMode = "plain" | "open" | "quiz" | "hidden";
+/** `write`, `blank` and `order` are exercises (exercise.ts): the reader writes the answer. */
+export type GlossMode = (typeof MODES)[number];
 
 export interface GlossFence {
   language: string;
@@ -49,7 +51,7 @@ export function parseGlossFence(fence: string | null | undefined): GlossFence | 
   const mode = match[2]?.toLowerCase();
   if (!mode) return { language, mode: "plain" };
   // A kind that a later version knows may hold an answer, so it stays covered here.
-  return { language, mode: mode === "quiz" || mode === "open" ? mode : "hidden" };
+  return { language, mode: MODES.find((known) => known === mode) ?? "hidden" };
 }
 
 /** The words as one line of text. */

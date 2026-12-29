@@ -81,6 +81,8 @@ the first word.
   uncovers all words at once. When the text is complete, the sentence and pronunciation appear
   below the boxes. **Show the translation** opens the translation alone.
 
+Three more names make [exercises](#exercises-the-reader-writes-the-sentence).
+
 A name that an app does not know, such as `gloss-de-later`, shows a listening card from Y 20 on, so
 that a new kind of card gives nothing away. Older apps show it as `gloss-de`.
 
@@ -109,9 +111,73 @@ A word without cuts takes one press. A space or a hyphen within a cell also sepa
 Punctuation stays with the piece it touches. A cell without letters or digits starts uncovered.
 Other modes and apps before Y 15 skip the `+` line.
 
-Chat find skips listening cards and covered answers. The host cannot tell which ones you opened
+Chat find skips listening cards, exercises and covered answers. The host cannot tell which ones you opened
 on this device. Copying a card copies the sentence, pronunciation and translation visible on
 screen. Copying a message as Markdown keeps the block and turns a `say:` link into its text.
+
+### Exercises: the reader writes the sentence
+
+From Y 21 on, three more names make a card with text boxes. The lines are those of any other card,
+and an app before Y 20 would show the answer, so ask for an updated app before you use them. Y 20
+shows them as listening cards.
+
+````markdown
+```gloss-de-write
+@ Anna
+Der | Zug | fährt | heute | nicht.
+deːɐ̯ | tsuːk | fɛːɐ̯t | ˈhɔʏtə | nɪçt
+the | train | goes | today | not
+= The train isn't running today.
+
+Wann | fährt | der | nächste?
+van | fɛːɐ̯t | deːɐ̯ | ˈnɛːçstə
+when | goes | the | next one
+= When does the next one leave?
+```
+````
+
+- `gloss-de-write` shows the `=` line with one text box below it, and covers everything else. The
+  `=` line may also be a task ("You are late. Apologize."), and then the words may be missing.
+- `gloss-de-order` does the same and adds the words, shuffled and without the punctuation around
+  them. A press writes a word at the end of the text box, and another press takes it out. The
+  reader can type there too.
+- `gloss-de-blank` shows the sentence with a small box for each part in square brackets. That can
+  be a word or a part of one: `Ich | gehe | mit | mein[em] | Hund.` A card without brackets shows
+  nothing. The translation is covered, and one press opens it.
+
+A block can hold several sentences, with an empty line between them. One `@` line counts for all
+of them; a sentence can also have its own.
+
+**Help** opens in steps. The first press shows a box per word with its meaning, and a press on one
+of these shows and speaks that word. **Show the answer** shows the whole sentence with its
+pronunciation and play buttons. On an `order` card, whose words lie there already, that is the only
+step. The app does not judge what the reader wrote, because a sentence has many good answers. Your
+reply does.
+
+Everything written goes out with the reader's next message, below what they typed and any
+questions about marked words, in the order of the cards:
+
+```text
+Is that right?
+
+„The train isn't running today.“ → Der Zug nicht fährt heute.
+„Ich gehe mit mein___ Hund in ___ Park.“ → em, …
+
+---
+Opened: while writing: „heute“, all of „When does the next one leave?“
+```
+
+- Quotation marks hold what the card asked, with `___` for each box. The answers for several boxes
+  are separated by `, `; `…` is a box left empty. An exercise without any answer has no line.
+- `while writing` names the words the reader opened under **Help**, and `all of` the sentences they
+  opened entirely. On a `blank` card, the bare question means they opened its translation. If the
+  reply also had `quiz` or `hidden` cards, this part follows a `; `. Without help the line reads
+  `Opened: nothing`.
+
+After sending, the boxes are closed and show what was sent. The sentence below them is covered
+until the reader presses it: one good answer to compare with. **Write it again** opens the box for
+another try, which goes out as a new answer. Until the message is sent, the answers belong to the
+chat's draft, like marked words, and a message that could not be sent gives them back.
 
 ### Pronunciations from a program
 
@@ -250,7 +316,11 @@ reports the `hostSpeech` feature is.
   `say-button.web.tsx` render, `player.ts` holds the one thing being spoken, `engine.web.ts` and
   `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host, and
   `word-question.ts` keeps the marked words, as attachments of the draft, and `opened-cards.ts`
-  the opened cards. `submit.ts` puts both into the message as text. `checked-ipa.ts` asks the host's
+  the opened cards. `exercise.ts` parses the exercises, `exercise-card.tsx` draws them (the parts it
+  shares with the other cards are in `card-parts.tsx`), `exercise-answer.ts` keeps the answers in
+  the draft, and `exercise-focus.ts` finds the next box, and
+  `exercise-room-view.tsx` keeps the exercise above a phone's keyboard. `submit.ts` puts all of this into the
+  message as text. `checked-ipa.ts` asks the host's
   program for the pronunciations, which `packages/server/src/ypaseo/ipa-check.ts` runs
   (`speech.check_ipa`).
 - `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`, or through

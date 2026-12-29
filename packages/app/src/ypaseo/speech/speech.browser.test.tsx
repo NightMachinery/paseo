@@ -14,7 +14,8 @@ import { createElementClipboardContent } from "@/assistant-selection-copy/conten
 
 import { findRenderedMatches } from "@/agent-stream/chat-find/ranges.web";
 import { WordQuestionPill } from "./word-question-pill";
-import { isWordQuestion, wordQuestionLine } from "./word-question";
+import { wordQuestionLine } from "./word-question";
+import { isWordQuestion } from "./word-question-schema";
 
 interface Command {
   command: string;

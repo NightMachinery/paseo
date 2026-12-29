@@ -21,6 +21,8 @@ import {
   type GlossMode,
 } from "./gloss";
 import { CLOSED, cardSchema, type CardState } from "./card-state";
+import { isExercise, parseExercises } from "./exercise";
+import type { ExerciseAnswer } from "./word-question-schema";
 import { spokenText, spokenWord } from "./say-link";
 
 /** The oldest are forgotten, which only closes a card far up in a chat. */
@@ -93,6 +95,7 @@ export function replyIdOf({ messageId, timelineCursor, id }: AssistantMessageIte
   return timelineCursor ? `${timelineCursor.epoch}:${timelineCursor.anchorSeq}` : id;
 }
 
+/** `sentence` is the text to find, or without one the task of an exercise. */
 export function useOpenedCard(mode: GlossMode, sentence: string) {
   const { serverId, agentId, replyId } = useAssistantFileLinkEnvironment();
   const inChat = Boolean(serverId && agentId && replyId);
@@ -114,13 +117,15 @@ export function useOpenedCard(mode: GlossMode, sentence: string) {
 }
 
 interface TestCard {
+  /** Of an exercise. */
+  prompt?: string;
   reply: string;
   mode: GlossMode;
   gloss: Gloss;
   language: string;
 }
 
-const isCommand = (message: string) => message.trimStart().startsWith("/");
+export const isCommand = (message: string) => message.trimStart().startsWith("/");
 
 /** What the agent wrote since the reader's last message. A command such as `/compact` is none. */
 function unansweredReplies(items: readonly StreamItem[]): AssistantMessageItem[] {
@@ -136,13 +141,28 @@ function unansweredReplies(items: readonly StreamItem[]): AssistantMessageItem[]
 
 /** The cards of a reply that keep something back. */
 function testCards(reply: AssistantMessageItem): TestCard[] {
-  return splitMermaidFences(reply.text).flatMap(({ kind, fence, source }) => {
+  return splitMermaidFences(reply.text).flatMap(({ kind, fence, source }): TestCard[] => {
     const card: GlossFence | null = kind === "gloss" ? parseGlossFence(fence) : null;
-    if (!card || (card.mode !== "hidden" && card.mode !== "quiz")) return [];
-    const gloss = parseGloss(source, card.language, card.mode);
-    return gloss.sentence ? [{ ...card, gloss, reply: replyIdOf(reply) }] : [];
+    if (!card) return [];
+    const { mode, language } = card;
+    const id = replyIdOf(reply);
+    if (isExercise(mode)) {
+      return parseExercises(source, language, mode).map(({ gloss, prompt }) => ({
+        mode,
+        language,
+        gloss,
+        prompt,
+        reply: id,
+      }));
+    }
+    if (mode !== "hidden" && mode !== "quiz") return [];
+    const gloss = parseGloss(source, language, mode);
+    return gloss.sentence ? [{ ...card, gloss, reply: id }] : [];
   });
 }
+
+const keyOf = (chat: string, { reply, mode, gloss, prompt }: TestCard) =>
+  cardKey(chat, reply, mode, gloss.sentence || prompt || "");
 
 function shortened({ gloss, language }: TestCard): string {
   const words = gloss.words.map(({ word }) => word).filter(Boolean);
@@ -150,12 +170,29 @@ function shortened({ gloss, language }: TestCard): string {
   return `${spokenText(joinWords(words.slice(0, KEPT_WORDS), language))} …`;
 }
 
+const quote = (name: string) => `„${name}“`;
+
+/** The help that the reader took on exercises they had not sent yet. */
+function helpUsed(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
+  const names = new Set<string>();
+  for (const card of cards) {
+    const state = states[keyOf(chat, card)];
+    if (!state || state.sent) continue;
+    if (state.everText) names.add(`all of ${quote(card.prompt ?? "")}`);
+    else {
+      if (state.everTranslation) names.add(quote(card.prompt ?? ""));
+      card.gloss.words.forEach(({ word }, index) => {
+        if (state.everWords[index]) names.add(quote(spokenWord(word)));
+      });
+    }
+  }
+  return [...names].join(", ");
+}
+
 /** The agent's guide may quote this wording (docs/ypaseo-speech.md), so keep both the same. */
 function openedLine(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
-  const entries = cards.map((card) => ({
-    ...card,
-    state: states[cardKey(chat, card.reply, card.mode, card.gloss.sentence)] ?? CLOSED,
-  }));
+  if (cards.length === 0) return "";
+  const entries = cards.map((card) => ({ ...card, state: states[keyOf(chat, card)] ?? CLOSED }));
   const all = entries.every(({ state, gloss }) => gloss.translation && state.everTranslation);
   const meanings = new Set<string>();
   const text = new Set<string>();
@@ -171,29 +208,30 @@ function openedLine(cards: readonly TestCard[], chat: string, states: OpenedCard
     });
   }
   for (const name of meanings) text.delete(name);
-  const quote = (name: string) => `„${name}“`;
   const named = [...(all ? [`all ${cards.length}`] : []), ...Array.from(meanings, quote)].join(
     ", ",
   );
   const only = text.size ? `only the text of ${Array.from(text, quote).join(", ")}` : "";
-  return `Opened: ${[named, only].filter(Boolean).join("; ") || "nothing"}`;
+  return [named, only].filter(Boolean).join("; ");
 }
 
 export interface OpenedReport {
-  line: string;
+  line: string | null;
+  /** The answers in the order of their cards. */
+  answers: ExerciseAnswer[];
   /** The message was not sent, so the next one tells it. */
   takeBack: () => void;
 }
 
 /**
- * What the reader opened of the cards that the message about to be sent answers; null without such
- * cards, or when an earlier message told it. A command has no room for it and leaves it to the next.
+ * What the reader opened of the cards that the message about to be sent answers, unless an earlier
+ * message told it, and the exercises it answers, which from then on count as sent. A command has no
+ * room for either (submit.ts leaves both to the next message).
  */
 export function takeOpenedReport(
   { serverId, agentId }: { serverId: string; agentId: string },
-  message: string,
-): OpenedReport | null {
-  if (isCommand(message)) return null;
+  written: readonly ExerciseAnswer[],
+): OpenedReport {
   const session = useSessionStore.getState().sessions[serverId];
   const items = [
     ...(session?.agentStreamTail.get(agentId) ?? []),
@@ -203,19 +241,48 @@ export function takeOpenedReport(
   const { cards: states, told } = useOpenedCards.getState();
   // The message that told it may still wait in a queue, and then it is not in the chat yet.
   const before = told[chat] ?? [];
-  const cards = unansweredReplies(items)
-    .filter((reply) => !before.includes(replyIdOf(reply)))
-    .flatMap(testCards);
-  if (cards.length === 0) return null;
+  const unanswered = new Set(unansweredReplies(items));
+  const answered = new Set(written.map(({ card }) => card));
+  // An answer may belong to a reply further up.
+  const all = items.flatMap((item) => {
+    const reply = getAssistantReply(item);
+    if (!reply || (!unanswered.has(reply) && !answered.size)) return [];
+    const fresh = unanswered.has(reply) && !before.includes(replyIdOf(reply));
+    return testCards(reply).filter((card) => fresh || answered.has(keyOf(chat, card)));
+  });
+  const cards = all.filter(({ prompt }) => prompt === undefined);
+  const exercises = all.filter(({ prompt }) => prompt !== undefined);
+  const places = new Map(exercises.map((card, index) => [keyOf(chat, card), index]));
+  const answers = [...written].sort(
+    (a, b) => (places.get(a.card) ?? -1) - (places.get(b.card) ?? -1),
+  );
+  const help = helpUsed(exercises, chat, states);
+  const opened = [openedLine(cards, chat, states), help && `while writing: ${help}`]
+    .filter(Boolean)
+    .join("; ");
+  const isAsked = cards.length > 0 || answers.length > 0;
+  const setSent = (sent: (answer: ExerciseAnswer) => string[] | undefined) =>
+    useOpenedCards.setState((state) => {
+      let next = state.cards;
+      for (const answer of answers) {
+        const card = next[answer.card] ?? CLOSED;
+        next = withNewest(next, answer.card, { ...card, sent: sent(answer) }, MAX_CARDS);
+      }
+      return { cards: next };
+    });
   const setTold = (replies: string[]) =>
     useOpenedCards.setState((state) => ({
       told: withNewest(state.told, chat, replies, MAX_CHATS),
     }));
-  const now = new Set(cards.map(({ reply }) => reply));
-  setTold([...before, ...now].slice(-MAX_CHATS));
+  const now = new Set(all.map(({ reply }) => reply).filter((reply) => !before.includes(reply)));
+  if (now.size > 0) setTold([...before, ...now].slice(-MAX_CHATS));
+  setSent(({ answers: boxes }) => boxes);
   return {
-    line: openedLine(cards, chat, states),
-    takeBack: () =>
-      setTold((useOpenedCards.getState().told[chat] ?? []).filter((id) => !now.has(id))),
+    line: opened || isAsked ? `Opened: ${opened || "nothing"}` : null,
+    answers,
+    takeBack: () => {
+      setTold((useOpenedCards.getState().told[chat] ?? []).filter((id) => !now.has(id)));
+      setSent(() => undefined);
+    },
   };
 }
