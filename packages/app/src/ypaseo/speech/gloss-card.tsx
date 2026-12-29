@@ -134,7 +134,10 @@ export const GlossCard = memo(function GlossCard({
     </View>
   );
   const words = (
-    <View style={styles.words} dataSet={markdownCopyDataSet.ignore}>
+    <View
+      style={listening ? styles.wordsBetween : styles.words}
+      dataSet={markdownCopyDataSet.ignore}
+    >
       {gloss.words.map((word, index) => {
         const seen = card.words[index];
         const count = seen?.pieces ?? 0;
@@ -492,6 +495,13 @@ const styles = StyleSheet.create((theme) => ({
     lineHeight: Math.round(theme.fontSize.content * 1.4),
   },
   words: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing[2] },
+  // On a listening card they stand between the buttons and the sentence.
+  wordsBetween: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing[2],
+    marginVertical: theme.spacing[1],
+  },
   word: {
     minWidth: 44,
     maxWidth: "100%",
