@@ -211,7 +211,8 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 | `.`       | `r`       | `C-;`, `C-l r`    | hear the last thing again, at the same speed        |
 | `)` / `(` | `j` / `k` | `C-l j` / `C-l k` | mark the next or previous line                      |
 | `w` / `b` | `w` / `b` | `C-l w` / `C-l b` | mark the next or previous word of the card          |
-| `z a`     | `v`       | `C-l v`           | show or hide the card's text or meaning             |
+| `z a`     | `v`       | `C-l v`           | next part, translation or hide again                |
+| `z R`     | `t`       | `C-l t`           | show the whole text of a listening card             |
 | `m`       | `a`       | `C-l a`           | mark the word (or the line's link) to ask about it  |
 | `f`       | `f`       | `C-l f`           | play something by hint; `SPC l f` has the words too |
 | `ESC`     | `ESC`     |                   | stop the voice, then drop the mark                  |
@@ -221,8 +222,11 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
   own takes over from an old mark.
 - Marking never plays. `)` and `(` scroll through the chat to find the next line, and take a count.
 - From a text box the draft and the caret stay as they are.
-- `m` asks about the marked word in your next message: it appears above the text box, and `m` again
-  takes it back.
+- On a listening card, `w`, `b` and `SPC l f` reach covered boxes too. Press `s` to hear a word
+  and uncover one piece at a time, then its meaning. `z a` follows the first unfinished word.
+  `z R` leaves meanings and the translation covered.
+- `m` asks about a complete word in your next message. It appears above the text box and `m`
+  again takes it back.
 - On Windows and Linux, `C-l` in a text box hides Paseo's Ctrl+L (go to the message box).
 
 ### Recent places

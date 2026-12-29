@@ -13,6 +13,7 @@ const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
 const WORD = '[data-testid="gloss-word"]';
 const CONTROLS = '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"]';
 const REVEAL = '[data-testid="gloss-reveal"]';
+const SHOW_TEXT = '[data-testid="gloss-show-text"]';
 const PLAYING = "[data-ypaseo-playing]";
 const CURSOR = "data-ypaseo-speech-cursor";
 /** Pages of the transcript to look through for the next line; only the rows near it are mounted. */
@@ -111,7 +112,7 @@ function play(natural: boolean): boolean {
   const line = box && currentLine(box);
   if (!line) return false;
   const word = cursor?.word?.isConnected ? cursor.word : null;
-  if ((word ?? line).matches(PLAYING)) {
+  if (!word?.dataset.ypaseoReveal && (word ?? line).matches(PLAYING)) {
     speechPlayer.stop();
     return true;
   }
@@ -133,7 +134,8 @@ function ask(): boolean {
   const line = box && currentLine(box);
   if (!line) return false;
   const target = cursor?.word?.isConnected ? cursor.word : linkButton(line);
-  if (target) press(target, { metaKey: true });
+  if (target?.dataset.ypaseoCovered) showEvilFeedback(SPEECH_TEXT.uncoverFirst);
+  else if (target) press(target, { metaKey: true });
   else if (line.querySelector(WORD)) showEvilFeedback(TEXT.pickWord);
   else showEvilFeedback(line.querySelector(REVEAL) ? TEXT.hidden : TEXT.noWords);
   return true;
@@ -218,11 +220,11 @@ function moveWord(step: 1 | -1, count: number): boolean {
   return true;
 }
 
-function reveal(): boolean {
+function reveal(selector: string): boolean {
   const box = chatBox();
   const line = box && currentLine(box);
   if (!line) return false;
-  const button = line.querySelector<HTMLElement>(REVEAL);
+  const button = line.querySelector<HTMLElement>(selector);
   if (button) press(button);
   else showEvilFeedback(TEXT.nothingHidden);
   return true;
@@ -302,9 +304,16 @@ export const SPEECH_COMMANDS: readonly EvilCommandDefinition[] = [
   {
     ...NEEDS_LINE,
     id: "speech-reveal",
-    label: "Show or hide the card's text or meaning",
+    label: "Show the next part, translate or hide the card",
     aliases: ["gloss", "quiz", "answer", "translation", "fold"],
-    run: reveal,
+    run: () => reveal(REVEAL),
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-show-text",
+    label: "Show the whole text of the listening card",
+    aliases: ["gloss", "listen", "uncover"],
+    run: () => reveal(SHOW_TEXT),
   },
   {
     ...NEEDS_LINE,

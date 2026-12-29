@@ -18,29 +18,66 @@ import {
   parseGlossFence,
   type Gloss,
   type GlossFence,
-  type GlossHides,
+  type GlossMode,
 } from "./gloss";
+import { CLOSED, cardSchema, type CardState } from "./card-state";
 import { spokenText, spokenWord } from "./say-link";
 
 /** The oldest are forgotten, which only closes a card far up in a chat. */
-const MAX_PARTS = 400;
+const MAX_CARDS = 400;
 const MAX_CHATS = 100;
 /** A longer sentence is cut to its first words, which its author knows it by. */
 const MAX_WORDS = 7;
 const KEPT_WORDS = 6;
 
-const schema = z.object({
-  /** Every part that was opened, by {@link partKey}; false once it is closed again. */
-  parts: z.record(z.string(), z.boolean()).catch({}),
-  /** By chat, the replies whose cards a message already told about. */
-  told: z.record(z.string(), z.array(z.string())).catch({}),
-});
-type OpenedCards = z.infer<typeof schema>;
+export function cardKey(chat: string, reply: string, mode: GlossMode, sentence: string) {
+  return JSON.stringify([chat, reply, mode, spokenText(sentence)]);
+}
+
+const oldKey = z
+  .tuple([z.string(), z.string(), z.enum(["text", "meaning"]), z.string()])
+  .rest(z.number().int().nonnegative());
+
+/** Y 14 kept one entry per button. Even a closed button had once been opened. */
+function fromParts(parts: Record<string, boolean>) {
+  const cards: Record<string, CardState> = {};
+  for (const [key, open] of Object.entries(parts)) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(key);
+    } catch {
+      continue;
+    }
+    const parsed = oldKey.safeParse(raw);
+    if (!parsed.success) continue;
+    const [chat, reply, hides, sentence, index] = parsed.data;
+    const id = cardKey(chat, reply, hides === "text" ? "hidden" : "quiz", sentence);
+    const card = cards[id] ?? { ...CLOSED, words: {}, everWords: {} };
+    if (index === undefined) {
+      card.text = card.translation = open;
+      card.everText = card.everTranslation = true;
+    } else {
+      card.words[index] = { pieces: 0, meaning: open };
+      card.everWords[index] = "meaning";
+    }
+    cards[id] = card;
+  }
+  return cards;
+}
+
+export const openedSchema = z
+  .object({
+    parts: z.record(z.string(), z.boolean()).optional(),
+    cards: z.record(z.string(), cardSchema).optional(),
+    told: z.record(z.string(), z.array(z.string())).catch({}),
+  })
+  .transform(({ parts, cards, told }) => ({ cards: cards ?? fromParts(parts ?? {}), told }));
+type OpenedCards = z.infer<typeof openedSchema>;
 
 export const useOpenedCards = create<OpenedCards>()(
-  persist<OpenedCards>(() => ({ parts: {}, told: {} }), {
+  persist<OpenedCards>(() => ({ cards: {}, told: {} }), {
     name: "ypaseo-opened-cards",
-    storage: createValidatedPersistStorage(AsyncStorage, schema),
+    storage: createValidatedPersistStorage(AsyncStorage, openedSchema),
   }),
 );
 
@@ -56,44 +93,29 @@ export function replyIdOf({ messageId, timelineCursor, id }: AssistantMessageIte
   return timelineCursor ? `${timelineCursor.epoch}:${timelineCursor.anchorSeq}` : id;
 }
 
-interface CardPart {
-  hides: GlossHides;
-  /** As spoken. */
-  sentence: string;
-  /** The place of a single word in the sentence; without it, the whole card. */
-  word?: number;
-}
-
-const partKey = (chat: string, reply: string, { hides, sentence, word }: CardPart) =>
-  JSON.stringify([chat, reply, hides, sentence, ...(word === undefined ? [] : [word])]);
-
-/** Whether a part of a card is open, and the way to open or close it. */
-export function useOpenedPart({
-  hides,
-  sentence,
-  word,
-}: CardPart): [boolean, (o: boolean) => void] {
+export function useOpenedCard(mode: GlossMode, sentence: string) {
   const { serverId, agentId, replyId } = useAssistantFileLinkEnvironment();
-  const key =
-    serverId && agentId && replyId
-      ? partKey(buildDraftStoreKey({ serverId, agentId }), replyId, { hides, sentence, word })
-      : null;
-  const stored = useOpenedCards((state) => (key ? state.parts[key] === true : false));
-  // Outside a chat nobody is told, and nothing is kept.
-  const [local, setLocal] = useState(false);
-  const setOpen = useCallback(
-    (open: boolean) => {
-      if (!key) return setLocal(open);
-      useOpenedCards.setState(({ parts }) => ({ parts: withNewest(parts, key, open, MAX_PARTS) }));
+  const inChat = Boolean(serverId && agentId && replyId);
+  const chat = serverId && agentId ? buildDraftStoreKey({ serverId, agentId }) : "";
+  const key = cardKey(chat, replyId ?? "", mode, sentence);
+  const stored = useOpenedCards((state) => state.cards[key]);
+  // Outside a chat nobody is told, and nothing is kept across mounts.
+  const [local, setLocal] = useState<{ key: string; card: CardState } | null>(null);
+  const setCard = useCallback(
+    (card: CardState) => {
+      if (!inChat) return setLocal({ key, card });
+      useOpenedCards.setState(({ cards }) => ({ cards: withNewest(cards, key, card, MAX_CARDS) }));
     },
-    [key],
+    [inChat, key],
   );
-  return [key ? stored : local, setOpen];
+  const current = local?.key === key ? local.card : null;
+  const card = inChat ? stored : current;
+  return { card: card ?? CLOSED, setCard, key };
 }
 
 interface TestCard {
   reply: string;
-  hides: GlossHides;
+  mode: GlossMode;
   gloss: Gloss;
   language: string;
 }
@@ -116,8 +138,8 @@ function unansweredReplies(items: readonly StreamItem[]): AssistantMessageItem[]
 function testCards(reply: AssistantMessageItem): TestCard[] {
   return splitMermaidFences(reply.text).flatMap(({ kind, fence, source }) => {
     const card: GlossFence | null = kind === "gloss" ? parseGlossFence(fence) : null;
-    if (!card || card.hides === "nothing") return [];
-    const gloss = parseGloss(source, card.language);
+    if (!card || (card.mode !== "hidden" && card.mode !== "quiz")) return [];
+    const gloss = parseGloss(source, card.language, card.mode);
     return gloss.sentence ? [{ ...card, gloss, reply: replyIdOf(reply) }] : [];
   });
 }
@@ -129,19 +151,32 @@ function shortened({ gloss, language }: TestCard): string {
 }
 
 /** The agent's guide may quote this wording (docs/ypaseo-speech.md), so keep both the same. */
-function openedLine(
-  cards: readonly TestCard[],
-  wasOpened: (part: TestCard, word?: number) => boolean,
-) {
-  if (cards.every((card) => wasOpened(card))) return `Opened: all ${cards.length}`;
-  const names = cards.flatMap((card) =>
-    wasOpened(card)
-      ? [shortened(card)]
-      : card.gloss.words.flatMap(({ word }, index) =>
-          wasOpened(card, index) ? [spokenWord(word)] : [],
-        ),
+function openedLine(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
+  const entries = cards.map((card) => ({
+    ...card,
+    state: states[cardKey(chat, card.reply, card.mode, card.gloss.sentence)] ?? CLOSED,
+  }));
+  const all = entries.every(({ state, gloss }) => gloss.translation && state.everTranslation);
+  const meanings = new Set<string>();
+  const text = new Set<string>();
+  for (const card of entries) {
+    const { state, gloss, mode } = card;
+    if (state.everTranslation && gloss.translation) {
+      if (!all) meanings.add(shortened(card));
+    } else if (mode === "hidden" && state.everText) text.add(shortened(card));
+    gloss.words.forEach(({ word }, index) => {
+      const seen = state.everWords[index];
+      if (seen === "meaning") meanings.add(spokenWord(word));
+      else if (seen && !state.everText && mode === "hidden") text.add(spokenWord(word));
+    });
+  }
+  for (const name of meanings) text.delete(name);
+  const quote = (name: string) => `„${name}“`;
+  const named = [...(all ? [`all ${cards.length}`] : []), ...Array.from(meanings, quote)].join(
+    ", ",
   );
-  return `Opened: ${[...new Set(names)].map((name) => `„${name}“`).join(", ") || "nothing"}`;
+  const only = text.size ? `only the text of ${Array.from(text, quote).join(", ")}` : "";
+  return `Opened: ${[named, only].filter(Boolean).join("; ") || "nothing"}`;
 }
 
 export interface OpenedReport {
@@ -165,7 +200,7 @@ export function takeOpenedReport(
     ...(session?.agentStreamHead.get(agentId) ?? []),
   ];
   const chat = buildDraftStoreKey({ serverId, agentId });
-  const { parts, told } = useOpenedCards.getState();
+  const { cards: states, told } = useOpenedCards.getState();
   // The message that told it may still wait in a queue, and then it is not in the chat yet.
   const before = told[chat] ?? [];
   const cards = unansweredReplies(items)
@@ -179,10 +214,7 @@ export function takeOpenedReport(
   const now = new Set(cards.map(({ reply }) => reply));
   setTold([...before, ...now].slice(-MAX_CHATS));
   return {
-    line: openedLine(cards, ({ reply, hides, gloss }, word) => {
-      const part = { hides, sentence: spokenText(gloss.sentence), word };
-      return partKey(chat, reply, part) in parts;
-    }),
+    line: openedLine(cards, chat, states),
     takeBack: () =>
       setTold((useOpenedCards.getState().told[chat] ?? []).filter((id) => !now.has(id))),
   };

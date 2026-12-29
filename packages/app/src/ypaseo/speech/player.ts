@@ -3,21 +3,27 @@
 import { speechEngine } from "./engine";
 import type { SpeechEngine, SpeechOutcome, SpeechRequest, SpeechSpeed } from "./types";
 
+// A word lighting up in every other card would identify it even in a covered box.
+export interface Playback extends SpeechRequest {
+  wordId?: string;
+}
+
 export function createSpeechPlayer(engine: SpeechEngine) {
-  let active: SpeechRequest | null = null;
-  let last: SpeechRequest | null = null;
+  let active: Playback | null = null;
+  let last: Playback | null = null;
   const listeners = new Set<() => void>();
 
-  function setActive(next: SpeechRequest | null) {
+  function setActive(next: Playback | null) {
     active = next;
     listeners.forEach((listener) => listener());
   }
 
-  async function speak(request: SpeechRequest): Promise<SpeechOutcome> {
+  async function speak(request: Playback): Promise<SpeechOutcome> {
     last = request;
     setActive(request);
     try {
-      return await engine.speak(request);
+      const { text, language, speed, serverId } = request;
+      return await engine.speak({ text, language, speed, serverId });
     } finally {
       if (active === request) setActive(null);
     }
@@ -33,6 +39,7 @@ export function createSpeechPlayer(engine: SpeechEngine) {
 
   return {
     stop,
+    speak,
     canRepeat: () => last !== null,
     /** Speaks the last request again from its start; null when there was none. */
     repeat: () => (last ? speak({ ...last }) : null),
@@ -41,12 +48,14 @@ export function createSpeechPlayer(engine: SpeechEngine) {
       return () => listeners.delete(listener);
     },
     /** The speed this text is being spoken at now, or null. */
-    speedOf(text: string, language: string): SpeechSpeed | null {
-      return active?.text === text && active.language === language ? active.speed : null;
+    speedOf(text: string, language: string, wordId?: string): SpeechSpeed | null {
+      return active?.text === text && active.language === language && active.wordId === wordId
+        ? active.speed
+        : null;
     },
     /** Speaks, or stops when exactly this is being spoken. */
-    async toggle(request: SpeechRequest): Promise<SpeechOutcome> {
-      if (this.speedOf(request.text, request.language) === request.speed) {
+    async toggle(request: Playback): Promise<SpeechOutcome> {
+      if (this.speedOf(request.text, request.language, request.wordId) === request.speed) {
         stop();
         return "stopped";
       }

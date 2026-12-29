@@ -1,3 +1,4 @@
+import { searchableGloss } from "../../../ypaseo/searchable-gloss.js"; // YPaseo fork: see YPASEO.md.
 import MarkdownIt from "markdown-it";
 import { setImmediate } from "node:timers/promises";
 import type { AgentTimelineRow } from "../agent-timeline-store-types.js";
@@ -35,6 +36,9 @@ function searchableBlocks(text: string): string[] {
           })
           .join("");
       }
+      // YPaseo fork: see YPASEO.md. A host cannot know what this reader uncovered.
+      if (token.type === "fence" && /^gloss-/i.test(token.info.trimStart()))
+        return searchableGloss(token.info, token.content);
       if (token.type === "fence" || token.type === "code_block") return token.content;
       return "";
     })

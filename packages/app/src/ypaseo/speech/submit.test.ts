@@ -2,7 +2,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useSessionStore } from "@/stores/session-store";
 import type { StreamItem } from "@/types/stream";
-import { useOpenedCards } from "./opened-cards";
+import { CLOSED, uncover } from "./card-state";
+import { parseGloss, type GlossMode } from "./gloss";
+import { cardKey, openedSchema, useOpenedCards } from "./opened-cards";
 import { submitAgentInput, withCardLines } from "./submit";
 import { wordQuestionLine } from "./word-question";
 import type { WordQuestion } from "./word-question-schema";
@@ -49,7 +51,7 @@ it("sends marks without a message of their own", () => {
 
 const chat = { serverId: "host", agentId: "reader" };
 const card = (mode: string, words: string, meanings = words) =>
-  `\`\`\`gloss-de${mode}\n${words}\n-\n${meanings}\n\`\`\``;
+  `\`\`\`gloss-de${mode}\n${words}\n-\n${meanings}\n= A translation.\n\`\`\``;
 const STAIRS = "Der | Schlüssel | liegt | unter | der | alten | Treppe | im | Hof.";
 const COFFEE = "Ich | möchte | einen | Kaffee.";
 const TEXT = [
@@ -73,12 +75,16 @@ function show(...items: StreamItem[]) {
   } as never);
 }
 
-/** What pressing the button of a card, or a word of a quiz, keeps. */
-function open(reply: string, hides: "text" | "meaning", sentence: string, wordAt?: number) {
-  const place = wordAt === undefined ? [] : [wordAt];
-  const key = JSON.stringify([buildDraftStoreKey(chat), reply, hides, sentence, ...place]);
-  useOpenedCards.setState(({ parts }) => ({ parts: { ...parts, [key]: true } }));
-  return () => useOpenedCards.setState(({ parts }) => ({ parts: { ...parts, [key]: false } }));
+function practice(mode: GlossMode, source: string, ...actions: Parameters<typeof uncover>[2][]) {
+  const gloss = parseGloss(source, "de", mode);
+  const key = cardKey(buildDraftStoreKey(chat), "a1", mode, gloss.sentence);
+  useOpenedCards.setState(({ cards }) => {
+    const state = actions.reduce<typeof CLOSED>(
+      (previous, action) => uncover(previous, gloss, action),
+      cards[key] ?? CLOSED,
+    );
+    return { cards: { ...cards, [key]: state } };
+  });
 }
 
 /** Sends a message and returns it as the host gets it. */
@@ -108,7 +114,7 @@ async function send(message: string, { fails = false, to = chat as typeof chat |
 const line = async () => (await send("Next.")).replace("Next.", "").trim();
 
 beforeEach(() => {
-  useOpenedCards.setState({ parts: {}, told: {} });
+  useOpenedCards.setState({ cards: {}, told: {} });
   show(row("user_message", "u1", "Go"), row("assistant_message", "a1", TEXT));
 });
 
@@ -117,23 +123,84 @@ it("ends a message with what was opened", async () => {
   expect(await send("Next.")).toBe("Next.\n\nOpened: nothing");
 });
 
-it("names the opened cards and words in the reply's order, a long sentence by its first words", async () => {
-  open("a1", "meaning", "Ich möchte einen Kaffee.", 3);
-  open("a1", "text", "Der Schlüssel liegt unter der alten Treppe im Hof.");
-  expect(await line()).toBe("Opened: „Der Schlüssel liegt unter der alten …“, „Kaffee“");
+const RIDE = "Die | Zugfahrt | endet.";
+const DOOR = "Die | Haustür | hier.";
+const QUESTION = "Wo | ist | der | Schlüssel?";
+const doorSource = DOOR + "\n-\nthe | front door | here\n+ Haus·tür";
+const stairsSource = STAIRS + "\n-\n- | - | - | - | - | - | stairs";
+function reply(...blocks: string[]) {
+  show(row("assistant_message", "a1", blocks.join("\n\n")));
+}
+
+it("reports a meaning once across cards and ignores plain and open cards", async () => {
+  reply(
+    card("-quiz", STAIRS),
+    card("-hidden", "Treppe | dort."),
+    card("", RIDE),
+    card("-open", COFFEE),
+  );
+  practice("plain", RIDE + "\n-\nthe | journey | ends", 1);
+  practice("quiz", stairsSource, 6);
+  practice("hidden", "Treppe | dort.", 0);
+  expect(await line()).toBe("Opened: „Treppe“");
 });
 
-it("names a card and not its words, and keeps what was closed again", async () => {
-  open("a1", "meaning", "Ich möchte einen Kaffee.", 1);
-  open("a1", "meaning", "Ich möchte einen Kaffee.")();
-  expect(await line()).toBe("Opened: „Ich möchte einen Kaffee.“");
+it("reports partial words and sentences completed piece by piece, even after hiding", async () => {
+  reply(card("-hidden", DOOR), card("-hidden", QUESTION));
+  practice("hidden", doorSource, 1, "hide");
+  practice("hidden", QUESTION, 1, 0, 2, 3, "hide");
+  expect(await line()).toBe("Opened: only the text of „Haustür“, „Wo ist der Schlüssel?“");
 });
 
-it("says when every card was opened", async () => {
-  open("a1", "text", "Der Schlüssel liegt unter der alten Treppe im Hof.");
-  open("a1", "meaning", "Ich möchte einen Kaffee.");
-  open("a1", "text", "Danke!");
-  expect(await line()).toBe("Opened: all 3");
+it("keeps a translation and a word of it, then the text alone", async () => {
+  reply(card("-hidden", STAIRS), card("-hidden", DOOR));
+  practice("hidden", stairsSource, "text", 6, "translate", "hide");
+  practice("hidden", doorSource, 1);
+  expect(await line()).toBe(
+    "Opened: „Der Schlüssel liegt unter der alten …“, „Treppe“; only the text of „Haustür“",
+  );
+});
+
+it.each([false, true])("counts translations separately from words (%s)", async (meaning) => {
+  const others = Array.from({ length: 7 }, (_, i) => `Gleis | ${i}.`);
+  reply(card("-hidden", STAIRS), ...others.map((words) => card("-quiz", words)));
+  practice("hidden", stairsSource, "text", "translate");
+  if (meaning) practice("hidden", stairsSource, 6);
+  for (const words of others) practice("quiz", words, "translate", "hide");
+  expect(await line()).toBe(meaning ? "Opened: all 8, „Treppe“" : "Opened: all 8");
+});
+
+it("never counts a missing translation as open", async () => {
+  reply(card("-hidden", QUESTION).replace("= A translation.", ""), card("-quiz", COFFEE));
+  practice("hidden", QUESTION, "text", "hide");
+  practice("quiz", COFFEE, "translate");
+  expect(await line()).toBe(
+    "Opened: „Ich möchte einen Kaffee.“; only the text of „Wo ist der Schlüssel?“",
+  );
+});
+
+it("loads Y 14 parts, retaining closed history and open words without saving parts", async () => {
+  const key = (mode: string, words: string, ...index: number[]) =>
+    JSON.stringify([buildDraftStoreKey(chat), "a1", mode, words.replaceAll(" | ", " "), ...index]);
+  const loaded = openedSchema.parse({
+    parts: {
+      [key("text", STAIRS)]: true,
+      [key("meaning", COFFEE)]: false,
+      [key("meaning", COFFEE, 3)]: true,
+      bad: true,
+    },
+    told: {},
+  });
+  expect(loaded).not.toHaveProperty("parts");
+  expect(loaded.cards[key("hidden", STAIRS)]).toMatchObject({ text: true, translation: true });
+  expect(loaded.cards[key("quiz", COFFEE)]).toMatchObject({
+    translation: false,
+    words: { 3: { meaning: true } },
+  });
+  useOpenedCards.setState(loaded);
+  expect(await line()).toBe(
+    "Opened: „Der Schlüssel liegt unter der alten …“, „Ich möchte einen Kaffee.“, „Kaffee“",
+  );
 });
 
 it("tells it once, also while the first message still waits in a queue", async () => {
@@ -142,7 +209,7 @@ it("tells it once, also while the first message still waits in a queue", async (
   show(...rows, row("user_message", "u2", "Next."), row("assistant_message", "a2", "Fine."));
   expect(await line()).toBe("");
   show(...rows, row("assistant_message", "a3", card("-hidden", "Danke!")));
-  open("a1", "text", "Danke!");
+  practice("hidden", "Danke!", "text", "translate");
   expect(await line()).toBe("Opened: nothing");
 });
 

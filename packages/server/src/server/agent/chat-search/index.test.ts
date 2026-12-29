@@ -86,3 +86,21 @@ it("counts occurrences per rendered block rather than across block boundaries", 
   // neither does a match, however contiguous the Markdown source looks.
   expect((await searchTimeline({ rows: source, query: "one target" })).locations).toEqual([]);
 });
+
+// YPaseo fork: see YPASEO.md.
+it("counts no covered text, translation or word meaning from card source", async () => {
+  const text = [
+    "Zug",
+    "```gloss-de-hidden\nZug\n-\ntrain\n= Train\n+ Z·ug\n```",
+    "~~~gloss-de-quiz\nZug\n-\ntrain\n= Train\n~~~",
+    "```gloss-de\nZug\n-\ntrain\n= Train\n```",
+  ].join("\n\n");
+  const source = rows([{ type: "assistant_message", text }]);
+  expect((await searchTimeline({ rows: source, query: "Zug" })).locations).toEqual([
+    { seq: 1, role: "assistant", count: 3 },
+  ]);
+  expect((await searchTimeline({ rows: source, query: "train" })).locations).toEqual([
+    { seq: 1, role: "assistant", count: 1 },
+  ]);
+  expect((await searchTimeline({ rows: source, query: "Z·ug" })).locations).toEqual([]);
+});
