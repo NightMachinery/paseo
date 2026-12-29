@@ -14,6 +14,16 @@ import {
   holdParagraphThroughCompletion,
 } from "../support/helpers/timeline-scroll-smoothness";
 
+// YPaseo fork: see YPASEO.md. These tests need pictures that load by themselves.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() =>
+    localStorage.setItem(
+      "ypaseo-picture-settings",
+      JSON.stringify({ state: { loadByThemselves: true }, version: 0 }),
+    ),
+  ),
+);
+
 test("scroll detector distinguishes entered image growth from a simultaneous viewport jump", () => {
   const before: ScrollFrame = {
     at: 1000,
