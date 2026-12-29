@@ -5,6 +5,12 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 15 (2026-12-29, Paseo 0.19.2)
+
+- Each chat reopens where you were reading. Switch to another workspace and back, or close the app, and you are at the same line; new messages wait below. A chat you left at its end still opens at its end, and a tap on a notification goes to the newest message.
+- Word cards keep every meaning back until you tap the word. `gloss-de-open` shows all meanings from the start.
+- Listening cards uncover one part of a word per tap, on its box or with **Next part**. **Show the text** shows it all at once. Your next message tells the agent which words you only read and which meanings you looked at.
+
 ## Y 14 (2026-12-29, Paseo 0.19.2)
 
 - On Android, the words of a dictation that worked on the second try show at once
