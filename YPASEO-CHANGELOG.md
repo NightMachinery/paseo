@@ -5,6 +5,10 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 16 (2026-12-29, Paseo 0.19.2)
+
+- Every word card has **Explain grammar**. Tap it, and your next message asks the agent to explain the grammar of that sentence. Keys: `SPC l g`, or `m` on a card.
+
 ## Y 15 (2026-12-29, Paseo 0.19.2)
 
 - Each chat reopens where you were reading. Switch to another workspace and back, or close the app, and you are at the same line; new messages wait below. A chat you left at its end still opens at its end, and a tap on a notification goes to the newest message.

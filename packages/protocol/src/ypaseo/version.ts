@@ -4,6 +4,6 @@
  * `npm run ypaseo:bump` raises it and notes the change in YPASEO-CHANGELOG.md. app.config.js
  * reads this line too, for the Android version code.
  */
-export const Y_VERSION = 15;
+export const Y_VERSION = 16;
 
 export const yVersionLabel = (version: number) => `Y ${version}`;
