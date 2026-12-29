@@ -5,6 +5,12 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 24 (2026-12-29, Paseo 0.19.2)
+
+- On a listening card, a word cut into parts is a box of connected segments. Each opens with its own tap, in any order, and shows its own pronunciation.
+- The Help menu shows the full version of the app and of each host, such as v0.19.2 · Y 24.
+- A Codex provider can keep the pictures it makes in the workspace.
+
 ## Y 23 (2026-12-29, Paseo 0.19.2)
 
 - Exercises you answer aloud: tap **Say it**, and the model hears your voice with your next message. Listen to it first, or say it again. It needs a model that takes audio, such as GPT-6.3 Astra.
