@@ -31,11 +31,12 @@ class FakeHelper extends EventEmitter {
   }
 }
 
-function fakeMac(idleMs?: number) {
+function fakeMac(idleMs?: number, startMs?: number) {
   const helpers: FakeHelper[] = [];
   const speaker = createSpeaker({
     platform: "darwin",
     idleMs,
+    startMs,
     start: () => {
       const helper = new FakeHelper();
       helpers.push(helper);
@@ -122,6 +123,19 @@ describe("createSpeaker", () => {
     helpers[0]!.emit("close", 1);
     await expect(failed).rejects.toThrow("execution error: boom");
     void speaker.speak(hello);
+    expect(helpers).toHaveLength(2);
+  });
+
+  it("replaces a helper that hangs before it speaks, but not one that speaks for long", async () => {
+    const { helpers, speaker } = fakeMac(undefined, 20);
+    await expect(speaker.speak(hello)).rejects.toThrow("did not start");
+    expect(helpers[0]!.killed).toBe(true);
+
+    const second = speaker.speak(hello);
+    await helpers[1]!.print({ id: 2, event: "start" });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await helpers[1]!.print({ id: 2, event: "done" });
+    await expect(second).resolves.toBe("done");
     expect(helpers).toHaveLength(2);
   });
 

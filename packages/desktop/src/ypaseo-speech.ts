@@ -21,6 +21,9 @@ const NO_VOICE = "no-voice";
 // Nothing cancels a text the voice has begun, at 8 ms per letter, and the next one waits for it.
 // When a longer one than this is stopped, a new helper is ready sooner (0.7 s).
 const RESTART_LENGTH = 200;
+// A helper can hang inside macOS: one did when osascript let go of a synthesizer during a callback.
+// The helper itself gives up after 20 s, unless it hangs.
+const START_MS = 25_000;
 // AVSpeechUtterance rates: 0 to 1, where 0.5 is natural speed.
 const RATES: Record<SpeechSpeed, number> = { slow: 0.1, natural: 0.5 };
 
@@ -255,10 +258,17 @@ export function createSpeaker({
   platform = process.platform,
   start = spawnHelper,
   idleMs = IDLE_MS,
-}: { platform?: NodeJS.Platform; start?: SpawnHelper; idleMs?: number } = {}) {
+  startMs = START_MS,
+}: {
+  platform?: NodeJS.Platform;
+  start?: SpawnHelper;
+  idleMs?: number;
+  startMs?: number;
+} = {}) {
   let helper: ChildProcess | null = null;
   let session: Session | null = null;
   let idle: ReturnType<typeof setTimeout> | undefined;
+  let late: ReturnType<typeof setTimeout> | undefined;
   let nextId = 1;
 
   function rest() {
@@ -276,13 +286,17 @@ export function createSpeaker({
     if (session?.id !== id) return;
     const settled = session;
     session = null;
+    clearTimeout(late);
     finish(settled);
     rest();
   }
 
   function onEvent(line: string) {
     const { id, event } = JSON.parse(line) as { id: number; event: string };
-    if (event === "start") return;
+    if (event === "start") {
+      if (session?.id === id) clearTimeout(late);
+      return;
+    }
     settle(id, ({ resolve }) => resolve(event as SpeechOutcome));
   }
 
@@ -310,13 +324,26 @@ export function createSpeaker({
     helper.stdin?.write(`${JSON.stringify(command)}\n`);
   }
 
+  function endHelper() {
+    const ended = helper;
+    helper = null;
+    ended?.kill();
+  }
+
   /** Ends the helper if it would be busy with this text for long. */
   function abandon({ request }: Session): boolean {
     if (request.text.length <= RESTART_LENGTH) return false;
-    const busy = helper;
-    helper = null;
-    busy?.kill();
+    endHelper();
     return true;
+  }
+
+  function expectStart({ id }: Session) {
+    clearTimeout(late);
+    late = setTimeout(() => {
+      endHelper();
+      settle(id, ({ reject }) => reject(new Error("macOS did not start speaking.")));
+    }, startMs);
+    late.unref();
   }
 
   return {
@@ -336,6 +363,7 @@ export function createSpeaker({
       return new Promise((resolve, reject) => {
         session = { id: nextId++, request, resolve, reject };
         send({ id: session.id, text, language, rate: RATES[speed] });
+        expectStart(session);
       });
     },
     stop(): void {
