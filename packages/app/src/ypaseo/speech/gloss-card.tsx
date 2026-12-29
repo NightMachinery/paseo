@@ -381,30 +381,55 @@ function WordCell({
     .filter(Boolean)
     .join(", ");
   return (
-    <PressHighlight
-      highlightStyle={styles.highlighted}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={covered ? undefined : hint}
-      disabled={!spoken}
-      onPress={press}
-      {...hold}
-      style={style}
-      dataSet={dataSet}
-      testID="gloss-word"
-    >
-      <Text style={styles.wordText}>{covered ? prefix + DOTS : word.word || " "}</Text>
-      <Text style={styles.wordIpa}>{covered ? " " : unbrokenIpa(word.ipa) || " "}</Text>
-      <Text style={styles.wordMeaning}>{meaning || " "}</Text>
-      {marked ? <AskedMark testID="gloss-word-mark" /> : null}
-    </PressHighlight>
+    <Markable marked={marked} testID="gloss-word-mark">
+      <PressHighlight
+        highlightStyle={styles.highlighted}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={covered ? undefined : hint}
+        disabled={!spoken}
+        onPress={press}
+        {...hold}
+        style={style}
+        dataSet={dataSet}
+        testID="gloss-word"
+      >
+        <Text style={styles.wordText}>{covered ? prefix + DOTS : word.word || " "}</Text>
+        <Text style={styles.wordIpa}>{covered ? " " : unbrokenIpa(word.ipa) || " "}</Text>
+        <Text style={styles.wordMeaning}>{meaning || " "}</Text>
+      </PressHighlight>
+    </Markable>
   );
 }
 
-function AskedMark({ testID }: { testID: string }) {
+/**
+ * A box of the wrapping row, whose badge hangs over its corner. The badge stands beside the button:
+ * on Android a button clips what it holds (press-highlight.android.tsx).
+ */
+function Markable({
+  marked,
+  testID,
+  children,
+}: {
+  marked: boolean;
+  testID: string;
+  children: ReactNode;
+}) {
   return (
-    <View style={styles.mark} testID={testID}>
-      <Text style={styles.markText}>?</Text>
+    <View style={styles.box}>
+      {children}
+      {marked ? (
+        <View
+          aria-hidden
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          pointerEvents="none"
+          style={styles.mark}
+          testID={testID}
+        >
+          <Text style={styles.markText}>?</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -443,23 +468,24 @@ function GrammarToggle({
   const state = useMemo(() => ({ checked: marked, disabled }), [marked, disabled]);
   if (asked === null || !sentence) return null;
   return (
-    <PressHighlight
-      highlightStyle={styles.highlighted}
-      accessibilityRole={isNative ? "togglebutton" : "button"}
-      accessibilityLabel={SPEECH_TEXT.grammar}
-      accessibilityHint={SPEECH_TEXT.grammarHint}
-      accessibilityState={isNative ? state : undefined}
-      aria-pressed={isNative ? undefined : marked}
-      disabled={disabled}
-      onPress={press}
-      style={style}
-      testID="gloss-grammar"
-    >
-      <Text style={disabled ? GRAMMAR_OFF : styles.grammarText}>
-        {SPEECH_TEXT.grammar.replace(" ", "\n")}
-      </Text>
-      {marked ? <AskedMark testID="gloss-grammar-mark" /> : null}
-    </PressHighlight>
+    <Markable marked={marked} testID="gloss-grammar-mark">
+      <PressHighlight
+        highlightStyle={styles.highlighted}
+        accessibilityRole={isNative ? "togglebutton" : "button"}
+        accessibilityLabel={SPEECH_TEXT.grammar}
+        accessibilityHint={SPEECH_TEXT.grammarHint}
+        accessibilityState={isNative ? state : undefined}
+        aria-pressed={isNative ? undefined : marked}
+        disabled={disabled}
+        onPress={press}
+        style={style}
+        testID="gloss-grammar"
+      >
+        <Text style={disabled ? GRAMMAR_OFF : styles.grammarText}>
+          {SPEECH_TEXT.grammar.replace(" ", "\n")}
+        </Text>
+      </PressHighlight>
+    </Markable>
   );
 }
 
@@ -567,9 +593,10 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[2],
     marginVertical: theme.spacing[1],
   },
+  box: { maxWidth: "100%" },
   word: {
+    flexGrow: 1,
     minWidth: 44,
-    maxWidth: "100%",
     paddingHorizontal: theme.spacing[2],
     paddingVertical: theme.spacing[1],
     borderWidth: 1,
@@ -579,6 +606,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   // As narrow as a word, and as high as the words beside it.
   grammar: {
+    flexGrow: 1,
     minHeight: 44,
     justifyContent: "center",
     paddingHorizontal: theme.spacing[2],
