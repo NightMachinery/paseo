@@ -12,7 +12,8 @@ import type { EvilCommandDefinition } from "./registry";
 const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
 const WORD = '[data-testid="gloss-word"]';
 const CONTROLS = '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"]';
-const REVEAL = '[data-testid="gloss-reveal"]';
+/** A listening card's button, which stands first, else the translation itself. */
+const REVEAL = '[data-testid="gloss-reveal"], [data-testid="gloss-translation"]';
 const SHOW_TEXT = '[data-testid="gloss-show-text"]';
 const GRAMMAR = '[data-testid="gloss-grammar"]';
 const PLAYING = "[data-ypaseo-playing]";
@@ -233,7 +234,7 @@ function moveWord(step: 1 | -1, count: number): boolean {
   if (!line) return false;
   const words = [...line.querySelectorAll<HTMLElement>(WORD)];
   if (words.length === 0) {
-    showEvilFeedback(line.querySelector(REVEAL) ? TEXT.hidden : TEXT.noWords);
+    showEvilFeedback(TEXT.noWords);
     return true;
   }
   const at = cursor?.word ? words.indexOf(cursor.word) : -1;

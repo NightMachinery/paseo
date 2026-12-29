@@ -92,6 +92,7 @@ it("counts no covered text, translation or word meaning from card source", async
   const text = [
     "Zug",
     "```gloss-de-hidden\nZug\n-\ntrain\n= Train\n+ Z·ug\n```",
+    "```gloss-de-later\nZug\n-\ntrain\n= Train\n```",
     "~~~gloss-de-quiz\nZug\n-\ntrain\n= Train\n~~~",
     "```gloss-de\nZug\n-\ntrain\n= Train\n```",
   ].join("\n\n");
@@ -99,7 +100,11 @@ it("counts no covered text, translation or word meaning from card source", async
   expect((await searchTimeline({ rows: source, query: "Zug" })).locations).toEqual([
     { seq: 1, role: "assistant", count: 3 },
   ]);
-  expect((await searchTimeline({ rows: source, query: "train" })).locations).toEqual([
+  expect((await searchTimeline({ rows: source, query: "train" })).locations).toEqual([]);
+  const open = rows([
+    { type: "assistant_message", text: text.replace("gloss-de\n", "gloss-de-open\n") },
+  ]);
+  expect((await searchTimeline({ rows: open, query: "train" })).locations).toEqual([
     { seq: 1, role: "assistant", count: 1 },
   ]);
   expect((await searchTimeline({ rows: source, query: "Z·ug" })).locations).toEqual([]);

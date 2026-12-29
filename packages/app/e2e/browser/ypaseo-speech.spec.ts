@@ -209,7 +209,7 @@ test("say links and gloss cards speak when pressed, and never by themselves", as
     await page.waitForTimeout(710);
     await hidden!.getByTestId("gloss-reveal").click();
     await expect(hidden!).toContainText("Where is the station?");
-    await quiz!.getByTestId("gloss-reveal").click();
+    await quiz!.getByTestId("gloss-translation").click();
     await expect(quiz!).toContainText("I would like a coffee.");
     await shootThemes(page, "opened");
   } finally {
@@ -421,9 +421,10 @@ test("the next message says which cards were opened", async ({ page }) => {
     await hidden.getByTestId("gloss-show-text").click();
     await page.waitForTimeout(710);
     await hidden.getByTestId("gloss-reveal").click();
-    await again.getByTestId("gloss-reveal").click();
+    await again.getByTestId("gloss-translation").click();
     await page.waitForTimeout(710);
-    await again.getByTestId("gloss-reveal").click();
+    await again.getByTestId("gloss-translation").click();
+    await expect(again).not.toContainText("I would like a coffee.");
     await sendNext("I looked at them all.");
     await expect(lastSent).toContainText("I looked at them all.\n\n---\nOpened: all 2", {
       useInnerText: true,
@@ -487,8 +488,18 @@ That is all.`;
     await show(card);
     await shot(page, "complete");
     await page.waitForTimeout(710);
-    await main.click();
+    const line = card.getByTestId("gloss-translation");
+    const layout = async () => {
+      const outer = (await card.boundingBox())!;
+      const inner = (await line.boundingBox())!;
+      return [outer.width, outer.height, inner.x - outer.x, inner.y - outer.y, inner.height];
+    };
+    const covered = await layout();
+    await line.click();
     await expect(card).toContainText(translation);
+    // It breaks into the same lines, so nothing moves.
+    expect(await layout()).toEqual(covered);
+    await expect(main).toHaveText("Hide again");
     for (const word of await words.all())
       await word.evaluate((element) => (element as HTMLElement).click());
     await expect(card).toContainText("destination");

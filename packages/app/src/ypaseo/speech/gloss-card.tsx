@@ -46,6 +46,7 @@ import { useGrammarQuestion, useIsAsked, useToggleWordQuestion } from "./word-qu
 
 const PLAYING_LINE = { ...speechDataSet.line, ...speechDataSet.playing } as const;
 const PARAGRAPH = { paseoMarkdownTag: "p" } as const;
+const COVERED = { ...speechDataSet.control, ...markdownCopyDataSet.ignore } as const;
 
 function useCardControls(gloss: Gloss, language: string, mode: GlossMode) {
   const { card, setCard, key } = useOpenedCard(mode, gloss.sentence);
@@ -78,9 +79,19 @@ function useCardControls(gloss: Gloss, language: string, mode: GlossMode) {
     [action, card, gloss, mode, allow, setCard, speak, wordId],
   );
   const onMain = useCallback((event: GestureResponderEvent) => press("main", event), [press]);
+  const onTranslation = useCallback(
+    (event: GestureResponderEvent) => {
+      if (isSelecting() || !allow("main", event.nativeEvent, true)) return;
+      setCard(uncover(card, gloss, card.translation ? "cover" : "translate"));
+    },
+    [allow, card, gloss, setCard],
+  );
   const onText = useCallback((event: GestureResponderEvent) => press("text", event), [press]);
-  return { card, allow, action, press, onMain, onText, wordId };
+  return { card, allow, action, press, onMain, onText, onTranslation, wordId };
 }
+
+/** Selecting text with the mouse ends in a click too. */
+const isSelecting = () => !isNative && window.getSelection()?.isCollapsed === false;
 
 export const GlossCard = memo(function GlossCard({
   code,
@@ -90,7 +101,7 @@ export const GlossCard = memo(function GlossCard({
   const written = useMemo(() => parseGloss(code, language, mode), [code, language, mode]);
   const { gloss, isIpaComing } = useCheckedIpa(written, language);
   const spoken = spokenText(gloss.sentence);
-  const { card, allow, action, press, onMain, onText, wordId } = useCardControls(
+  const { card, allow, action, press, onMain, onText, onTranslation, wordId } = useCardControls(
     gloss,
     language,
     mode,
@@ -101,13 +112,7 @@ export const GlossCard = memo(function GlossCard({
   const listening = mode === "hidden";
 
   const showText = action !== "next";
-  const translation = visibleTranslation(gloss, mode, card.translation);
-  const reveal = action ? (
-    <RevealButton
-      label={action === "translate" && mode === "quiz" ? SPEECH_TEXT.quiz : SPEECH_TEXT[action]}
-      onPress={onMain}
-    />
-  ) : null;
+  const reveal = action ? <RevealButton label={SPEECH_TEXT[action]} onPress={onMain} /> : null;
   const { speaker } = gloss;
   const cardStyle = useMemo(() => [styles.card, speaker && speakerStyles(speaker).card], [speaker]);
   const nameStyle = useMemo(
@@ -190,27 +195,76 @@ export const GlossCard = memo(function GlossCard({
         {listening ? sentence : null}
       </View>
       {showText ? <SentenceIpa ipa={gloss.ipa} isComing={isIpaComing} /> : null}
-      <TranslationRow text={translation} reveal={listening ? null : reveal} />
+      {showText ? (
+        <Translation
+          text={gloss.translation}
+          mode={mode}
+          opened={card.translation}
+          onPress={onTranslation}
+        />
+      ) : null}
       {!listening ? words : null}
     </View>
   );
 });
 
-function visibleTranslation(gloss: Gloss, mode: GlossMode, opened: boolean) {
-  return opened || mode === "plain" || mode === "open" ? gloss.translation : "";
+/** As wide as the text word by word, so that it breaks into the same lines, but not readable. */
+function scrambled(text: string): string {
+  return text.replace(/\S+/gu, (word) => Array.from(word).toSorted().join(""));
 }
 
-function TranslationRow({ text, reveal }: { text: string; reveal: ReactNode }) {
-  if (!text && !reveal) return null;
+/** Covered it takes the same room, so that nothing moves when a press uncovers it. */
+function Translation({
+  text,
+  mode,
+  opened,
+  onPress,
+}: {
+  text: string;
+  mode: GlossMode;
+  opened: boolean;
+  onPress: (event: GestureResponderEvent) => void;
+}) {
+  if (!text) return null;
+  const always = mode === "open";
+  if (opened || always) {
+    return (
+      <Text
+        selectable
+        accessibilityHint={always ? undefined : SPEECH_TEXT.coverHint}
+        onPress={always ? undefined : onPress}
+        style={styles.translation}
+        dataSet={PARAGRAPH}
+        testID="gloss-translation"
+      >
+        {text}
+      </Text>
+    );
+  }
   return (
-    <View style={styles.translationRow}>
-      {text ? (
-        <Text selectable style={styles.translation} dataSet={PARAGRAPH}>
-          {text}
-        </Text>
-      ) : null}
-      {reveal}
-    </View>
+    <PressHighlight
+      accessibilityRole="button"
+      accessibilityLabel={mode === "quiz" ? SPEECH_TEXT.quiz : SPEECH_TEXT.translate}
+      dataSet={COVERED}
+      hitSlop={6}
+      onPress={onPress}
+      testID="gloss-translation"
+    >
+      <Text aria-hidden style={COVERED_TRANSLATION}>
+        {scrambled(text)
+          .split(/(\s+)/)
+          .map((part, index) =>
+            part.trim() ? (
+              // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
+              <Text key={index} style={styles.cover}>
+                {part}
+              </Text>
+            ) : (
+              part
+            ),
+          )}
+      </Text>
+    </PressHighlight>
   );
 }
 
@@ -577,14 +631,14 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.content,
     lineHeight: Math.round(theme.fontSize.content * 1.5),
   },
-  translationRow: { flexDirection: "row", alignItems: "flex-start", gap: theme.spacing[2] },
   translation: {
-    flex: 1,
     color: theme.colors.foreground,
     fontFamily: theme.fontFamily.ui,
     fontSize: theme.fontSize.content,
     lineHeight: Math.round(theme.fontSize.content * 1.4),
   },
+  covered: { color: "transparent", userSelect: "none" },
+  cover: { backgroundColor: theme.colors.surface3, borderRadius: theme.borderRadius.sm },
   words: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing[2] },
   // On a listening card they stand between the buttons and the sentence.
   wordsBetween: {
@@ -651,4 +705,5 @@ const styles = StyleSheet.create((theme) => ({
   },
 }));
 
+const COVERED_TRANSLATION = [styles.translation, styles.covered];
 const GRAMMAR_OFF = [styles.grammarText, styles.off];

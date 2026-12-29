@@ -21,6 +21,7 @@ export const SPEECH_TEXT = {
   showText: "Show the text",
   translate: "Show the translation",
   quiz: "Guess first, then show the translation",
+  coverHint: "Press to cover it again",
   hide: "Hide again",
   covered: (index: number, count: number) => `Covered word ${index + 1} of ${count}`,
   grammar: "Explain grammar",

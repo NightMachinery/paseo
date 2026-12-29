@@ -64,22 +64,28 @@ Keep the lines readable. Clients without word cards show the block as written.
 
 ### Choosing what to cover
 
-From Y 15 on, a word box shows `···` in place of its meaning until you press it. Pressing the box
-speaks the word. Use one of these fence names, without spaces, since Markdown passes on only the
-first word.
+A word box shows `···` in place of its meaning until you press it. Pressing the box speaks the
+word. The translation is covered in the same way: grey bars stand where its words are, and a press
+shows the text in place, so nothing moves. Another press covers it again. Opening it opens no word,
+and no word opens it. Use one of these fence names, without spaces, since Markdown passes on only
+the first word.
 
-- `gloss-de` shows the sentence, pronunciation and translation. Press each word for its meaning.
-- `gloss-de-open` shows all meanings too.
-- `gloss-de-quiz` keeps the translation back. **Guess first, then show the translation** opens
-  only that line.
+- `gloss-de` shows the sentence and its pronunciation, and covers the translation and the meanings.
+  Before Y 20 the translation stood there from the start.
+- `gloss-de-open` shows the translation and all meanings.
+- `gloss-de-quiz` looks the same as `gloss-de`, but the reader's next message tells you what they
+  opened (see "What the reader opened").
 - `gloss-de-hidden` starts with play buttons and one covered box per word. Press a box to hear
   the word and uncover one piece. The last piece shows the pronunciation. Press once more for
   the meaning. **Next part** does the same for the first unfinished word. **Show the text**
   uncovers all words at once. When the text is complete, the sentence and pronunciation appear
   below the boxes. **Show the translation** opens the translation alone.
 
-On a quiz or listening card, **Hide again** covers everything you opened, including individual
-meanings. Without a translation line, you can hide the card as soon as the text is complete.
+A name that an app does not know, such as `gloss-de-later`, shows a listening card from Y 20 on, so
+that a new kind of card gives nothing away. Older apps show it as `gloss-de`.
+
+On a listening card, **Hide again** covers everything you opened, including individual meanings. It
+appears once the translation is open, or without a translation line once the text is complete.
 
 ### Splitting words on a listening card
 

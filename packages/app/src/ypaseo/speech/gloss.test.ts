@@ -8,6 +8,8 @@ describe("parseGlossFence", () => {
     ["gloss-de", { language: "de", mode: "plain" }],
     ["gloss-de-DE", { language: "de-DE", mode: "plain" }],
     ["gloss-de-hidden", { language: "de", mode: "hidden" }],
+    ["gloss-de-AT-later", { language: "de-AT", mode: "hidden" }],
+    ["gloss-zh-Hant", { language: "zh-Hant", mode: "plain" }],
     ["gloss-pt-BR-quiz", { language: "pt-BR", mode: "quiz" }],
     ["gloss-de-open", { language: "de", mode: "open" }],
     ["gloss", null],

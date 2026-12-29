@@ -183,8 +183,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 
 - **Text that can be heard.** [Play buttons and word cards](docs/ypaseo-speech.md): a
   `[text](say:de)` link gets a speaker, and a `gloss-de` code block becomes a card with a
-  sentence, its pronunciation, its translation, the speaker and one box per word. Meanings wait
-  for a press unless the card says `open`. A listening card uncovers one piece per press using
+  sentence, its pronunciation, its translation, the speaker and one box per word. The
+  translation and each meaning wait for a press of their own unless the card says `open`. A listening card uncovers one piece per press using
   the optional `+` line. The Mac desktop app
   speaks with macOS's own voices through a helper process; every other client plays sound that a
   Mac host makes with `say` or a Siri voice (`speech.synthesize_text`, feature `hostSpeech`).

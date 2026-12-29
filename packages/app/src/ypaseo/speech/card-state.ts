@@ -29,13 +29,14 @@ export function nextWord(card: CardState, gloss: Gloss) {
     : gloss.words.findIndex(({ pieces }, i) => pieces.length > (card.words[i]?.pieces ?? 0));
 }
 
+/** What the button of a listening card does. On the others each part opens where it stands. */
 export function mainAction(
   card: CardState,
   gloss: Gloss,
   mode: GlossMode,
 ): "next" | "translate" | "hide" | null {
-  if (mode === "plain" || mode === "open") return null;
-  if (mode === "hidden" && nextWord(card, gloss) !== -1) return "next";
+  if (mode !== "hidden") return null;
+  if (nextWord(card, gloss) !== -1) return "next";
   if (gloss.translation && !card.translation) return "translate";
   return "hide";
 }
@@ -43,10 +44,11 @@ export function mainAction(
 export function uncover(
   card: CardState,
   gloss: Gloss,
-  action: number | "text" | "translate" | "hide",
+  action: number | "text" | "translate" | "cover" | "hide",
 ): CardState {
   if (action === "hide") return { ...card, text: false, translation: false, words: {} };
   if (action === "translate") return { ...card, translation: true, everTranslation: true };
+  if (action === "cover") return { ...card, translation: false };
   if (action === "text") return { ...card, text: true, everText: true };
   const word = gloss.words[action]!;
   const pieces = card.words[action]?.pieces ?? 0;

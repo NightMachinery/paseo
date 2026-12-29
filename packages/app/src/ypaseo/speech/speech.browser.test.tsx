@@ -164,15 +164,31 @@ it("shows a gloss in order and speaks the sentence or one word", () => {
   );
 });
 
-it("waits for each meaning on plain cards, keeping the translation", () => {
-  render(inChat(card()));
+it("waits for each meaning on plain cards, the translation apart from the words", () => {
+  let now = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  render(<div data-message-text="true">{inChat(card())}</div>);
+  expect(container.textContent).toContain("Guten Morgen!");
+  for (const secret of ["greeting", "good", "morning"])
+    expect(container.innerHTML).not.toContain(secret);
+  const translation = () => all("gloss-translation")[0]!;
+  expect(translation().getAttribute("aria-label")).toBe("Show the translation");
+  const size = () => JSON.stringify(all("gloss-card")[0]!.getBoundingClientRect());
+  const before = size();
+  click(translation());
   expect(container.textContent).toContain("A greeting.");
-  expect(container.innerHTML).not.toContain("morning");
-  expect(all("gloss-word")[0]!.textContent).toContain("···");
+  expect(findRenderedMatches(container, "greeting")).toHaveLength(1);
+  expect(size()).toBe(before);
+  for (const secret of ["good", "morning"]) expect(container.innerHTML).not.toContain(secret);
   click(all("gloss-word")[1]);
   expect(container.textContent).toContain("morning");
   expect(container.innerHTML).not.toContain("good");
-  expect(all("gloss-reveal")).toHaveLength(0);
+  now += 700;
+  click(translation());
+  expect(container.innerHTML).not.toContain("greeting");
+  expect(container.textContent).toContain("morning");
+  render(inChat(card().replace("= A greeting.", "")));
+  expect(all("gloss-translation")).toHaveLength(0);
 });
 
 const listening = card("-hidden").replace("= A greeting.", "+ Mor·gen\n= A greeting.");
@@ -285,7 +301,8 @@ it("keeps back only what a quiz asks, and gives away one word at a time", () => 
   vi.spyOn(Date, "now").mockImplementation(() => now);
   render(inChat(card("-quiz")));
   expect(container.textContent).toContain("Guten Morgen!");
-  expect(all("gloss-reveal")[0]!.textContent).toBe("Guess first, then show the translation");
+  const translation = () => all("gloss-translation")[0]!;
+  expect(translation().getAttribute("aria-label")).toBe("Guess first, then show the translation");
   for (const secret of ["greeting", "good", "morning"])
     expect(container.innerHTML).not.toContain(secret);
   click(all("gloss-word")[1]);
@@ -295,12 +312,11 @@ it("keeps back only what a quiz asks, and gives away one word at a time", () => 
   render(inChat(card("-quiz")));
   expect(container.textContent).toContain("morning");
   expect(container.innerHTML).not.toContain("good");
-  click(all("gloss-reveal")[0]);
+  click(translation());
   expect(container.textContent).toContain("A greeting.");
   expect(container.innerHTML).not.toContain("good");
   now += 700;
-  click(all("gloss-reveal")[0]);
-  expect(container.innerHTML).not.toContain("morning");
+  click(translation());
   expect(container.innerHTML).not.toContain("greeting");
 });
 

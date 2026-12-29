@@ -211,7 +211,7 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 | `.`       | `r`       | `C-;`, `C-l r`    | hear the last thing again, at the same speed        |
 | `)` / `(` | `j` / `k` | `C-l j` / `C-l k` | mark the next or previous line                      |
 | `w` / `b` | `w` / `b` | `C-l w` / `C-l b` | mark the next or previous word of the card          |
-| `z a`     | `v`       | `C-l v`           | next part, translation or hide again                |
+| `z a`     | `v`       | `C-l v`           | next part, or open and cover the translation        |
 | `z R`     | `t`       | `C-l t`           | show the whole text of a listening card             |
 | `m`       | `a`       | `C-l a`           | mark the word (or the line's link) to ask about it  |
 |           | `g`       | `C-l g`           | ask for the grammar of the card's sentence          |

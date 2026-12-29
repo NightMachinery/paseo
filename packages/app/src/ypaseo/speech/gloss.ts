@@ -13,7 +13,8 @@
 // The Markdown engine hands over only the first word of a fence line.
 import { isLanguageTag } from "./say-link";
 
-const FENCE_PATTERN = /^gloss-(.+?)(?:-(hidden|quiz|open))?$/i;
+/** A last part of 5 to 8 letters names a kind of card, not a variant of the language. */
+const FENCE_PATTERN = /^gloss-(.+?)(?:-(quiz|open|[a-z]{5,8}))?$/i;
 const NOTHING = "-";
 /** Languages written without spaces between words. */
 const UNSPACED = new Set(["ja", "km", "lo", "my", "th", "yue", "zh"]);
@@ -46,10 +47,9 @@ export function parseGlossFence(fence: string | null | undefined): GlossFence | 
   const language = match?.[1];
   if (!language || !isLanguageTag(language)) return null;
   const mode = match[2]?.toLowerCase();
-  return {
-    language,
-    mode: mode === "hidden" || mode === "quiz" || mode === "open" ? mode : "plain",
-  };
+  if (!mode) return { language, mode: "plain" };
+  // A kind that a later version knows may hold an answer, so it stays covered here.
+  return { language, mode: mode === "quiz" || mode === "open" ? mode : "hidden" };
 }
 
 /** The words as one line of text. */
