@@ -28,7 +28,7 @@ export function focusNextBox(box: Box, step: 1 | -1): boolean {
 }
 
 /** The native box grows by itself; it only has to be known here. */
-export function useFittingBox(box: Box, _text: string): void {
+export function useFittingBox(box: Box, _text: string, _inWidth: boolean): void {
   useEffect(() => {
     mounted.add(box);
     return () => void mounted.delete(box);

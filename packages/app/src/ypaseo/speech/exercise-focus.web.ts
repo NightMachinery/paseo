@@ -33,12 +33,20 @@ export function focusNextBox(box: RefObject<EditingTextInputHandle | null>, step
   return false;
 }
 
-/** A text area does not grow with its text by itself. */
-export function useFittingBox(box: RefObject<EditingTextInputHandle | null>, text: string): void {
+/** A text area does not grow with its text by itself: in height, or in width too. */
+export function useFittingBox(
+  box: RefObject<EditingTextInputHandle | null>,
+  text: string,
+  inWidth: boolean,
+): void {
   useEffect(() => {
     const element = elementOf(box);
     if (!element) return;
+    if (inWidth && CSS.supports("field-sizing", "content")) {
+      element.style.setProperty("field-sizing", "content");
+      return;
+    }
     element.style.height = "0";
     element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
-  }, [box, text]);
+  }, [box, text, inWidth]);
 }

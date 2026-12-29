@@ -174,6 +174,22 @@ const quote = (name: string) => `„${name}“`;
 
 /** The help that the reader took on exercises they had not sent yet. */
 function helpUsed(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
+  const spoken = namesOfHelp(
+    cards.filter(({ mode }) => mode === "speak"),
+    chat,
+    states,
+  );
+  const written = namesOfHelp(
+    cards.filter(({ mode }) => mode !== "speak"),
+    chat,
+    states,
+  );
+  return [written && `while writing: ${written}`, spoken && `before speaking: ${spoken}`]
+    .filter(Boolean)
+    .join("; ");
+}
+
+function namesOfHelp(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
   const names = new Set<string>();
   for (const card of cards) {
     const state = states[keyOf(chat, card)];
@@ -257,16 +273,14 @@ export function takeOpenedReport(
     (a, b) => (places.get(a.card) ?? -1) - (places.get(b.card) ?? -1),
   );
   const help = helpUsed(exercises, chat, states);
-  const opened = [openedLine(cards, chat, states), help && `while writing: ${help}`]
-    .filter(Boolean)
-    .join("; ");
+  const opened = [openedLine(cards, chat, states), help].filter(Boolean).join("; ");
   const isAsked = cards.length > 0 || answers.length > 0;
-  const setSent = (sent: (answer: ExerciseAnswer) => string[] | undefined) =>
+  const setSent = (sent: (answer: ExerciseAnswer) => Pick<CardState, "sent" | "said">) =>
     useOpenedCards.setState((state) => {
       let next = state.cards;
       for (const answer of answers) {
         const card = next[answer.card] ?? CLOSED;
-        next = withNewest(next, answer.card, { ...card, sent: sent(answer) }, MAX_CARDS);
+        next = withNewest(next, answer.card, { ...card, ...sent(answer) }, MAX_CARDS);
       }
       return { cards: next };
     });
@@ -276,13 +290,16 @@ export function takeOpenedReport(
     }));
   const now = new Set(all.map(({ reply }) => reply).filter((reply) => !before.includes(reply)));
   if (now.size > 0) setTold([...before, ...now].slice(-MAX_CHATS));
-  setSent(({ answers: boxes }) => boxes);
+  setSent(({ answers: boxes, recording }) => ({
+    sent: boxes,
+    said: recording && { id: recording.id, seconds: recording.seconds },
+  }));
   return {
     line: opened || isAsked ? `Opened: ${opened || "nothing"}` : null,
     answers,
     takeBack: () => {
       setTold((useOpenedCards.getState().told[chat] ?? []).filter((id) => !now.has(id)));
-      setSent(() => undefined);
+      setSent(() => ({ sent: undefined, said: undefined }));
     },
   };
 }

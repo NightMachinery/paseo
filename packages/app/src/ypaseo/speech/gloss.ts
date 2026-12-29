@@ -15,12 +15,12 @@ import { isLanguageTag } from "./say-link";
 
 /** A last part of 5 to 8 letters names a kind of card, not a variant of the language. */
 const FENCE_PATTERN = /^gloss-(.+?)(?:-(quiz|open|[a-z]{5,8}))?$/i;
-const MODES = ["plain", "open", "quiz", "hidden", "write", "blank", "order"] as const;
+const MODES = ["plain", "open", "quiz", "hidden", "write", "blank", "order", "speak"] as const;
 const NOTHING = "-";
 /** Languages written without spaces between words. */
 const UNSPACED = new Set(["ja", "km", "lo", "my", "th", "yue", "zh"]);
 
-/** `write`, `blank` and `order` are exercises (exercise.ts): the reader writes the answer. */
+/** `write`, `blank`, `order` and `speak` are exercises (exercise.ts): the reader answers them. */
 export type GlossMode = (typeof MODES)[number];
 
 export interface GlossFence {

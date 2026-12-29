@@ -192,7 +192,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   the optional `+` line. On an exercise (`write`, `order`, `blank`) the reader writes the sentence,
   and the answers go out with the next message (`speech/exercise*.ts`). On a phone,
   `exercise-room-view.tsx` wraps the chat list (`agent-stream/strategy-native.tsx`) and keeps the
-  exercise in view above the keyboard, with `keyboard/shift/internal/target-lift.ts`. The Mac desktop app
+  exercise in view above the keyboard, with `keyboard/shift/internal/target-lift.ts`. A `speak` card
+  is said aloud, and `write` and `order` can be (`speech/say-it*`, `chat-hears.ts`, `said-store.ts`):
+  the recording goes to the model as an audio attachment. It uses the dictation's microphone and
+  recording store; upstream lines touched: `dictation/recordings/backend.native.ts` (a folder of
+  its own) and `utils/pcm16-wav.ts` (`pcm16WavHeader`). The Mac desktop app
   speaks with macOS's own voices through a helper process; every other client plays sound that a
   Mac host makes with `say` or a Siri voice (`speech.synthesize_text`, feature `hostSpeech`).
   Code: `packages/app/src/ypaseo/speech/`, `packages/desktop/src/ypaseo-speech.ts`,

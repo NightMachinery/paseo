@@ -55,6 +55,45 @@ it("sends marks without a message of their own", () => {
   expect(submitMessage).toHaveBeenCalledWith({ message: wordQuestionLine(link), attachments: [] });
 });
 
+it("takes what was said along as files, numbered after those the reader added", () => {
+  const file = (id: string) => ({
+    type: "uploaded_file",
+    id,
+    fileName: `${id}.wav`,
+    mimeType: "audio/wav",
+    size: 1,
+    path: `/uploads/${id}.wav`,
+    role: "audio",
+  });
+  const answer = (prompt: string, text: string, id?: string) =>
+    ({
+      kind: "exercise_answer",
+      card: prompt,
+      prompt,
+      answers: [text],
+      ...(id ? { recording: { id, seconds: 2, file: file(id) } } : {}),
+    }) as never;
+  const own = { kind: "file", attachment: file("song") };
+  const picture = { kind: "file", attachment: { ...file("x"), role: "image" } };
+  const answers = [
+    answer("Eins.", "", "one"),
+    answer("Two.", "Zwei"),
+    answer("Drei.", "", "three"),
+  ];
+  const submitMessage = vi.fn();
+  const wrapped = withCardLines({ submitMessage } as never, { line: null, answers });
+  void wrapped.submitMessage({ message: "", attachments: [...answers, own, picture] } as never);
+  expect(submitMessage).toHaveBeenCalledWith({
+    message: "„Eins.“ → (spoken, recording 2)\n„Two.“ → Zwei\n„Drei.“ → (spoken, recording 3)",
+    attachments: [
+      own,
+      picture,
+      { kind: "file", attachment: file("one") },
+      { kind: "file", attachment: file("three") },
+    ],
+  });
+});
+
 const chat = { serverId: "host", agentId: "reader" };
 const card = (mode: string, words: string, meanings = words) =>
   `\`\`\`gloss-de${mode}\n${words}\n-\n${meanings}\n= A translation.\n\`\`\``;

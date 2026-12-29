@@ -4,6 +4,7 @@
 import { getDesktopHost } from "@/desktop/host";
 import { invokeDesktopCommand } from "@/desktop/electron/invoke";
 import { hostSounds, type Sound } from "./host-sounds";
+import { loadSaid } from "./said-store";
 import type { SpeechEngine, SpeechOutcome, SpeechRequest } from "./types";
 import { pickVoice } from "./voices";
 
@@ -78,6 +79,12 @@ const speakFromHost: Speak = async (request, stopped) => {
   return sound ? play(sound, stopped) : "no-voice";
 };
 
+const playSaid: Speak = async ({ recording }, stopped) => {
+  const bytes = await loadSaid(recording!);
+  if (stopped()) return "stopped";
+  return bytes ? play({ bytes, mimeType: "audio/wav" }, stopped) : "no-voice";
+};
+
 const speakInBrowser: Speak = async ({ text, language, speed }, stopped) => {
   const synthesis = window.speechSynthesis;
   if (!synthesis) return "no-voice";
@@ -99,15 +106,20 @@ const speakInBrowser: Speak = async ({ text, language, speed }, stopped) => {
   });
 };
 
+function waysToSpeak({ recording }: SpeechRequest, onMac: boolean): Speak[] {
+  if (recording) return [playSaid];
+  return onMac ? [speakOnMac, speakFromHost] : [speakFromHost, speakInBrowser];
+}
+
 export const speechEngine: SpeechEngine = {
   async speak(request) {
     const mine = ++generation;
     const stopped = () => mine !== generation;
     const onMac = onMacDesktop();
     silence();
-    if (!onMac) openOutput();
+    if (!onMac || request.recording) openOutput();
     let failure: unknown;
-    for (const speak of onMac ? [speakOnMac, speakFromHost] : [speakFromHost, speakInBrowser]) {
+    for (const speak of waysToSpeak(request, onMac)) {
       try {
         const outcome = await speak(request, stopped);
         if (stopped()) return "stopped";

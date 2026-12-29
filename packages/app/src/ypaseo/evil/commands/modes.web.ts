@@ -8,6 +8,7 @@ import { openPalette } from "../engine/palette.web";
 import { EVIL_SETTINGS_TEXT, toggleEvilEnabled } from "../settings";
 import { openFromStockDialog } from "./dialog.web";
 import { clearListCursor } from "./list-adapters.web";
+import { giveUpSaying } from "../../speech/say-it-state";
 import { enterMarkedBox, escapeSpeech } from "./speech.web";
 import type { EvilCommandDefinition } from "./registry";
 import { dispatchAction, runBindingAction } from "./stock";
@@ -15,11 +16,13 @@ import { dispatchAction, runBindingAction } from "./stock";
 /**
  * One rung of the Escape ladder per press. Stock dialogs, menus, the command center, IME
  * composition and the composer's `/` and `@` menus took their Escape before evil saw it, and a
- * pending sequence was cancelled by the machine. What is left, in order: leave the text box
+ * pending sequence was cancelled by the machine. What is left, in order: give up a running
+ * recording of an exercise, leave the text box
  * (keeping it selected), clear the selection, then the page's own Escape (leaving Settings).
  * Escape never interrupts an agent: `C-c` in the composer and `, s` do that.
  */
 function escapeOneStep(): boolean {
+  if (giveUpSaying()) return true;
   const active = document.activeElement;
   // From raw mode only `C-\ C-n` gets here: the terminal, editor or page keeps Escape itself.
   const { mode } = detectMode();

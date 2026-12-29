@@ -81,7 +81,8 @@ the first word.
   uncovers all words at once. When the text is complete, the sentence and pronunciation appear
   below the boxes. **Show the translation** opens the translation alone.
 
-Three more names make [exercises](#exercises-the-reader-writes-the-sentence).
+Four more names make [exercises](#exercises-the-reader-writes-the-sentence)
+([one of them](#exercises-the-reader-says) is said aloud).
 
 A name that an app does not know, such as `gloss-de-later`, shows a listening card from Y 20 on, so
 that a new kind of card gives nothing away. Older apps show it as `gloss-de`.
@@ -178,6 +179,51 @@ After sending, the boxes are closed and show what was sent. The sentence below t
 until the reader presses it: one good answer to compare with. **Write it again** opens the box for
 another try, which goes out as a new answer. Until the message is sent, the answers belong to the
 chat's draft, like marked words, and a message that could not be sent gives them back.
+
+### Exercises the reader says
+
+From Y 23 on, `gloss-de-speak` shows the sentence for the reader to say aloud, and `write` and
+`order` cards have **Say it** too, so that the reader can say the answer instead of writing it, or
+as well. The recording itself reaches the model. Nothing turns it into text on the way, so the
+model hears the pronunciation. An app before Y 23 shows a `speak` card as a listening card.
+
+````markdown
+```gloss-de-speak
+Ich | muss | mich | beeilen.
+ɪç | mʊs | mɪç | bəˈʔaɪlən
+I | must | myself | hurry
+= I have to hurry.
+```
+````
+
+- The microphone needs a model that takes audio (at the end of 2026, only `gpt-6.3-astra`) and a host
+  that passes audio on. With another model a `speak` card says so, and the other cards leave the
+  button out.
+- **Say it** starts recording and **Stop** ends it, after a minute at the latest. The reader can
+  listen to it, say it again or remove it until the message is sent. A `speak` card covers the
+  translation as other cards do. **Hear it first** plays the sentence and shows its pronunciation
+  and words.
+- The recordings travel as audio files with the reader's next message, numbered in the order of
+  their lines. If the reader added audio files of their own, those count first.
+
+```text
+„Ich muss mich beeilen.“ → (spoken, recording 1)
+„The train isn't running today.“ → (spoken, recording 2)
+„When does the next one leave?“ → Wann fährt der nächste? (spoken, recording 3)
+
+---
+Opened: while writing: „heute“; before speaking: all of „Ich muss mich beeilen.“
+```
+
+- The first two were only said, the third was written and said. The model gets the files as part of
+  the message and needs no tool to hear them.
+- `before speaking: all of` names the `speak` sentences the reader heard first. The bare sentence
+  means they only opened its translation.
+
+After sending, a `speak` card shows how the sentence sounds, with play buttons, beside the reader's
+own recording. Recordings stay on the device that made them. The oldest are deleted when all of them
+take more than 20 MB, about ten minutes of speech. The host keeps the files it received, like every
+attached file.
 
 ### Pronunciations from a program
 

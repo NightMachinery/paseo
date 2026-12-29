@@ -3,6 +3,27 @@ export interface Pcm16Wav {
   samples: Int16Array;
 }
 
+/** YPASEO: what stands before the samples of a mono file (ypaseo/speech/said-store.ts). */
+export function pcm16WavHeader(dataBytes: number, sampleRate: number): Uint8Array {
+  const header = new Uint8Array(44);
+  const view = new DataView(header.buffer);
+  const ascii = (offset: number, text: string) =>
+    Array.from(text, (char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  ascii(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  ascii(36, "data");
+  view.setUint32(40, dataBytes, true);
+  return header;
+}
+
 export function parsePcm16Wav(buffer: ArrayBuffer): Pcm16Wav | null {
   if (buffer.byteLength < 44) {
     return null;

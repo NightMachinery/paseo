@@ -154,9 +154,11 @@ export function RevealButton({
   label,
   small = false,
   quiet = false,
+  testID = small ? "gloss-show-text" : "gloss-reveal",
   onPress,
 }: {
   label: string;
+  testID?: string;
   /** Beside the main button, and pressed by a key of its own. */
   small?: boolean;
   /** The main button of a card whose text box matters more. */
@@ -171,7 +173,7 @@ export function RevealButton({
       hitSlop={4}
       onPress={onPress}
       style={revealStyle}
-      testID={small ? "gloss-show-text" : "gloss-reveal"}
+      testID={testID}
     >
       <Text style={small || quiet ? styles.secondary : styles.reveal}>{label}</Text>
     </PressHighlight>

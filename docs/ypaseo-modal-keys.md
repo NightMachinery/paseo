@@ -216,6 +216,7 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 | `m`       | `a`       | `C-l a`           | mark the word (or the line's link) to ask about it  |
 |           | `g`       | `C-l g`           | ask for the grammar of the card's sentence          |
 | `i`       | `i`       | `C-l i`           | write into the exercise (`i`: the marked one)       |
+|           | `o`       | `C-l o`           | say the exercise aloud, or stop recording           |
 | `f`       | `f`       | `C-l f`           | play something by hint; `SPC l f` has the words too |
 | `ESC`     | `ESC`     |                   | stop the voice, then drop the mark                  |
 
@@ -232,6 +233,8 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 - In an exercise's text box, `RET` goes on to the next box and from the last one to the message box;
   `S-RET` goes back. `C-l v` opens the next step of its help without leaving the box. After `ESC`,
   `)` and `(` go to the other exercises, `w` and `b` through the words to pick from, and `i` back in.
+- `SPC l o` records the marked exercise, or the first one on screen that is not said yet, and ends
+  the recording when pressed again. `ESC` gives a running recording up.
 - `SPC l g` asks for the grammar too: for the marked card, else for the newest one on screen.
 - On Windows and Linux, `C-l` in a text box hides Paseo's Ctrl+L (go to the message box).
 

@@ -9,16 +9,16 @@ const AUDIO_SUFFIX = ".audio.json";
 const PARTIAL_SUFFIX = ".partial";
 
 // Documents, not cache: the OS may purge the cache, and these exist to survive failures.
-function recordingsDirectory(): string {
+function recordingsDirectory(name: string): string {
   const root = FileSystem.documentDirectory;
   if (!root) {
     throw new Error("Document storage is unavailable.");
   }
-  return `${root}dictation-recordings/`;
+  return `${root}${name}/`;
 }
 
-async function ensureDirectory(): Promise<string> {
-  const directory = recordingsDirectory();
+async function ensureDirectoryNamed(name: string): Promise<string> {
+  const directory = recordingsDirectory(name);
   const info = await FileSystem.getInfoAsync(directory);
   if (!info.exists) {
     await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
@@ -48,8 +48,7 @@ function idOf(name: string, suffix: string): string | null {
   return name.endsWith(suffix) ? name.slice(0, -suffix.length) : null;
 }
 
-async function removeRecording(id: string): Promise<void> {
-  const directory = await ensureDirectory();
+async function removeRecording(directory: string, id: string): Promise<void> {
   await Promise.all(
     [METADATA_SUFFIX, AUDIO_SUFFIX].flatMap((suffix) => [
       FileSystem.deleteAsync(`${directory}${id}${suffix}`, { idempotent: true }),
@@ -58,7 +57,12 @@ async function removeRecording(id: string): Promise<void> {
   );
 }
 
-export function createDictationRecordingBackend(): DictationRecordingBackend {
+/** YPASEO: `databaseName`, as on the web, is the folder here (YPASEO.md, "Exercises"). */
+export function createDictationRecordingBackend(
+  options: { databaseName?: string } = {},
+): DictationRecordingBackend {
+  const ensureDirectory = () =>
+    ensureDirectoryNamed(options.databaseName ?? "dictation-recordings");
   return {
     async listMetadata() {
       const directory = await ensureDirectory();
@@ -106,7 +110,9 @@ export function createDictationRecordingBackend(): DictationRecordingBackend {
       }
       return parseDictationSegments(parseStoredJson(await FileSystem.readAsStringAsync(path)));
     },
-    remove: removeRecording,
+    async remove(id) {
+      await removeRecording(await ensureDirectory(), id);
+    },
     async removeUnfinished() {
       const directory = await ensureDirectory();
       const names = new Set(await FileSystem.readDirectoryAsync(directory));
@@ -146,7 +152,7 @@ export function createDictationRecordingBackend(): DictationRecordingBackend {
             ),
           );
         } else {
-          await removeRecording(id);
+          await removeRecording(directory, id);
         }
       }
     },

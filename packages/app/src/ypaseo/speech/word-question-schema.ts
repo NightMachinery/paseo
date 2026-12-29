@@ -1,5 +1,6 @@
 // YPaseo fork: see YPASEO.md. What the cards of a chat add to its draft. Apart from
 // word-question.ts and exercise-answer.ts, which read the drafts this is stored in.
+import { UploadedFileAttachmentSchema } from "@getpaseo/protocol/messages";
 import { z } from "zod";
 
 export const WordQuestionSchema = z.strictObject({
@@ -12,6 +13,14 @@ export const WordQuestionSchema = z.strictObject({
 });
 export type WordQuestion = z.infer<typeof WordQuestionSchema>;
 
+/** What the reader said, on this device (said-store.ts) and as a file on the chat's host. */
+export const RecordingSchema = z.object({
+  id: z.string(),
+  seconds: z.number(),
+  file: UploadedFileAttachmentSchema,
+});
+export type Recording = z.infer<typeof RecordingSchema>;
+
 export const ExerciseAnswerSchema = z.strictObject({
   kind: z.literal("exercise_answer"),
   /** The card (opened-cards.ts). */
@@ -19,6 +28,7 @@ export const ExerciseAnswerSchema = z.strictObject({
   prompt: z.string(),
   /** One per box. */
   answers: z.array(z.string()),
+  recording: RecordingSchema.optional(),
 });
 export type ExerciseAnswer = z.infer<typeof ExerciseAnswerSchema>;
 

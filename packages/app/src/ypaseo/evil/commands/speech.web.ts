@@ -19,10 +19,14 @@ import type { EvilCommandDefinition } from "./registry";
 const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
 const WORD = '[data-testid="gloss-word"]';
 const CONTROLS =
-  '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"], [data-testid="exercise-chip"]';
+  '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"], [data-testid="exercise-chip"], [data-testid="exercise-hear"], [data-testid^="say-it"][role="button"]';
 /** A listening card's button, which stands first, else the translation itself. */
 const REVEAL = '[data-testid="gloss-reveal"], [data-testid="gloss-translation"]';
-const SHOW_TEXT = '[data-testid="gloss-show-text"]';
+const HEAR = '[data-testid="exercise-hear"]';
+const SHOW_TEXT = `[data-testid="gloss-show-text"], ${HEAR}`;
+/** Starts a recording, and stops it. */
+const SAY = '[data-testid="say-it"]';
+const SAID = '[data-testid="say-it-play"]';
 const CHIP = '[data-testid="exercise-chip"]';
 const GRAMMAR = '[data-testid="gloss-grammar"]';
 const PLAYING = "[data-ypaseo-playing]";
@@ -41,6 +45,7 @@ const TEXT = {
   noCard: "No card on screen",
   notACard: "This line is not a card",
   noBox: "No empty box on screen",
+  nothingToSay: "No exercise to say on screen",
 } as const;
 
 let cursor: { line: HTMLElement; word: HTMLElement | null; newestRow: string | null } | null = null;
@@ -150,7 +155,8 @@ function play(natural: boolean): boolean {
     `[data-testid="gloss-play-${natural ? "natural" : "slow"}"]`,
   );
   if (card) press(card);
-  else press(linkButton(line) ?? line, { shiftKey: natural });
+  else
+    press(linkButton(line) ?? line.querySelector<HTMLElement>(HEAR) ?? line, { shiftKey: natural });
   return true;
 }
 
@@ -300,6 +306,23 @@ function write(): boolean {
   return true;
 }
 
+/** Records the marked exercise, else the first one on screen not said yet. Again: stops. */
+function say(): boolean {
+  const box = chatBox();
+  if (!box) return false;
+  const running = box.querySelector<HTMLElement>(`${SAY}[data-ypaseo-recording]`);
+  const buttons = [...box.querySelectorAll<HTMLElement>(SAY)].filter((one) => onScreen(one, box));
+  const isSaid = (button: HTMLElement) => button.closest(LINE)?.querySelector(SAID) != null;
+  const target =
+    running ??
+    cursorLine(box)?.querySelector<HTMLElement>(SAY) ??
+    buttons.find((button) => !isSaid(button)) ??
+    buttons[0];
+  if (target) press(target);
+  else showEvilFeedback(TEXT.nothingToSay);
+  return true;
+}
+
 const hasLines = () => chatBox()?.querySelector(LINE) != null;
 
 const NEEDS_LINE = { when: hasLines, need: "a chat with a line to hear" } as const;
@@ -412,6 +435,15 @@ export const SPEECH_COMMANDS: readonly EvilCommandDefinition[] = [
     aliases: ["gloss", "answer", "fill", "translate"],
     typing: true,
     run: write,
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-say",
+    label: "Say the exercise aloud, or stop",
+    description:
+      "Records the marked exercise, or the first one on screen that is not said yet. Again: stops. Escape gives the recording up. It goes out with your next message.",
+    aliases: ["record", "microphone", "voice", "pronounce", "read"],
+    run: say,
   },
   {
     ...NEEDS_LINE,

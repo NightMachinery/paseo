@@ -22,8 +22,8 @@ export function createSpeechPlayer(engine: SpeechEngine) {
     last = request;
     setActive(request);
     try {
-      const { text, language, speed, serverId } = request;
-      return await engine.speak({ text, language, speed, serverId });
+      const { wordId: _, ...asked } = request;
+      return await engine.speak(asked);
     } finally {
       if (active === request) setActive(null);
     }

@@ -24,7 +24,10 @@ function send(message) {
 }
 
 // The reply names each localAudio file the turn received, so a test sees what Codex was sent.
+// "Reply with: ..." is answered with what follows, for tests that need a certain reply.
 function replyFor(input) {
+  const asked = (input ?? []).find((item) => item.type === "text")?.text ?? "";
+  if (asked.startsWith("Reply with:")) return asked.slice("Reply with:".length).trim();
   const audio = (input ?? []).filter((item) => item.type === "localAudio");
   if (audio.length === 0) return "Heard no audio.";
   return `Heard audio: ${audio.map((item) => path.extname(item.path)).join(", ")}`;

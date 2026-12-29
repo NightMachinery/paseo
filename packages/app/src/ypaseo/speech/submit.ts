@@ -1,5 +1,6 @@
 // YPaseo fork: see YPASEO.md. The composer's submit, with what the word cards add to a message: the
 // answers to exercises, the words marked to be asked about, then the cards that were opened.
+import { UploadedFileAttachmentSchema } from "@getpaseo/protocol/messages";
 import {
   submitAgentInput as submitAsGiven,
   type AgentInputSubmitActionInput,
@@ -12,6 +13,15 @@ import { isCommand, takeOpenedReport, type OpenedReport } from "./opened-cards";
 import { wordQuestionLine } from "./word-question";
 import { isCardMark, isExerciseAnswer, isWordQuestion } from "./word-question-schema";
 
+const audioFiles = (attachments: readonly unknown[]) =>
+  attachments.filter(
+    (other) =>
+      typeof other === "object" &&
+      other !== null &&
+      "attachment" in other &&
+      UploadedFileAttachmentSchema.safeParse(other.attachment).data?.role === "audio",
+  ).length;
+
 type CardLines = Pick<OpenedReport, "line" | "answers">;
 const NO_CARDS: CardLines = { line: null, answers: [] };
 
@@ -19,7 +29,8 @@ const NO_CARDS: CardLines = { line: null, answers: [] };
  * The message as sent: its marks become lines of text and leave the attachments. The answers are the
  * reader's own words and follow theirs. A rule sets the other lines apart, after an empty line,
  * since Markdown makes a heading of text right above it. A message of such lines alone has none, so
- * that it never starts with dashes.
+ * that it never starts with dashes. What the reader said goes along as files, in the order of the
+ * lines that name them.
  */
 function withLines<T extends { message: string; attachments: unknown[] }>(
   sent: T,
@@ -28,11 +39,18 @@ function withLines<T extends { message: string; attachments: unknown[] }>(
   const lines = sent.attachments.filter(isWordQuestion).map(wordQuestionLine);
   if (opened) lines.push(opened);
   if (lines.length === 0 && answers.length === 0) return sent;
-  const own = [sent.message, answers.map(answerLine).join("\n")].filter(Boolean).join("\n\n");
+  const attachments = sent.attachments.filter((attachment) => !isCardMark(attachment));
+  let recordings = audioFiles(attachments);
+  const answered = answers.map((answer) => {
+    if (!answer.recording) return answerLine(answer);
+    attachments.push({ kind: "file", attachment: answer.recording.file });
+    return answerLine(answer, ++recordings);
+  });
+  const own = [sent.message, answered.join("\n")].filter(Boolean).join("\n\n");
   return {
     ...sent,
     message: [own, lines.join("\n")].filter(Boolean).join("\n\n---\n"),
-    attachments: sent.attachments.filter((attachment) => !isCardMark(attachment)),
+    attachments,
   };
 }
 

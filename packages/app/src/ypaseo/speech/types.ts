@@ -8,6 +8,8 @@ export interface SpeechRequest {
   speed: SpeechSpeed;
   /** The chat's host, which is the first asked for sound when this device needs a host's voice. */
   serverId?: string;
+  /** Play this recording of the reader (said-store.ts) instead of speaking. */
+  recording?: string;
 }
 
 /** How speaking ended. Any other failure rejects. */

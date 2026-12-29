@@ -15,6 +15,8 @@ export const cardSchema = z.object({
   /** An exercise: its word boxes are shown, and what the reader sent as the answer. */
   help: z.boolean().optional(),
   sent: z.array(z.string()).optional(),
+  /** Also of an exercise: the recording that went with it (said-store.ts). */
+  said: z.object({ id: z.string(), seconds: z.number() }).optional(),
 });
 export type CardState = z.infer<typeof cardSchema>;
 export const CLOSED: CardState = {

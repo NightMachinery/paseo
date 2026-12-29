@@ -9,7 +9,7 @@ import { useSessionStore } from "@/stores/session-store";
 import { getAssistantReply } from "@/types/stream";
 import { answerIn, type Exercise } from "./exercise";
 import { replyIdOf } from "./opened-cards";
-import { isExerciseAnswer, type ExerciseAnswer } from "./word-question-schema";
+import { isExerciseAnswer, type ExerciseAnswer, type Recording } from "./word-question-schema";
 import { attachmentsOf, useChatDraftKey } from "./word-question";
 
 const answerFor = (attachments: readonly unknown[], card: string) =>
@@ -20,22 +20,27 @@ const answerFor = (attachments: readonly unknown[], card: string) =>
 /** The boxes of one exercise; null outside a chat, where nothing can be sent. */
 export function useExerciseAnswer(card: string, { prompt, blanks }: Exercise) {
   const draftKey = useChatDraftKey();
-  const answers = useDraftStore(
-    (state) => answerFor(attachmentsOf(state, draftKey), card)?.answers ?? null,
-  );
+  const answer = useDraftStore((state) => answerFor(attachmentsOf(state, draftKey), card) ?? null);
   const count = Math.max(blanks.length, 1);
-  const write = useCallback(
-    (index: number, text: string) => {
+  const change = useCallback(
+    (update: (boxes: string[], recording: Recording | undefined) => Partial<ExerciseAnswer>) => {
       if (!draftKey) return;
       useDraftStore.getState().updateDraftInput({
         draftKey,
         update: (draft) => {
           const before = answerFor(draft.attachments, card);
           const boxes = Array.from({ length: count }, (_, at) => before?.answers[at] ?? "");
-          boxes[index] = text;
-          const next: ExerciseAnswer | null = boxes.some((box) => box.trim())
-            ? { kind: "exercise_answer", card, prompt, answers: boxes }
-            : null;
+          const { answers = boxes, recording } = update(boxes, before?.recording);
+          const next: ExerciseAnswer | null =
+            recording || answers.some((box) => box.trim())
+              ? {
+                  kind: "exercise_answer",
+                  card,
+                  prompt,
+                  answers,
+                  ...(recording ? { recording } : {}),
+                }
+              : null;
           if (!before) {
             return next ? { ...draft, attachments: [...draft.attachments, next] } : draft;
           }
@@ -51,7 +56,31 @@ export function useExerciseAnswer(card: string, { prompt, blanks }: Exercise) {
     },
     [draftKey, card, prompt, count],
   );
-  return useMemo(() => (draftKey ? { answers, write } : null), [draftKey, answers, write]);
+  const write = useCallback(
+    (index: number, text: string) =>
+      change((boxes, recording) => ({
+        answers: boxes.map((box, at) => (at === index ? text : box)),
+        recording,
+      })),
+    [change],
+  );
+  /** Without a recording it takes the last one back. */
+  const say = useCallback(
+    (recording?: Recording) => change((answers) => ({ answers, recording })),
+    [change],
+  );
+  return useMemo(
+    () =>
+      draftKey
+        ? {
+            answers: answer?.answers ?? null,
+            recording: answer?.recording ?? null,
+            write,
+            say,
+          }
+        : null,
+    [draftKey, answer, write, say],
+  );
 }
 
 /** What the empty text box says while the next message takes answers along. */

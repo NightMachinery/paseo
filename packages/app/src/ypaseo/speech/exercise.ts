@@ -4,15 +4,17 @@
 //   gloss-de-write   the `=` line is shown, and the reader writes the sentence
 //   gloss-de-order   the same, with its words to pick from, out of order
 //   gloss-de-blank   the sentence is shown, with a box for each `[part]` in brackets
+//   gloss-de-speak   the sentence is shown, and the reader says it (say-it.tsx)
 //
 // A block can hold several sentences, with an empty line between them.
 import { parseGloss, type Gloss, type GlossMode } from "./gloss";
 import { spokenWord } from "./say-link";
 
-export type ExerciseMode = "write" | "blank" | "order";
+const EXERCISES = ["write", "blank", "order", "speak"] as const;
+export type ExerciseMode = (typeof EXERCISES)[number];
 
 export const isExercise = (mode: GlossMode): mode is ExerciseMode =>
-  mode === "write" || mode === "blank" || mode === "order";
+  EXERCISES.some((exercise) => exercise === mode);
 
 /** A word of a sentence with a box in it: `ein[en]` is `ein`, a box, and nothing after it. */
 export interface Blank {
@@ -92,6 +94,7 @@ function sentencesOf(source: string): string[] {
 
 function toExercise(source: string, language: string, mode: ExerciseMode): Exercise {
   const written = parseGloss(source, language, mode);
+  if (mode === "speak") return { gloss: written, prompt: written.sentence, blanks: [] };
   if (mode !== "blank") {
     const meanings = written.words.map(({ meaning }) => meaning).filter(Boolean);
     return { gloss: written, prompt: written.translation || meanings.join(" · "), blanks: [] };
@@ -129,10 +132,19 @@ export function parseExercises(source: string, language: string, mode: ExerciseM
   ).filter(({ prompt, blanks }) => prompt && (mode !== "blank" || blanks.length > 0));
 }
 
-/** The agent's guide may quote this wording (docs/ypaseo-speech.md), so keep both the same. */
-export function answerLine({ prompt, answers }: { prompt: string; answers: readonly string[] }) {
-  const written = answers.map((answer) => answer.replace(/\s+/g, " ").trim() || "…");
-  return `${answerStart(prompt)}${written.join(", ")}`;
+/**
+ * The agent's guide may quote this wording (docs/ypaseo-speech.md), so keep both the same.
+ * `recording` is the number of the reader's recording among the message's audio files.
+ */
+export function answerLine(
+  { prompt, answers }: { prompt: string; answers: readonly string[] },
+  recording?: number,
+) {
+  const written = answers.map((answer) => answer.replace(/\s+/g, " ").trim() || "…").join(", ");
+  if (recording === undefined) return `${answerStart(prompt)}${written}`;
+  const spoken = `(spoken, recording ${recording})`;
+  const text = answers.some((answer) => answer.trim()) ? `${written} ` : "";
+  return `${answerStart(prompt)}${text}${spoken}`;
 }
 
 const answerStart = (prompt: string) => `„${prompt}“ → `;

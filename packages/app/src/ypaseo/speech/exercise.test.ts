@@ -71,6 +71,18 @@ it("reads the boxes of a sentence with gaps, also at the end of a word", () => {
   expect(parseExercises("Ohne | Lücke.", "de", "blank")).toEqual([]);
 });
 
+it("shows the sentence that is to be said, and names the recording in the answer", () => {
+  const [exercise] = parseExercises(CAREFUL, "de", "speak");
+  expect(exercise!.prompt).toBe("Ich muss vorsichtig sein.");
+  expect(answerLine({ prompt: exercise!.prompt, answers: [""] }, 2)).toBe(
+    "„Ich muss vorsichtig sein.“ → (spoken, recording 2)",
+  );
+  expect(answerLine({ prompt: "I need to be careful.", answers: ["Ich muss"] }, 1)).toBe(
+    "„I need to be careful.“ → Ich muss (spoken, recording 1)",
+  );
+  expect(parseExercises("= Only a translation.", "de", "speak")).toEqual([]);
+});
+
 it("finds an answer in the message that took it along", () => {
   const line = answerLine({
     prompt: "I need to be careful.",

@@ -84,7 +84,7 @@ export const DEFAULT_KEYS = `
   "SPC l j" :speech-line-next  "SPC l k" :speech-line-prev
   "SPC l w" :speech-word-next  "SPC l b" :speech-word-prev
   "SPC l v" :speech-reveal  "SPC l t" :speech-show-text  "SPC l f" :speech-hints  "SPC l a" :speech-ask
-  "SPC l g" :speech-grammar  "SPC l i" :speech-write
+  "SPC l g" :speech-grammar  "SPC l i" :speech-write  "SPC l o" :speech-say
 
   ; SPC n: new.
   "SPC n a" :agent-new  "SPC n t" :terminal-new  "SPC n b" :browser-new
@@ -161,7 +161,7 @@ export const DEFAULT_KEYS = `
            "C-l j" :speech-line-next  "C-l k" :speech-line-prev
            "C-l w" :speech-word-next  "C-l b" :speech-word-prev
            "C-l v" :speech-reveal  "C-l t" :speech-show-text  "C-l f" :speech-hints  "C-l a" :speech-ask
-           "C-l g" :speech-grammar  "C-l i" :speech-write
+           "C-l g" :speech-grammar  "C-l i" :speech-write  "C-l o" :speech-say
            "C-n" :picker-next  "C-p" :picker-prev
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
  :raw     {"C-\\\\ C-n" :escape

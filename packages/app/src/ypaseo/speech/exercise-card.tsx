@@ -47,11 +47,13 @@ import {
   type Exercise,
   type ExerciseMode,
 } from "./exercise";
+import { useChatHears } from "./chat-hears";
 import { useAnswerInChat, useExerciseAnswer } from "./exercise-answer";
 import { focusNextBox, useFittingBox } from "./exercise-focus";
 import { useExerciseRoom } from "./exercise-room-view";
 import type { Gloss, GlossFence } from "./gloss";
 import { useOpenedCard } from "./opened-cards";
+import { SayIt } from "./say-it";
 import { spokenText, spokenWord } from "./say-link";
 import {
   SPEECH_TEXT,
@@ -131,7 +133,16 @@ function useExerciseItem({ exercise, language, mode }: Item) {
   const onWriteAgain = useCallback(() => {
     sent?.forEach((answer, index) => draft?.write(index, answer));
   }, [draft, sent]);
-  return { card, setCard, key, gloss, isIpaComing, allow, boxes, onWriteAgain };
+  const said = draft?.recording ?? (sent && card.said) ?? null;
+  const saying = {
+    card: key,
+    prompt,
+    language,
+    editable: boxes.editable,
+    said,
+    say: draft?.say ?? nothing,
+  };
+  return { card, setCard, key, gloss, isIpaComing, allow, boxes, onWriteAgain, saying };
 }
 
 /** Whether the whole sentence is being spoken. */
@@ -147,9 +158,66 @@ function usePlaysSentence(spoken: string, language: string, prepares: boolean): 
 }
 
 function ExerciseItem(item: Item) {
+  if (item.mode === "speak") return <SpokenItem {...item} />;
+  return <WrittenItem {...item} />;
+}
+
+/** The sentence to read aloud. How it sounds comes with a press, or after it was sent. */
+function SpokenItem(item: Item) {
   const { exercise, language, mode } = item;
-  const { card, setCard, key, gloss, isIpaComing, allow, boxes, onWriteAgain } =
+  const { card, setCard, key, gloss, isIpaComing, allow, boxes, saying } = useExerciseItem(item);
+  const { sent } = boxes;
+  const hears = useChatHears();
+  const spoken = spokenText(gloss.sentence);
+  const playing = usePlaysSentence(spoken, language, true);
+  const { said } = saying;
+  return (
+    <View
+      style={styles.exercise}
+      dataSet={playing ? PLAYING_LINE : speechDataSet.line}
+      testID="exercise"
+    >
+      {sent ? <Text style={styles.label}>{SPEECH_TEXT.target}</Text> : null}
+      {card.text || sent ? (
+        <Answer
+          sentence={gloss.sentence}
+          spoken={spoken}
+          ipa={gloss.ipa}
+          isIpaComing={isIpaComing}
+          language={language}
+          allow={allow}
+          onPress={undefined}
+        />
+      ) : (
+        <Text selectable style={cardStyles.sentence} dataSet={PARAGRAPH} testID="exercise-prompt">
+          {gloss.sentence}
+        </Text>
+      )}
+      <BlankTranslation text={gloss.translation} {...{ card, setCard, allow, sent }} />
+      {sent && !said ? <SentText text={sent[0]} /> : null}
+      <SayIt {...saying} hears={hears} />
+      {hears === false && !said && !sent ? (
+        <Text style={styles.label} testID="say-it-unheard">
+          {SPEECH_TEXT.cannotHear}
+        </Text>
+      ) : null}
+      {sent ? null : (
+        <Help
+          exercise={exercise}
+          {...{ gloss, language, mode, card, setCard, allow, cardKey: key }}
+        >
+          {null}
+        </Help>
+      )}
+    </View>
+  );
+}
+
+function WrittenItem(item: Item) {
+  const { exercise, language, mode } = item;
+  const { card, setCard, key, gloss, isIpaComing, allow, boxes, onWriteAgain, saying } =
     useExerciseItem(item);
+  const hears = useChatHears();
   const { sent } = boxes;
   const view = useRef<View>(null);
   const room = useExerciseRoom();
@@ -191,10 +259,13 @@ function ExerciseItem(item: Item) {
           <Text selectable style={cardStyles.sentence} dataSet={PARAGRAPH} testID="exercise-prompt">
             {exercise.prompt}
           </Text>
-          <Box index={0} grows view={view} {...boxes} />
+          {sent && !sent[0]?.trim() && saying.said ? null : (
+            <Box index={0} grows view={view} {...boxes} />
+          )}
         </>
       )}
       {mode === "order" && !sent ? <Chips exercise={exercise} {...boxes} /> : null}
+      {mode === "blank" ? null : <SayIt {...saying} hears={hears} />}
       {sent ? (
         <>
           <Text style={styles.label}>{SPEECH_TEXT.goodAnswer}</Text>
@@ -207,7 +278,7 @@ function ExerciseItem(item: Item) {
               onPress={onAnswer}
             />
           )}
-          {boxes.editable ? (
+          {boxes.editable && sent.some((text) => text.trim()) ? (
             <View style={styles.row}>
               <RevealButton small label={SPEECH_TEXT.writeAgain} onPress={onWriteAgain} />
             </View>
@@ -257,6 +328,7 @@ function BlankTranslation({
 /** The words of an order exercise lie there from the start, so its help is the sentence. */
 function nextHelpOf(card: CardState, mode: ExerciseMode) {
   if (card.text) return "hide";
+  if (mode === "speak") return "listen";
   return card.help || mode === "order" ? "answer" : "help";
 }
 
@@ -279,9 +351,12 @@ function Help({
       if (!allow("main", event.nativeEvent, true)) return;
       if (next === "help") setCard({ ...card, help: true });
       else if (next === "answer") setCard({ ...card, text: true, everText: true });
-      else setCard({ ...card, help: false, text: false, translation: false, words: {} });
+      else if (next === "listen") {
+        setCard({ ...card, text: true, everText: true });
+        speak(spokenText(sentence), "slow", true);
+      } else setCard({ ...card, help: false, text: false, translation: false, words: {} });
     },
-    [allow, card, next, setCard],
+    [allow, card, next, sentence, setCard, speak],
   );
   const onWord = useCallback(
     (index: number, event: GestureResponderEvent, shift: boolean) => {
@@ -330,7 +405,12 @@ function Help({
       ) : null}
       {children}
       <View style={styles.row}>
-        <RevealButton quiet label={SPEECH_TEXT[next]} onPress={onHelp} />
+        <RevealButton
+          quiet
+          label={SPEECH_TEXT[next]}
+          testID={mode === "speak" ? "exercise-hear" : undefined}
+          onPress={onHelp}
+        />
       </View>
     </>
   );
@@ -386,6 +466,16 @@ interface Boxes {
   write: (index: number, text: string) => void;
 }
 
+function SentText({ text, blank = false }: { text: string | undefined; blank?: boolean }) {
+  return (
+    <View style={blank ? SENT_BLANK : SENT_BOX} testID="exercise-sent">
+      <Text selectable style={styles.sentText}>
+        {text?.trim() || "…"}
+      </Text>
+    </View>
+  );
+}
+
 interface BoxView {
   /** The exercise around the box, which should stay in view with it. */
   view: RefObject<View | null>;
@@ -411,7 +501,7 @@ function Box({
   useEffect(() => {
     if (ref.current && ref.current.getText() !== text) ref.current.replaceText(text);
   }, [text]);
-  useFittingBox(ref, text);
+  useFittingBox(ref, text, !grows);
   const onChangeText = useCallback(
     (next: string) => {
       write(index, next.replace(/\s*\n\s*/g, " "));
@@ -427,15 +517,7 @@ function Box({
     focusNextBox(ref, shiftKey ? -1 : 1);
   }, []);
   const onSubmit = useCallback(() => void (isNative && focusNextBox(ref, 1)), []);
-  if (sent) {
-    return (
-      <View style={grows ? SENT_BOX : SENT_BLANK} testID="exercise-sent">
-        <Text selectable style={styles.sentText}>
-          {sent[index]?.trim() || "…"}
-        </Text>
-      </View>
-    );
-  }
+  if (sent) return <SentText text={sent[index]} blank={!grows} />;
   return (
     <ThemedInput
       ref={ref}
@@ -589,7 +671,15 @@ const styles = StyleSheet.create((theme) => {
       paddingVertical: theme.spacing[2],
       textAlignVertical: "top",
     },
-    blank: { ...box, width: 96, minHeight: 32, paddingVertical: 4, textAlignVertical: "top" },
+    // As wide as its text.
+    blank: {
+      ...box,
+      minWidth: 96,
+      maxWidth: "100%",
+      minHeight: 32,
+      paddingVertical: 4,
+      textAlignVertical: "top",
+    },
     closed: { backgroundColor: theme.colors.surface2, borderColor: "transparent" },
     sentText: text,
     row: { flexDirection: "row" },
