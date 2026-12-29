@@ -48,14 +48,36 @@ function reconcileHistoryWindow(input: {
   return current;
 }
 
+// YPaseo fork: see YPASEO.md ("Reading place"). Rows above the one a chat reopens at.
+const ROWS_ABOVE_INCLUDED = 10;
+
+/** The start of a window that also holds this row, with some rows above it. */
+function startIncluding(items: StreamItem[], start: number, rowId: string | null): number {
+  if (rowId === null) return start;
+  const index = items.findIndex((item) => item.id === rowId);
+  if (index < 0) return start;
+  const wanted = findMountedWindowStart({
+    items: items.slice(0, index + 1),
+    minMountedCount: ROWS_ABOVE_INCLUDED,
+  });
+  return Math.min(start, wanted);
+}
+
 export function useStreamHistoryWindow(input: {
   items: StreamItem[];
   loadRemoteOlder: () => boolean | Promise<boolean>;
+  // YPaseo fork: see YPASEO.md ("Reading place"). The row the chat reopens at.
+  includeRowId?: string | null;
 }) {
-  const { items, loadRemoteOlder } = input;
+  const { items, loadRemoteOlder, includeRowId = null } = input;
   const initialStart = useMemo(
-    () => findMountedWindowStart({ items, minMountedCount: getMountedRecentStreamItems() }),
-    [items],
+    () =>
+      startIncluding(
+        items,
+        findMountedWindowStart({ items, minMountedCount: getMountedRecentStreamItems() }),
+        includeRowId, // YPaseo fork: see YPASEO.md
+      ),
+    [items, includeRowId],
   );
   const initialBoundaryItemId = initialStart === 0 ? null : (items[initialStart]?.id ?? null);
   const [window, setWindow] = useState(() => ({
@@ -105,9 +127,20 @@ export function useStreamHistoryWindow(input: {
     },
     [items, start],
   );
+  // YPaseo fork: see YPASEO.md ("Reading place"). Whether the window had to grow for the row.
+  const revealRow = useCallback(
+    (rowId: string): boolean => {
+      const nextStart = startIncluding(items, start, rowId);
+      const index = items.findIndex((item) => item.id === rowId);
+      if (index < 0 || index >= start || nextStart === start) return false;
+      setWindow({ boundaryItemId: items[nextStart]?.id ?? null, initialized: true });
+      return true;
+    },
+    [items, start],
+  );
   const loadOlder = useCallback(async (): Promise<boolean> => {
     return revealLoadedHistory() || (await loadRemoteOlder());
   }, [loadRemoteOlder, revealLoadedHistory]);
 
-  return { start, hasLocalHistory: start > 0, revealLoadedHistory, loadOlder };
+  return { start, hasLocalHistory: start > 0, revealLoadedHistory, revealRow, loadOlder };
 }

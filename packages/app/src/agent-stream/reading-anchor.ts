@@ -88,6 +88,11 @@ export function createReadingAnchor() {
     getRowId,
     getReadingRowId: (scrollTop: number) =>
       readingRow(scrollTop)?.id ?? geometry.at(-1)?.id ?? null,
+    // YPaseo fork: see YPASEO.md ("Reading place"). That row, and how much of it is above the top.
+    getReadingPlace: (scrollTop: number) => {
+      const row = readingRow(scrollTop) ?? geometry.at(-1);
+      return row ? { rowId: row.id, offset: scrollTop - row.top } : null;
+    },
     project,
     reset() {
       anchor = null;

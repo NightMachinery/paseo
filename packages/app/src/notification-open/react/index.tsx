@@ -10,6 +10,7 @@ import {
 import { useSidebarViewStore } from "@/stores/sidebar-view-store";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import { createNotificationOpenRouter } from "../model";
+import { forgetReadingPlace } from "@/ypaseo/reading-place/store"; // YPaseo fork: see YPASEO.md
 import { createNotificationOpenSource } from "../source";
 
 let ready = false;
@@ -28,7 +29,11 @@ function navigateFromNotification(route: string): void {
 
 const notificationRouter = createNotificationOpenRouter({
   source: createNotificationOpenSource(),
-  openAgent: (target) => navigateToAgent({ ...target, pin: true }),
+  openAgent: (target) => {
+    // YPaseo fork: see YPASEO.md ("Reading place"). A notification is about the newest message.
+    forgetReadingPlace(target.serverId, target.agentId);
+    return navigateToAgent({ ...target, pin: true });
+  },
   openTerminal: ({ serverId, workspaceId, terminalId }) =>
     navigateToWorkspace({
       serverId,

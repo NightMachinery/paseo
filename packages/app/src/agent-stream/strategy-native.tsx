@@ -162,6 +162,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     listStyle,
     baseListContentContainerStyle,
     strategy,
+    readingPlace, // YPaseo fork: see YPASEO.md ("Reading place")
   } = props;
   const isActive = useRetainedPanelActive();
   // Keep a screenful in reserve for a fling that starts before the full buffer mounts.
@@ -220,6 +221,20 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     newRowEstimates.noteRows(nextRows);
     return nextRows;
   }, [newRowEstimates, historyRows, liveRows]);
+  // YPaseo fork: see YPASEO.md ("Reading place"). LegendList places its rows once, at the row the
+  // reader left, or at the end.
+  const [startAt] = useState(() => {
+    const place = readingPlace?.startAt;
+    return place && rows.some((row) => row.id === place.rowId) ? { ...place, agentId } : null;
+  });
+  const startIndex = startAt ? rows.findIndex((row) => row.id === startAt.rowId) : -1;
+  const initialScroll = useMemo(
+    () =>
+      startAt && startIndex >= 0
+        ? { index: startIndex, viewOffset: -startAt.offset, viewPosition: 0 }
+        : undefined,
+    [startAt, startIndex],
+  );
   const getEstimatedItemSize = useStableEvent((item: StreamItem) => newRowEstimates.estimate(item));
   const getHistoryStartPaginationInput = useStableEvent((): HistoryStartPaginationInput => {
     const metrics = streamViewportMetricsRef.current;
@@ -320,7 +335,12 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
 
   const bottomAnchorController = useBottomAnchorController({
     agentId,
-    routeRequest: routeBottomAnchorRequest,
+    // YPaseo fork: see YPASEO.md ("Reading place"). Entering the chat asks for the end.
+    initialMode: startAt ? "detached" : "sticky-bottom",
+    routeRequest:
+      startAt && routeBottomAnchorRequest?.agentId === startAt.agentId
+        ? null
+        : routeBottomAnchorRequest,
     isAuthoritativeHistoryReady,
     renderStrategy: "legend-stream",
     getTransportBehavior: getBottomAnchorTransportBehavior,
@@ -469,6 +489,19 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     onReadingPositionChange,
     onHiddenChange: setPromptJumpHidden,
   });
+  // YPaseo fork: see YPASEO.md ("Reading place"). Call after scrolls and layout changes.
+  const reportPlace = useStableEvent(() => {
+    if (!readingPlace || !isActive || !isListPlacedRef.current) return;
+    if (streamViewportMetricsRef.current.viewportHeight <= 0) return;
+    if (bottomAnchorController.mode === "sticky-bottom") {
+      readingPlace.report(null);
+      return;
+    }
+    const anchor = listRef.current?.anchorVisibleContent({ hold: false });
+    const place =
+      promptJump.landingPlace() ?? (anchor && { rowId: anchor.key, offset: anchor.offset });
+    if (place) readingPlace.report(place);
+  });
   // No keyboard inset: one committed after the keyboard settles moves every row when the end pin is
   // not holding the offset (docs/agent-stream-disclosure.md).
   const listContentContainerStyle = useMemo(
@@ -505,6 +538,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       },
       holdRow,
       scrollToMessage: promptJump.scrollToMessage, // YPaseo fork: see YPASEO.md
+      scrollToPlace: promptJump.scrollToPlace, // YPaseo fork: see YPASEO.md
     };
     viewportRef.current = handle;
     return () => {
@@ -518,6 +552,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     holdRow,
     promptJump.releaseJumpHold,
     promptJump.scrollToMessage,
+    promptJump.scrollToPlace,
     viewportRef,
   ]);
 
@@ -544,7 +579,8 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   // the end, and the button follows it.
   useEffect(() => {
     publishNearBottom();
-  }, [isFollowingEnd, publishNearBottom]);
+    reportPlace(); // YPaseo fork: see YPASEO.md
+  }, [isFollowingEnd, publishNearBottom, reportPlace]);
 
   const isScrollEventNearBottom = useStableEvent(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -589,6 +625,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     const nearBottom = isScrollEventNearBottom(event);
     publishNearBottom();
     promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
+    reportPlace(); // YPaseo fork: see YPASEO.md
 
     evaluateHistoryStart();
 
@@ -704,6 +741,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     endHold?.distance.noteContentSize(streamViewportMetricsRef.current);
     bottomAnchorController.handleContentSizeChange();
     promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
+    reportPlace(); // YPaseo fork: see YPASEO.md
     // Content growing below a detached viewport moves the end away without a scroll event.
     if (
       bottomAnchorController.mode === "detached" &&
@@ -725,6 +763,8 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       contentMeasuredForKey: "native-virtualized",
     };
     bottomAnchorController.handleContentSizeChange();
+    if (startAt) promptJump.guardPlace(startAt); // YPaseo fork: see YPASEO.md
+    promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
     evaluateHistoryStart();
   });
 
@@ -837,7 +877,9 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         renderScrollComponent={renderScrollComponent}
         recycleItems={false}
         alignItemsAtEnd
-        initialScrollAtEnd
+        // YPaseo fork: see YPASEO.md ("Reading place").
+        initialScrollAtEnd={!initialScroll}
+        initialScrollIndex={initialScroll}
         drawDistance={drawDistance}
         getEstimatedItemSize={getEstimatedItemSize}
         scrollEnabled={scrollEnabled}

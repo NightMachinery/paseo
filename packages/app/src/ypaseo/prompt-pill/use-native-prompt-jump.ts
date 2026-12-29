@@ -15,6 +15,7 @@ import {
   type HiddenPlacementEnd,
 } from "./hidden-placement";
 import { createLandingGuard } from "./landing-guard";
+import type { RowPlace } from "../reading-place/store";
 
 // Following the end mounts an end pin that holds the content end still. A jump detaches first,
 // and scrolls once the commit that removes the pin has landed.
@@ -53,6 +54,12 @@ export interface NativePromptJump {
   reportReadingPosition: () => void;
   /** The reader took the list (a drag began): a landed jump stops naming the row being read. */
   releaseJumpHold: () => void;
+  /** Puts a row back where it was read ("Reading place" in YPASEO.md), as a jump does. */
+  scrollToPlace: (place: RowPlace) => void;
+  /** Keeps a row the list started at in place while the rows around it measure. */
+  guardPlace: (place: RowPlace) => void;
+  /** Where the running jump puts its row; null when none is on its way. */
+  landingPlace: () => RowPlace | null;
 }
 
 export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJump {
@@ -63,6 +70,13 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   // geometry says while rows above it measure: the counter then names the prompt the arrow went
   // to, and the next arrow steps from it.
   const jumpHoldRowIdRef = useRef<string | null>(null);
+  // Set when the row goes back to where it was read, and not to a prompt's landing line.
+  const placeOffsetRef = useRef<number | null>(null);
+  /** The distance from the top of the viewport to where the row's top lands. */
+  const landingInset = () =>
+    placeOffsetRef.current === null
+      ? topOverlayInset + PROMPT_JUMP_TOP_INSET_PX
+      : -placeOffsetRef.current;
 
   // The wait for the list to absorb a reveal or merge before a jump aims.
   const cancelQuietWaitRef = useRef<(() => void) | null>(null);
@@ -108,7 +122,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
       !isActive ||
       isLandingRef.current ||
       placement.isActive() ||
-      landingGuard.rowId() !== null
+      (landingGuard.rowId() !== null && placeOffsetRef.current === null)
     ) {
       return;
     }
@@ -145,7 +159,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     const rowTop: number | undefined = state.positionByKey(rowId);
     if (anchorTop === undefined || rowTop === undefined) return undefined;
     const viewportTop = anchorTop + anchor.offset;
-    return rowTop - (viewportTop + topOverlayInset + PROMPT_JUMP_TOP_INSET_PX);
+    return rowTop - (viewportTop + landingInset());
   };
 
   const afterFrames = (frames: number, run: () => void) => {
@@ -170,7 +184,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
       key: rowId,
       animated: false,
       viewPosition: 0,
-      viewOffset: topOverlayInset + PROMPT_JUMP_TOP_INSET_PX,
+      viewOffset: landingInset(),
     });
   };
 
@@ -365,16 +379,14 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
       .catch(() => undefined);
   });
 
-  const scrollToMessage = useStableEvent((messageId: string) => {
-    if (!isActive) return;
-    // An assistant message spans several rows; the first is its top. A prompt is one row.
-    const row = rows.find((item) => getStreamItemMessageId(item) === messageId);
-    if (!row) return;
+  const jumpTo = useStableEvent((row: StreamItem | undefined, placeOffset: number | null) => {
+    if (!isActive || !row) return;
     cancelFrame();
     placement.cancel();
     landingGuard.cancel();
     jumpHoldRowIdRef.current = row.id;
-    publishRow(row.id);
+    placeOffsetRef.current = placeOffset;
+    if (placeOffset === null) publishRow(row.id);
     isLandingRef.current = true;
     // Load first, then navigate: rows the jump just revealed or merged above the reader move the
     // offset for a few frames after their commit, so the jump aims once the layout is quiet. A near
@@ -407,5 +419,39 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     afterFrames(DETACH_SETTLE_FRAMES, landWhenQuiet);
   });
 
-  return { scrollToMessage, reportReadingPosition, releaseJumpHold };
+  const scrollToMessage = useStableEvent((messageId: string) => {
+    // An assistant message spans several rows; the first is its top. A prompt is one row.
+    jumpTo(
+      rows.find((item) => getStreamItemMessageId(item) === messageId),
+      null,
+    );
+  });
+
+  const scrollToPlace = useStableEvent(({ rowId, offset }: RowPlace) => {
+    jumpTo(
+      rows.find((item) => item.id === rowId),
+      offset,
+    );
+  });
+
+  const guardPlace = useStableEvent(({ rowId, offset }: RowPlace) => {
+    jumpHoldRowIdRef.current = rowId;
+    placeOffsetRef.current = offset;
+    guardLanding(rowId);
+  });
+
+  const landingPlace = useStableEvent((): RowPlace | null => {
+    const rowId = jumpHoldRowIdRef.current;
+    const isLanding = isLandingRef.current || placement.isActive() || landingGuard.rowId() !== null;
+    return rowId !== null && isLanding ? { rowId, offset: -landingInset() } : null;
+  });
+
+  return {
+    scrollToMessage,
+    reportReadingPosition,
+    releaseJumpHold,
+    scrollToPlace,
+    guardPlace,
+    landingPlace,
+  };
 }

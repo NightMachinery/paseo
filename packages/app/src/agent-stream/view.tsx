@@ -4,6 +4,8 @@ import { replyIdOf } from "@/ypaseo/speech/opened-cards"; // YPaseo fork: see YP
 import { usePromptNavigationKeys } from "@/ypaseo/prompt-navigation-keys";
 import { PromptPill } from "@/ypaseo/prompt-pill/prompt-pill"; // YPaseo fork: see YPASEO.md
 import * as WsSwitcher from "@/ypaseo/ws-switcher/workspace-switcher"; // YPaseo fork: see YPASEO.md
+// YPaseo fork: see YPASEO.md ("Reading place").
+import { useReadingPlace, useReadingPlacePort } from "@/ypaseo/reading-place/use-reading-place";
 import { usePromptOutlineEnabled } from "@/ypaseo/prompt-pill/use-outline-enabled";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
@@ -566,14 +568,26 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         effectiveTurnPresentation.turnId,
       ],
     );
+    // YPaseo fork: see YPASEO.md ("Reading place"). Only a chat's own pane enters by a route.
+    const readingPlaceInput = {
+      serverId: resolvedServerId,
+      agentId,
+      enabled: routeBottomAnchorRequest !== null,
+      tail: presentation.tail,
+      head: presentation.head,
+      replacements: presentation.readingRowReplacements,
+    };
+    const readingPlaceVisit = useReadingPlace(readingPlaceInput);
     const {
       start: historyWindowStart,
       hasLocalHistory,
       revealLoadedHistory,
+      revealRow,
       loadOlder,
     } = useStreamHistoryWindow({
       items: presentation.tail,
       loadRemoteOlder,
+      includeRowId: readingPlaceVisit.startAt?.rowId, // YPaseo fork: see YPASEO.md
     });
     const isLoadingOlder = remoteIsLoadingOlder;
     const hasOlder = hasLocalHistory || remoteHasOlder;
@@ -649,22 +663,25 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       mountedHistoryMessageIds,
       revealLoadedMessage: revealLoadedHistory,
     });
+    const leaveReadingPlace = readingPlaceVisit.settle; // YPaseo fork: see YPASEO.md
     usePromptNavigationKeys(chatOutline, { hasOlderHistory: hasOlder });
 
     useImperativeHandle(
       ref,
       () => ({
         scrollToBottom(reason = "jump-to-bottom") {
+          leaveReadingPlace(); // YPaseo fork: see YPASEO.md
           viewportRef.current?.scrollToBottom(reason);
         },
         prepareForViewportChange() {
           viewportRef.current?.prepareForViewportChange();
         },
       }),
-      [],
+      [leaveReadingPlace],
     );
 
     const scrollToBottom = useCallback(() => {
+      leaveReadingPlace(); // YPaseo fork: see YPASEO.md
       if (!isTimelineDetached) {
         viewportRef.current?.scrollToBottom("jump-to-bottom");
         return;
@@ -677,7 +694,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         scrollToBottom: () => viewportRef.current?.scrollToBottom("jump-to-bottom"),
         onError: handleTimelineHistoryLoadError,
       });
-    }, [agentId, handleTimelineHistoryLoadError, isTimelineDetached, resolvedServerId]);
+    }, [
+      agentId,
+      handleTimelineHistoryLoadError,
+      isTimelineDetached,
+      leaveReadingPlace,
+      resolvedServerId,
+    ]);
 
     const setInlineDetailsExpanded = useCallback(
       (itemId: string, expanded: boolean) => {
@@ -1133,6 +1156,19 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       return itemById;
     }, [streamLayout.liveHead]);
 
+    // YPaseo fork: see YPASEO.md ("Reading place").
+    const readingPlace = useReadingPlacePort({
+      ...readingPlaceInput,
+      visit: readingPlaceVisit,
+      viewportRef,
+      isReady: isAuthoritativeHistoryReady,
+      isActive,
+      isMounted: (rowId) => layoutHistoryItemById.has(rowId) || layoutLiveHeadItemById.has(rowId),
+      revealRow,
+      positionOf: (rowId) =>
+        (layoutHistoryItemById.get(rowId) ?? layoutLiveHeadItemById.get(rowId))?.item
+          .timelineCursor,
+    });
     const handleReadingPositionChange = useStableEvent((rowId: string | null) => {
       const row =
         rowId === null
@@ -1287,6 +1323,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                     forwardListContentContainerStyle: stylesheet.forwardListContentContainer,
                     contentMaxWidth,
                     outlineInset,
+                    readingPlace, // YPaseo fork: see YPASEO.md
                   })}
                 </UserMessageExpansionContext.Provider>
               </ToolCallExpansionContext.Provider>

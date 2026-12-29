@@ -3,6 +3,8 @@ import type { StyleProp, ViewStyle } from "react-native";
 import { getAssistantReply, type StreamItem } from "@/types/stream";
 import type { ReadingRowReplacements } from "./reading-anchor";
 import { continuesResponse } from "./turn-membership";
+import type { ReadingPlacePort } from "@/ypaseo/reading-place/use-reading-place"; // YPaseo fork: see YPASEO.md
+import type { RowPlace } from "@/ypaseo/reading-place/store"; // YPaseo fork: see YPASEO.md
 import type { StreamHistoryBoundary, StreamRenderSegments } from "./model";
 import type {
   BottomAnchorLocalRequest,
@@ -64,6 +66,8 @@ export interface StreamViewportHandle {
    */
   holdRow: (rowId: string, apply: () => void, triggerEdge: DisclosureTriggerEdge) => void;
   scrollToMessage?: (messageId: string, occurrence?: ScrollToMessageOccurrence) => void;
+  // YPaseo fork: see YPASEO.md ("Reading place"). Puts a mounted row back where it was read.
+  scrollToPlace?: (place: RowPlace) => void;
 }
 
 export interface StreamSegmentRenderers {
@@ -111,6 +115,8 @@ export interface StreamRenderInput {
   // The chat column's max width. The web viewport estimates unmeasured row heights with it.
   contentMaxWidth: number | undefined;
   outlineInset?: number;
+  // YPaseo fork: see YPASEO.md ("Reading place"). Absent where a chat always opens at its end.
+  readingPlace?: ReadingPlacePort;
 }
 
 export interface ResolveStreamRenderStrategyInput {

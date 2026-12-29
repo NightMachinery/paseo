@@ -89,6 +89,8 @@ interface BottomAnchorControllerDriver {
 }
 
 interface CreateBottomAnchorControllerDriverInput {
+  // YPaseo fork: see YPASEO.md ("Reading place"). A chat that reopens where it was read is detached.
+  initialMode?: BottomAnchorMode;
   getAgentId: () => string;
   getIsAuthoritativeHistoryReady: () => boolean;
   getRenderStrategy: () => string;
@@ -233,7 +235,7 @@ function createBottomAnchorControllerDriver(
   input: CreateBottomAnchorControllerDriverInput,
 ): BottomAnchorControllerDriver {
   let requestSequence = 0;
-  let mode: BottomAnchorMode = "sticky-bottom";
+  let mode: BottomAnchorMode = input.initialMode ?? "sticky-bottom"; // YPaseo fork: see YPASEO.md
   let pendingRequest: BottomAnchorRequest | null = null;
   let pendingVerification: AttemptContext | null = null;
   let blockedReason: BottomAnchorBlockedReason | null = null;
@@ -691,6 +693,7 @@ export const __private__ = {
 };
 
 export function useBottomAnchorController(input: {
+  initialMode?: BottomAnchorMode; // YPaseo fork: see YPASEO.md ("Reading place")
   agentId: string;
   routeRequest: BottomAnchorRouteRequest | null;
   isAuthoritativeHistoryReady: boolean;
@@ -700,7 +703,8 @@ export function useBottomAnchorController(input: {
   isNearBottom: () => boolean;
   scrollToBottom: (animated: boolean) => void;
 }) {
-  const [mode, setMode] = useState<BottomAnchorMode>("sticky-bottom");
+  // YPaseo fork: see YPASEO.md ("Reading place").
+  const [mode, setMode] = useState<BottomAnchorMode>(input.initialMode ?? "sticky-bottom");
   const agentIdRef = useRef(input.agentId);
   const readinessRef = useRef(input.isAuthoritativeHistoryReady);
   const renderStrategyRef = useRef(input.renderStrategy);
@@ -720,6 +724,7 @@ export function useBottomAnchorController(input: {
 
   if (!driverRef.current) {
     driverRef.current = __private__.createBottomAnchorControllerDriver({
+      initialMode: mode, // YPaseo fork: see YPASEO.md ("Reading place")
       getAgentId: () => agentIdRef.current,
       getIsAuthoritativeHistoryReady: () => readinessRef.current,
       getRenderStrategy: () => renderStrategyRef.current,

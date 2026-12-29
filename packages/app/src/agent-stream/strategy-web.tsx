@@ -441,6 +441,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     contentMaxWidth,
     outlineInset = 0,
     isMobileBreakpoint,
+    readingPlace, // YPaseo fork: see YPASEO.md ("Reading place")
   } = props;
   const historyVirtualized = useRevisedHistoryRows(
     inputSegments.historyVirtualized,
@@ -465,7 +466,9 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
   const handleContentRef = useCallback((node: HTMLElement | null) => {
     contentRef.current = node;
   }, []);
-  const [followOutput, setFollowOutputr] = useState(true);
+  // YPaseo fork: see YPASEO.md ("Reading place"). Where the chat opens instead of at its end.
+  const startAtRef = useRef(readingPlace?.startAt ?? null);
+  const [followOutput, setFollowOutputr] = useState(startAtRef.current === null);
   const [rangeProjectionEpoch, setRangeProjectionEpoch] = useState(0);
   const followOutputRef = useRef(followOutput);
   const setFollowOutput = (value: boolean) => {
@@ -915,6 +918,20 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     onReadingPositionChange(readingAnchor.getReadingRowId(scrollContainer.scrollTop));
   });
 
+  // YPaseo fork: see YPASEO.md ("Reading place"). Call after scrolls and layout changes.
+  const reportPlace = useStableEvent(() => {
+    const container = scrollContainerRef.current;
+    // Until it stands where it was left, the chat has no new place to tell.
+    if (!readingPlace || startAtRef.current || !isActiveRef.current) return;
+    if (!container || !hasLayoutBox(container)) return;
+    if (followOutputRef.current) {
+      readingPlace.report(null);
+      return;
+    }
+    const place = readingAnchor.getReadingPlace(container.scrollTop);
+    if (place) readingPlace.report(place);
+  });
+
   const updateScrollMetrics = useCallback(() => {
     if (!isActiveRef.current) {
       return;
@@ -926,9 +943,16 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     }
     syncNearBottom(scrollContainer, onNearBottomChange);
     reportReadingPosition();
-  }, [onNearBottomChange, reportReadingPosition]);
+    reportPlace(); // YPaseo fork: see YPASEO.md
+  }, [onNearBottomChange, reportReadingPosition, reportPlace]);
 
-  const { isJumpSettling, scrollToMessage } = useScrollToMessage({
+  // YPaseo fork: see YPASEO.md ("Reading place"). From here the reading anchor holds the position.
+  const holdLanding = useStableEvent(() => {
+    const container = scrollContainerRef.current;
+    if (container && !followOutputRef.current) readingAnchor.scroll(container.scrollTop);
+  });
+
+  const { isJumpSettling, scrollToMessage, scrollToPlace } = useScrollToMessage({
     active: isActive,
     scrollContainerRef,
     rowVirtualizer,
@@ -936,6 +960,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     cancelPendingStickToBottom,
     setFollowOutput,
     onNearBottomChange,
+    onSettled: holdLanding, // YPaseo fork: see YPASEO.md
   });
   isJumpSettlingRef.current = isJumpSettling;
 
@@ -1113,7 +1138,14 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     // Child layout can change during this commit, ahead of ResizeObserver delivery.
     if (measureVirtualizedRows()) return;
     cancelDeferredLayoutPass();
+    // YPaseo fork: see YPASEO.md ("Reading place"). In the first layout, before anything is painted.
+    if (startAtRef.current) {
+      const startAt = startAtRef.current;
+      startAtRef.current = null;
+      scrollToPlace(startAt);
+    }
     reconcileReadingPosition();
+    reportPlace(); // YPaseo fork: see YPASEO.md
   }, [
     cancelDeferredLayoutPass,
     contentWidth,
@@ -1122,7 +1154,9 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     virtualRows,
     measureVirtualizedRows,
     reconcileReadingPosition,
+    reportPlace,
     scheduleDeferredLayoutPass,
+    scrollToPlace,
   ]);
 
   const stopFollowingOutputFromUserIntent = useStableEvent(() => {
@@ -1553,6 +1587,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
         apply();
       },
       scrollToMessage,
+      scrollToPlace, // YPaseo fork: see YPASEO.md
     };
     viewportRef.current = handle;
     return () => {
@@ -1568,6 +1603,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     readingAnchor,
     scheduleStickToBottom,
     scrollToMessage,
+    scrollToPlace,
     viewportRef,
   ]);
 

@@ -1142,6 +1142,31 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `renderLiveAuxiliary`) and `panels/agent-panel.tsx` (the import, and `<WorkspaceSwitcher>` for a
   draft in `AgentStreamSection`). Fork only; upstream not yet asked.
   Drop when upstream ships a workspace switcher on mobile.
+- **Reading place: a chat reopens where it was being read.** A phone keeps only the workspace on
+  screen mounted (`workspace-deck-retention.ts`), so going to another one and back opened the chat
+  at its end. Now each chat remembers the row at the top of its view and how much of that row is
+  above it, for as long as it is away from its end. It opens there after a switch, after a reload
+  and after the app was closed; messages that arrived meanwhile are below. A chat left at its end
+  opens at its end and follows. If the row is older than what the app has loaded, the chat opens at
+  its end, loads that part of the history once and goes there. If the row was folded away since,
+  the chat opens at what took its place. A tap on a notification opens the chat at its newest
+  message, since that is what the notification is about.
+  The last 200 places are kept on the device, and a host never learns them. Only a chat's own pane
+  does this, not a draft or a subagent's panel.
+  Code: `packages/app/src/ypaseo/reading-place/` (`store.ts` the places, `find-row.ts` where a place
+  is now, `use-reading-place.ts` opening there and the late way) and `jumpTo` in
+  `ypaseo/prompt-pill/use-native-prompt-jump.ts`, which gives the place the same landing guard as a
+  prompt jump. Upstream lines touched, all in `agent-stream/` unless named:
+  `view.tsx` (the two hooks, no route request to the end while a place is known, and
+  `leaveReadingPlace` on jumps to the end), `strategy.ts` (`readingPlace`, `scrollToPlace`),
+  `strategy-native.tsx` (`initialScrollIndex`, `reportPlace`, the guard in `handleListPlaced`),
+  `strategy-web.tsx` (`startAtRef`, `reportPlace`, `holdLanding`), `use-scroll-to-message.web.ts`
+  (`scrollToPlace`, and `onSettled`: rows above that grew just after a landing moved the target,
+  because nothing held the position by then), `use-stream-history-window.ts` (`includeRowId`,
+  `revealRow`), `bottom-anchor-controller.ts` (`initialMode`), `reading-anchor.ts`
+  (`getReadingPlace`), and `notification-open/react/index.tsx` (`forgetReadingPlace`).
+  Test: `e2e/browser/ypaseo-reading-place.spec.ts`. Fork only; upstream not yet asked.
+  Drop when upstream keeps the position of a chat it unmounts.
 - **Offline host: a message, not an endless spinner.** Opening a chat whose host is not
   online, when the local cache has been read and holds no history for it, shows the pane's
   existing host-unavailable state ("Reconnecting to <host>...", with the last connection error,
