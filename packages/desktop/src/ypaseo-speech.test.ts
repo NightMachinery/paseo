@@ -139,14 +139,15 @@ describe("createSpeaker", () => {
     expect(helpers).toHaveLength(2);
   });
 
-  it("lets an unused helper go by closing its input", async () => {
+  it("ends an unused helper, and the current one when the app quits", async () => {
     const { helpers, speaker } = fakeMac(5);
     speaker.prepare("de");
     expect(helpers[0]!.commands()).toEqual([{ prepare: "de" }]);
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(helpers[0]!.stdin.writableEnded).toBe(true);
-    void speaker.speak(hello);
-    expect(helpers).toHaveLength(2);
+    expect(helpers[0]!.killed).toBe(true);
+    speaker.prepare("de");
+    speaker.end();
+    expect(helpers.map(({ killed }) => killed)).toEqual([true, true]);
   });
 
   it("leaves speaking to the renderer off macOS", async () => {

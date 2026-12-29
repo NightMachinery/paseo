@@ -274,11 +274,7 @@ export function createSpeaker({
   function rest() {
     clearTimeout(idle);
     if (!helper) return;
-    // Its input closing is what ends the helper, also when this app dies.
-    idle = setTimeout(() => {
-      helper?.stdin?.end();
-      helper = null;
-    }, idleMs);
+    idle = setTimeout(endHelper, idleMs);
     idle.unref();
   }
 
@@ -324,6 +320,7 @@ export function createSpeaker({
     helper.stdin?.write(`${JSON.stringify(command)}\n`);
   }
 
+  /** A helper also ends when its input closes, as when this app dies, but not one that hangs. */
   function endHelper() {
     const ended = helper;
     helper = null;
@@ -371,11 +368,14 @@ export function createSpeaker({
       send(abandon(session) ? { prepare: session.request.language } : { stop: true });
       settle(session.id, ({ resolve }) => resolve("stopped"));
     },
+    /** For when the app quits. */
+    end: endHelper,
   };
 }
 
 export function createSpeechCommandHandlers(): Record<string, DesktopCommandHandler> {
   const speaker = createSpeaker();
+  process.once("exit", speaker.end);
   return {
     [SPEAK_COMMAND_NAME]: (args) => speaker.speak(parseSpeechRequest(args)),
     [STOP_SPEAKING_COMMAND_NAME]: () => speaker.stop(),
