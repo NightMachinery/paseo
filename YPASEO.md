@@ -187,10 +187,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   for a press unless the card says `open`. A listening card uncovers one piece per press using
   the optional `+` line. The Mac desktop app
   speaks with macOS's own voices through a helper process; every other client plays sound that a
-  Mac host makes with `say` (`speech.synthesize_text`, feature `hostSpeech`).
+  Mac host makes with `say` or a Siri voice (`speech.synthesize_text`, feature `hostSpeech`).
   Code: `packages/app/src/ypaseo/speech/`, `packages/desktop/src/ypaseo-speech.ts`,
   `packages/app/src/ypaseo/evil/commands/speech.web.ts`, and for the host
-  `packages/server/src/ypaseo/speech.ts` and `packages/protocol/src/ypaseo/speech.ts`. Upstream lines touched, all under
+  `packages/server/src/ypaseo/speech.ts`, `siri-voice.ts` and `packages/protocol/src/ypaseo/speech.ts`. Upstream lines touched, all under
   `packages/app/src/components/markdown/`: `renderers.web.tsx` (the two web renderers),
   `renderer.tsx` (`GlossSegment`, `useNativeSayLinks`), `fence/mermaid/segments.ts` (the split also
   takes gloss blocks), `source.ts` and `images.ts` (`sayLabelInUrl`: native link events carry only

@@ -223,13 +223,14 @@ wording is fixed too. Only cards opened on the device sending the message count.
   and ends after five idle minutes.
 - **Everywhere else** (the phone, and the web app without a Mac's desktop app) a Mac host makes the
   sound and this device plays it: the chat's own host if it is a Mac, else any other connected
-  one. The Mac plays nothing itself. It uses the best voice that its `say` command lists, which
-  leaves the Siri voices out: only the desktop app can use those.
+  one. The Mac plays nothing itself. It uses the same voices as the desktop app. When a Siri voice
+  fails there, as it does without anybody logged in at the screen, the best other voice speaks for
+  five minutes before the host tries again.
 - **Without a Mac host** the web app falls back to the browser's own voices.
 
 When there is no voice for the language, a message says so.
 
-The host reads a text into a file in about 0.7 seconds. So that a press is not that slow, a
+The host reads a sentence into a file in about 0.8 seconds. So that a press is not that slow, a
 client that depends on a host asks for the sentences of a finished reply while they are on
 screen, one at a time and behind every press. Single words are made when pressed. Both sides
 keep what they made: the client 8 MB and the host 32 MB of the most recently used.
@@ -246,7 +247,9 @@ reports the `hostSpeech` feature is.
   the opened cards. `submit.ts` puts both into the message as text. `checked-ipa.ts` asks the host's
   program for the pronunciations, which `packages/server/src/ypaseo/ipa-check.ts` runs
   (`speech.check_ipa`).
-- `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`. The text goes
+- `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`, or through
+  `siri-voice.ts` when the best voice is a Siri voice, which `say` cannot use. That one works like
+  the desktop's helper and has the same traps, so it has a `siri-voice.local.test.ts` too. The text goes
   in as input, never as an argument, and without `say`'s embedded `[[ ]]` commands. The request is
   `speech.synthesize_text` in `packages/protocol/src/ypaseo/speech.ts`.
 - `packages/desktop/src/ypaseo-speech.ts`: the macOS helper. It runs in Apple's own `osascript`

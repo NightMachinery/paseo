@@ -3639,7 +3639,9 @@ export class Session {
         }).then((response) => this.emit(response));
       // YPaseo fork: see YPASEO.md
       case "speech.synthesize_text.request":
-        return synthesizeSpeechRequest(msg).then((response) => this.emit(response));
+        return synthesizeSpeechRequest(msg, this.sessionLogger).then((response) =>
+          this.emit(response),
+        );
       // YPaseo fork: see YPASEO.md
       case "speech.check_ipa.request":
         return checkIpaMessage(msg, this.sessionLogger).then((response) => this.emit(response));
