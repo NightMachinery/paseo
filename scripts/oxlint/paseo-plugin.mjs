@@ -154,9 +154,37 @@ const noSyncIo = {
   },
 };
 
+// Missing from Hermes, the JavaScript engine of the Android and iOS apps, although Node, the
+// browser tests and the type checker all have them. Calling one crashes the screen on a phone.
+const HERMES_LACKS = new Map([
+  ["toSorted", "Sort a copy: `[...items].sort(...)`."],
+  ["groupBy", "Fill a Map in a loop."],
+  ["fromAsync", "Await in a loop."],
+]);
+
+const noMissingInHermes = {
+  create(context) {
+    if (/\.test\.tsx?$/.test(context.filename)) return {};
+    return {
+      CallExpression(node) {
+        const { callee } = node;
+        if (callee.type !== "MemberExpression") return;
+        if (callee.computed && callee.property.type !== "Literal") return;
+        const name = propertyName(callee.property);
+        if (!HERMES_LACKS.has(name)) return;
+        context.report({
+          node: callee.property,
+          message: `The phone apps' JavaScript engine has no ${name}(). ${HERMES_LACKS.get(name)}`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "paseo" },
   rules: {
+    "no-missing-in-hermes": noMissingInHermes,
     "no-raw-pressable": noRawPressable,
     "no-sync-io": noSyncIo,
   },

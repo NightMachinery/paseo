@@ -50,6 +50,15 @@ test("an aliased gesture-handler touchable is reported", () => {
   assert.match(result.output, /no-raw-pressable/);
 });
 
+test("a method that the phone apps' engine lacks is reported outside tests", () => {
+  const source = "export const sorted = (items: string[]) => items.toSorted();\n";
+  const result = lint(source, "paseo/no-missing-in-hermes");
+  assert.equal(result.failed, true);
+  assert.match(result.output, /no-missing-in-hermes/);
+  const inTest = lint(source, "paseo/no-missing-in-hermes", undefined, "probe.test.tsx");
+  assert.equal(inTest.failed, false, inTest.output);
+});
+
 test("press primitives and pressable types are allowed", () => {
   const result = lint(
     'import { View, type PressableProps } from "react-native";\n' +
