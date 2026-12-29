@@ -32,6 +32,8 @@ export interface GlossWord {
   word: string;
   pieces: string[];
   ipa: string;
+  /** The pronunciation of each piece, where the host's program knows them. */
+  pieceIpa?: string[];
   meaning: string;
 }
 
@@ -86,8 +88,18 @@ export function withoutIpaJoiners(text: string): string {
 }
 
 /** The card with other pronunciations, one for each of its words. An empty one changes nothing. */
-export function withIpa(gloss: Gloss, ipa: readonly string[]): Gloss {
-  const words = gloss.words.map((word, index) => ({ ...word, ipa: ipa[index] || word.ipa }));
+export function withIpa(
+  gloss: Gloss,
+  ipa: readonly string[],
+  pieces: readonly string[][] = [],
+): Gloss {
+  const words = gloss.words.map((word, index) => {
+    const changed = { ...word, ipa: ipa[index] || word.ipa };
+    const parts = pieces[index];
+    return parts && parts.length > 1 && parts.length === word.pieces.length
+      ? Object.assign(changed, { pieceIpa: parts })
+      : changed;
+  });
   return { ...gloss, words, ipa: joinIpa(words.map((word) => word.ipa)) };
 }
 

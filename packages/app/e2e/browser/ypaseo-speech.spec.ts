@@ -535,6 +535,31 @@ const IPA_PROGRAM = `require("readline").createInterface({ input: process.stdin 
   setTimeout(() => console.log(answer), 700);
 });`;
 
+test("the keys open a cut word from the left, and hints reach each segment", async ({ page }) => {
+  test.setTimeout(120_000);
+  const reply = `${FENCE}gloss-de-hidden\nHaustür | klemmt.\n- | -\ndoor | is stuck\n+ Haus·tür\n${FENCE}\n\nThat is all.`;
+  const agent = await openLesson(page, { evil: true, reply, cardCount: 1 });
+  try {
+    const parts = cards(page).first().getByTestId("gloss-piece");
+    await expect(badge(page)).toHaveText("NORMAL");
+    await press(page, "( w s");
+    await expect(parts).toHaveText(["Haus", "···"]);
+    expect(await lastSpoken(page)).toEqual(de("Haustür"));
+    await press(page, "m");
+    await expect(pills(page)).toHaveCount(0);
+    await press(page, "SPC l f");
+    await shot(page, "segments-hints");
+    await press(page, "Escape");
+    await press(page, "s");
+    await expect(parts).toHaveCount(0);
+    await expect(cursor(page)).toContainText("Haustür");
+    await press(page, "m");
+    await expect(pills(page)).toContainText("Haustür");
+  } finally {
+    await agent.cleanup();
+  }
+});
+
 test("a program on the host corrects and fills in the pronunciation", async ({ page }) => {
   test.setTimeout(120_000);
   const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
@@ -570,6 +595,77 @@ test("a program on the host corrects and fills in the pronunciation", async ({ p
     await expect(space).toHaveCount(0);
     expect((await filled.boundingBox())!.height).toBe(before);
     await shot(page, "ipa-filled");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+    await agent.cleanup();
+  }
+});
+
+test("a cut word is a box of segments, each with its own pronunciation", async ({ page }) => {
+  test.setTimeout(120_000);
+  const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
+  await mkdir(folder, { recursive: true });
+  const program = `require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+    const { words, ipa, pieces } = JSON.parse(line);
+    const known = { "Haus": "ˈhaʊ̯s", "tür": "ˌtyːɐ̯", "klinke": "ˌklɪŋkə" };
+    console.log(JSON.stringify({ ipa, pieces: pieces?.map((parts) => parts.map((part) => known[part])) }));
+  });`;
+  await writeFile(
+    join(folder, "check.json"),
+    JSON.stringify({ languages: ["de"], command: [process.execPath, "-e", program] }),
+  );
+  const reply = `${FENCE}gloss-de-hidden
+Die | Haustürklinke | klemmt.
+diː | ˈhaʊ̯styːɐ̯ˌklɪŋkə | klɛmt
+the | front door handle | is stuck
++ Haus·tür·klinke
+= The handle of the front door is stuck.
+${FENCE}
+
+That is all.`;
+  const agent = await openLesson(page, { reply, cardCount: 1 });
+  try {
+    const card = cards(page).first();
+    const word = card.getByTestId("gloss-word").nth(1);
+    const parts = word.getByTestId("gloss-piece");
+    await expect(parts).toHaveText(["··· ", "··· ", "··· "]);
+    const widths = async () =>
+      (await parts.all()).map(async (part) => Math.round((await part.boundingBox())!.width));
+    expect(new Set(await Promise.all(await widths())).size).toBe(1);
+    const shoot = async (name: string) => {
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await shot(page, `${name}-${colorScheme}`);
+      }
+    };
+    const height = async () => Math.round((await word.boundingBox())!.height);
+    const before = await height();
+    await show(card);
+    await shoot("segments-covered");
+
+    // Any one of them, and only that one.
+    await parts.nth(1).click();
+    await expect(parts).toHaveText(["··· ", "türˌtyːɐ̯", "··· "]);
+    await expect(parts.nth(1)).toHaveAccessibleName("tür, part 2 of 3");
+    await shoot("segments-one");
+
+    await card.getByTestId("gloss-reveal").click();
+    await card.getByTestId("gloss-reveal").click();
+    await expect(parts).toHaveText(["Hausˈhaʊ̯s", "türˌtyːɐ̯", "··· "]);
+    expect(await height()).toBe(before);
+    await parts.nth(2).click();
+    await expect(parts).toHaveCount(0);
+    await expect(word).toHaveText(/^Haustürklinkeˈhaʊ̯styːɐ̯\u2060ˌklɪŋkə···$/);
+    await expect(word).toHaveAccessibleName("Haustürklinke");
+    expect(await height()).toBe(before);
+    await shoot("segments-complete");
+    await page.waitForTimeout(710);
+    await word.click();
+    await expect(word).toContainText("front door handle");
+    await shoot("segments-meaning");
+    await page.setViewportSize({ width: 360, height: 740 });
+    await show(card);
+    await shot(page, "segments-narrow");
   } finally {
     await rm(folder, { recursive: true, force: true });
     await agent.cleanup();

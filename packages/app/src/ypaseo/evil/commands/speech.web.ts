@@ -18,6 +18,8 @@ import type { EvilCommandDefinition } from "./registry";
 
 const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
 const WORD = '[data-testid="gloss-word"]';
+/** A word cut into parts opens one part per press, from the left. */
+const COVERED_PART = '[data-testid="gloss-piece"][data-ypaseo-covered]';
 const CONTROLS =
   '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"], [data-testid="exercise-chip"], [data-testid="exercise-hear"], [data-testid^="say-it"][role="button"]';
 /** A listening card's button, which stands first, else the translation itself. */
@@ -48,7 +50,14 @@ const TEXT = {
   nothingToSay: "No exercise to say on screen",
 } as const;
 
-let cursor: { line: HTMLElement; word: HTMLElement | null; newestRow: string | null } | null = null;
+interface Cursor {
+  line: HTMLElement;
+  word: HTMLElement | null;
+  /** The word's place in its line. */
+  place: number;
+  newestRow: string | null;
+}
+let cursor: Cursor | null = null;
 
 function chatBox(): HTMLElement | null {
   const chats = regionElement("main")?.querySelectorAll<HTMLElement>(
@@ -81,9 +90,21 @@ function clearMarks(): void {
   document.querySelectorAll(`[${CURSOR}]`).forEach((marked) => marked.removeAttribute(CURSOR));
 }
 
+const wordsIn = (line: HTMLElement) => [...line.querySelectorAll<HTMLElement>(`${WORD}, ${CHIP}`)];
+
+/** The marked word. The page replaces the box of a cut word once its last part is open. */
+function cursorWord(): HTMLElement | null {
+  if (!cursor?.word || cursor.word.isConnected) return cursor?.word ?? null;
+  const word = cursor.line.isConnected ? wordsIn(cursor.line)[cursor.place] : undefined;
+  cursor.word = word?.matches(WORD) ? word : null;
+  cursor.word?.setAttribute(CURSOR, "");
+  return cursor.word;
+}
+
 function setCursor(box: HTMLElement, line: HTMLElement, word: HTMLElement | null): void {
   clearMarks();
-  cursor = { line, word, newestRow: rowOf(linesIn(box).at(-1)) };
+  const place = word ? wordsIn(line).indexOf(word) : -1;
+  cursor = { line, word, place, newestRow: rowOf(linesIn(box).at(-1)) };
   // The box Escape left would take the next `i` back to it.
   const left = selectedTextBox();
   if (left?.matches(EXERCISE_BOX) && !line.contains(left)) selectBox(null);
@@ -133,6 +154,7 @@ function currentLine(box: HTMLElement): HTMLElement | null {
 
 function press(element: HTMLElement, keys: { shiftKey?: boolean; metaKey?: boolean } = {}): void {
   element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
+  void frames(1).then(cursorWord);
 }
 
 const linkButton = (line: HTMLElement) =>
@@ -142,13 +164,13 @@ function play(natural: boolean): boolean {
   const box = chatBox();
   const line = box && currentLine(box);
   if (!line) return false;
-  const word = cursor?.word?.isConnected ? cursor.word : null;
+  const word = cursorWord();
   if (!word?.dataset.ypaseoReveal && (word ?? line).matches(PLAYING)) {
     speechPlayer.stop();
     return true;
   }
   if (word) {
-    press(word, { shiftKey: natural });
+    press(word.querySelector<HTMLElement>(COVERED_PART) ?? word, { shiftKey: natural });
     return true;
   }
   const card = line.querySelector<HTMLElement>(
@@ -189,7 +211,7 @@ function ask(): boolean {
   const box = chatBox();
   const line = box && currentLine(box);
   if (!line) return false;
-  const target = cursor?.word?.isConnected ? cursor.word : linkButton(line);
+  const target = cursorWord() ?? linkButton(line);
   if (target?.dataset.ypaseoCovered) showEvilFeedback(SPEECH_TEXT.uncoverFirst);
   else if (target) press(target, { metaKey: true });
   else askGrammar(line);
@@ -261,12 +283,13 @@ function moveWord(step: 1 | -1, count: number): boolean {
   const box = chatBox();
   const line = box && currentLine(box);
   if (!line) return false;
-  const words = [...line.querySelectorAll<HTMLElement>(`${WORD}, ${CHIP}`)];
+  const words = wordsIn(line);
   if (words.length === 0) {
     showEvilFeedback(TEXT.noWords);
     return true;
   }
-  const at = cursor?.word ? words.indexOf(cursor.word) : -1;
+  const word = cursorWord();
+  const at = word ? words.indexOf(word) : -1;
   const outside = step > 0 ? -1 : words.length;
   const target = (at >= 0 ? at : outside) + step * count;
   const index = Math.min(Math.max(target, 0), words.length - 1);

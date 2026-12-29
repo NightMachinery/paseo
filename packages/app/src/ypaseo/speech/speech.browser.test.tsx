@@ -198,6 +198,7 @@ it("uncovers one piece per press, then IPA, then meaning, without leaking the re
   vi.spyOn(Date, "now").mockImplementation(() => now);
   render(<div data-message-text="true">{inChat(listening)}</div>);
   const box = () => all("gloss-word")[1]!;
+  const piece = (index: number) => all("gloss-piece")[index]!;
   const main = () => all("gloss-reveal")[0]!;
   const secret = (...secrets: string[]) => {
     for (const text of secrets) {
@@ -208,13 +209,19 @@ it("uncovers one piece per press, then IPA, then meaning, without leaking the re
   };
   expect(box().getAttribute("aria-label")).toBe("Covered word 2 of 2");
   secret("Morgen", "Guten", "ˈmɔʁɡn̩", "greeting", "morning");
-  click(box());
-  expect(box().textContent).toContain("Mor···");
-  expect(box().getAttribute("aria-label")).toContain("Mor");
+  expect(all("gloss-piece").map((part) => part.textContent)).toEqual(["···", "···"]);
+  expect(piece(1).getAttribute("aria-label")).toBe("Covered word 2 of 2, part 2 of 2");
+  const [first, second] = [piece(0), piece(1)].map((part) => part.getBoundingClientRect().width);
+  expect(first).toBeCloseTo(second!, 0);
+  click(piece(0));
+  expect(all("gloss-piece").map((part) => part.textContent)).toEqual(["Mor", "···"]);
+  expect(piece(0).getAttribute("aria-label")).toBe("Mor, part 1 of 2");
   secret("gen!", "ˈmɔʁɡn̩", "morning", "Guten");
-  click(box(), { metaKey: true });
+  click(piece(1), { metaKey: true });
   expect(marks()).toEqual([]);
-  click(box());
+  expect(piece(1).textContent).toBe("···");
+  click(piece(1));
+  expect(all("gloss-piece")).toHaveLength(0);
   expect(box().textContent).toContain("Morgen!");
   expect(box().textContent).toContain("ˈmɔʁɡn̩");
   secret("morning", "Guten");
@@ -236,6 +243,23 @@ it("uncovers one piece per press, then IPA, then meaning, without leaking the re
   now += 700;
   click(main());
   secret("Mor", "Guten", "ˈmɔʁɡn̩", "greeting", "morning");
+});
+
+it("opens the segments in any order, and the button the first one still covered", () => {
+  render(inChat(listening.replace("Mor·gen", "Mo·r·gen")));
+  const parts = () => all("gloss-piece").map((part) => part.textContent);
+  click(all("gloss-piece")[2]);
+  expect(parts()).toEqual(["···", "···", "gen!"]);
+  // An open one only plays the word again.
+  click(all("gloss-piece")[2], { shiftKey: true });
+  expect(parts()).toEqual(["···", "···", "gen!"]);
+  expect(spoken().map((args) => args?.text)).toEqual(["Morgen", "Morgen"]);
+  const main = all("gloss-reveal")[0];
+  click(main);
+  expect(container.textContent).toContain("Guten");
+  click(main);
+  expect(parts()).toEqual(["Mo", "···", "gen!"]);
+  expect(container.innerHTML).not.toContain("morning");
 });
 
 it("does not point out the same word in a second listening card", () => {

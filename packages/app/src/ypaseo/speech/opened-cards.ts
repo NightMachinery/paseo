@@ -59,7 +59,7 @@ function fromParts(parts: Record<string, boolean>) {
       card.text = card.translation = open;
       card.everText = card.everTranslation = true;
     } else {
-      card.words[index] = { pieces: 0, meaning: open };
+      card.words[index] = { pieces: [], meaning: open };
       card.everWords[index] = "meaning";
     }
     cards[id] = card;

@@ -76,8 +76,8 @@ the first word.
 - `gloss-de-quiz` looks the same as `gloss-de`, but the reader's next message tells you what they
   opened (see "What the reader opened").
 - `gloss-de-hidden` starts with play buttons and one covered box per word. Press a box to hear
-  the word and uncover one piece. The last piece shows the pronunciation. Press once more for
-  the meaning. **Next part** does the same for the first unfinished word. **Show the text**
+  the word and uncover it with its pronunciation. Press once more for the meaning. A word cut into
+  parts (see below) takes a press for each. **Next part** uncovers the first covered part. **Show the text**
   uncovers all words at once. When the text is complete, the sentence and pronunciation appear
   below the boxes. **Show the translation** opens the translation alone.
 
@@ -103,8 +103,14 @@ the | train journey | begins | today
 ````
 
 The optional `+` line lists multipart words in any order, separated by `|`. Put `·` between pieces.
-The first press here shows `Zug···`, the next `Zugfahrt`. The app takes the spelling and punctuation
-from the first row and applies the cuts to every matching word. It compares letters and digits
+Here `Zugfahrt` is one box with two connected segments, both `···` and equally wide, so the reader
+sees how many parts the word has. Each segment opens with its own press, in any order, and shows its
+text with its pronunciation below, if the [host's program](#pronunciations-from-a-program) knows
+that. **Next part** goes from left to right. Once all segments are open, the whole word's
+pronunciation stands below them, and the next press shows its one meaning. A press always speaks the
+whole word. Before Y 24 the parts opened from left to right only: `Zug···`, then `Zugfahrt`.
+
+The app takes the spelling and punctuation from the first row and applies the cuts to every matching word. It compares letters and digits
 without regard to case. It accepts `+` or `‧` between pieces too. You can repeat the entire row
 or put `-` for words without cuts. Empty pieces and unmatched entries change nothing.
 
@@ -246,12 +252,18 @@ answers each with one line, in the same order, until its input ends:
 ```text
 {"language":"de","words":["Der","Schlüssel"],"ipa":["der",""]}
 {"ipa":["deːɐ̯","ˈʃlʏsl̩"]}
+{"language":"de","words":["Die","Haustür!"],"ipa":["diː",""],"pieces":[[],["Haus","tür!"]]}
+{"ipa":["diː","ˈhaʊ̯styːɐ̯"],"pieces":[[],["ˈhaʊ̯s","tyːɐ̯"]]}
 ```
 
 - `words` are the cells of the card, with their punctuation. `ipa` has an entry for each, which is
   empty where the card has none.
 - The answer has as many entries. Change one only if it is wrong, and leave it empty if the word is
   unknown: an empty entry changes nothing on the card.
+- `pieces` comes from Y 24 on, and only for a listening card with a cut word: for each word its parts
+  as the card cuts them, with their punctuation, or an empty list. The answer may have `pieces` too,
+  with the pronunciation of each part, or an empty list for a word where they are unknown. A program
+  that leaves it out still works: the card then shows no pronunciation until the word is complete.
 - The program keeps running while it is asked, and ends after five idle minutes. An answer that
   takes longer than 5 seconds counts as a failure; a program that failed is started again after 30
   seconds at the earliest.

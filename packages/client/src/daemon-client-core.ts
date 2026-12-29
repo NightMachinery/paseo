@@ -7318,12 +7318,11 @@ export class DaemonClientCore {
   // YPaseo fork: see YPASEO.md
   async checkIpa(
     request: import("@getpaseo/protocol/ypaseo/speech").CheckIpaRequest,
-  ): Promise<string[] | null> {
-    const { ipa } = await this.sendCorrelatedSessionRequest({
+  ): Promise<import("@getpaseo/protocol/ypaseo/speech").CheckedIpa> {
+    return this.sendCorrelatedSessionRequest({
       message: { ...request, type: "speech.check_ipa.request" },
       responseType: "speech.check_ipa.response",
     });
-    return ipa;
   }
 
   // YPaseo fork: see YPASEO.md

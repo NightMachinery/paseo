@@ -33,6 +33,8 @@ export const checkIpaRequest = z.object({
   words: z.array(z.string()),
   /** One for each word; empty where the model wrote none. */
   ipa: z.array(z.string()),
+  /** For each word the parts it is cut into, or none for a word in one part. */
+  pieces: z.array(z.array(z.string())).optional(),
 });
 export const checkIpaResponse = z.object({
   type: z.literal("speech.check_ipa.response"),
@@ -40,9 +42,13 @@ export const checkIpaResponse = z.object({
     requestId: z.string(),
     /** One for each word, empty if unknown. Null when the host has no program for the language. */
     ipa: z.array(z.string()).nullable(),
+    /** The pronunciation of each part asked about, or none for a word where they are unknown. */
+    pieces: z.array(z.array(z.string())).optional(),
   }),
 });
 export type CheckIpaRequest = Omit<z.infer<typeof checkIpaRequest>, "type" | "requestId">;
+
+export type CheckedIpa = Omit<z.infer<typeof checkIpaResponse>["payload"], "requestId">;
 
 export type SynthesizeSpeechRequest = Omit<z.infer<typeof synthesizeRequest>, "type" | "requestId">;
 export type SynthesizedSpeech = Omit<z.infer<typeof synthesizeResponse>["payload"], "requestId">;

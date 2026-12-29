@@ -25,6 +25,12 @@ function useIsSettled(gloss: Gloss): boolean {
   return !streaming || settled === gloss;
 }
 
+/** What each word is cut into, if any is. */
+function partsOf({ words }: Gloss): string[][] | undefined {
+  if (words.every(({ pieces }) => pieces.length < 2)) return undefined;
+  return words.map(({ pieces }) => (pieces.length > 1 ? pieces : []));
+}
+
 /** The card as the host's program has it, and whether its pronunciation is still to come. */
 export function useCheckedIpa(
   gloss: Gloss,
@@ -38,7 +44,7 @@ export function useCheckedIpa(
   // Asked with no words, the host only says whether it has a program for the language.
   const { data: known } = useFetchQuery({
     queryKey: ["ypaseo", "ipa-language", serverId, language],
-    queryFn: async () => (await client!.checkIpa({ language, words: [], ipa: [] })) !== null,
+    queryFn: async () => (await client!.checkIpa({ language, words: [], ipa: [] })).ipa !== null,
     enabled: canAsk,
     dataShape: "value",
     staleTimeMs: KNOWN_FOR_MS,
@@ -49,18 +55,22 @@ export function useCheckedIpa(
   const settled = useIsSettled(gloss);
   const words = useMemo(() => gloss.words.map(({ word }) => word), [gloss]);
   const ipa = useMemo(() => gloss.words.map((word) => word.ipa), [gloss]);
+  const pieces = useMemo(() => partsOf(gloss), [gloss]);
   const { data, isError } = useFetchQuery({
     // By content, so that a card is asked about once, wherever and however often it is shown.
-    queryKey: ["ypaseo", "checked-ipa", serverId, language, words, ipa],
-    queryFn: () => client!.checkIpa({ language, words, ipa }),
+    queryKey: ["ypaseo", "checked-ipa", serverId, language, words, ipa, pieces],
+    queryFn: () => client!.checkIpa({ language, words, ipa, pieces }),
     enabled: canAsk && known === true && settled,
     dataShape: "value",
-    immutableWhen: (answer) => answer !== null,
+    immutableWhen: (answer) => answer.ipa !== null,
     gcTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false,
   });
-  const checked = useMemo(() => (data ? withIpa(gloss, data) : gloss), [data, gloss]);
+  const checked = useMemo(
+    () => (data?.ipa ? withIpa(gloss, data.ipa, data.pieces) : gloss),
+    [data, gloss],
+  );
   return {
     gloss: checked,
     isIpaComing: canAsk && known === true && data === undefined && !isError,

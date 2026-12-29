@@ -38,15 +38,15 @@ async function register(answer: string, name = "check.json", languages = ["de"])
 const starts = async () => (await readFile(join(directory, "starts"), "utf8")).length;
 
 const LOUD = "({ ipa }) => ({ ipa: ipa.map((sound) => sound.toUpperCase()) })";
-const ask = (word: string, language = "de") =>
-  check.check({ language, words: [word], ipa: [word] });
+const ask = async (word: string, language = "de") =>
+  (await check.check({ language, words: [word], ipa: [word] }))?.ipa ?? null;
 
 it("knows nothing without a file, or about another language", async () => {
   expect(await ask("a")).toBeNull();
   await register(LOUD);
   expect(await ask("a", "fr")).toBeNull();
   expect(await ask("a", "den")).toBeNull();
-  expect(await check.check({ language: "de", words: [], ipa: [] })).toEqual([]);
+  expect(await check.check({ language: "de", words: [], ipa: [] })).toEqual({ ipa: [] });
   await expect(starts()).rejects.toThrow("ENOENT");
   expect(await ask("a", "de-AT")).toEqual(["A"]);
   expect(warnings).toEqual([]);
@@ -76,6 +76,21 @@ it("refuses an answer of another length or shape, and goes on with the next", as
   const answers = await Promise.allSettled([ask("long"), ask("odd"), ask("fine")]);
   expect(answers.map(({ status }) => status)).toEqual(["rejected", "rejected", "fulfilled"]);
   expect(warnings).toContain("The program answered 1 words with 2");
+});
+
+it("passes on the parts of the words, and does without them", async () => {
+  await register(`({ words, pieces }) => ({
+    ipa: words,
+    pieces: words[0] === "old" ? undefined : words[0] === "odd" ? [["a"], []] : pieces,
+  })`);
+  const parts = (word: string) =>
+    check.check({ language: "de", words: [word, "b"], ipa: ["", ""], pieces: [["x", "y"], []] });
+  expect(await parts("Haustür")).toEqual({ ipa: ["Haustür", "b"], pieces: [["x", "y"], []] });
+  expect(await parts("old")).toEqual({ ipa: ["old", "b"] });
+  await expect(parts("odd")).rejects.toThrow("other parts than it was asked about");
+  await expect(
+    check.check({ language: "de", words: ["a"], ipa: [""], pieces: [] }),
+  ).rejects.toThrow("one list of parts per word");
 });
 
 it("stops a program that does not answer, and lets it rest", async () => {

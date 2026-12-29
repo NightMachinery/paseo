@@ -76,10 +76,11 @@ export function topOverlayElement(): HTMLElement | null {
 const HINT_SKIP = '[data-testid="chat-outline-rail"], [data-testid$="resize-handle"]';
 
 /**
- * A gloss card has a button per word, whose tags would cover the text; `SPC l f` hints them
+ * A gloss card has a button per word or part of one, whose tags would cover the text; `SPC l f` hints them
  * (speech.web.ts), and `w` and `b` step through them.
  */
-const isGlossWord = (element: HTMLElement) => element.matches('[data-testid="gloss-word"]');
+const isGlossWord = (element: HTMLElement) =>
+  element.matches('[data-testid="gloss-word"], [data-testid="gloss-piece"]');
 
 /** Where hints look, and what they leave out. */
 export interface HintScope {

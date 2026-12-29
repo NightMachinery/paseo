@@ -226,7 +226,8 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 - Marking never plays. `)` and `(` scroll through the chat to find the next line, and take a count.
 - From a text box the draft and the caret stay as they are.
 - On a listening card, `w`, `b` and `SPC l f` reach covered boxes too. Press `s` to hear a word
-  and uncover one piece at a time, then its meaning. `z a` follows the first unfinished word.
+  and uncover it, then its meaning. A word cut into parts opens one part per press, from the left;
+  `SPC l f` labels each part. `z a` opens the first covered part of the card.
   `z R` leaves meanings and the translation covered.
 - `m` asks about a complete word in your next message. It appears above the text box and `m`
   again takes it back. On a card without a marked word, `m` asks for the grammar of the sentence.

@@ -365,7 +365,7 @@ function Help({
       if (opens) {
         setCard({
           ...card,
-          words: { ...card.words, [index]: { pieces: 0, meaning: true } },
+          words: { ...card.words, [index]: { pieces: [], meaning: true } },
           everWords: { ...card.everWords, [index]: "meaning" },
         });
       }
@@ -390,7 +390,6 @@ function Help({
                 word={word}
                 covered={covers && !opened ? SPEECH_TEXT.covered(index, words.length) : null}
                 coveredMeaning={isBlank ? "" : word.meaning}
-                prefix=""
                 sentence={sentence}
                 language={language}
                 showMeaning={!isBlank || opened || !spokenWord(word.word)}

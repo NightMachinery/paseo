@@ -27,6 +27,9 @@ import { useGrammarQuestion, useIsAsked, useToggleWordQuestion } from "./word-qu
 
 export const PLAYING_LINE = { ...speechDataSet.line, ...speechDataSet.playing } as const;
 export const PARAGRAPH = { paseoMarkdownTag: "p" } as const;
+const BUTTON = { accessibilityRole: "button" } as const;
+/** Its buttons are inside it, for a screen reader too. */
+const GROUP = { role: "group", accessible: false, focusable: false } as const;
 const COVERED = { ...speechDataSet.control, ...markdownCopyDataSet.ignore } as const;
 
 /** As wide as the text word by word, so that it breaks into the same lines, but not readable. */
@@ -180,14 +183,23 @@ export function RevealButton({
   );
 }
 
-const DOTS = "···";
+export const DOTS = "···";
+
+function WholeWord({ word }: { word: GlossWord | null }) {
+  return (
+    <>
+      <Text style={styles.wordText}>{word ? word.word || " " : DOTS}</Text>
+      <Text style={styles.wordIpa}>{(word && unbrokenIpa(word.ipa)) || " "}</Text>
+    </>
+  );
+}
 
 export function WordCell({
   wordId,
   word,
   covered,
   coveredMeaning = "",
-  prefix,
+  children,
   sentence,
   language,
   showMeaning,
@@ -200,7 +212,8 @@ export function WordCell({
   covered: string | null;
   /** The meaning of a covered word, when that is not covered too. */
   coveredMeaning?: string;
-  prefix: string;
+  /** The text and pronunciation of a word cut into parts (word-segments.tsx). */
+  children?: ReactNode;
   sentence: string;
   language: string;
   showMeaning: boolean;
@@ -208,6 +221,9 @@ export function WordCell({
   onPress: (index: number, event: GestureResponderEvent, shift: boolean) => void;
   allow: ReturnType<typeof cardPressGuard>;
 }) {
+  const segmented = Boolean(children);
+  // Then its segments are the buttons.
+  const isGroup = Boolean(covered && segmented);
   const spoken = spokenWord(word.word);
   const readText = useCallback(() => spoken, [spoken]);
   const speed = useSpokenSpeed(readText, language, wordId);
@@ -223,23 +239,24 @@ export function WordCell({
   const { consume, ...hold } = useWordHold(mark);
   const press = useCallback(
     (event: GestureResponderEvent) => {
-      if (consume()) return;
+      if (isGroup || consume()) return;
       const { shiftKey, metaKey, ctrlKey } = event.nativeEvent as Partial<
         Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">
       >;
       if (metaKey || ctrlKey) mark(event);
       else onPress(index, event, Boolean(shiftKey || speed === "natural"));
     },
-    [consume, mark, onPress, index, speed],
+    [isGroup, consume, mark, onPress, index, speed],
   );
   const style = useCallback(
     (state: PressableStateCallbackType & { hovered?: boolean }) => [
       styles.word,
-      state.hovered ? styles.highlighted : null,
+      segmented && styles.segmented,
+      state.hovered && !isGroup ? styles.highlighted : null,
       marked && styles.wordMarked,
       speed && styles.wordPlaying,
     ],
-    [marked, speed],
+    [isGroup, marked, segmented, speed],
   );
   const reveals = Boolean(covered || (!showMeaning && word.meaning));
   const meaning = (covered && coveredMeaning) || (reveals ? DOTS : word.meaning);
@@ -255,7 +272,7 @@ export function WordCell({
   );
   const label = (
     covered
-      ? [covered, prefix, coveredMeaning]
+      ? [covered, coveredMeaning]
       : [word.word, showMeaning ? word.meaning : "", marked ? SPEECH_TEXT.marked : ""]
   )
     .filter(Boolean)
@@ -264,19 +281,20 @@ export function WordCell({
     <Markable marked={marked} testID="gloss-word-mark">
       <PressHighlight
         highlightStyle={styles.highlighted}
-        accessibilityRole="button"
+        {...(isGroup ? GROUP : BUTTON)}
         accessibilityLabel={label}
         accessibilityHint={covered ? undefined : hint}
         disabled={!spoken}
         onPress={press}
-        {...hold}
+        {...(isGroup ? null : hold)}
         style={style}
         dataSet={dataSet}
         testID="gloss-word"
       >
-        <Text style={styles.wordText}>{covered ? prefix + DOTS : word.word || " "}</Text>
-        <Text style={styles.wordIpa}>{covered ? " " : unbrokenIpa(word.ipa) || " "}</Text>
-        <Text style={styles.wordMeaning}>{meaning || " "}</Text>
+        {children || <WholeWord word={covered ? null : word} />}
+        <Text style={segmented ? MEANING_UNDER_SEGMENTS : styles.wordMeaning}>
+          {meaning || " "}
+        </Text>
       </PressHighlight>
     </Markable>
   );
@@ -491,6 +509,10 @@ export const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.surface0,
   },
+  // The segments reach the border, so that each is as large a target as it can be.
+  segmented: { paddingHorizontal: 0, paddingVertical: 0, overflow: "hidden" },
+  underSegments: { paddingHorizontal: theme.spacing[2] },
+  underAll: { paddingBottom: theme.spacing[1] },
   // As narrow as a word, and as high as the words beside it.
   grammar: {
     flexGrow: 1,
@@ -539,4 +561,5 @@ export const styles = StyleSheet.create((theme) => ({
 }));
 
 const COVERED_TRANSLATION = [styles.translation, styles.covered];
+export const MEANING_UNDER_SEGMENTS = [styles.wordMeaning, styles.underSegments, styles.underAll];
 const GRAMMAR_OFF = [styles.grammarText, styles.off];

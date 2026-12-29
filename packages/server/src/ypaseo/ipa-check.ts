@@ -28,17 +28,36 @@ const fileSchema = z.object({
   languages: z.array(z.string().trim().toLowerCase().min(1)).min(1),
   command: commandSchema,
 });
-const answerSchema = z.object({ ipa: z.array(z.string()) });
+const answerSchema = z.object({
+  ipa: z.array(z.string()),
+  pieces: z.array(z.array(z.string())).optional(),
+});
+type Answer = z.infer<typeof answerSchema>;
 
 interface Question {
-  words: number;
-  resolve: (ipa: string[]) => void;
+  asked: CheckIpaRequest;
+  resolve: (answer: Answer) => void;
   reject: (error: Error) => void;
 }
 
 interface Program {
-  ask: (question: CheckIpaRequest) => Promise<string[]>;
+  ask: (question: CheckIpaRequest) => Promise<Answer>;
   end: () => void;
+}
+
+function readAnswer(line: string, { words, pieces: cut }: CheckIpaRequest): Answer {
+  const { ipa, pieces } = answerSchema.parse(JSON.parse(line));
+  if (ipa.length !== words.length) {
+    throw new Error(`The program answered ${words.length} words with ${ipa.length}`);
+  }
+  // A program that does not know them leaves them out.
+  if (!cut || !pieces) return { ipa };
+  const fits = ({ length }: string[], index: number) =>
+    length === 0 || length === cut[index]!.length;
+  if (pieces.length !== words.length || !pieces.every(fits)) {
+    throw new Error("The program answered with other parts than it was asked about");
+  }
+  return { ipa, pieces };
 }
 
 /** Keeps the program running while it is asked. `onEnd` hears why it stopped, or null for idleness. */
@@ -91,11 +110,7 @@ function startProgram(
     const question = waiting.shift();
     if (!question) return end(new Error("The program printed more lines than it was asked"));
     try {
-      const { ipa } = answerSchema.parse(JSON.parse(line));
-      if (ipa.length !== question.words) {
-        throw new Error(`The program answered ${question.words} words with ${ipa.length}`);
-      }
-      question.resolve(ipa);
+      question.resolve(readAnswer(line, question.asked));
     } catch (failure) {
       question.reject(new Error(explain(failure)));
     }
@@ -104,10 +119,11 @@ function startProgram(
   watch();
 
   return {
-    ask: ({ language, words, ipa }) =>
+    ask: (asked) =>
       new Promise((resolve, reject) => {
-        waiting.push({ words: words.length, resolve, reject });
-        child.stdin.write(`${JSON.stringify({ language, words, ipa })}\n`);
+        const { language, words, ipa, pieces } = asked;
+        waiting.push({ asked, resolve, reject });
+        child.stdin.write(`${JSON.stringify({ language, words, ipa, pieces })}\n`);
         if (waiting.length === 1) watch();
       }),
     end: () => end(null),
@@ -151,16 +167,20 @@ export function createIpaCheck({
      * The pronunciations as they should be; null when no program knows the language. Without words
      * that is all it says, and no program runs.
      */
-    async check(question: CheckIpaRequest): Promise<string[] | null> {
-      const { language, words, ipa } = question;
+    async check(question: CheckIpaRequest): Promise<Answer | null> {
+      const { language, words, ipa, pieces = [] } = question;
       if (words.length !== ipa.length) throw new Error("There must be one pronunciation per word");
-      if (JSON.stringify([words, ipa]).length > MAX_LENGTH) throw new Error("The text is too long");
+      if (question.pieces && pieces.length !== words.length) {
+        throw new Error("There must be one list of parts per word");
+      }
+      if (JSON.stringify([words, ipa, pieces]).length > MAX_LENGTH)
+        throw new Error("The text is too long");
       const tag = language.toLowerCase();
       const registration = (await folder.list()).find(({ file }) =>
         file.languages.some((known) => tag === known || tag.startsWith(`${known}-`)),
       );
       if (!registration) return null;
-      if (words.length === 0) return [];
+      if (words.length === 0) return { ipa: [] };
       try {
         return await programFor(registration.file.command).ask(question);
       } catch (failure) {
@@ -180,6 +200,7 @@ export async function checkIpaMessage(
     language,
     words,
     ipa,
+    pieces,
   }: Extract<SessionInboundMessage, { type: "speech.check_ipa.request" }>,
   logger: { warn: (details: object, message: string) => void },
 ): Promise<SessionOutboundMessage> {
@@ -187,8 +208,9 @@ export async function checkIpaMessage(
     directory: join(resolvePaseoHome(), "ipa-checks"),
     warn: (path, problem) => logger.warn({ path, problem }, "Pronunciation check has a problem"),
   });
+  const answer = await ipaCheck.check({ language, words, ipa, pieces });
   return {
     type: "speech.check_ipa.response",
-    payload: { requestId, ipa: await ipaCheck.check({ language, words, ipa }) },
+    payload: { requestId, ...(answer ?? { ipa: null }) },
   };
 }

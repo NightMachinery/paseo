@@ -188,8 +188,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Text that can be heard.** [Play buttons and word cards](docs/ypaseo-speech.md): a
   `[text](say:de)` link gets a speaker, and a `gloss-de` code block becomes a card with a
   sentence, its pronunciation, its translation, the speaker and one box per word. The
-  translation and each meaning wait for a press of their own unless the card says `open`. A listening card uncovers one piece per press using
-  the optional `+` line. On an exercise (`write`, `order`, `blank`) the reader writes the sentence,
+  translation and each meaning wait for a press of their own unless the card says `open`. A listening card shows a word that the
+  optional `+` line cuts as a box of segments (`speech/word-segments.tsx`), each opened by its own
+  press. On an exercise (`write`, `order`, `blank`) the reader writes the sentence,
   and the answers go out with the next message (`speech/exercise*.ts`). On a phone,
   `exercise-room-view.tsx` wraps the chat list (`agent-stream/strategy-native.tsx`) and keeps the
   exercise in view above the keyboard, with `keyboard/shift/internal/target-lift.ts`. A `speak` card
@@ -288,6 +289,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `execCommand` in `packages/server/src/utils/spawn.ts`, one line in `bootstrap.ts`, and the
   exemption in `.oxlintrc.json`. Commands run through a shell, in terminals and by agents are not
   covered. Upstream has the same fault; not reported yet. Drop when upstream handles it.
+- **Codex pictures in the workspace.** A provider's `options` may hold
+  `tools: { image_generation: { storage: "workspace" } }`, so that a chat whose sandbox cannot read
+  `~/.codex/generated_images` finds the pictures it made. Codex takes it in a thread's config but
+  refuses it as `-c`. One entry in `agent/providers/codex/options.ts`. Drop when upstream's schema
+  has it.
 - **Provider modes.** [The setting and the Codex mode "As configured"](docs/ypaseo-provider-modes.md):
   `agents.providers.<id>.modes` names the only modes a host offers and runs, and `config` is a Codex
   mode that names no approval policy or sandbox. Codex threads keep what an earlier turn named, so

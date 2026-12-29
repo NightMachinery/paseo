@@ -53,6 +53,15 @@ describe("listening pieces", () => {
   });
 });
 
+it("gives each piece the pronunciation the program cut for it", () => {
+  const gloss = parseGloss("Die | Haustür\n- | ˈhaʊ̯styːɐ̯\n+ Haus·tür", "de", "hidden");
+  const parts = (pieces?: string[][]) =>
+    withIpa(gloss, ["diː", "ˈhaʊ̯sˌtyːɐ̯"], pieces).words.map(({ pieceIpa }) => pieceIpa);
+  expect(parts([[], ["ˈhaʊ̯s", "ˌtyːɐ̯"]])).toEqual([undefined, ["ˈhaʊ̯s", "ˌtyːɐ̯"]]);
+  for (const unknown of [undefined, [[], []], [[], ["ˈhaʊ̯sˌtyːɐ̯"]]])
+    expect(parts(unknown)).toEqual([undefined, undefined]);
+});
+
 describe("unbrokenIpa", () => {
   it("holds a word together at its stress marks, and still lets a line end between words", () => {
     const shown = unbrokenIpa("ˈhɔʏtə tsuˈzamən ˈʊntɐˌveːks");

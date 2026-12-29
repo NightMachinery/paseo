@@ -20,11 +20,12 @@ import {
 } from "./card-parts";
 import { useCheckedIpa } from "./checked-ipa";
 import { cardPressGuard } from "./card-press";
-import { mainAction, nextWord, uncover } from "./card-state";
+import { mainAction, nextPiece, nextWord, uncover } from "./card-state";
 import { isExercise } from "./exercise";
 import { ExerciseCard } from "./exercise-card";
 import { useOpenedCard } from "./opened-cards";
 import { spokenText, spokenWord } from "./say-link";
+import { WordSegments } from "./word-segments";
 import {
   SPEECH_TEXT,
   speechDataSet,
@@ -45,11 +46,16 @@ function useCardControls(gloss: Gloss, language: string, mode: GlossMode) {
   const speak = useSpeak(language);
   const action = mainAction(card, gloss, mode);
   const press = useCallback(
-    (control: number | "main" | "text", event: GestureResponderEvent, shift = false) => {
+    (
+      control: number | "main" | "text",
+      event: GestureResponderEvent,
+      shift = false,
+      piece?: number,
+    ) => {
       const main = action === "next" ? nextWord(card, gloss) : action;
       const step = control === "main" ? main : control;
       if (step === null) return;
-      const updated = mode === "open" ? card : uncover(card, gloss, step);
+      const updated = mode === "open" ? card : uncover(card, gloss, step, piece);
       if (!allow(control, event.nativeEvent, mainAction(updated, gloss, mode) !== action)) return;
       if (updated !== card) setCard(updated);
       if (typeof step === "number") {
@@ -74,6 +80,8 @@ function useCardControls(gloss: Gloss, language: string, mode: GlossMode) {
   const onText = useCallback((event: GestureResponderEvent) => press("text", event), [press]);
   return { card, allow, action, press, onMain, onText, onTranslation, wordId };
 }
+
+const NONE: readonly number[] = [];
 
 /** Selecting text with the mouse ends in a click too. */
 const isSelecting = () => !isNative && window.getSelection()?.isCollapsed === false;
@@ -132,15 +140,14 @@ function WordCard({ code, language, mode }: { code: string } & GlossFence) {
     >
       {gloss.words.map((word, index) => {
         const seen = card.words[index];
-        const count = seen?.pieces ?? 0;
-        const covered = !showText && count < word.pieces.length;
+        const covered = nextPiece(card, gloss, index) !== -1;
+        const label = SPEECH_TEXT.covered(index, gloss.words.length);
         return (
           <WordCell
             // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
             key={index}
             word={word}
-            covered={covered ? SPEECH_TEXT.covered(index, gloss.words.length) : null}
-            prefix={covered ? word.pieces.slice(0, count).join("") : ""}
+            covered={covered ? label : null}
             sentence={gloss.sentence}
             language={language}
             showMeaning={mode === "open" || Boolean(seen?.meaning) || !spokenWord(word.word)}
@@ -148,7 +155,19 @@ function WordCard({ code, language, mode }: { code: string } & GlossFence) {
             index={index}
             onPress={press}
             allow={allow}
-          />
+          >
+            {word.pieces.length > 1 ? (
+              <WordSegments
+                word={word}
+                covered={covered ? label : null}
+                opened={seen?.pieces ?? NONE}
+                language={language}
+                wordId={wordId(index)}
+                index={index}
+                onPress={press}
+              />
+            ) : null}
+          </WordCell>
         );
       })}
       <GrammarToggle
