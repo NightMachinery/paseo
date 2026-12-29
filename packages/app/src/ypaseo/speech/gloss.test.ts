@@ -5,16 +5,49 @@ import { parseGloss, parseGlossFence, unbrokenIpa, withIpa, withoutIpaJoiners } 
 
 describe("parseGlossFence", () => {
   it.each([
-    ["gloss-de", { language: "de", hides: "nothing" }],
-    ["gloss-de-DE", { language: "de-DE", hides: "nothing" }],
-    ["gloss-de-hidden", { language: "de", hides: "text" }],
-    ["gloss-pt-BR-quiz", { language: "pt-BR", hides: "meaning" }],
+    ["gloss-de", { language: "de", mode: "plain" }],
+    ["gloss-de-DE", { language: "de-DE", mode: "plain" }],
+    ["gloss-de-hidden", { language: "de", mode: "hidden" }],
+    ["gloss-pt-BR-quiz", { language: "pt-BR", mode: "quiz" }],
+    ["gloss-de-open", { language: "de", mode: "open" }],
     ["gloss", null],
     ["gloss-", null],
     ["glossary", null],
     ["", null],
   ])("reads %s", (fence, expected) => {
     expect(parseGlossFence(fence)).toEqual(expected);
+  });
+});
+
+describe("listening pieces", () => {
+  const pieces = (source: string) =>
+    parseGloss(source, "de", "hidden").words.map((word) => word.pieces);
+  it("uses only the cuts, in any order, at every occurrence", () => {
+    expect(
+      pieces("„Zugfahrt!“ | heute | ZUGFAHRT | Gleis2\n+ gleis‧2 | - | Zug+fahrt | frem·d"),
+    ).toEqual([["„Zug", "fahrt!“"], ["heute"], ["ZUG", "FAHRT"], ["Gleis", "2"]]);
+    expect(pieces("+ die | zuG·fahrt | ist | kurz\nDie | Zugfahrt | ist | kurz.")).toEqual([
+      ["Die"],
+      ["Zug", "fahrt"],
+      ["ist"],
+      ["kurz."],
+    ]);
+  });
+  it("counts NFC letters and keeps spaces, hyphens and punctuation with the text", () => {
+    expect(pieces("Gru\u0308ntee, | im Zug, heute | U-Bahn | !\n+ grün·tee | heu·te")).toEqual([
+      ["Grün", "tee,"],
+      ["im", " Zug,", " heu", "te"],
+      ["U-", "Bahn"],
+      [],
+    ]);
+    expect(pieces("Grüntee\n+ Gru\u0308n·tee")).toEqual([["Grün", "tee"]]);
+  });
+  it("ignores empty cuts and mismatches, and keeps a signed number", () => {
+    expect(pieces("+3 | Zugfahrt\n+ zug··fahrt | zug·fahrten | ·zugfahrt | zugfahrt·")).toEqual([
+      ["+3"],
+      ["Zugfahrt"],
+    ]);
+    expect(parseGloss("Zugfahrt\n+ Zug·fahrt", "de")).toEqual(parseGloss("Zugfahrt", "de"));
   });
 });
 
@@ -38,24 +71,24 @@ describe("parseGloss", () => {
       ipa: "ˈɡuːtn̩ ˈmɔʁɡn̩",
       translation: "Good morning!",
       words: [
-        { word: "Guten", ipa: "ˈɡuːtn̩", meaning: "good" },
-        { word: "Morgen!", ipa: "ˈmɔʁɡn̩", meaning: "morning" },
+        { pieces: [], word: "Guten", ipa: "ˈɡuːtn̩", meaning: "good" },
+        { pieces: [], word: "Morgen!", ipa: "ˈmɔʁɡn̩", meaning: "morning" },
       ],
     });
   });
 
   it("keeps every cell when the rows have different lengths", () => {
     expect(parseGloss("Hola | amigo\nˈola\nhello | friend | extra", "es").words).toEqual([
-      { word: "Hola", ipa: "ˈola", meaning: "hello" },
-      { word: "amigo", ipa: "", meaning: "friend" },
-      { word: "", ipa: "", meaning: "extra" },
+      { pieces: [], word: "Hola", ipa: "ˈola", meaning: "hello" },
+      { pieces: [], word: "amigo", ipa: "", meaning: "friend" },
+      { pieces: [], word: "", ipa: "", meaning: "extra" },
     ]);
   });
 
   it("reads a dash as nothing, for a cell and for a row", () => {
     const gloss = parseGloss("| Hola | , | Ana |\n-\nhello | - | Ana", "es");
     expect(gloss.ipa).toBe("");
-    expect(gloss.words[1]).toEqual({ word: ",", ipa: "", meaning: "" });
+    expect(gloss.words[1]).toEqual({ pieces: [], word: ",", ipa: "", meaning: "" });
   });
 
   it("joins words without spaces where the language has none", () => {

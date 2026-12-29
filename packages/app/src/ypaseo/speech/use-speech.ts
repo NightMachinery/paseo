@@ -5,8 +5,8 @@ import { MarkdownStreamingContext } from "@/components/markdown/streaming-contex
 import type { ToastApi } from "@/components/toast-host";
 import { useToast } from "@/contexts/toast-api-context";
 import { speechEngine } from "./engine";
-import { speechPlayer } from "./player";
-import type { SpeechRequest, SpeechSpeed } from "./types";
+import { speechPlayer, type Playback } from "./player";
+import type { SpeechSpeed } from "./types";
 
 export const SPEECH_TEXT = {
   slow: "Play slowly",
@@ -17,10 +17,13 @@ export const SPEECH_TEXT = {
   marked: "marked to ask about",
   markHint: "Hold to ask about it in your next message",
   unmarkHint: "Hold to take the mark back",
-  showText: "Listen first, then show the text",
-  hideText: "Hide text",
-  showMeaning: "Guess first, then show the meaning",
-  hideMeaning: "Hide meaning",
+  next: "Next part",
+  showText: "Show the text",
+  translate: "Show the translation",
+  quiz: "Guess first, then show the translation",
+  hide: "Hide again",
+  covered: (index: number, count: number) => `Covered word ${index + 1} of ${count}`,
+  uncoverFirst: "Uncover the word first",
   noVoice: (language: string) => `No voice for “${language}” on this device or a connected Mac`,
   noVoiceAtAll: "No voice for that language on this device or a connected Mac",
   failed: "Could not play this text",
@@ -35,12 +38,13 @@ export const speechDataSet = {
 
 /** Toggles: the same text at the same speed stops it. Says why when nothing is heard. */
 export async function speakWithToast(
-  request: SpeechRequest,
+  request: Playback,
   toast: Pick<ToastApi, "error">,
+  restart = false,
 ): Promise<void> {
   if (!request.text) return;
   try {
-    const outcome = await speechPlayer.toggle(request);
+    const outcome = await (restart ? speechPlayer.speak(request) : speechPlayer.toggle(request));
     if (outcome === "no-voice") toast.error(SPEECH_TEXT.noVoice(request.language));
   } catch {
     toast.error(SPEECH_TEXT.failed);
@@ -51,15 +55,19 @@ export function useSpeak(language: string) {
   const toast = useToast();
   const { serverId } = useAssistantFileLinkEnvironment();
   return useCallback(
-    (text: string, speed: SpeechSpeed) =>
-      void speakWithToast({ text, language, speed, serverId }, toast),
+    (text: string, speed: SpeechSpeed, restart = false, wordId?: string) =>
+      void speakWithToast({ text, language, speed, serverId, wordId }, toast, restart),
     [language, serverId, toast],
   );
 }
 
 /** `readText` may read the page, so the text needs no state of its own. */
-export function useSpokenSpeed(readText: () => string, language: string): SpeechSpeed | null {
-  const read = () => speechPlayer.speedOf(readText(), language);
+export function useSpokenSpeed(
+  readText: () => string,
+  language: string,
+  wordId?: string,
+): SpeechSpeed | null {
+  const read = () => speechPlayer.speedOf(readText(), language, wordId);
   return useSyncExternalStore(speechPlayer.subscribe, read, () => null);
 }
 

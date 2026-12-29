@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. Renders a gloss block (gloss.ts): the sentence with its play buttons,
 // its IPA, its translation, then the words, which wrap onto new rows. Pressing a word speaks it, and
 // holding it marks it to be asked about (word-question.ts).
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import {
   Text,
   View,
@@ -22,12 +22,15 @@ import {
   parseGloss,
   parseGlossFence,
   unbrokenIpa,
+  type Gloss,
+  type GlossMode,
   type GlossFence,
-  type GlossHides,
   type GlossWord,
 } from "./gloss";
 import { useCheckedIpa } from "./checked-ipa";
-import { useOpenedPart } from "./opened-cards";
+import { cardPressGuard } from "./card-press";
+import { mainAction, nextWord, uncover } from "./card-state";
+import { useOpenedCard } from "./opened-cards";
 import { spokenText, spokenWord } from "./say-link";
 import type { SpeechSpeed } from "./types";
 import {
@@ -37,46 +40,122 @@ import {
   useSpeak,
   useSpokenSpeed,
 } from "./use-speech";
+import { useWordHold } from "./word-hold";
 import { useIsAsked, useToggleWordQuestion } from "./word-question";
 
 const PLAYING_LINE = { ...speechDataSet.line, ...speechDataSet.playing } as const;
 const PARAGRAPH = { paseoMarkdownTag: "p" } as const;
 
+function useCardControls(gloss: Gloss, language: string, mode: GlossMode) {
+  const { card, setCard, key } = useOpenedCard(mode, gloss.sentence);
+  const { allow, wordId } = useMemo(
+    () => ({
+      allow: cardPressGuard(),
+      wordId: (index: number) => `${key}:${index}`,
+    }),
+    [key],
+  );
+  const speak = useSpeak(language);
+  const action = mainAction(card, gloss, mode);
+  const press = useCallback(
+    (control: number | "main" | "text", event: GestureResponderEvent, shift = false) => {
+      const main = action === "next" ? nextWord(card, gloss) : action;
+      const step = control === "main" ? main : control;
+      if (step === null) return;
+      const updated = mode === "open" ? card : uncover(card, gloss, step);
+      if (!allow(control, event.nativeEvent, mainAction(updated, gloss, mode) !== action)) return;
+      if (updated !== card) setCard(updated);
+      if (typeof step === "number") {
+        speak(
+          spokenWord(gloss.words[step]!.word),
+          shift ? "natural" : "slow",
+          updated !== card,
+          wordId(step),
+        );
+      }
+    },
+    [action, card, gloss, mode, allow, setCard, speak, wordId],
+  );
+  const onMain = useCallback((event: GestureResponderEvent) => press("main", event), [press]);
+  const onText = useCallback((event: GestureResponderEvent) => press("text", event), [press]);
+  return { card, allow, action, press, onMain, onText, wordId };
+}
+
 export const GlossCard = memo(function GlossCard({
   code,
   language,
-  hides,
+  mode,
 }: { code: string } & GlossFence) {
-  const written = useMemo(() => parseGloss(code, language), [code, language]);
+  const written = useMemo(() => parseGloss(code, language, mode), [code, language, mode]);
   const { gloss, isIpaComing } = useCheckedIpa(written, language);
   const spoken = spokenText(gloss.sentence);
-  const [open, setOpen] = useOpenedPart({ hides, sentence: spoken });
-  const toggleOpen = useCallback(() => setOpen(!open), [open, setOpen]);
+  const { card, allow, action, press, onMain, onText, wordId } = useCardControls(
+    gloss,
+    language,
+    mode,
+  );
   usePreparedSpeech(useCallback(() => [{ text: spoken, language }], [spoken, language]));
   const readText = useCallback(() => spoken, [spoken]);
   const playing = useSpokenSpeed(readText, language) !== null;
-  const showText = open || hides !== "text";
-  const showMeaning = open || hides === "nothing";
-  const reveal =
-    hides === "nothing" ? null : <RevealButton hides={hides} open={open} onPress={toggleOpen} />;
+  const listening = mode === "hidden";
+
+  const showText = action !== "next";
+  const translation = visibleTranslation(gloss, mode, card.translation);
+  const reveal = action ? (
+    <RevealButton
+      label={action === "translate" && mode === "quiz" ? SPEECH_TEXT.quiz : SPEECH_TEXT[action]}
+      onPress={onMain}
+    />
+  ) : null;
   const { speaker } = gloss;
   const cardStyle = useMemo(() => [styles.card, speaker && speakerStyles(speaker).card], [speaker]);
   const nameStyle = useMemo(
     () => (speaker ? [styles.speaker, speakerStyles(speaker).name] : null),
     [speaker],
   );
+  const inlineSentence = useMemo(() => [styles.sentence, styles.inline], []);
+  const sentence = showText ? (
+    <Text
+      selectable
+      style={listening ? styles.sentence : inlineSentence}
+      dataSet={speaker ? undefined : PARAGRAPH}
+    >
+      {gloss.sentence}
+    </Text>
+  ) : null;
   const header = (
     <View style={styles.header}>
       <View style={styles.controls} dataSet={markdownCopyDataSet.ignore}>
-        <PlayButton text={spoken} language={language} speed="slow" />
-        <PlayButton text={spoken} language={language} speed="natural" />
+        <PlayButton text={spoken} language={language} speed="slow" allow={allow} />
+        <PlayButton text={spoken} language={language} speed="natural" allow={allow} />
       </View>
-      {showText ? (
-        <Text selectable style={styles.sentence} dataSet={speaker ? undefined : PARAGRAPH}>
-          {gloss.sentence}
-        </Text>
-      ) : null}
-      {showText ? null : reveal}
+      {listening ? reveal : sentence}
+      {!showText ? <RevealButton small label={SPEECH_TEXT.showText} onPress={onText} /> : null}
+    </View>
+  );
+  const words = (
+    <View style={styles.words} dataSet={markdownCopyDataSet.ignore}>
+      {gloss.words.map((word, index) => {
+        const seen = card.words[index];
+        const count = seen?.pieces ?? 0;
+        const covered = !showText && count < word.pieces.length;
+        return (
+          <WordCell
+            // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
+            key={index}
+            word={word}
+            covered={covered ? SPEECH_TEXT.covered(index, gloss.words.length) : null}
+            prefix={covered ? word.pieces.slice(0, count).join("") : ""}
+            sentence={gloss.sentence}
+            language={language}
+            showMeaning={mode === "open" || Boolean(seen?.meaning) || !spokenWord(word.word)}
+            wordId={wordId(index)}
+            index={index}
+            onPress={press}
+            allow={allow}
+          />
+        );
+      })}
     </View>
   );
   return (
@@ -85,49 +164,45 @@ export const GlossCard = memo(function GlossCard({
       testID="gloss-card"
       dataSet={playing ? PLAYING_LINE : speechDataSet.line}
     >
-      {speaker ? (
-        // One paragraph, so that a copy reads "Anna: Guten Morgen!".
-        <View style={styles.spokenBy} dataSet={showText ? PARAGRAPH : markdownCopyDataSet.ignore}>
-          <Text selectable style={nameStyle} testID="gloss-speaker">
+      <View style={styles.spokenBy} dataSet={showText && speaker ? PARAGRAPH : undefined}>
+        {speaker ? (
+          <Text
+            selectable
+            style={nameStyle}
+            testID="gloss-speaker"
+            dataSet={showText ? undefined : markdownCopyDataSet.ignore}
+          >
             {`${speaker}: `}
           </Text>
-          {header}
-        </View>
-      ) : (
-        header
-      )}
+        ) : null}
+        {header}
+        {listening ? words : null}
+        {listening ? sentence : null}
+      </View>
       {showText ? <SentenceIpa ipa={gloss.ipa} isComing={isIpaComing} /> : null}
-      {showText && (gloss.translation || reveal) ? (
-        // The reveal button stands where the translation will be.
-        <View style={styles.translationRow}>
-          {showMeaning && gloss.translation ? (
-            <Text selectable style={styles.translation} dataSet={PARAGRAPH}>
-              {gloss.translation}
-            </Text>
-          ) : null}
-          {reveal}
-        </View>
-      ) : null}
-      {showText ? (
-        // The words repeat the sentence, so a copied card carries the lines above and not them.
-        <View style={styles.words} dataSet={markdownCopyDataSet.ignore}>
-          {gloss.words.map((word, index) => (
-            <WordCell
-              // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
-              key={index}
-              word={word}
-              index={index}
-              sentence={gloss.sentence}
-              hides={hides}
-              language={language}
-              showMeaning={showMeaning}
-            />
-          ))}
-        </View>
-      ) : null}
+      <TranslationRow text={translation} reveal={listening ? null : reveal} />
+      {!listening ? words : null}
     </View>
   );
 });
+
+function visibleTranslation(gloss: Gloss, mode: GlossMode, opened: boolean) {
+  return opened || mode === "plain" || mode === "open" ? gloss.translation : "";
+}
+
+function TranslationRow({ text, reveal }: { text: string; reveal: ReactNode }) {
+  if (!text && !reveal) return null;
+  return (
+    <View style={styles.translationRow}>
+      {text ? (
+        <Text selectable style={styles.translation} dataSet={PARAGRAPH}>
+          {text}
+        </Text>
+      ) : null}
+      {reveal}
+    </View>
+  );
+}
 
 function SentenceIpa({ ipa, isComing }: { ipa: string; isComing: boolean }) {
   if (ipa) {
@@ -155,7 +230,9 @@ function PlayButton({
   text,
   language,
   speed,
+  allow,
 }: {
+  allow: ReturnType<typeof cardPressGuard>;
   text: string;
   language: string;
   speed: SpeechSpeed;
@@ -163,7 +240,12 @@ function PlayButton({
   const readText = useCallback(() => text, [text]);
   const playing = useSpokenSpeed(readText, language) === speed;
   const speak = useSpeak(language);
-  const press = useCallback(() => speak(text, speed), [speak, text, speed]);
+  const press = useCallback(
+    (event: GestureResponderEvent) => {
+      if (allow(speed, event.nativeEvent)) speak(text, speed);
+    },
+    [allow, speak, text, speed],
+  );
   const idle =
     speed === "slow" ? (
       <ThemedSpeaker size={18} />
@@ -188,18 +270,14 @@ function PlayButton({
 }
 
 function RevealButton({
-  hides,
-  open,
+  label,
+  small = false,
   onPress,
 }: {
-  hides: GlossHides;
-  open: boolean;
-  onPress: () => void;
+  label: string;
+  small?: boolean;
+  onPress: (event: GestureResponderEvent) => void;
 }) {
-  const [show, hide] =
-    hides === "text"
-      ? [SPEECH_TEXT.showText, SPEECH_TEXT.hideText]
-      : [SPEECH_TEXT.showMeaning, SPEECH_TEXT.hideMeaning];
   return (
     <PressHighlight
       highlightStyle={styles.highlighted}
@@ -208,56 +286,61 @@ function RevealButton({
       hitSlop={4}
       onPress={onPress}
       style={revealStyle}
-      testID="gloss-reveal"
+      testID={small ? "gloss-show-text" : "gloss-reveal"}
     >
-      <Text style={styles.reveal}>{open ? hide : show}</Text>
+      <Text style={small ? styles.secondary : styles.reveal}>{label}</Text>
     </PressHighlight>
   );
 }
 
-const HIDDEN_MEANING = "···";
-const PLAYING_WORD = { ...speechDataSet.control, ...speechDataSet.playing } as const;
+const DOTS = "···";
 
 function WordCell({
+  wordId,
   word,
-  index,
+  covered,
+  prefix,
   sentence,
-  hides,
   language,
   showMeaning,
+  onPress,
+  index,
+  allow,
 }: {
+  wordId: string;
   word: GlossWord;
-  index: number;
+  covered: string | null;
+  prefix: string;
   sentence: string;
-  hides: GlossHides;
   language: string;
   showMeaning: boolean;
+  index: number;
+  onPress: (index: number, event: GestureResponderEvent, shift: boolean) => void;
+  allow: ReturnType<typeof cardPressGuard>;
 }) {
   const spoken = spokenWord(word.word);
   const readText = useCallback(() => spoken, [spoken]);
-  const speed = useSpokenSpeed(readText, language);
-  const speak = useSpeak(language);
-  const marked = useIsAsked(readText, sentence);
+  const speed = useSpokenSpeed(readText, language, wordId);
+  const asked = useIsAsked(readText, sentence);
+  const marked = !covered && asked;
   const toggleMark = useToggleWordQuestion();
-  const mark = useCallback(() => toggleMark(spoken, sentence), [toggleMark, spoken, sentence]);
-  // In a quiz, pressing a word gives away that word alone.
-  const [asked, setAsked] = useOpenedPart({ hides, sentence: spokenText(sentence), word: index });
-  const meaningShown = showMeaning || asked;
-  const givesAway = !meaningShown && word.meaning !== "";
+  const mark = useCallback(
+    (event: { nativeEvent: { pageX: number; pageY: number } }) => {
+      if (!covered && allow(index, event.nativeEvent)) toggleMark(spoken, sentence);
+    },
+    [covered, allow, index, toggleMark, spoken, sentence],
+  );
+  const { consume, ...hold } = useWordHold(mark);
   const press = useCallback(
     (event: GestureResponderEvent) => {
+      if (consume()) return;
       const { shiftKey, metaKey, ctrlKey } = event.nativeEvent as Partial<
         Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">
       >;
-      // React Native Web drops a click with Alt held.
-      if (metaKey || ctrlKey) {
-        mark();
-        return;
-      }
-      if (givesAway) setAsked(true);
-      speak(spoken, speed ?? (shiftKey ? "natural" : "slow"));
+      if (metaKey || ctrlKey) mark(event);
+      else onPress(index, event, Boolean(shiftKey || speed === "natural"));
     },
-    [givesAway, mark, setAsked, speak, spoken, speed],
+    [consume, mark, onPress, index, speed],
   );
   const style = useCallback(
     (state: PressableStateCallbackType & { hovered?: boolean }) => [
@@ -268,8 +351,23 @@ function WordCell({
     ],
     [marked, speed],
   );
-  const meaning = word.meaning && !meaningShown ? HIDDEN_MEANING : word.meaning;
-  const label = [word.word, meaningShown ? word.meaning : "", marked ? SPEECH_TEXT.marked : ""]
+  const reveals = Boolean(covered || (!showMeaning && word.meaning));
+  const meaning = reveals ? DOTS : word.meaning;
+  const hint = marked ? SPEECH_TEXT.unmarkHint : SPEECH_TEXT.markHint;
+  const dataSet = useMemo(
+    () => ({
+      ...speechDataSet.control,
+      ...(speed ? speechDataSet.playing : {}),
+      ...(reveals ? { ypaseoReveal: "true" } : {}),
+      ...(covered ? { ypaseoCovered: "true" } : {}),
+    }),
+    [speed, reveals, covered],
+  );
+  const label = (
+    covered
+      ? [covered, prefix]
+      : [word.word, showMeaning ? word.meaning : "", marked ? SPEECH_TEXT.marked : ""]
+  )
     .filter(Boolean)
     .join(", ");
   return (
@@ -277,16 +375,16 @@ function WordCell({
       highlightStyle={styles.highlighted}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityHint={marked ? SPEECH_TEXT.unmarkHint : SPEECH_TEXT.markHint}
+      accessibilityHint={covered ? undefined : hint}
       disabled={!spoken}
       onPress={press}
-      onLongPress={mark}
+      {...hold}
       style={style}
-      dataSet={speed ? PLAYING_WORD : speechDataSet.control}
+      dataSet={dataSet}
       testID="gloss-word"
     >
-      <Text style={styles.wordText}>{word.word || " "}</Text>
-      <Text style={styles.wordIpa}>{unbrokenIpa(word.ipa) || " "}</Text>
+      <Text style={styles.wordText}>{covered ? prefix + DOTS : word.word || " "}</Text>
+      <Text style={styles.wordIpa}>{covered ? " " : unbrokenIpa(word.ipa) || " "}</Text>
       <Text style={styles.wordMeaning}>{meaning || " "}</Text>
       {marked ? (
         <View style={styles.mark} testID="gloss-word-mark">
@@ -366,9 +464,14 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.surface2,
   },
-  reveal: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
+  secondary: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
+  reveal: {
+    color: theme.colors.foreground,
+    fontSize: theme.fontSize.base,
+    fontWeight: theme.fontWeight.medium,
+  },
+  inline: { flex: 1 },
   sentence: {
-    flex: 1,
     color: theme.colors.foreground,
     fontFamily: theme.fontFamily.ui,
     fontSize: Math.round(theme.fontSize.content * 1.15),
@@ -390,6 +493,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   words: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing[2] },
   word: {
+    minWidth: 44,
     maxWidth: "100%",
     paddingHorizontal: theme.spacing[2],
     paddingVertical: theme.spacing[1],

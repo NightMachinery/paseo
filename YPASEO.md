@@ -183,7 +183,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 
 - **Text that can be heard.** [Play buttons and word cards](docs/ypaseo-speech.md): a
   `[text](say:de)` link gets a speaker, and a `gloss-de` code block becomes a card with a
-  sentence, its pronunciation, its translation and one pressable box per word, and who says it. The Mac desktop app
+  sentence, its pronunciation, its translation, the speaker and one box per word. Meanings wait
+  for a press unless the card says `open`. A listening card uncovers one piece per press using
+  the optional `+` line. The Mac desktop app
   speaks with macOS's own voices through a helper process; every other client plays sound that a
   Mac host makes with `say` (`speech.synthesize_text`, feature `hostSpeech`).
   Code: `packages/app/src/ypaseo/speech/`, `packages/desktop/src/ypaseo-speech.ts`,
@@ -201,7 +203,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   attachment kind of the draft (`attachments/types.ts`, `stores/draft-store/state.ts`,
   `composer/attachments/submit.ts`, `composer/actions.ts`), turned into text on its way out by
   `speech/submit.ts`, called in `composer/index.tsx`, which also draws its pill. The same step adds
-  which `hidden` and `quiz` cards were opened (`speech/opened-cards.ts`).
+  which text and meanings the reader opened on `hidden` and `quiz` cards
+  (`speech/card-state.ts`, `speech/opened-cards.ts`). Host chat find skips covered text
+  (`packages/server/src/ypaseo/searchable-gloss.ts`, called by
+  `packages/server/src/server/agent/chat-search/index.ts`).
   `assistant-file-links/provider.tsx` carries the `agentId` and the `replyId`, both set in
   `agent-stream/view.tsx`. A program registered in `$PASEO_HOME/ipa-checks` corrects the
   pronunciations and fills in missing ones (`packages/server/src/ypaseo/ipa-check.ts`,

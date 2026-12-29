@@ -2,12 +2,10 @@
 // button marks the text to be asked about (word-question.ts).
 import {
   useCallback,
-  useEffect,
   useRef,
   useState,
   type ComponentProps,
   type MouseEvent,
-  type PointerEvent,
   type ReactNode,
 } from "react";
 import { CircleHelp, Square, Volume2 } from "lucide-react-native";
@@ -22,49 +20,7 @@ import {
 } from "./use-speech";
 import { useIsAsked, useToggleWordQuestion } from "./word-question";
 
-const HOLD_MS = 450;
-/** A finger or a hand that moves this far is scrolling or selecting. */
-const HOLD_SLOP = 10;
-
-/** Handlers for a button that also reacts to being held, with a finger or the mouse. */
-function useHold(onHold: () => void) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const from = useRef({ x: 0, y: 0 });
-  const held = useRef(false);
-  const cancel = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  }, []);
-  useEffect(() => cancel, [cancel]);
-  const onPointerDown = useCallback(
-    (event: PointerEvent) => {
-      cancel();
-      held.current = false;
-      if (event.button !== 0) return;
-      from.current = { x: event.clientX, y: event.clientY };
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        held.current = true;
-        onHold();
-      }, HOLD_MS);
-    },
-    [cancel, onHold],
-  );
-  const onPointerMove = useCallback(
-    (event: PointerEvent) => {
-      const { x, y } = from.current;
-      if (Math.hypot(event.clientX - x, event.clientY - y) > HOLD_SLOP) cancel();
-    },
-    [cancel],
-  );
-  /** True once for the click that ends a hold. */
-  const consume = useCallback(() => {
-    const was = held.current;
-    held.current = false;
-    return was;
-  }, []);
-  return { onPointerDown, onPointerMove, onPointerUp: cancel, onPointerCancel: cancel, consume };
-}
+import { useWordHold } from "./word-hold.web";
 
 export function SayLink({ language, children }: { language: string; children: ReactNode }) {
   const label = useRef<HTMLSpanElement>(null);
@@ -75,7 +31,7 @@ export function SayLink({ language, children }: { language: string; children: Re
   const marked = useIsAsked(readText, null);
   const toggleMark = useToggleWordQuestion();
   const mark = useCallback(() => toggleMark(readText(), null), [toggleMark, readText]);
-  const { consume, ...hold } = useHold(mark);
+  const { consume, ...hold } = useWordHold(mark);
   const press = useCallback(
     (event: MouseEvent) => {
       if (consume()) return;

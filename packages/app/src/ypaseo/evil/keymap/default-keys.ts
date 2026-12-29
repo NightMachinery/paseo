@@ -79,11 +79,11 @@ export const DEFAULT_KEYS = `
   ; Vim's repeat; ( and ) are its sentence motions, w and b its word motions, z a its fold toggle.
   "s" :speech-toggle  "S" :speech-natural  "." :speech-repeat
   ")" :speech-line-next  "(" :speech-line-prev  "w" :speech-word-next  "b" :speech-word-prev
-  "z a" :speech-reveal  "m" :speech-ask
+  "z a" :speech-reveal  "z R" :speech-show-text  "m" :speech-ask
   "SPC l s" :speech-toggle  "SPC l n" :speech-natural  "SPC l r" :speech-repeat
   "SPC l j" :speech-line-next  "SPC l k" :speech-line-prev
   "SPC l w" :speech-word-next  "SPC l b" :speech-word-prev
-  "SPC l v" :speech-reveal  "SPC l f" :speech-hints  "SPC l a" :speech-ask
+  "SPC l v" :speech-reveal  "SPC l t" :speech-show-text  "SPC l f" :speech-hints  "SPC l a" :speech-ask
 
   ; SPC n: new.
   "SPC n a" :agent-new  "SPC n t" :terminal-new  "SPC n b" :browser-new
@@ -159,7 +159,7 @@ export const DEFAULT_KEYS = `
            "C-l" "listen"  "C-l s" :speech-toggle  "C-l n" :speech-natural  "C-l r" :speech-repeat
            "C-l j" :speech-line-next  "C-l k" :speech-line-prev
            "C-l w" :speech-word-next  "C-l b" :speech-word-prev
-           "C-l v" :speech-reveal  "C-l f" :speech-hints  "C-l a" :speech-ask
+           "C-l v" :speech-reveal  "C-l t" :speech-show-text  "C-l f" :speech-hints  "C-l a" :speech-ask
            "C-n" :picker-next  "C-p" :picker-prev
            "s-n" :recent-older  "s-m" :recent-newer  "s-k" :workspace-new}
  :raw     {"C-\\\\ C-n" :escape

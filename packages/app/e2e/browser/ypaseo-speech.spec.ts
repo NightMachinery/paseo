@@ -204,6 +204,9 @@ test("say links and gloss cards speak when pressed, and never by themselves", as
     await press(page, "Escape");
     await shootThemes(page, "cards");
 
+    await hidden!.getByTestId("gloss-show-text").click();
+    await expect(hidden!).toContainText("Wo ist der Bahnhof?");
+    await page.waitForTimeout(710);
     await hidden!.getByTestId("gloss-reveal").click();
     await expect(hidden!).toContainText("Where is the station?");
     await quiz!.getByTestId("gloss-reveal").click();
@@ -257,6 +260,7 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       expect(await spokenSoFar(page)).toHaveLength(count);
       await press(page, "z a");
       await expect(cards(page).nth(2)).toContainText("I would like a coffee.");
+      await page.waitForTimeout(710);
       await press(page, "z a");
       await expect(cards(page).nth(2)).not.toContainText("I would like a coffee.");
       await press(page, "w w");
@@ -273,6 +277,18 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await press(page, "Escape");
       await press(page, "( w");
       await expect(cards(page).nth(1)).not.toContainText("Bahnhof");
+      await press(page, "m");
+      await expect(pills(page)).toHaveCount(0);
+      await press(page, "s w s");
+      await expect(cursor(page)).toContainText("ist");
+      await press(page, "m");
+      await expect(pills(page)).toContainText("ist");
+      expect(await pills(page).evaluate((element) => element.outerHTML)).not.toContain("Bahnhof");
+      await press(page, "m z a");
+      expect(await lastSpoken(page)).toEqual(de("der"));
+      await press(page, "z R");
+      await expect(cards(page).nth(1)).toContainText("Wo ist der Bahnhof?");
+      await expect(cards(page).nth(1)).not.toContainText("station");
       await press(page, "( S");
       expect(await lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht.", "natural"));
       await shot(page, "evil-cursor");
@@ -373,9 +389,7 @@ test("the next message says which cards were opened", async ({ page }) => {
     await expect(lastSent).toContainText(text);
   };
   try {
-    await expect(cards(page).nth(1).getByTestId("gloss-reveal")).toHaveText(
-      "Listen first, then show the text",
-    );
+    await expect(cards(page).nth(1).getByTestId("gloss-reveal")).toHaveText("Next part");
     const quiz = cards(page).nth(2);
     await quiz.getByTestId("gloss-word").nth(1).click();
     await expect(quiz).toContainText("would like");
@@ -396,14 +410,90 @@ test("the next message says which cards were opened", async ({ page }) => {
     const [hidden, again] = [cards(page).nth(-2), cards(page).nth(-1)];
     await expect(cards(page)).toHaveCount(6);
     await expect(again).not.toContainText("would like");
+    await hidden.getByTestId("gloss-show-text").click();
+    await page.waitForTimeout(710);
     await hidden.getByTestId("gloss-reveal").click();
     await again.getByTestId("gloss-reveal").click();
+    await page.waitForTimeout(710);
     await again.getByTestId("gloss-reveal").click();
     await sendNext("I looked at them all.");
     await expect(lastSent).toContainText("I looked at them all.\n\nOpened: all 2", {
       useInnerText: true,
     });
     await shot(page, "opened-sent");
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+test("quick presses at completion keep the translation covered on a narrow phone", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const reply = `${FENCE}gloss-de-hidden
+Die | Fahrkartenkontrolle | beginnt | heute | erst | kurz | vor | dem | Ziel.
+diː | ˈfaːɐ̯kaʁtn̩kɔnˌtʁɔlə | bəˈɡɪnt | ˈhɔʏtə | eːɐ̯st | kʊʁts | foːɐ̯ | deːm | tsiːl
+the | ticket inspection | starts | today | only | shortly | before | the | destination
++ Fahr·karten·kontrolle
+@ Zugpersonal
+= Today tickets are checked just before arrival.
+${FENCE}
+
+That is all.`;
+  const agent = await openLesson(page, { reply, cardCount: 1 });
+  try {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const card = cards(page).first();
+    const words = card.getByTestId("gloss-word");
+    const main = card.getByTestId("gloss-reveal");
+    const translation = "Today tickets are checked";
+    const twice = async (target: Locator) => {
+      await show(target);
+      const box = (await target.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.click(x, y);
+      await page.mouse.click(x, y);
+      await expect(main).toHaveText("Show the translation");
+      await expect(card).toContainText("Die Fahrkartenkontrolle beginnt");
+      await expect(card).not.toContainText(translation);
+    };
+    await show(card);
+    await expect(words).toHaveCount(9);
+    await expect(words.last()).toHaveAccessibleName("Covered word 9 of 9");
+    await words.last().click({ delay: 900 });
+    await expect(pills(page)).toHaveCount(0);
+    await expect(words.last()).toHaveAccessibleName("Covered word 9 of 9");
+    expect(await spokenSoFar(page)).toEqual([]);
+    await shot(page, "covered");
+    await main.click();
+    await main.click();
+    await expect(words.nth(1)).toContainText("Fahr···");
+    await shot(page, "partly");
+    for (let i = 2; i < 10; i++) await main.click();
+    await expect(words.last()).toHaveAccessibleName("Covered word 9 of 9");
+    expect((await words.last().boundingBox())!.y).toBeGreaterThan(
+      (await words.first().boundingBox())!.y,
+    );
+    await twice(main);
+    await show(card);
+    await shot(page, "complete");
+    await page.waitForTimeout(710);
+    await main.click();
+    await expect(card).toContainText(translation);
+    for (const word of await words.all())
+      await word.evaluate((element) => (element as HTMLElement).click());
+    await expect(card).toContainText("destination");
+    await show(card);
+    await shot(page, "all-open");
+    await page.waitForTimeout(710);
+    await main.click();
+    await expect(card).not.toContainText("destination");
+    await expect(card).not.toContainText("Ziel");
+    await page.waitForTimeout(710);
+    for (let i = 0; i < 10; i++) await main.click();
+    await expect(words.last()).toHaveAccessibleName("Covered word 9 of 9");
+    await twice(words.last());
   } finally {
     await agent.cleanup();
   }

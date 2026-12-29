@@ -56,24 +56,56 @@ The name stands above the sentence in every mode, in a colour that stays the sam
 and a copy reads `Anna: Der Zug fährt heute nicht.` Older apps do
 not know this line; every app that tells a [Y version](ypaseo-version.md) (Y 3 or later) does.
 
-Lines that start with another mark (`#`, `%`, `~`, `&`, `*`, `^`, `+`, `!`, `<` or `>`, unless a digit
+Lines that start with another mark (`#`, `%`, `~`, `&`, `*`, `^`, `!`, `<` or `>`, unless a digit
 follows) are ignored, so that later additions do not break older apps.
 
 `-` leaves a cell empty, or a whole line. Rows of different lengths are shown as far as they go.
-The card shows the sentence with its buttons, the pronunciation, the translation, and one box per
-word, which speaks that word when pressed. Any other client shows the code block as written, so
-keep the lines readable.
+Keep the lines readable. Clients without word cards show the block as written.
 
-Two more modes, each **one word with no spaces**, because the Markdown engine hands over only the
-first word of a fence line:
+### Choosing what to cover
 
-- `gloss-de-hidden` shows only the play buttons and **Listen first, then show the text**.
-- `gloss-de-quiz` shows the sentence and its pronunciation, and keeps back the translation and
-  the meanings until **Guess first, then show the meaning**. Pressing a word speaks it and gives
-  away that word only.
+From Y 15 on, a word box shows `···` in place of its meaning until you press it. Pressing the box
+speaks the word. Use one of these fence names, without spaces, since Markdown passes on only the
+first word.
 
-Copying a card copies the sentence, the pronunciation and the translation that are on screen.
-Copying a message as Markdown keeps the block, and turns a `say:` link into its text.
+- `gloss-de` shows the sentence, pronunciation and translation. Press each word for its meaning.
+- `gloss-de-open` shows all meanings too.
+- `gloss-de-quiz` keeps the translation back. **Guess first, then show the translation** opens
+  only that line.
+- `gloss-de-hidden` starts with play buttons and one covered box per word. Press a box to hear
+  the word and uncover one piece. The last piece shows the pronunciation. Press once more for
+  the meaning. **Next part** does the same for the first unfinished word. **Show the text**
+  uncovers all words at once. When the text is complete, the sentence and pronunciation appear
+  below the boxes. **Show the translation** opens the translation alone.
+
+On a quiz or listening card, **Hide again** covers everything you opened, including individual
+meanings. Without a translation line, you can hide the card as soon as the text is complete.
+
+### Splitting words on a listening card
+
+````markdown
+```gloss-de-hidden
+Die | Zugfahrt | beginnt | heute.
+- | - | - | -
+the | train journey | begins | today
+= The train journey starts today.
++ Zug·fahrt
+```
+````
+
+The optional `+` line lists multipart words in any order, separated by `|`. Put `·` between pieces.
+The first press here shows `Zug···`, the next `Zugfahrt`. The app takes the spelling and punctuation
+from the first row and applies the cuts to every matching word. It compares letters and digits
+without regard to case. It accepts `+` or `‧` between pieces too. You can repeat the entire row
+or put `-` for words without cuts. Empty pieces and unmatched entries change nothing.
+
+A word without cuts takes one press. A space or a hyphen within a cell also separates pieces.
+Punctuation stays with the piece it touches. A cell without letters or digits starts uncovered.
+Other modes and apps before Y 15 skip the `+` line.
+
+Chat find skips listening cards and covered answers. The host cannot tell which ones you opened
+on this device. Copying a card copies the sentence, pronunciation and translation visible on
+screen. Copying a message as Markdown keeps the block and turns a `say:` link into its text.
 
 ### Pronunciations from a program
 
@@ -115,7 +147,8 @@ do this; an older host is not asked, because it does not report the `ipaCheck` f
 
 ### When the reader asks about a word
 
-The reader can hold a word or a `say:` link to mark it. Their next message then ends with one line
+The reader can hold a complete word or a `say:` link to mark it. The draft shows the word alone,
+even when the rest of the sentence is covered. Their next message then ends with one line
 per mark, after an empty line, or consists of such lines alone:
 
 ```text
@@ -128,31 +161,38 @@ wording is fixed, so instructions for an agent can quote it.
 
 ### What the reader opened
 
-When the reply that the reader answers has `hidden` or `quiz` cards, their message ends with one
-more line, after the lines above if there are any. It is one of these:
+From Y 15 on, when the reply contains `hidden` or `quiz` cards, the next message ends with a line
+like one of these, after any questions about marked words.
 
 ```text
 Opened: nothing
-Opened: „Der Schlüssel liegt unter der alten …“, „Treppe“
+Opened: „Treppe“
+Opened: only the text of „Haustür“, „Wo ist der Schlüssel?“
+Opened: „Der Schlüssel liegt unter der alten …“, „Treppe“; only the text of „Haustür“
 Opened: all 8
+Opened: all 8, „Treppe“
 ```
 
-- A sentence is a card opened with its button. A sentence of more than seven words is cut after six.
-- A single word is one of a `quiz` card that was pressed for its meaning while the card was closed.
-- `all 8` means that every such card was opened; the number is how many there were.
+- A sentence means its translation was opened. A word means its meaning was opened in its box.
+  Both can appear. A sentence longer than seven words is cut after six.
+- `only the text of` names a listening card if its whole text was uncovered, otherwise each word
+  with at least one piece uncovered. Each name appears once. A meaning takes precedence over text.
+- `all 8` means the reader opened every translation on eight quiz and listening cards. If even one
+  has no translation line, the message lists names instead.
+- `nothing` means the reader opened no part of any quiz or listening card. Plain and `open` cards
+  never count. A reply with only those cards gets no line.
 
 Closing a card again does not take it back. The reply is everything the agent wrote since the
 reader's last message. It is told once, so a second message without a new reply has no such line.
 A message that starts with `/` is a command and stays as it is; the next message tells it. This
-wording is fixed too. Y 6 and later send the line, and they know what was opened on the same
-device only: a card opened on a phone counts as closed in a message sent from a computer.
+wording is fixed too. Only cards opened on the device sending the message count.
 
 ## Listening
 
 - The speaker speaks slowly, at about two thirds of the natural speed. **1×** on a card is the
   natural speed. On the small speaker in a sentence that is Shift-click or right-click.
-- Pressing again stops. Pressing another button stops the first.
-- **Hold** a word of a card, or a speaker or link in a sentence, to ask about it in your next
+- Pressing again stops playback unless the press uncovers more of a word. Then it repeats the word.
+- **Hold** a complete word of a card, or a speaker or link in a sentence, to ask about it in your next
   message (⌘-click or Ctrl-click does the same). It gets a question mark, and appears above the text
   box with a × to take it back; holding it again does that too. Nothing is spoken, and a quiz card
   keeps its answer. The marks belong to the chat's draft: they stay when you leave the chat and go
