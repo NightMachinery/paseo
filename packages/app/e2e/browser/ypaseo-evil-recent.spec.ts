@@ -112,23 +112,64 @@ for (const theme of ["light", "dark"] as const) {
       const atC = await where(page);
       await toNormal(page);
 
-      // Held Cmd: n twice goes two places back, and the order stays frozen until Cmd is up.
+      // The first press goes back at once; the next ones only move the mark in the list, and
+      // the app goes to the marked place when Cmd is up.
+      const list = page.getByTestId("ypaseo-evil-recent");
+      const marked = list.locator('[data-active="true"]');
+      const down = (repeat = false) =>
+        page.evaluate((isRepeat) => {
+          (document.activeElement ?? document.body).dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "n",
+              code: "KeyN",
+              metaKey: true,
+              repeat: isRepeat,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }, repeat);
       await page.keyboard.down("Meta");
       await page.keyboard.press("n");
       await expectAt(page, atB);
-      await expect(feedback(page)).toContainText("2/");
       await page.keyboard.press("n");
-      await expectAt(page, a2);
-      await expect(feedback(page)).toContainText("3/");
-      await expect(feedback(page)).toContainText("Recent A");
+      await expect(marked).toContainText("Recent A");
+      await expect(list).toContainText("3/");
       await shoot(page, testInfo, `recent-held-${theme}`);
-      // Cmd+M, still held: one newer, then n again, in the same frozen order.
-      await page.keyboard.press("m");
       await expectAt(page, atB);
+      await page.keyboard.press("m");
+      await expect(marked).toContainText("Recent B");
       await page.keyboard.press("n");
-      await expectAt(page, a2);
       await page.keyboard.up("Meta");
+      await expect(list).toHaveCount(0);
+      await expectAt(page, a2);
       await expect(modeBadge(page)).toHaveText("NORMAL");
+
+      // Held down, Cmd+N opens the list where it is: its repeats don't run on.
+      await page.keyboard.down("Meta");
+      await down();
+      await expectAt(page, atC);
+      for (let i = 0; i < 6; i++) await down(true);
+      await expect(marked).toContainText("Recent C");
+      await expect(list).toContainText("2/");
+      // Pressed again in the list, they do.
+      await down();
+      await down(true);
+      await expect(list).toContainText("4/");
+      // Escape goes back to where it started.
+      await page.keyboard.press("Escape");
+      await expect(list).toHaveCount(0);
+      await page.keyboard.up("Meta");
+      await expectAt(page, a2);
+      // It also opens when the key sends no repeats, and a row takes a click.
+      await page.keyboard.down("Meta");
+      await page.keyboard.press("n");
+      await expect(list).toBeVisible();
+      const row = (await list.getByTestId("ypaseo-evil-recent-row").first().boundingBox())!;
+      await page.mouse.click(row.x + 40, row.y + 10);
+      await expect(list).toHaveCount(0);
+      await page.keyboard.up("Meta");
+      await expectAt(page, a2);
 
       // Separate presses toggle between the last two places: A:a2 and C. Cmd+M right after a
       // press finds nothing newer.

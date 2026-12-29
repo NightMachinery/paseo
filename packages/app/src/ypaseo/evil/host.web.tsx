@@ -30,6 +30,7 @@ import { EvilKeymapBanner } from "./ui/keymap-banner.web";
 import { EvilCursorRing } from "./ui/cursor-ring.web";
 import { EvilHints } from "./ui/hints.web";
 import { EvilPalette } from "./ui/palette.web";
+import { EvilRecentList } from "./ui/recent-list.web";
 import { EvilRegionLine } from "./ui/region-line.web";
 import { EvilStatusLine } from "./ui/status-line.web";
 import { useEvilStockLabelRefresh } from "./ui/stock-label-refresh.web";
@@ -101,6 +102,7 @@ function EvilSurfaces({ showStatusLine }: { showStatusLine: boolean }) {
       {showStatusLine ? <EvilStatusLine /> : null}
       <EvilWhichKey />
       <EvilPalette />
+      <EvilRecentList />
       <EvilHelpViews />
       <EvilRegionLine />
       <EvilCursorRing />

@@ -113,8 +113,9 @@ function hostLabels(): Map<string, string> | null {
   return hosts.length > 1 ? new Map(hosts.map((host) => [host.serverId, host.label])) : null;
 }
 
-/** Every workspace, in the sidebar's order. */
-export function workspacePlaces(): PlaceEntry[] {
+/** Every workspace, in the sidebar's order. Its detail says which is the current one, unless the
+ * caller marks that itself. */
+export function workspacePlaces({ sayCurrent = true } = {}): PlaceEntry[] {
   const known = knownWorkspaces();
   const hosts = hostLabels();
   const current = currentWorkspaceKey();
@@ -138,7 +139,7 @@ export function workspacePlaces(): PlaceEntry[] {
         order,
         current: key === current,
         detail: joinDetail([
-          key === current ? PLACE_TEXT.current : null,
+          sayCurrent && key === current ? PLACE_TEXT.current : null,
           projectName(workspace),
           branch,
           hosts?.get(serverId),

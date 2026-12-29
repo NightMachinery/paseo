@@ -174,7 +174,7 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
       row(["tab-close"], "Close the tab"),
       row(["agent-new"], "New agent"),
       row(["workspace-next", "workspace-prev"], "Next / previous workspace"),
-      row(["recent-older", "recent-newer"], "Older / newer recent place"),
+      row(["recent-older", "recent-newer"], "Older / newer recent place (hold: a list)"),
       row(["workspace-1"], "Workspace 1 (to 9) in the sidebar"),
       row(["workspace-switch"], "Switch workspace"),
       row(["tab-switch"], "Switch to a tab by name"),

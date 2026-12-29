@@ -3,6 +3,7 @@ import {
   EMPTY_RECENT,
   endRecentCycle,
   parseRecent,
+  pointAt,
   prunePlaces,
   RECENT_CAP,
   serializeRecent,
@@ -125,6 +126,21 @@ describe("stepRecent and endRecentCycle", () => {
     const step = stepRecent({ state: EMPTY_RECENT, current: A, delta: 1, isAlive: always });
     expect(step.target).toBeNull();
     expect(step.position).toEqual({ index: 1, total: 1 });
+  });
+});
+
+describe("pointAt", () => {
+  it("puts the pointer on a place of the running cycle, where the cycle then ends", () => {
+    const step = stepRecent({ state: visits(D, C, B, A), current: A, delta: 1, isAlive: always });
+    const pointed = pointAt(step.state, 3);
+    expect(names(endRecentCycle(pointed))).toEqual(["d:d-tab", "a:a-tab", "b:b-tab", "c:c-tab"]);
+  });
+
+  it("changes nothing without a cycle, or past the end of the order", () => {
+    const state = visits(B, A);
+    expect(pointAt(state, 1)).toBe(state);
+    const step = stepRecent({ state, current: A, delta: 1, isAlive: always });
+    expect(pointAt(step.state, 2)).toBe(step.state);
   });
 });
 

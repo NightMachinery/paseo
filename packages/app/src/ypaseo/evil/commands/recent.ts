@@ -126,6 +126,12 @@ export function stepRecent(input: {
   };
 }
 
+/** Puts a running cycle's pointer on one place of its order. */
+export function pointAt(state: RecentState, at: number): RecentState {
+  if (!state.cycle?.order[at]) return state;
+  return { ...state, cycle: { ...state.cycle, at } };
+}
+
 /** Ends a running cycle: the place the pointer stands on moves to the front. */
 export function endRecentCycle(state: RecentState): RecentState {
   if (!state.cycle) {

@@ -12,7 +12,7 @@
 import { subscribeOverlays } from "@/keyboard";
 import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
-import { noteRecentKey } from "../commands/recent-places.web";
+import { noteRecentKey, recentListKey } from "../commands/recent-places.web";
 import { commandNeed, unavailableMessage, type EvilCommand } from "../commands/registry";
 import { strokeFromEvent } from "../keymap/chord";
 import {
@@ -326,6 +326,15 @@ function captureKey(input: KeyboardSourceInput, stroke: string, fromPage: boolea
   return capture.onKey(stroke, input.event) ? consume(input) : true;
 }
 
+const ESCAPES: ReadonlySet<string> = new Set(["ESC", "C-g", "C-["]);
+
+/** The answer for a key that evil leaves alone in a text box; null for any other. */
+function keptInInsert(stroke: string): boolean | null {
+  if (ESCAPES.has(stroke) && isComposerMenuOpen()) return true;
+  if (stroke === "C-c" && hasSelectedText()) return false;
+  return null;
+}
+
 /**
  * Evil's part of a keydown. True: stock must not resolve the key (evil consumed it, or left it to
  * the focused element on purpose). False: stock handles it as if evil were off.
@@ -349,6 +358,9 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
     return captureKey(input, stroke, fromPage);
   }
   noteRecentKey(stroke, event);
+  if (recentListKey(event)) {
+    return consume(input);
+  }
   if (stockChordPending && machine.pending.length === 0) {
     return false;
   }
@@ -356,14 +368,10 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
     takeBackLateFocus();
   }
   const env = environment();
-  const escapes = stroke === "ESC" || stroke === "C-g" || stroke === "C-[";
+  const escapes = ESCAPES.has(stroke);
   if (env.mode === "insert" && machine.pending.length === 0) {
-    if (escapes && isComposerMenuOpen()) {
-      return true;
-    }
-    if (stroke === "C-c" && hasSelectedText()) {
-      return false;
-    }
+    const kept = keptInInsert(stroke);
+    if (kept !== null) return kept;
   }
   const result = step(env, machine, { stroke, repeat: event.repeat });
   machine = result.state;

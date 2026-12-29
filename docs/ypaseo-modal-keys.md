@@ -243,12 +243,21 @@ in most-recently-used order, the way a browser can walk its recent tabs, and rem
 
 - `Cmd+N` or `[ [` goes to the previous place, `Cmd+M`, `] ]` or `[ ]` back towards the newer
   ones. Each takes a count (`3 [ [`).
-- Held `Cmd`, or bracket keys pressed within 1.2 s of each other, keep walking the same order:
-  `Cmd` held with `n n n` goes three places back. The walk ends when `Cmd` is released, or for
-  the bracket keys at the next other key, a click or a pause; the place you stopped on becomes
-  the most recent. So separate presses toggle between the last two places.
-- The walk stops at the ends (the status line says `Oldest place` or `Newest place`) and shows
-  where you are, such as `2/8  my-project · chat`. Closed tabs and archived workspaces drop out.
+- **Quick presses toggle.** `Cmd+N`, let go: you are at the previous place. Again: back where you
+  were.
+- **Held `Cmd` shows the list.** Keep `Cmd+N` down for a moment, or press `N` or `M` again before
+  letting go of `Cmd`, and the recent places show as a list, newest first, scrolled to the marked
+  one. From then on nothing opens until you choose:
+  - `Cmd+N` moves the mark to the next older place, `Cmd+M` to the next newer one; the arrow keys
+    and `Cmd+J` / `Cmd+K` move it too. Hold one to run through the list. The mark stops at the
+    ends.
+  - Letting go of `Cmd`, `Enter` or a click on a row goes there.
+  - `Esc`, or a click beside the list, goes back to where you started.
+- **Bracket keys** have no key to hold, so they show no list: pressed within 1.2 s of each other
+  they keep walking the same order, and the status line says where you are, such as
+  `2/8  my-project · chat`, or `Oldest place` and `Newest place` at the ends. The walk ends at the
+  next other key, a click or a pause.
+- The place you end on becomes the most recent. Closed tabs and archived workspaces drop out.
 - It keeps the mode: from Normal you arrive in Normal, from a composer in Insert you arrive in
   the next composer. `Cmd+N`, `Cmd+M` and `Cmd+K` work in a text box and in a terminal or
   browser page too.
