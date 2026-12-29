@@ -40,7 +40,7 @@ it("sends the marks as lines after the message, by every way out, and keeps the 
   wrapped.queueMessage(sent);
   void wrapped.outbox!.record(sent);
   const expected = {
-    message: `Next.\n\n${wordQuestionLine(word)}\nPlease explain the grammar of „Der Zug fährt heute nicht.“\n${wordQuestionLine(link)}\nOpened: nothing`,
+    message: `Next.\n\n---\n${wordQuestionLine(word)}\nPlease explain the grammar of „Der Zug fährt heute nicht.“\n${wordQuestionLine(link)}\nOpened: nothing`,
     attachments: [image],
   };
   for (const out of [submitMessage, queueMessage, record])
@@ -117,7 +117,7 @@ async function send(message: string, { fails = false, to = chat as typeof chat |
   return sent;
 }
 
-const line = async () => (await send("Next.")).replace("Next.", "").trim();
+const line = async () => (await send("Next.")).replace(/^Next\.(\n\n---\n)?/, "");
 
 beforeEach(() => {
   useOpenedCards.setState({ cards: {}, told: {} });
@@ -126,7 +126,7 @@ beforeEach(() => {
 
 // docs/ypaseo-speech.md promises this wording to the agents that read it.
 it("ends a message with what was opened", async () => {
-  expect(await send("Next.")).toBe("Next.\n\nOpened: nothing");
+  expect(await send("Next.")).toBe("Next.\n\n---\nOpened: nothing");
 });
 
 const RIDE = "Die | Zugfahrt | endet.";

@@ -373,7 +373,7 @@ test("a held word is asked about in the next message", async ({ page }) => {
       await expect(badge(page)).toHaveText("INSERT");
       await press(page, "Enter");
       await expect(lastSent).toContainText(
-        "Next, please.\n\nPlease explain „der Bahnhof“\nPlease explain „fährt“ in „Der Zug fährt heute nicht.“\nPlease explain the grammar of „Der Zug fährt heute nicht.“\nOpened: nothing",
+        "Next, please.\n\n---\nPlease explain „der Bahnhof“\nPlease explain „fährt“ in „Der Zug fährt heute nicht.“\nPlease explain the grammar of „Der Zug fährt heute nicht.“\nOpened: nothing",
         { useInnerText: true },
       );
       await expect(pills(page)).toHaveCount(0);
@@ -409,7 +409,7 @@ test("the next message says which cards were opened", async ({ page }) => {
     await expect(cards(page)).toHaveCount(3, { timeout: 30_000 });
     await expect(quiz).toContainText("would like");
     await sendNext("I looked one up.");
-    await expect(lastSent).toContainText("I looked one up.\n\nOpened: „möchte“", {
+    await expect(lastSent).toContainText("I looked one up.\n\n---\nOpened: „möchte“", {
       useInnerText: true,
     });
 
@@ -425,7 +425,7 @@ test("the next message says which cards were opened", async ({ page }) => {
     await page.waitForTimeout(710);
     await again.getByTestId("gloss-reveal").click();
     await sendNext("I looked at them all.");
-    await expect(lastSent).toContainText("I looked at them all.\n\nOpened: all 2", {
+    await expect(lastSent).toContainText("I looked at them all.\n\n---\nOpened: all 2", {
       useInnerText: true,
     });
     await shot(page, "opened-sent");

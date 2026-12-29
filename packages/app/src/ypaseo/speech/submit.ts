@@ -8,7 +8,11 @@ import {
 import { takeOpenedReport } from "./opened-cards";
 import { isWordQuestion, wordQuestionLine } from "./word-question";
 
-/** The message as sent: its marks become lines of text and leave the attachments. */
+/**
+ * The message as sent: its marks become lines of text and leave the attachments. A rule sets them
+ * apart from the reader's own text, after an empty line, since Markdown makes a heading of text
+ * right above it. A message of such lines alone has none, so that it never starts with dashes.
+ */
 function withLines<T extends { message: string; attachments: unknown[] }>(
   sent: T,
   opened: string | null,
@@ -19,7 +23,7 @@ function withLines<T extends { message: string; attachments: unknown[] }>(
   if (lines.length === 0) return sent;
   return {
     ...sent,
-    message: [sent.message, lines.join("\n")].filter(Boolean).join("\n\n"),
+    message: [sent.message, lines.join("\n")].filter(Boolean).join("\n\n---\n"),
     attachments: sent.attachments.filter((attachment) => !isWordQuestion(attachment)),
   };
 }

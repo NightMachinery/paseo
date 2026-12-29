@@ -149,17 +149,21 @@ do this; an older host is not asked, because it does not report the `ipaCheck` f
 
 The reader can hold a complete word or a `say:` link to mark it. The draft shows the word alone,
 even when the rest of the sentence is covered. Their next message then ends with one line
-per mark, after an empty line, or consists of such lines alone:
+per mark. An empty line and `---` set these lines apart from what the reader wrote:
 
 ```text
+Um vs für?
+
+---
 Please explain „heute“ in „Der Zug fährt heute nicht.“
 Please explain „der Bahnhof“
 Please explain the grammar of „Der Zug fährt heute nicht.“
 ```
 
 The first form is a word of a card in its sentence; the second is the text of a `say:` link. The
-third asks about a whole card, whose sentence is never cut (from Y 16 on). The wording is fixed, so
-instructions for an agent can quote it.
+third asks about a whole card, whose sentence is never cut (from Y 17 on). The wording is fixed, so
+instructions for an agent can quote it. A message that consists of such lines alone has no `---`.
+Apps before Y 17 leave only the empty line.
 
 Every card has **Explain grammar** after its last word. Pressing it asks for the grammar of the
 sentence with your next message, and pressing it again takes that back. It speaks and opens
@@ -170,7 +174,8 @@ mark.
 ### What the reader opened
 
 From Y 15 on, when the reply contains `hidden` or `quiz` cards, the next message ends with a line
-like one of these, after any questions about marked words.
+like one of these, after any questions about marked words. Without such questions the `---` stands
+above this line.
 
 ```text
 Opened: nothing
