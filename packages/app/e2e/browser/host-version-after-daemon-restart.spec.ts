@@ -92,7 +92,8 @@ function hostIdentity(page: Page) {
 }
 
 function hostVersionBadge(page: Page, version: string) {
-  return hostIdentity(page).getByText(`v${version}`, { exact: true });
+  // YPaseo fork: the Y version follows it.
+  return hostIdentity(page).getByText(new RegExp(`^v${version.replaceAll(".", "\\.")} · Y \\d+$`));
 }
 
 async function markPageForNoReloadCheck(page: Page, marker: string): Promise<void> {
