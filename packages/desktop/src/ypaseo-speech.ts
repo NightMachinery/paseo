@@ -18,6 +18,9 @@ const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i;
 export const MAX_SPOKEN_LENGTH = 2000;
 const IDLE_MS = 5 * 60_000;
 const NO_VOICE = "no-voice";
+// Nothing cancels a text the voice has begun, at 8 ms per letter, and the next one waits for it.
+// When a longer one than this is stopped, a new helper is ready sooner (0.7 s).
+const RESTART_LENGTH = 200;
 // AVSpeechUtterance rates: 0 to 1, where 0.5 is natural speed.
 const RATES: Record<SpeechSpeed, number> = { slow: 0.1, natural: 0.5 };
 
@@ -26,6 +29,10 @@ const RATES: Record<SpeechSpeed, number> = { slow: 0.1, natural: 0.5 };
 // and prints one JSON event per line. The text never reaches a shell or an argument list. It picks
 // the best installed voice: Siri, premium, enhanced, compact Siri, then the basic ones.
 // `poll` is there because a blocking read would stall the run loop the speech needs.
+// Never use speakUtterance here: with a "natural" Siri voice, macOS 27.3 reports the end as soon as
+// the sound is computed and stops the output 2.4 seconds later, in the middle of a sentence. So the
+// voice writes its sound into buffers, and they are played here as they come. That also starts sooner.
+// `ypaseo-speech.local.test.ts` checks it with the voices of this Mac.
 const HELPER_SCRIPT = `
 ObjC.import("AVFoundation");
 ObjC.import("Foundation");
@@ -37,8 +44,10 @@ const pollState = $.NSMutableData.dataWithLength(8);
 const voices = {};
 let buffer = $.NSMutableData.alloc.init;
 let closed = false;
-let current = null;
-let started = false;
+const prepared = {};
+let writing = false;
+let quietSince = 0;
+let job = null; // the text that is spoken: {id, text, voice, rate, begun, written, playing, ...}
 
 const spin = (s) => $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(s));
 function emit(event) {
@@ -86,64 +95,116 @@ function voiceFor(language) {
   if (voices[language] === undefined) voices[language] = findVoice(language);
   return voices[language];
 }
-function utteranceOf(text, voice, rate, volume) {
-  const utterance = $.AVSpeechUtterance.speechUtteranceWithString(text);
-  utterance.voice = voice;
-  utterance.rate = rate;
-  utterance.volume = volume;
-  return utterance;
-}
-// Speaks one letter into memory, which loads the voice without using the sound output.
-function prepare(language) {
-  const voice = voiceFor(language);
-  if (!voice) return;
-  let received = false;
-  const loader = $.AVSpeechSynthesizer.alloc.init;
-  loader.writeUtteranceToBufferCallback(utteranceOf("a", voice, 0.5, 1), () => { received = true; });
-  for (let i = 0; i < 300 && !received && !hasInput(0); i++) spin(0.01);
-}
 ObjC.registerSubclass({
   name: "PaseoSpeechEvents",
   protocols: ["AVSpeechSynthesizerDelegate"],
   methods: {
-    "speechSynthesizer:willSpeakRangeOfSpeechString:utterance:": () => {
-      if (current === null || started) return;
-      started = true;
-      emit({ id: current, event: "start" });
+    "speechSynthesizer:didFinishSpeechUtterance:": () => {
+      writing = false;
+      if (job && job.begun) job.written = true;
     },
   },
 });
+// One synthesizer for everything: each new one loads its own copy of a Siri voice, about 280 MB.
+const synth = $.AVSpeechSynthesizer.alloc.init;
+const events = $.PaseoSpeechEvents.alloc.init;
+synth.delegate = events;
+
+// Nothing cancels a text that is being written, and a second one at the same time loses parts of
+// both. So they are written one after the other, and what is written for a stopped job is dropped.
+function write(text, voice, rate, onBuffer) {
+  const utterance = $.AVSpeechUtterance.speechUtteranceWithString(text);
+  utterance.voice = voice;
+  utterance.rate = rate;
+  writing = true;
+  quietSince = Date.now();
+  synth.writeUtteranceToBufferCallback(utterance, (buffer) => {
+    quietSince = Date.now();
+    if (onBuffer) onBuffer(buffer);
+  });
+}
+// One letter loads the voice, without using the sound output.
+function prepare(language) {
+  const voice = voiceFor(language);
+  if (!voice || prepared[language] || writing) return;
+  prepared[language] = true;
+  write("a", voice, 0.5);
+}
+function begin(mine, volume) {
+  mine.begun = true;
+  const engine = (mine.engine = $.AVAudioEngine.alloc.init);
+  const player = (mine.player = $.AVAudioPlayerNode.alloc.init);
+  engine.attachNode(player);
+  write(mine.text, mine.voice, mine.rate, (buffer) => {
+    if (job !== mine) return;
+    try { // what is thrown here would crash osascript
+      const count = Number(buffer.frameLength);
+      if (!count) return;
+      if (!mine.hz) {
+        mine.hz = Number(buffer.format.sampleRate);
+        engine.connectToFormat(player, engine.mainMixerNode, buffer.format);
+        engine.mainMixerNode.outputVolume = volume;
+      }
+      // As a plain call, a missing handler becomes a block that crashes.
+      player.performSelectorWithObjectWithObject("scheduleBuffer:completionHandler:", buffer, $());
+      // On a busy Mac the queue can run dry, and the player's clock goes on meanwhile.
+      mine.frames = (mine.playing ? Math.max(mine.frames, played(mine)) : mine.frames) + count;
+    } catch (error) {
+      mine.problem = String(error);
+    }
+  });
+}
+function played({ player }) {
+  const now = player.lastRenderTime;
+  const time = now.isNil() ? now : player.playerTimeForNodeTime(now);
+  return time.isNil() ? 0 : Number(time.sampleTime);
+}
+function finish(event) {
+  const { id, engine, player } = job;
+  job = null;
+  if (engine) {
+    player.stop;
+    engine.stop;
+  }
+  emit({ id, event });
+}
+// Writes the job when its turn has come, plays what is written, and tells when it is over.
+function follow(volume) {
+  if (!job.begun) {
+    if (!writing) begin(job, volume);
+    return;
+  }
+  const { engine, frames, hz } = job;
+  if (job.problem) throw new Error(job.problem);
+  if (!job.playing && frames && (job.written || frames > hz / 4)) {
+    const error = $();
+    if (!engine.startAndReturnError(error)) throw new Error(ObjC.unwrap(error.localizedDescription));
+    job.player.play;
+    job.playing = true;
+    job.tail = Number(engine.outputNode.presentationLatency) * hz; // long for Bluetooth
+    emit({ id: job.id, event: "start" });
+  }
+  const over = job.written && (!frames || played(job) >= frames + job.tail);
+  if (over || (job.playing && !engine.running)) finish("done"); // or the output device changed
+}
 function run([volume]) {
-  const synth = $.AVSpeechSynthesizer.alloc.init;
-  const events = $.PaseoSpeechEvents.alloc.init;
-  synth.delegate = events;
-  const finish = (event) => {
-    emit({ id: current, event });
-    current = null;
-  };
   while (!closed) {
-    if (hasInput(current === null ? 60000 : 0)) {
+    if (hasInput(job === null && !writing ? 60000 : 0)) {
       for (const command of readCommands()) {
         if (command.prepare) {
-          if (current === null) prepare(command.prepare);
+          prepare(command.prepare);
           continue;
         }
-        if (current !== null) {
-          synth.stopSpeakingAtBoundary(0);
-          finish("stopped");
-        }
+        if (job !== null) finish("stopped");
         if (!command.text) continue;
-        current = command.id;
-        started = false;
         const voice = voiceFor(command.language);
-        if (voice) synth.speakUtterance(utteranceOf(command.text, voice, command.rate, Number(volume)));
-        else finish("${NO_VOICE}");
+        if (voice) job = { ...command, voice, frames: 0, hz: 0 };
+        else emit({ id: command.id, event: "${NO_VOICE}" });
       }
     }
-    if (current !== null) {
-      spin(0.02);
-      if (!synth.speaking) finish("done");
-    }
+    if (job !== null) follow(Number(volume));
+    if (job !== null || writing) spin(0.02);
+    if (writing && Date.now() - quietSince > 20000) throw new Error("The voice does not answer.");
   }
 }
 `;
@@ -184,6 +245,7 @@ const spawnHelper: SpawnHelper = () =>
 
 interface Session {
   id: number;
+  request: SpeechRequest;
   resolve(outcome: SpeechOutcome): void;
   reject(error: Error): void;
 }
@@ -248,6 +310,15 @@ export function createSpeaker({
     helper.stdin?.write(`${JSON.stringify(command)}\n`);
   }
 
+  /** Ends the helper if it would be busy with this text for long. */
+  function abandon({ request }: Session): boolean {
+    if (request.text.length <= RESTART_LENGTH) return false;
+    const busy = helper;
+    helper = null;
+    busy?.kill();
+    return true;
+  }
+
   return {
     /** Starts the helper and loads the voice, silently, so the first press is not slow. */
     prepare(language: string): void {
@@ -255,17 +326,21 @@ export function createSpeaker({
       send({ prepare: language });
       rest();
     },
-    speak({ text, language, speed }: SpeechRequest): Promise<SpeechOutcome> {
+    speak(request: SpeechRequest): Promise<SpeechOutcome> {
       if (platform !== "darwin") return Promise.resolve("unsupported");
-      session?.resolve("stopped");
+      if (session) {
+        abandon(session);
+        session.resolve("stopped");
+      }
+      const { text, language, speed } = request;
       return new Promise((resolve, reject) => {
-        session = { id: nextId++, resolve, reject };
+        session = { id: nextId++, request, resolve, reject };
         send({ id: session.id, text, language, rate: RATES[speed] });
       });
     },
     stop(): void {
       if (!session) return;
-      send({ stop: true });
+      send(abandon(session) ? { prepare: session.request.language } : { stop: true });
       settle(session.id, ({ resolve }) => resolve("stopped"));
     },
   };

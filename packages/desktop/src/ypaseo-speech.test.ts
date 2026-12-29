@@ -13,6 +13,11 @@ class FakeHelper extends EventEmitter {
   stdin = new PassThrough();
   stdout = new PassThrough();
   stderr = new PassThrough();
+  killed = false;
+  kill() {
+    this.killed = true;
+    this.emit("close", null);
+  }
   commands(): Record<string, unknown>[] {
     const written = this.stdin.read()?.toString() ?? "";
     return written
@@ -90,6 +95,23 @@ describe("createSpeaker", () => {
     speaker.stop();
     await expect(second).resolves.toBe("stopped");
     expect(helpers[0]!.commands().at(-1)).toEqual({ stop: true });
+  });
+
+  it("replaces a helper that is busy with a long text, which nothing cancels", async () => {
+    const { helpers, speaker } = fakeMac();
+    const long = { ...hello, text: "Guten Morgen. ".repeat(20) };
+    const first = speaker.speak(long);
+    speaker.stop();
+    await expect(first).resolves.toBe("stopped");
+    expect(helpers.map(({ killed }) => killed)).toEqual([true, false]);
+    expect(helpers[1]!.commands()).toEqual([{ prepare: "de" }]);
+
+    const second = speaker.speak(long);
+    const third = speaker.speak(hello);
+    await expect(second).resolves.toBe("stopped");
+    expect(helpers.map(({ killed }) => killed)).toEqual([true, true, false]);
+    await helpers[2]!.print({ id: 3, event: "done" });
+    await expect(third).resolves.toBe("done");
   });
 
   it("reports a helper that died, and starts a new one", async () => {

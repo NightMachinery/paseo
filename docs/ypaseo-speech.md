@@ -250,7 +250,12 @@ reports the `hostSpeech` feature is.
   in as input, never as an argument, and without `say`'s embedded `[[ ]]` commands. The request is
   `speech.synthesize_text` in `packages/protocol/src/ypaseo/speech.ts`.
 - `packages/desktop/src/ypaseo-speech.ts`: the macOS helper. It runs in Apple's own `osascript`
-  because the Siri voices are visible only to Apple's programs. `YPASEO_SPEECH_VOLUME=0` silences
-  it for a test.
+  because the Siri voices are visible only to Apple's programs. It has the voice write its sound
+  into buffers and plays them itself, because macOS cuts a Siri voice off after 2.4 seconds when
+  it speaks by itself (`speakUtterance`). It uses one synthesizer for everything, as each loads its
+  own copy of the voice (280 MB), and writes one text at a time. Nothing cancels a text that is
+  being written, so stopping a long one replaces the helper. `YPASEO_SPEECH_VOLUME=0` silences it
+  for a test. After a macOS update, run `ypaseo-speech.local.test.ts` beside it, which uses the
+  real voices.
 - `packages/app/src/ypaseo/evil/commands/speech.web.ts`: the keys.
 - Tests: beside each file, and `packages/app/e2e/browser/ypaseo-speech.spec.ts`.
