@@ -8,8 +8,9 @@ one brought.
 
 ## Where it is shown
 
-- In an app: **Settings**, **About**, under YPaseo's name. A host's settings page shows the host's,
-  and **Devices** shows it for each connected app.
+- In an app: the **Help** menu at the foot of the sidebar, for the app and for each host
+  (`v0.19.2 · Y 24`), and **Settings**, **About**, under YPaseo's name. A host's settings page shows
+  the host's, and **Devices** shows it for each connected app.
 - `paseo --version` prints `0.19.2 (Y 3)`.
 - In the macOS app's `Info.plist`, so a script can ask without starting the app:
   `plutil -extract YPaseoVersion raw /Applications/YPaseo.app/Contents/Info.plist`.

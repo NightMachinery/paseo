@@ -1,3 +1,4 @@
+import { Y_VERSION } from "@getpaseo/protocol/ypaseo/version";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { Activity, CircleHelp, Gift, Keyboard } from "lucide-react-native";
@@ -25,6 +26,7 @@ import { formatVersionWithPrefix } from "@/desktop/updates/desktop-updates";
 import { resolveAppVersion } from "@/utils/app-version";
 import { openChangelog } from "@/changelog";
 import { openExternalUrl } from "@/utils/open-external-url";
+import { fullVersion } from "@/ypaseo/full-version";
 
 const DISCORD_URL = "https://discord.gg/jz8T2uahpH";
 const GITHUB_ISSUE_URL = "https://github.com/getpaseo/paseo/issues/new";
@@ -58,8 +60,11 @@ function HostVersionHint({ host }: { host: HostProfile }) {
   const daemonVersion = useSessionStore(
     (state) => state.sessions[host.serverId]?.serverInfo?.version ?? null,
   );
+  const yVersion = useSessionStore(
+    (state) => state.sessions[host.serverId]?.serverInfo?.features?.yVersion,
+  );
   const version = isConnected
-    ? formatVersionWithPrefix(daemonVersion)
+    ? formatVersionWithPrefix(fullVersion(daemonVersion, yVersion)) // YPaseo fork
     : t("settings.about.offline");
 
   return (
@@ -99,7 +104,7 @@ export function SidebarHelpMenuItems() {
   const shortcutsAvailable = useHardwareKeyboardPresent();
   const openAppDiagnostic = useAppDiagnosticStore((state) => state.open);
   const setShortcutsDialogOpen = useKeyboardShortcutsStore((state) => state.setShortcutsDialogOpen);
-  const version = formatVersionWithPrefix(resolveAppVersion());
+  const version = formatVersionWithPrefix(fullVersion(resolveAppVersion(), Y_VERSION)); // YPaseo fork
   const hosts = useHosts();
 
   const openKeyboardShortcuts = useCallback(() => {

@@ -252,8 +252,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   touched: the usual ones of a request, `daemon-clients.ts`, `connected-clients.ts`,
   `connected-hosts/index.ts`, `paseo-tools.ts`, `tool-metadata.ts`, the tool catalog, `cli.ts`
   (`--version`), `app.config.js` (Android's version code), `devices/client-info*.ts` and the
-  screens that show versions (About, a host's page, connected clients). Permanent while this fork
-  exists.
+  screens that show versions (About, a host's page, connected clients, and the Help menu in
+  `sidebar-help-menu.tsx`). Permanent while this fork exists.
 - **Workspace starters.** [For program authors](docs/ypaseo-workspace-starters.md): a JSON file in
   `$PASEO_HOME/workspace-starters` puts a row below "Scratch workspace" in the New workspace
   project picker; its items open a Local workspace with given agent settings and first message.

@@ -1,4 +1,3 @@
-import { yVersionLabel } from "@getpaseo/protocol/ypaseo/version";
 import {
   ArrowDown,
   ArrowUp,
@@ -59,6 +58,7 @@ import { confirmDialog } from "@/utils/confirm-dialog";
 import { isVersionMismatch } from "@/desktop/updates/desktop-updates";
 import { resolveAppVersion } from "@/utils/app-version";
 import { formatConnectionStatus, getConnectionStatusTone } from "@/utils/daemons";
+import { fullVersion } from "@/ypaseo/full-version";
 import { ICON_SIZE } from "@/styles/theme";
 import type { Theme } from "@/styles/theme";
 import { useProviderIcon } from "@/components/provider-icons";
@@ -186,9 +186,7 @@ function HostStatusBadges({ serverId }: { serverId: string }) {
   const yVersion = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.yVersion,
   );
-  const versionBadgeText = formatDaemonVersionBadge(
-    yVersion ? `${daemonVersion} · ${yVersionLabel(yVersion)}` : daemonVersion, // YPaseo fork
-  );
+  const versionBadgeText = formatDaemonVersionBadge(fullVersion(daemonVersion, yVersion)); // YPaseo fork
   const statusDotStyle = useMemo(
     () => [styles.statusDot, { backgroundColor: statusDotColor }],
     [statusDotColor],
