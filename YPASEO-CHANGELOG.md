@@ -5,6 +5,10 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 19 (2026-12-29, Paseo 0.19.2)
+
+- Phones hear the Siri voices of a Mac host too.
+
 ## Y 18 (2026-12-29, Paseo 0.19.2)
 
 - On a Mac, a downloaded Siri voice is no longer cut off after 2.4 seconds, and starts sooner.
