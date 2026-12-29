@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 23 (2026-12-29, Paseo 0.19.2)
+
+- Exercises you answer aloud: tap **Say it**, and the model hears your voice with your next message. Listen to it first, or say it again. It needs a model that takes audio, such as GPT-6.3 Astra.
+- The box of a gap grows with its text.
+
 ## Y 22 (2026-12-29, Paseo 0.19.2)
 
 - With modal keys, holding Cmd+N or Cmd+M shows your recent places as a list. N and M move in it, letting go of Cmd goes there, Esc goes back to where you were.
