@@ -46,6 +46,16 @@ describe("provider-owned option schemas", () => {
     });
   });
 
+  test("lets Codex keep its pictures in the workspace", () => {
+    const tools = { image_generation: { storage: "workspace" } };
+    expect(CodexProviderOptionsSchema.parse({ tools })).toEqual({ tools });
+    expect(() =>
+      validateProviderOptions("codex", CodexProviderOptionsSchema, {
+        tools: { image_generation: { storage: "/tmp" } },
+      }),
+    ).toThrow("providerOptions.tools.image_generation.storage");
+  });
+
   test("reports the exact invalid Codex option path", () => {
     expect(() =>
       validateProviderOptions("codex", CodexProviderOptionsSchema, {

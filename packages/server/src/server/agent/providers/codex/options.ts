@@ -53,6 +53,16 @@ export const CodexProviderOptionsSchema = z
       .strict()
       .optional(),
     web_search: z.enum(["disabled", "cached", "indexed", "live"]).optional(),
+    // YPaseo fork: see YPASEO.md. Codex refuses this one as a `-c` argument.
+    tools: z
+      .object({
+        image_generation: z
+          .object({ storage: z.enum(["codex_home", "workspace"]) })
+          .strict()
+          .optional(),
+      })
+      .strict()
+      .optional(),
     features: z
       .object({
         network_proxy: z.union([z.boolean(), NetworkPolicySchema]).optional(),
