@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 17 (2026-12-29, Paseo 0.19.2)
+
+- On Android, the question mark on a marked word shows whole
+- In a sent message, `---` separates what you wrote from the lines about marked words and opened cards
+
 ## Y 16 (2026-12-29, Paseo 0.19.2)
 
 - Every word card has **Explain grammar**. Tap it, and your next message asks the agent to explain the grammar of that sentence. Keys: `SPC l g`, or `m` on a card.
