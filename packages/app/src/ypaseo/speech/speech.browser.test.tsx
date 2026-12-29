@@ -7,6 +7,7 @@ import type { ToastApi } from "@/components/toast-host";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
 import { preloadMarkdownParser } from "react-native-enriched-markdown";
 import { AssistantFileLinkResolverProvider } from "@/assistant-file-links/provider";
+import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useDraftStore } from "@/stores/draft-store";
 import { useOpenedCards } from "@/ypaseo/speech/opened-cards";
 import { createElementClipboardContent } from "@/assistant-selection-copy/content.web";
@@ -350,6 +351,71 @@ it("marks a word to ask about without speaking it or giving a quiz away", () => 
   click(word(), { metaKey: true });
   expect(marks()).toEqual([]);
   expect(all("gloss-word-mark")).toHaveLength(0);
+});
+
+const grammarOf = (sentence: string) => ({
+  kind: "word_question",
+  text: sentence,
+  sentence: null,
+  grammar: true,
+});
+
+it("asks for the grammar of a sentence in every mode, speaking and opening nothing", () => {
+  const toggle = () => all("gloss-grammar")[0]!;
+  for (const mode of ["", "-open", "-quiz"]) {
+    render(inChat(card(mode), mode));
+    const shown = container.textContent;
+    expect(toggle().getAttribute("aria-pressed")).toBe("false");
+    click(toggle());
+    expect(marks()).toEqual([grammarOf("Guten Morgen!")]);
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+    expect(all("gloss-grammar-mark")).toHaveLength(1);
+    expect(all("gloss-word-mark")).toHaveLength(0);
+    click(toggle());
+    expect(marks()).toEqual([]);
+    expect(container.textContent).toBe(shown);
+  }
+  expect(spoken()).toEqual([]);
+  expect(useOpenedCards.getState().cards).toEqual({});
+});
+
+it("lets a listening card ask for its grammar once its text is seen", () => {
+  let now = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+  render(inChat(listening));
+  const toggle = () => all("gloss-grammar")[0]!;
+  // Another card may ask about the same sentence. This one must not tell that it is the same.
+  act(() =>
+    useDraftStore.getState().updateDraftInput({
+      draftKey: buildDraftStoreKey({ serverId: "host", agentId: "reader" }),
+      update: (draft) => ({ ...draft, attachments: [grammarOf("Guten Morgen!") as never] }),
+    }),
+  );
+  expect(toggle().getAttribute("aria-pressed")).toBe("false");
+  expect(toggle().getAttribute("aria-disabled")).toBe("true");
+  click(toggle());
+  expect(marks()).toHaveLength(1);
+  click(all("gloss-show-text")[0]);
+  expect(toggle().getAttribute("aria-pressed")).toBe("true");
+  click(all("gloss-reveal")[0]);
+  click(all("gloss-reveal")[0]);
+  expect(container.textContent).not.toContain("Guten");
+  expect(toggle().getAttribute("aria-pressed")).toBe("true");
+  click(toggle());
+  expect(marks()).toEqual([]);
+  expect(toggle().getAttribute("aria-disabled")).toBe("true");
+});
+
+it("keeps a quick second press on the last piece away from the grammar", () => {
+  render(inChat(listening));
+  const at = { clientX: 40, clientY: 40 };
+  for (let i = 0; i < 2; i++) click(all("gloss-word")[1], at);
+  click(all("gloss-word")[0], at);
+  click(all("gloss-grammar")[0], at);
+  expect(marks()).toEqual([]);
+  click(all("gloss-reveal")[0], { clientX: 80, clientY: 40 });
+  click(all("gloss-grammar")[0], { clientX: 80, clientY: 40 });
+  expect(marks()).toEqual([]);
 });
 
 it("marks a play link held down, and not one the pointer moves across", async () => {

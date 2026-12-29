@@ -351,14 +351,21 @@ test("a held word is asked about in the next message", async ({ page }) => {
       for (let i = 0; i < 4 && (await badge(page).textContent()) !== "NORMAL"; i++) {
         await press(page, "Escape");
       }
+      // On a card without a picked word, m asks for the grammar, as SPC l g does.
       await press(page, "( ( ( m");
+      await expect(pills(page)).toHaveCount(2);
+      await expect(pills(page).last()).toContainText("Explain the grammar");
+      await press(page, "SPC l g");
       await expect(pills(page)).toHaveCount(1);
       await press(page, "w w w m");
       await expect(cursor(page)).toContainText("fährt");
       await expect(pills(page)).toHaveCount(2);
-      await shot(page, "asked-keys");
+      await press(page, "SPC l g");
+      await expect(pills(page).last()).toContainText("Der Zug fährt heute nicht.");
+      await expect(pills(page).last()).toContainText("Explain the grammar");
+      await shootThemes(page, "asked-keys");
       await page.reload();
-      await expect(pills(page)).toHaveCount(2, { timeout: 30_000 });
+      await expect(pills(page)).toHaveCount(3, { timeout: 30_000 });
     });
 
     await test.step("sent as lines at the end", async () => {
@@ -366,11 +373,12 @@ test("a held word is asked about in the next message", async ({ page }) => {
       await expect(badge(page)).toHaveText("INSERT");
       await press(page, "Enter");
       await expect(lastSent).toContainText(
-        "Next, please.\n\nPlease explain „der Bahnhof“\nPlease explain „fährt“ in „Der Zug fährt heute nicht.“\nOpened: nothing",
+        "Next, please.\n\nPlease explain „der Bahnhof“\nPlease explain „fährt“ in „Der Zug fährt heute nicht.“\nPlease explain the grammar of „Der Zug fährt heute nicht.“\nOpened: nothing",
         { useInnerText: true },
       );
       await expect(pills(page)).toHaveCount(0);
       await expect(page.getByTestId("gloss-word-mark")).toHaveCount(0);
+      await expect(page.getByTestId("gloss-grammar-mark")).toHaveCount(0);
       await shot(page, "asked-sent");
     });
   } finally {
@@ -494,6 +502,15 @@ That is all.`;
     for (let i = 0; i < 10; i++) await main.click();
     await expect(words.last()).toHaveAccessibleName("Covered word 9 of 9");
     await twice(words.last());
+    await expect(pills(page)).toHaveCount(0);
+    const grammar = card.getByTestId("gloss-grammar");
+    await expect(grammar).toHaveAttribute("aria-pressed", "false");
+    await page.waitForTimeout(710);
+    await grammar.click();
+    await expect(grammar).toHaveAttribute("aria-pressed", "true");
+    await expect(pills(page)).toContainText("Die Fahrkartenkontrolle");
+    await show(card);
+    await shot(page, "grammar");
   } finally {
     await agent.cleanup();
   }

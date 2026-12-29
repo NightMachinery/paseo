@@ -199,7 +199,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/desktop/src/daemon/daemon-manager.ts`. For the host, the usual lines of a request:
   `messages.ts`, `daemon-client-core.ts`, `session.ts`, `websocket-server.ts` and
   `operation-permissions.ts`; and `playEncodedAudio` in `packages/app/src/audio/audio-engine.native.ts`
-  is exported. A held word is marked to be asked about: `speech/word-question.ts`, stored as an
+  is exported. A held word, or a card's **Explain grammar**, is marked to be asked about:
+  `speech/word-question.ts`, stored as an
   attachment kind of the draft (`attachments/types.ts`, `stores/draft-store/state.ts`,
   `composer/attachments/submit.ts`, `composer/actions.ts`), turned into text on its way out by
   `speech/submit.ts`, called in `composer/index.tsx`, which also draws its pill. The same step adds

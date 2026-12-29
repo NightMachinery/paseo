@@ -154,10 +154,18 @@ per mark, after an empty line, or consists of such lines alone:
 ```text
 Please explain „heute“ in „Der Zug fährt heute nicht.“
 Please explain „der Bahnhof“
+Please explain the grammar of „Der Zug fährt heute nicht.“
 ```
 
 The first form is a word of a card in its sentence; the second is the text of a `say:` link. The
-wording is fixed, so instructions for an agent can quote it.
+third asks about a whole card, whose sentence is never cut (from Y 16 on). The wording is fixed, so
+instructions for an agent can quote it.
+
+Every card has **Explain grammar** after its last word. Pressing it asks for the grammar of the
+sentence with your next message, and pressing it again takes that back. It speaks and opens
+nothing, so it does not count for the line below. On a listening card it waits until the whole text
+is uncovered, since the mark above the text box shows the sentence. Hiding the card again keeps the
+mark.
 
 ### What the reader opened
 

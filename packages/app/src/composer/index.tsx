@@ -506,7 +506,7 @@ function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): R
   if (attachment.kind === "word_question") {
     return (
       <WordQuestionPill
-        key={`word-question:${attachment.text}:${attachment.sentence}`}
+        key={`word-question:${attachment.text}:${attachment.sentence}:${attachment.grammar}`}
         question={attachment}
         index={index}
         disabled={disabled}

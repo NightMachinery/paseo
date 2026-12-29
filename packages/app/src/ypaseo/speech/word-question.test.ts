@@ -16,4 +16,13 @@ it("asks about a word in its sentence, and about a link's text alone", () => {
   expect(wordQuestionLine({ ...word, text: "Danke!", sentence: "Danke!" })).toBe(
     "Please explain „Danke!“",
   );
+  const grammar: WordQuestion = {
+    kind: "word_question",
+    text: "Der Schlüssel liegt unter der alten Treppe im Hof.",
+    sentence: null,
+    grammar: true,
+  };
+  expect(wordQuestionLine(grammar)).toBe(
+    "Please explain the grammar of „Der Schlüssel liegt unter der alten Treppe im Hof.“",
+  );
 });

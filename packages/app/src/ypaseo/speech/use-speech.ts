@@ -23,6 +23,8 @@ export const SPEECH_TEXT = {
   quiz: "Guess first, then show the translation",
   hide: "Hide again",
   covered: (index: number, count: number) => `Covered word ${index + 1} of ${count}`,
+  grammar: "Explain grammar",
+  grammarHint: "Ask about the grammar of this sentence in your next message",
   uncoverFirst: "Uncover the word first",
   noVoice: (language: string) => `No voice for “${language}” on this device or a connected Mac`,
   noVoiceAtAll: "No voice for that language on this device or a connected Mac",

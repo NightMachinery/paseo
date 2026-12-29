@@ -1,6 +1,6 @@
 // YPaseo fork: see YPASEO.md. A growing word can wrap under the next tap.
 const DELAY = 700;
-type Control = number | "main" | "text" | "slow" | "natural";
+type Control = number | "main" | "text" | "slow" | "natural" | "grammar";
 interface Place {
   pageX: number;
   pageY: number;

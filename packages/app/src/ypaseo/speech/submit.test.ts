@@ -15,12 +15,18 @@ const word: WordQuestion = {
   sentence: "Der Zug fährt heute nicht.",
 };
 const link: WordQuestion = { kind: "word_question", text: "der Bahnhof", sentence: null };
+const grammar: WordQuestion = {
+  kind: "word_question",
+  text: "Der Zug fährt heute nicht.",
+  sentence: null,
+  grammar: true,
+};
 const image = { kind: "image", metadata: { id: "i" } };
 
 it("sends the marks as lines after the message, by every way out, and keeps the draft's own", () => {
   type Submission = Parameters<typeof withCardLines>[0];
   const [submitMessage, queueMessage, record] = [vi.fn(), vi.fn(), vi.fn()];
-  const attachments = [word, image, link];
+  const attachments = [word, image, grammar, link];
   const input = {
     message: "Next.",
     attachments,
@@ -34,7 +40,7 @@ it("sends the marks as lines after the message, by every way out, and keeps the 
   wrapped.queueMessage(sent);
   void wrapped.outbox!.record(sent);
   const expected = {
-    message: `Next.\n\n${wordQuestionLine(word)}\n${wordQuestionLine(link)}\nOpened: nothing`,
+    message: `Next.\n\n${wordQuestionLine(word)}\nPlease explain the grammar of „Der Zug fährt heute nicht.“\n${wordQuestionLine(link)}\nOpened: nothing`,
     attachments: [image],
   };
   for (const out of [submitMessage, queueMessage, record])

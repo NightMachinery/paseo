@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Square, Volume2 } from "lucide-react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { isNative } from "@/constants/platform";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import {
@@ -41,7 +42,7 @@ import {
   useSpokenSpeed,
 } from "./use-speech";
 import { useWordHold } from "./word-hold";
-import { useIsAsked, useToggleWordQuestion } from "./word-question";
+import { useGrammarQuestion, useIsAsked, useToggleWordQuestion } from "./word-question";
 
 const PLAYING_LINE = { ...speechDataSet.line, ...speechDataSet.playing } as const;
 const PARAGRAPH = { paseoMarkdownTag: "p" } as const;
@@ -159,6 +160,12 @@ export const GlossCard = memo(function GlossCard({
           />
         );
       })}
+      <GrammarToggle
+        sentence={gloss.sentence}
+        uncovered={showText}
+        seen={card.everText}
+        allow={allow}
+      />
     </View>
   );
   return (
@@ -389,11 +396,69 @@ function WordCell({
       <Text style={styles.wordText}>{covered ? prefix + DOTS : word.word || " "}</Text>
       <Text style={styles.wordIpa}>{covered ? " " : unbrokenIpa(word.ipa) || " "}</Text>
       <Text style={styles.wordMeaning}>{meaning || " "}</Text>
-      {marked ? (
-        <View style={styles.mark} testID="gloss-word-mark">
-          <Text style={styles.markText}>?</Text>
-        </View>
-      ) : null}
+      {marked ? <AskedMark testID="gloss-word-mark" /> : null}
+    </PressHighlight>
+  );
+}
+
+function AskedMark({ testID }: { testID: string }) {
+  return (
+    <View style={styles.mark} testID={testID}>
+      <Text style={styles.markText}>?</Text>
+    </View>
+  );
+}
+
+/** Asks for the grammar of the sentence. It speaks and opens nothing. */
+function GrammarToggle({
+  sentence,
+  uncovered,
+  seen,
+  allow,
+}: {
+  sentence: string;
+  /** While the sentence is covered, the draft's pill would give it away. */
+  uncovered: boolean;
+  /** Whether the text was ever uncovered. Until then the card hides a mark another one made. */
+  seen: boolean;
+  allow: ReturnType<typeof cardPressGuard>;
+}) {
+  const [asked, toggle] = useGrammarQuestion(sentence);
+  const marked = (uncovered || seen) && asked === true;
+  const disabled = !uncovered && !marked;
+  const press = useCallback(
+    (event: GestureResponderEvent) => {
+      if (allow("grammar", event.nativeEvent)) toggle();
+    },
+    [allow, toggle],
+  );
+  const style = useCallback(
+    ({ hovered }: PressableStateCallbackType & { hovered?: boolean }) => [
+      styles.grammar,
+      hovered && !disabled && styles.highlighted,
+      marked && styles.wordMarked,
+    ],
+    [marked, disabled],
+  );
+  const state = useMemo(() => ({ checked: marked, disabled }), [marked, disabled]);
+  if (asked === null || !sentence) return null;
+  return (
+    <PressHighlight
+      highlightStyle={styles.highlighted}
+      accessibilityRole={isNative ? "togglebutton" : "button"}
+      accessibilityLabel={SPEECH_TEXT.grammar}
+      accessibilityHint={SPEECH_TEXT.grammarHint}
+      accessibilityState={isNative ? state : undefined}
+      aria-pressed={isNative ? undefined : marked}
+      disabled={disabled}
+      onPress={press}
+      style={style}
+      testID="gloss-grammar"
+    >
+      <Text style={disabled ? GRAMMAR_OFF : styles.grammarText}>
+        {SPEECH_TEXT.grammar.replace(" ", "\n")}
+      </Text>
+      {marked ? <AskedMark testID="gloss-grammar-mark" /> : null}
     </PressHighlight>
   );
 }
@@ -512,6 +577,19 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.surface0,
   },
+  // As narrow as a word, and as high as the words beside it.
+  grammar: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: theme.spacing[1],
+    borderWidth: 1,
+    borderColor: "transparent",
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.surface2,
+  },
+  grammarText: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm },
+  off: { opacity: 0.5 },
   wordPlaying: { borderColor: theme.colors.accentBright },
   wordMarked: { borderColor: theme.colors.foreground, backgroundColor: theme.colors.surface2 },
   mark: {
@@ -544,3 +622,5 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.sm,
   },
 }));
+
+const GRAMMAR_OFF = [styles.grammarText, styles.off];

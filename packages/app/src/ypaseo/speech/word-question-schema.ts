@@ -6,5 +6,7 @@ export const WordQuestionSchema = z.strictObject({
   text: z.string(),
   /** Where the text stood; null for a `say:` link, whose text stands alone. */
   sentence: z.string().nullable(),
+  /** The text is a card's whole sentence, to be explained by its grammar. */
+  grammar: z.literal(true).optional(),
 });
 export type WordQuestion = z.infer<typeof WordQuestionSchema>;

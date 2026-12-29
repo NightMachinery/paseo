@@ -14,6 +14,7 @@ const WORD = '[data-testid="gloss-word"]';
 const CONTROLS = '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"]';
 const REVEAL = '[data-testid="gloss-reveal"]';
 const SHOW_TEXT = '[data-testid="gloss-show-text"]';
+const GRAMMAR = '[data-testid="gloss-grammar"]';
 const PLAYING = "[data-ypaseo-playing]";
 const CURSOR = "data-ypaseo-speech-cursor";
 /** Pages of the transcript to look through for the next line; only the rows near it are mounted. */
@@ -27,7 +28,8 @@ const TEXT = {
   nothingHidden: "This line hides nothing",
   lastWord: "Last word",
   firstWord: "First word",
-  pickWord: "Pick a word of the card first",
+  noCard: "No card on screen",
+  notACard: "This line is not a card",
 } as const;
 
 let cursor: { line: HTMLElement; word: HTMLElement | null; newestRow: string | null } | null = null;
@@ -128,7 +130,31 @@ function play(natural: boolean): boolean {
   return true;
 }
 
-/** Marks the word at the cursor, or the line's `say:` link, for the next message; or unmarks it. */
+/** Marks the grammar of a card's sentence for the next message, or takes the mark back. */
+function askGrammar(line: HTMLElement): void {
+  const button = line.querySelector<HTMLElement>(GRAMMAR);
+  if (!button) showEvilFeedback(TEXT.notACard);
+  else if (button.ariaDisabled === "true") showEvilFeedback(TEXT.hidden);
+  else press(button);
+}
+
+/** The marked line, else the newest card on screen. */
+function grammar(): boolean {
+  const box = chatBox();
+  if (!box) return false;
+  const bottom = box.getBoundingClientRect().bottom;
+  const line =
+    cursorLine(box) ??
+    linesIn(box).findLast((card) => top(card) < bottom && card.querySelector(GRAMMAR));
+  if (line) askGrammar(line);
+  else showEvilFeedback(TEXT.noCard);
+  return true;
+}
+
+/**
+ * Marks the word at the cursor, the line's `say:` link, or the grammar of a card without a picked
+ * word, for the next message; or unmarks it.
+ */
 function ask(): boolean {
   const box = chatBox();
   const line = box && currentLine(box);
@@ -136,8 +162,7 @@ function ask(): boolean {
   const target = cursor?.word?.isConnected ? cursor.word : linkButton(line);
   if (target?.dataset.ypaseoCovered) showEvilFeedback(SPEECH_TEXT.uncoverFirst);
   else if (target) press(target, { metaKey: true });
-  else if (line.querySelector(WORD)) showEvilFeedback(TEXT.pickWord);
-  else showEvilFeedback(line.querySelector(REVEAL) ? TEXT.hidden : TEXT.noWords);
+  else askGrammar(line);
   return true;
 }
 
@@ -320,9 +345,18 @@ export const SPEECH_COMMANDS: readonly EvilCommandDefinition[] = [
     id: "speech-ask",
     label: "Mark the word to ask about it",
     description:
-      "Marks the word at the speech cursor, or the line's play link, to be asked about in your next message. Again: takes the mark back.",
+      "Marks the word at the speech cursor, or the line's play link, to be asked about in your next message. On a card without a picked word it asks for the grammar. Again: takes the mark back.",
     aliases: ["question", "explain", "clarify", "gloss"],
     run: ask,
+  },
+  {
+    ...NEEDS_LINE,
+    id: "speech-grammar",
+    label: "Ask for the grammar of the card's sentence",
+    description:
+      "Your next message asks to explain the grammar of the marked card, or of the newest one on screen. Again: takes it back.",
+    aliases: ["question", "explain", "gloss", "sentence"],
+    run: grammar,
   },
   {
     ...NEEDS_LINE,
