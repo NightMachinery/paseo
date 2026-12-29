@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 20 (2026-12-29, Paseo 0.19.2)
+
+- On word cards, the translation of the whole sentence stays covered by grey bars until you tap them. A tap covers it again. The card does not move, and the words stay covered.
+- On a Mac, a speech helper that hangs is replaced after 25 seconds, so speech comes back by itself.
+
 ## Y 19 (2026-12-29, Paseo 0.19.2)
 
 - Phones hear the Siri voices of a Mac host too.
