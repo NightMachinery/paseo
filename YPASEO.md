@@ -1192,8 +1192,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **A chat that follows its end is at its end (phones).** The end pin holds the end in the frame a
   row mounts, but not for rows that land in the same commit as the pin, as when a freshly started
   app catches up. Once the content was quiet for 6 frames, a chat that follows its end and is not
-  there goes there. Code: `packages/app/src/ypaseo/end-check/end-check.ts`, and `goToMissedEnd` in
-  `agent-stream/strategy-native.tsx`. Fork only; upstream not yet asked. Drop when the pin covers it.
+  there goes there. A scroll event whose offset did not move up is content that grew below, and no
+  longer stops the following. Code: `packages/app/src/ypaseo/end-check/end-check.ts`, and
+  `goToMissedEnd` and `handleScroll` in `agent-stream/strategy-native.tsx`. Fork only; upstream not yet asked. Drop when the pin covers it.
 - **Reading place: a chat reopens where it was being read.** A phone keeps only the workspace on
   screen mounted (`workspace-deck-retention.ts`), so going to another one and back opened the chat
   at its end. Now each chat remembers the row at the top of its view and how much of that row is

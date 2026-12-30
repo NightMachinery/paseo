@@ -46,3 +46,16 @@ export function createEndCheck(input: {
     },
   };
 }
+
+/**
+ * Leaving the end always moves the offset up. A scroll event away from the end whose offset did not
+ * move up reports content that grew below, such as a card that gets a line later. Read as scrolling
+ * away, it stopped the chat from following.
+ */
+export function didContentGrowBelow(input: {
+  isNearEnd: boolean;
+  previousOffsetY: number;
+  offsetY: number;
+}): boolean {
+  return !input.isNearEnd && input.offsetY >= input.previousOffsetY;
+}

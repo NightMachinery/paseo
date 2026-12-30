@@ -67,7 +67,7 @@ import {
 } from "./history-start-settle-scheduler";
 // YPaseo fork: see YPASEO.md ("Prompt pill").
 import { useNativePromptJump } from "@/ypaseo/prompt-pill/use-native-prompt-jump";
-import { createEndCheck } from "@/ypaseo/end-check/end-check";
+import { createEndCheck, didContentGrowBelow } from "@/ypaseo/end-check/end-check";
 import { ExerciseRoom } from "@/ypaseo/speech/exercise-room-view";
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
@@ -658,6 +658,12 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       }) <= 8
     ) {
       programmaticScrollEventBudgetRef.current -= 1;
+    } else if (
+      // YPaseo fork: see YPASEO.md ("A chat that follows its end is at its end").
+      !isUserScrollActiveRef.current &&
+      didContentGrowBelow({ isNearEnd: nearBottom, previousOffsetY, offsetY: contentOffset.y })
+    ) {
+      endCheck.request();
     } else {
       programmaticScrollEventBudgetRef.current = 0;
       bottomAnchorController.handleScrollNearBottomChange({

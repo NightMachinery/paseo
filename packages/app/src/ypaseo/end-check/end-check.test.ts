@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createEndCheck } from "./end-check";
+import { createEndCheck, didContentGrowBelow } from "./end-check";
 
 function setup() {
   const frames = new Map<number, () => void>();
@@ -58,5 +58,14 @@ describe("end check", () => {
     runFrame();
     runFrame();
     expect(check).not.toHaveBeenCalled();
+  });
+});
+
+describe("content that grew below", () => {
+  it("is not scrolling away", () => {
+    const grown = { isNearEnd: false, previousOffsetY: 500, offsetY: 500 };
+    expect(didContentGrowBelow(grown)).toBe(true);
+    expect(didContentGrowBelow({ ...grown, offsetY: 460 })).toBe(false);
+    expect(didContentGrowBelow({ ...grown, isNearEnd: true })).toBe(false);
   });
 });
