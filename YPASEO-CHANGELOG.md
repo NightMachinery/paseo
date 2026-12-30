@@ -5,6 +5,13 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 25 (2026-12-30, Paseo 0.19.2)
+
+- The sounds of a card are ready before the first press, on the phone too, and also without a connection.
+- A natural Siri voice speaks more slowly on the slow speed.
+- In a card, a pronunciation can stand behind its word, such as Anna /ˈana/, so only the words that need one have it.
+- On Android, your recordings and the spoken texts stay out of the cloud backup.
+
 ## Y 24 (2026-12-29, Paseo 0.19.2)
 
 - On a listening card, a word cut into parts is a box of connected segments. Each opens with its own tap, in any order, and shows its own pronunciation.
