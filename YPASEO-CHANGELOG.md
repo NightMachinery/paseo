@@ -5,6 +5,10 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 28 (2026-12-30, Paseo 0.19.2)
+
+- Copying a message that went to a model which cannot hear gives the words of its recording once, not twice. (Y 27 was never handed out; its changes come with this one.)
+
 ## Y 27 (2026-12-30, Paseo 0.19.2)
 
 - A workspace started from a story or another item of a starter list is called by that item's name.
