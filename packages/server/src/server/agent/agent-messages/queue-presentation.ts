@@ -1,4 +1,5 @@
 import { queuedMessageFirstLine, summarizeAgentQueue } from "@getpaseo/protocol/agent-queue";
+import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md (voice messages).
 import type { QueuedAgentMessagePayload, QueuedMessageSender } from "@getpaseo/protocol/messages";
 import type { AgentMessageDelivery } from "./delivery.js";
 import type { PersistedQueuedMessage } from "./store.js";
@@ -65,6 +66,8 @@ export async function readHeldQueueFirstLines(delivery: AgentMessageDelivery, ag
   // interruption. The store read waits behind that write for the same recipient.
   const { held, items } = await delivery.list(agentId);
   return held
-    ? items.filter((item) => item.held).map((item) => queuedMessageFirstLine(item.text))
+    ? items
+        .filter((item) => item.held)
+        .map((item) => queuedMessageFirstLine(saidInMessage(item.text, item.attachments)))
     : [];
 }

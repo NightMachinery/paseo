@@ -5225,6 +5225,24 @@ describe("Codex app-server provider", () => {
     }
   });
 
+  test("keeps the words of a recording for a replay, and gives Codex none of them", async () => {
+    const data = Buffer.from("RIFF-voice-bytes").toString("base64");
+    const input = await codexAppServerTurnInputFromPrompt(
+      [{ type: "audio", mimeType: "audio/wav", data, transcript: "Open the door." }],
+      logger,
+    );
+    const file = (input[0] as { path: string }).path;
+    try {
+      expect(input).toEqual([{ type: "localAudio", path: file }]);
+      expect(
+        await threadItemToTimeline({ type: "userMessage", id: "user-1", content: input }),
+      ).toMatchObject({ text: "", audio: [{ path: file, transcript: "Open the door." }] });
+    } finally {
+      rmSync(file, { force: true });
+      rmSync(`${file}.txt`, { force: true });
+    }
+  });
+
   test("refuses audio in a format Codex cannot read before writing it", async () => {
     await expect(
       codexAppServerTurnInputFromPrompt(

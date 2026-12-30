@@ -7,7 +7,10 @@ import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { expectComposerVisible, submitMessage } from "../support/helpers/composer";
 import { connectDaemonClient } from "../support/helpers/daemon-client-loader";
-import { installSyntheticMicrophone } from "../support/helpers/dictation";
+import {
+  installDictationTranscriptHarness,
+  installSyntheticMicrophone,
+} from "../support/helpers/dictation";
 import { openAgentRoute } from "../support/helpers/mock-agent";
 import { seedWorkspace } from "../support/helpers/seed-client";
 
@@ -185,6 +188,30 @@ test("the reader's voice goes out with the next message", async ({ page }) => {
     await submitMessage(page, CARDS.replace("beeilen", "ausruhen"));
     await expect(page.getByTestId("say-it-unheard").first()).toBeVisible({ timeout: 30_000 });
     await shot(page, "say-it-unheard");
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+test("a dictation sent at once comes before the cards' recordings, which count after it", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const harness = await installDictationTranscriptHarness(page, ["What does it mean?"]);
+  const { workspace } = await openCards(page);
+  try {
+    await record(page, 1);
+    await page.getByRole("button", { name: "Start dictation" }).click();
+    await harness.waitForAudio();
+    await page.waitForTimeout(1200);
+    await page.getByRole("button", { name: "Insert transcription and send" }).click();
+    await expect(page.getByText("Heard audio: .wav, .wav")).toBeVisible({ timeout: 30_000 });
+    const sent = page.getByTestId("user-message").last();
+    await expect(sent).toContainText("„Wo ist der Bahnhof?“ → (spoken, recording 2)");
+    const pills = sent.getByTestId("voice-pill");
+    await expect(pills).toHaveCount(2);
+    await expect(pills.nth(0)).toContainText("What does it mean?");
+    await expect(pills.nth(1)).toContainText("Wo ist der Bahnhof.wav");
   } finally {
     await workspace.cleanup();
   }

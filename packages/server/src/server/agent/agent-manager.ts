@@ -1,4 +1,5 @@
 import { retainDirectMedia } from "../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
+import { placeVoice, writeOutVoice } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { projectedMessageIds } from "./agent-messages/envelope.js"; // YPaseo fork: see YPASEO.md
 import type {
   AttachedAgentTool,
@@ -633,6 +634,11 @@ export interface AgentPromptSteerOptions extends AgentSteerOptions {
   uploadedImages?: readonly UploadedImage[];
   /** Whether unavailable/rejected mid-turn steering may cancel and replace the running turn. */
   allowReplace?: boolean;
+}
+
+/** YPaseo fork: see YPASEO.md (voice messages). */
+function voiceFor(session: AgentSession, prompt: AgentPromptInput): AgentPromptInput {
+  return session.acceptsAudioInput?.() === true ? prompt : writeOutVoice(prompt);
 }
 
 /** Audio goes only to a session whose current model hears it; never dropped, never as text. */
@@ -5142,6 +5148,7 @@ export class AgentManager {
         );
       }
       const start = () => {
+        effectivePrompt = voiceFor(agent.session, effectivePrompt); // YPaseo fork: see YPASEO.md
         this.trackPendingSubmittedPrompt(options, effectivePrompt);
         refuseUnacceptedAudio(agent.session, effectivePrompt);
         return agent.session.startTurn(effectivePrompt, toProviderRunOptions(options));
@@ -5617,11 +5624,12 @@ export class AgentManager {
 
   async steerAgentRun(
     agentId: string,
-    prompt: AgentPromptInput,
+    submitted: AgentPromptInput,
     options?: AgentPromptSteerOptions,
   ): Promise<SteerResult> {
     await this.rewindGates.waitUntilOpen(agentId); // YPaseo fork: see YPASEO.md
     const agent = this.requireSessionAgent(agentId);
+    const prompt = voiceFor(agent.session, submitted); // YPaseo fork: see YPASEO.md
     refuseUnacceptedAudio(agent.session, prompt);
     const expectedTurnId = agent.activeForegroundTurnId ?? agent.activeTurnId;
     if (!expectedTurnId || !agent.session.steerActiveTurn) {
@@ -5654,7 +5662,7 @@ export class AgentManager {
 
   async steerOrReplaceActiveTurn(
     agentId: string,
-    prompt: AgentPromptInput,
+    submitted: AgentPromptInput,
     options?: AgentPromptSteerOptions,
     promptStart?: ForegroundPromptStart,
   ): Promise<ActiveTurnSteerDispatchResult> {
@@ -5671,6 +5679,7 @@ export class AgentManager {
     if (!expectedTurnId) {
       return { status: "inactive" };
     }
+    const prompt = voiceFor(agent.session, submitted); // YPaseo fork: see YPASEO.md
     refuseUnacceptedAudio(agent.session, prompt);
 
     const result = agent.session.steerActiveTurn
@@ -8494,6 +8503,7 @@ export class AgentManager {
     const providerPromptText = options?.providerPromptText ?? renderProviderPromptText(prompt);
     const writes: Promise<void>[] = [];
     retainDirectMedia(items, options?.uploadedImages); // YPaseo fork: see YPASEO.md
+    placeVoice(items, prompt, audio); // YPaseo fork: see YPASEO.md (voice messages)
     for (const item of items) {
       // Human attempts stay in history on rejection; delivery notifications require acceptance.
       if (outcome === "rejected" && item.type !== "user_message") continue;

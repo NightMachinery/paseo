@@ -444,8 +444,12 @@ export interface UploadedImage {
   path: string;
 }
 
-/** An uploaded audio file the model heard. Same shape as an uploaded image. */
-export type UploadedAudio = UploadedImage;
+/** An uploaded audio file the model heard, in the shape of an uploaded image. */
+export interface UploadedAudio extends UploadedImage {
+  /** YPaseo fork: see YPASEO.md (voice messages). For the reader; the model heard the file. */
+  transcript?: string;
+  durationMs?: number;
+}
 
 export type AgentTimelineItem =
   | {

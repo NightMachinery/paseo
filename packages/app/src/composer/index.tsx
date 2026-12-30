@@ -194,6 +194,14 @@ import { getFileTypeLabel } from "@/attachments/file-types";
 import { Combobox, ComboboxItem, type ComboboxOption } from "@/components/ui/combobox";
 import { getUploadedFilePillContent } from "@/attachments/attachment-pill-content";
 import { composerAcceptsAudio } from "@/composer/audio-input";
+// YPaseo fork: see YPASEO.md (voice messages).
+import { useCopiedAudio } from "@/ypaseo/voice-message/audio-clipboard";
+import { ComposerVoicePill, type ComposerVoice } from "@/ypaseo/voice-message/pill";
+import {
+  splitPasted,
+  useVoiceUpload,
+  type SendVoice,
+} from "@/ypaseo/voice-message/use-voice-upload";
 import {
   AttachmentFrame,
   AttachmentLabel,
@@ -406,6 +414,7 @@ interface RenderAttachmentTrayArgs {
     openGithub: (kind: string, numberLabel: string) => string;
     removeGithub: (kind: string, numberLabel: string) => string;
   };
+  voice: ComposerVoice; // YPaseo fork: see YPASEO.md (voice messages)
 }
 
 function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | null {
@@ -417,6 +426,7 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
     handleOpenAttachment,
     handleRemoveAttachment,
     labels,
+    voice,
   } = args;
   // YPaseo fork: see YPASEO.md. An answer stands in its card and has no pill here.
   if (selectedAttachments.every(isExerciseAnswer) && pendingFiles.length === 0) return null;
@@ -431,6 +441,7 @@ function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | nu
           onOpen: handleOpenAttachment,
           onRemove: handleRemoveAttachment,
           labels,
+          voice,
         }),
       )}
       {pendingFiles.map(({ id, file }) => (
@@ -454,6 +465,7 @@ interface RenderComposerAttachmentPillArgs {
   onOpen: (attachment: ComposerAttachment) => void;
   onRemove: (index: number) => void;
   labels: RenderAttachmentTrayArgs["labels"];
+  voice: ComposerVoice;
 }
 
 function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): ReactElement | null {
@@ -469,6 +481,25 @@ function renderComposerAttachmentPill(args: RenderComposerAttachmentPillArgs): R
         onRemove={onRemove}
         openLabel={labels.openImage}
         removeLabel={labels.removeImage}
+      />
+    );
+  }
+  // YPaseo fork: see YPASEO.md (voice messages).
+  if (
+    (attachment.kind === "file" || attachment.kind === "agent_attachment") &&
+    attachment.attachment.type === "uploaded_file" &&
+    attachment.attachment.role === "audio"
+  ) {
+    return (
+      <ComposerVoicePill
+        key={attachment.attachment.id}
+        serverId={args.serverId}
+        file={attachment.attachment}
+        index={index}
+        disabled={disabled}
+        onRemove={onRemove}
+        removeLabel={labels.removeFile}
+        voice={args.voice}
       />
     );
   }
@@ -851,11 +882,7 @@ function FileAttachmentPill({
   const content = getUploadedFilePillContent(attachment.attachment, t);
   return (
     <AttachmentPill
-      testID={
-        attachment.attachment.role === "audio"
-          ? "composer-audio-attachment-pill"
-          : "composer-file-attachment-pill"
-      }
+      testID="composer-file-attachment-pill"
       onOpen={noopCallback}
       onRemove={handleRemove}
       openAccessibilityLabel={fileName}
@@ -2157,11 +2184,35 @@ function ComposerContentImpl({
     [addFiles, client, t],
   );
 
+  // YPaseo fork: see YPASEO.md (voice messages). By the time a recording is on the host, the message
+  // it goes out with may have other files.
+  const sendVoiceRef = useRef<SendVoice>(noop);
+  sendVoiceRef.current = (file, { text, forceSend }) => {
+    if (blurOnSubmit) messageInputRef.current?.blur();
+    const outgoing = buildOutgoingAttachments([...attachments, file]);
+    void sendMessageWithContent(text, outgoing, forceSend);
+  };
+  const sendVoice = useCallback<SendVoice>((file, what) => sendVoiceRef.current(file, what), []);
+  const { takeVoice, addAudio, addPastedAudio } = useVoiceUpload({
+    client,
+    setPendingFiles,
+    nextPendingFileId,
+    addFiles,
+    send: sendVoice,
+  });
+  const copiedAudio = useCopiedAudio();
+  const hostKeepsWords = useSessionStore(
+    (state) => state.sessions[serverId]?.serverInfo?.features?.audioTranscripts === true,
+  );
+
   const handlePasteFiles = useCallback(
     (files: File[]) => {
-      void uploadSelectedFiles(files.map(selectedFileFromWebFile));
+      // YPaseo fork: see YPASEO.md (voice messages). A model that hears gets a recording to hear.
+      const { recordings, others } = splitPasted(files, acceptsAudio);
+      void uploadSelectedFiles(others.map(selectedFileFromWebFile));
+      void addPastedAudio(recordings.map(selectedFileFromWebFile));
     },
-    [uploadSelectedFiles],
+    [acceptsAudio, addPastedAudio, uploadSelectedFiles],
   );
 
   const handlePickFile = useCallback(async () => {
@@ -2533,6 +2584,17 @@ function ComposerContentImpl({
           void handlePickAudio();
         },
       });
+      // YPaseo fork: see YPASEO.md (voice messages).
+      if (copiedAudio) {
+        items.push({
+          id: "paste-audio",
+          label: "Paste audio",
+          icon: <ThemedClipboardPaste size={ICON_SIZE.md} uniProps={iconForegroundMutedMapping} />,
+          onSelect: () => {
+            void addAudio(copiedAudio);
+          },
+        });
+      }
     }
     if (isNative) {
       items.push({
@@ -2568,6 +2630,8 @@ function ComposerContentImpl({
     return items;
   }, [
     acceptsAudio,
+    addAudio,
+    copiedAudio,
     forgePresentation,
     handlePasteImage,
     handlePickAudio,
@@ -2700,6 +2764,16 @@ function ComposerContentImpl({
     [isFullscreen],
   );
 
+  const recordings = useMemo<ComposerVoice>( // YPaseo fork: see YPASEO.md (voice messages)
+    () => ({
+      heard: acceptsAudio,
+      asText: (index, transcript) => {
+        handleRemoveAttachment(index);
+        messageInputRef.current?.insertDictation(transcript);
+      },
+    }),
+    [acceptsAudio, handleRemoveAttachment],
+  );
   const attachmentTray = useMemo(
     () =>
       renderAttachmentTray({
@@ -2709,6 +2783,7 @@ function ComposerContentImpl({
         isComposerLocked,
         handleOpenAttachment,
         handleRemoveAttachment,
+        voice: recordings,
         labels: {
           openImage: t("composer.attachments.openImage"),
           removeImage: t("composer.attachments.removeImage"),
@@ -2727,6 +2802,7 @@ function ComposerContentImpl({
       selectedAttachments,
       pendingFiles,
       t,
+      recordings,
     ],
   );
 
@@ -2866,6 +2942,7 @@ function ComposerContentImpl({
         onAttachButtonRef={handleAttachButtonRef}
         onAddImages={addImages}
         onPasteFiles={handlePasteFiles}
+        onVoice={acceptsAudio && hostKeepsWords ? takeVoice : undefined}
         onPasteImages={handleNativePasteImages}
         client={client}
         isReadyForDictation={isDictationReady}

@@ -1,3 +1,4 @@
+import type { TakeVoice } from "@/ypaseo/voice-message/use-voice-upload"; // YPaseo fork: see YPASEO.md (voice messages)
 import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { draftCaretFor, useDraftCaret } from "@/ypaseo/draft-caret"; // YPaseo fork: see YPASEO.md
 import { useKeyboardFocusSurface } from "@/keyboard";
@@ -192,6 +193,11 @@ export interface MessageInputProps {
   onAddImages?: (images: ImageAttachment[]) => void;
   onPasteFiles?: (files: File[]) => void;
   onPasteImages?: (files: readonly NativePastedFile[]) => void;
+  /**
+   * YPaseo fork: see YPASEO.md (voice messages). Attaches a dictation as audio, and sends it with
+   * `send`. False when that failed. Absent when the model does not hear.
+   */
+  onVoice?: TakeVoice;
   client: DaemonClient | null;
   /** Dictation start gate from host runtime (socket connected + directory ready). */
   isReadyForDictation?: boolean;
@@ -249,6 +255,8 @@ export interface MessageInputRef {
   replaceText: (text: string, selection?: { start: number; end: number }) => void;
   /** Clamped to the text the input holds. */
   setSelection: (selection: { start: number; end: number }) => void;
+  /** YPaseo fork: see YPASEO.md (voice messages). Adds the text as a dictation does. */
+  insertDictation: (text: string) => void;
   runKeyboardAction: (action: MessageInputKeyboardActionKind) => boolean;
   /**
    * Web-only: return the underlying DOM element for focus assertions/retries.
@@ -1246,6 +1254,7 @@ interface ResolvedMessageInputProps {
   onAddImages: ((images: ImageAttachment[]) => void) | undefined;
   onPasteFiles: ((files: File[]) => void) | undefined;
   onPasteImages: ((files: readonly NativePastedFile[]) => void) | undefined;
+  onVoice: TakeVoice | undefined;
   client: DaemonClient | null;
   isReadyForDictation: boolean | undefined;
   placeholder: string | undefined;
@@ -1295,6 +1304,7 @@ function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInpu
     onAddImages: props.onAddImages,
     onPasteFiles: props.onPasteFiles,
     onPasteImages: props.onPasteImages,
+    onVoice: props.onVoice,
     client: props.client,
     isReadyForDictation: props.isReadyForDictation,
     placeholder: props.placeholder,
@@ -1398,6 +1408,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       onAddImages,
       onPasteFiles,
       onPasteImages,
+      onVoice,
       client,
       isReadyForDictation,
       placeholder,
@@ -1618,6 +1629,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         selectionRef.current = clamped;
         textInputRef.current?.setSelection(clamped);
       },
+      insertDictation: (text) => insertTranscript(text, false),
       runKeyboardAction: (action) =>
         runMessageInputKeyboardAction(action, {
           focusInput: () => textInputRef.current?.focus(),
@@ -1671,10 +1683,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       };
     }, [onFocusChange]);
 
-    const handleDictationTranscript = useCallback(
-      (text: string, _meta: { requestId: string }) => {
-        const autoSend = sendAfterTranscriptRef.current;
-        sendAfterTranscriptRef.current = false;
+    const insertTranscript = useCallback(
+      (text: string, autoSend: boolean) => {
         applyDictationTranscript(text, {
           value: valueRef.current,
           wrap: dictationWrap,
@@ -1701,10 +1711,33 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       ],
     );
 
+    const handleDictationTranscript = useCallback(
+      (text: string, { segments = [] }: { requestId: string; segments?: string[] }) => {
+        const autoSend = sendAfterTranscriptRef.current;
+        sendAfterTranscriptRef.current = false;
+        // YPaseo fork: see YPASEO.md (voice messages).
+        if (!onVoice || !segments.length) return insertTranscript(text, autoSend);
+        const waits = defaultSendBehavior === "queue" && isAgentRunning && Boolean(onQueue);
+        const sends = autoSend && !hasFailedDictation(valueRef.current);
+        const send = sends
+          ? { text: valueRef.current, forceSend: (isAgentRunning && !waits) || undefined }
+          : null;
+        void onVoice({ segments, transcript: text }, send).then((taken) => {
+          if (!taken) insertTranscript(text, autoSend);
+          return undefined;
+        });
+      },
+      [defaultSendBehavior, insertTranscript, isAgentRunning, onQueue, onVoice],
+    );
+
     const handleFailedRecording = useCallback(
-      (recording: { id: string; durationMs: number }) =>
-        replaceText(addFailedDictation(valueRef.current, recording)),
-      [replaceText],
+      async (recording: { id: string; durationMs: number; segments: string[] }) => {
+        // YPaseo fork: see YPASEO.md (voice messages). A model that hears needs no transcript.
+        const { segments } = recording;
+        if (onVoice && segments.length && (await onVoice({ segments }, null))) return;
+        replaceText(addFailedDictation(valueRef.current, recording));
+      },
+      [onVoice, replaceText],
     );
 
     const handleDictationError = useCallback(

@@ -34,14 +34,10 @@ export function retainDirectMedia(items: AgentTimelineItem[], media?: readonly U
     !media?.length
   )
     return;
-  const attachments = media.map(({ id, path, fileName, mimeType, size }) => ({
+  const attachments = media.map((file) => ({
+    ...file,
     type: "uploaded_file",
-    role: mimeType.startsWith("audio/") ? "audio" : "image",
-    id,
-    path,
-    fileName,
-    mimeType,
-    size,
+    role: file.mimeType.startsWith("audio/") ? "audio" : "image",
   }));
   item.metadata = {
     ...item.metadata,

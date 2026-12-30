@@ -19402,6 +19402,41 @@ test.each([
   }
 });
 
+test.each([
+  ["hears", true],
+  ["does not hear", false],
+])("a session that %s gets a recording or its words, never both", async (_name, hearsAudio) => {
+  const { manager, agentId, workdir, session } = await createAudioProbeAgent(hearsAudio);
+  const voice = { type: "audio" as const, data: "bTRh", mimeType: "audio/wav" };
+  const audio = { id: "aud", fileName: "v.wav", mimeType: "audio/wav", size: 3, path: "/u/v" };
+  try {
+    for await (const _event of manager.streamAgent(
+      agentId,
+      [{ ...voice, transcript: "Open the door." }],
+      {
+        clientMessageId: "voice-1",
+        uploadedImages: [{ ...audio, transcript: "Open the door." } as typeof audio],
+      },
+    )) {
+    }
+    const words = "```speech-to-text\nOpen the door.\n```";
+    expect(session.prompts).toEqual([
+      hearsAudio ? [{ ...voice, transcript: "Open the door." }] : [{ type: "text", text: words }],
+    ]);
+    expect(await manager.getTimeline(agentId)).toContainEqual(
+      expect.objectContaining({
+        type: "user_message",
+        clientMessageId: "voice-1",
+        text: hearsAudio ? "" : words,
+        audio: [{ ...audio, transcript: "Open the door." }],
+      }),
+    );
+  } finally {
+    await manager.closeAgent(agentId);
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});
+
 test("a session that hears audio gets the audio, and the message records it apart from images", async () => {
   const { manager, agentId, workdir, session } = await createAudioProbeAgent(true);
   const image = { id: "img", fileName: "a.png", mimeType: "image/png", size: 1, path: "/u/a.png" };

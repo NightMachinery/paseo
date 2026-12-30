@@ -877,8 +877,12 @@ export const UploadedImageSchema = z.object({
   path: z.string(),
 });
 
-/** An audio file the user uploaded and the model heard. Same shape as an uploaded image. */
-export const UploadedAudioSchema = UploadedImageSchema;
+/** An audio file the user uploaded and the model heard, in the shape of an uploaded image. */
+export const UploadedAudioSchema = UploadedImageSchema.extend({
+  // YPaseo fork: see YPASEO.md (voice messages).
+  transcript: z.string().optional(),
+  durationMs: z.number().nonnegative().optional(),
+});
 
 // zod-aot 0.20.4 miscompiles this as a nested discriminated union by omitting
 // the inner tool_call branch from the generated outer dispatch.
@@ -1461,6 +1465,10 @@ export const UploadedFileAttachmentSchema = z.object({
   path: z.string(),
   // "audio" needs a host advertising `features.audioAttachments`; older hosts drop it.
   role: z.enum(["image", "audio"]).optional(),
+  // YPaseo fork: see YPASEO.md (voice messages). What was said in an "audio" file, for the reader.
+  // A model that hears the file does not get it; any other model gets it instead of the file.
+  transcript: z.string().optional(),
+  durationMs: z.number().nonnegative().optional(),
 });
 
 export const AgentAttachmentSchema = z.discriminatedUnion("type", [
@@ -4789,6 +4797,7 @@ export const ServerInfoStatusPayloadSchema = z
         // Older hosts drop `role: "audio"` attachments, so the app offers audio only here.
         audioAttachments: z.boolean().optional(),
         noToolsSchedules: z.boolean().optional(), // YPaseo fork: see YPASEO.md
+        audioTranscripts: z.boolean().optional(), // YPaseo fork: see YPASEO.md (voice messages)
       })
       .optional(),
   })

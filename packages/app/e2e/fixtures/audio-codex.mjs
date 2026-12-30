@@ -28,6 +28,8 @@ function send(message) {
 function replyFor(input) {
   const asked = (input ?? []).find((item) => item.type === "text")?.text ?? "";
   if (asked.startsWith("Reply with:")) return asked.slice("Reply with:".length).trim();
+  // A model that cannot hear gets the words of a recording as such a block.
+  if (asked.startsWith("```speech-to-text")) return `Read: ${asked.split("\n")[1]}`;
   const audio = (input ?? []).filter((item) => item.type === "localAudio");
   if (audio.length === 0) return "Heard no audio.";
   return `Heard audio: ${audio.map((item) => path.extname(item.path)).join(", ")}`;

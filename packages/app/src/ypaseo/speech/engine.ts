@@ -8,6 +8,7 @@ import type { SpeechEngine, SpeechRequest } from "./types";
 let current: AbortController | null = null;
 
 async function soundOf(request: SpeechRequest) {
+  if (request.load) return request.load();
   if (!request.recording) return hostSounds.get(request);
   const bytes = await loadSaid(request.recording);
   return bytes && { bytes, mimeType: "audio/wav" };

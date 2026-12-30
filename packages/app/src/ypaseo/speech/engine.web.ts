@@ -99,6 +99,11 @@ const playSaid: Speak = async ({ recording }, stopped) => {
   return bytes ? play({ bytes, mimeType: "audio/wav" }, stopped) : "no-voice";
 };
 
+const playGiven: Speak = async ({ load }, stopped) => {
+  const sound = await load!();
+  return stopped() ? "stopped" : play(sound, stopped);
+};
+
 const speakInBrowser: Speak = async ({ text, language, speed }, stopped) => {
   const synthesis = window.speechSynthesis;
   if (!synthesis) return "no-voice";
@@ -121,6 +126,7 @@ const speakInBrowser: Speak = async ({ text, language, speed }, stopped) => {
 };
 
 function waysToSpeak(request: SpeechRequest, onMac: boolean): Speak[] {
+  if (request.load) return [playGiven];
   if (request.recording) return [playSaid];
   if (!onMac) return [speakFromHost, speakInBrowser];
   // Known at once, so the helper never waits for a look into the store.
@@ -133,7 +139,7 @@ export const speechEngine: SpeechEngine = {
     const stopped = () => mine !== generation;
     const onMac = onMacDesktop();
     silence();
-    if (!onMac || request.recording) openOutput();
+    if (!onMac || request.recording || request.load) openOutput();
     let failure: unknown;
     for (const speak of waysToSpeak(request, onMac)) {
       try {

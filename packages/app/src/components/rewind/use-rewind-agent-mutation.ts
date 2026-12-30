@@ -1,3 +1,4 @@
+import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,6 +26,7 @@ interface UseRewindAgentMutationInput {
 interface RewindAgentInput {
   mode: RewindMode;
   rewoundText: string;
+  rewoundVoice?: UploadedFileAttachment[]; // YPaseo fork: see YPASEO.md (voice messages)
   keepMessages?: boolean; // YPaseo fork: see YPASEO.md
   preview?: Preview | null; // YPaseo fork: see YPASEO.md
 }
@@ -99,7 +101,7 @@ export function useRewindAgentMutation(input: UseRewindAgentMutationInput): {
       if (_data === false || !shouldRestoreComposerForRewindMode(variables.mode)) {
         return;
       }
-      composerRestore?.completeRewind(variables.rewoundText);
+      composerRestore?.completeRewind(variables.rewoundText, variables.rewoundVoice);
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : t("rewind.errors.failed"));

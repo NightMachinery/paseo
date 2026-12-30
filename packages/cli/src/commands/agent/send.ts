@@ -9,6 +9,7 @@ import type {
   OutputSchema,
   CommandError,
 } from "../../output/index.js";
+import { readRecordings, uploadRecordings } from "../../ypaseo/send-audio.js"; // YPaseo fork: see YPASEO.md (voice messages)
 import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 
@@ -38,6 +39,9 @@ export interface AgentSendOptions extends CommandOptions {
   mode?: string;
   wait?: boolean;
   image?: string[];
+  /** YPaseo fork: see YPASEO.md (voice messages). */
+  audio?: string[];
+  audioText?: string[];
   prompt?: string;
   promptFile?: string;
 }
@@ -81,6 +85,19 @@ export function addSendOptions(cmd: Command): Command {
       .option("--mode <mode>", "Request a provider-specific session mode for this prompt")
       .option("--prompt-file <path>", "Read the message from a UTF-8 text file")
       .option("--image <path>", "Attach image(s) to the message", collectMultiple, [])
+      // YPaseo fork: see YPASEO.md (voice messages).
+      .option(
+        "--audio <path>",
+        "Attach a recording for a model that hears (WAV, MP3, M4A, WebM or Ogg, up to 25 MB). Repeatable; the message may have no text then",
+        collectMultiple,
+        [],
+      )
+      .option(
+        "--audio-text <text>",
+        "What was said in a recording, for the reader and for a model that cannot hear; a model that hears does not get it. Repeatable: the first belongs to the first --audio; an empty one skips it",
+        collectMultiple,
+        [],
+      )
       .addOption(
         new Option(
           "--behavior <behavior>",
@@ -146,6 +163,7 @@ async function resolvePromptInput(options: {
   promptArgument: string | undefined;
   promptOption: string | undefined;
   promptFile: string | undefined;
+  mayBeEmpty?: boolean;
 }): Promise<string> {
   const promptText = options.promptArgument?.trim();
   const promptOptionText = options.promptOption?.trim();
@@ -169,6 +187,7 @@ async function resolvePromptInput(options: {
   }
 
   if (!promptFilePath) {
+    if (options.mayBeEmpty) return "";
     const error: CommandError = {
       code: "MISSING_PROMPT",
       message: "A prompt is required",
@@ -250,7 +269,9 @@ export async function runSendCommand(
     promptArgument: prompt,
     promptOption: options.prompt,
     promptFile: options.promptFile,
+    mayBeEmpty: Boolean(options.audio?.length),
   });
+  const recordings = await readRecordings(options.audio, options.audioText); // YPaseo fork: see YPASEO.md (voice messages)
 
   // Before connecting: an invalid $PASEO_SEND_BEHAVIOR sends nothing.
   const activeTurnBehavior = resolveSendBehavior(options.behavior);
@@ -262,10 +283,13 @@ export async function runSendCommand(
     const images =
       options.image && options.image.length > 0 ? await readImageFiles(options.image) : undefined;
 
+    const attachments = await uploadRecordings(client, agentIdArg, recordings); // YPaseo fork: see YPASEO.md (voice messages)
+
     const sourceAgentId = process.env.PASEO_AGENT_ID?.trim() || undefined;
     // Send the message
     const receipt = await client.sendAgentMessage(agentIdArg, promptInput, {
       images,
+      ...(attachments.length ? { attachments } : {}),
       sourceAgentId,
       activeTurnBehavior,
       batchable: options.batchable,

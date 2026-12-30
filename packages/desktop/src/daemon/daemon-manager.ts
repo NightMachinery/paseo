@@ -48,6 +48,7 @@ import { createOpenTranscriptCommandHandlers } from "../ypaseo-open-transcript.j
 import { createEvilKeymapFileCommandHandlers } from "../ypaseo-evil-keymap-file.js";
 import { createSpeechCommandHandlers } from "../ypaseo-speech.js";
 import { createStarterLinkCommandHandlers } from "../ypaseo-starter-link.js";
+import { createCopyAudioCommandHandlers } from "../ypaseo-copy-audio.js";
 import { getDesktopSettingsStore } from "../settings/desktop-settings-electron.js";
 import { isRunningUnderARM64Translation } from "../system/arm64-translation.js";
 import { describeSandbox } from "../diagnostics/sandbox.js";
@@ -593,6 +594,7 @@ export function createDaemonCommandHandlers(options?: {
     ...createEvilKeymapFileCommandHandlers(), // YPaseo fork: see YPASEO.md.
     ...createSpeechCommandHandlers(), // YPaseo fork: see YPASEO.md.
     ...createStarterLinkCommandHandlers(), // YPaseo fork: see YPASEO.md.
+    ...createCopyAudioCommandHandlers(), // YPaseo fork: see YPASEO.md.
   };
 }
 

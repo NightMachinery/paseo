@@ -1,3 +1,4 @@
+import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
 import { MAX_EXPLICIT_AGENT_TITLE_CHARS } from "@getpaseo/protocol/agent-title-limits";
 import type { FirstAgentContext } from "@getpaseo/protocol/messages";
 
@@ -40,7 +41,7 @@ export function resolveCreateAgentTitles(options: {
 export function resolveFirstAgentPromptTitle(firstAgentContext?: FirstAgentContext): string | null {
   return (
     resolveCreateAgentTitles({
-      initialPrompt: firstAgentContext?.prompt,
+      initialPrompt: saidInMessage(firstAgentContext?.prompt, firstAgentContext?.attachments), // YPaseo fork: see YPASEO.md
     }).provisionalTitle ?? null
   );
 }

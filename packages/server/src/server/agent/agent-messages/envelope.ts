@@ -233,6 +233,10 @@ function renderMessageText(block: AgentPromptContentBlock): string[] {
   return [renderPromptAttachmentAsText(block)];
 }
 
+// YPaseo fork: see YPASEO.md (voice messages). Upstream kept images alone and lost the audio.
+const isMedia = (block: AgentPromptContentBlock): boolean =>
+  block.type === "image" || block.type === "audio";
+
 export function prepareAgentMessage(
   prompt: AgentPromptInput,
   source?: AgentPromptSource,
@@ -273,7 +277,7 @@ export function envelopeMessage(
     prompt:
       typeof prompt === "string"
         ? marked
-        : [{ type: "text", text: marked }, ...prompt.filter((block) => block.type === "image")],
+        : [{ type: "text", text: marked }, ...prompt.filter(isMedia)],
   };
 }
 

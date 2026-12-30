@@ -233,6 +233,8 @@ export type AgentPromptContentBlock =
       data: string;
       mimeType: string;
       fileName?: string;
+      /** YPaseo fork: see YPASEO.md (voice messages). For a session that cannot hear the file. */
+      transcript?: string;
     }
   | AgentAttachment;
 

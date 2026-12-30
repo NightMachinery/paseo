@@ -1,3 +1,4 @@
+import { textWithVoice } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
 import type { AgentTimelineItem, ToolCallTimelineItem } from "./agent-sdk-types.js";
 import type { AgentAttachment } from "@getpaseo/protocol/messages";
 import type { AgentTimelineRow } from "./agent-timeline-store-types.js";
@@ -171,7 +172,7 @@ export function curateProjectedActivityEntries(
 
     switch (item.type) {
       case "user_message":
-        entries.push(activityEntry(`[User] ${item.text.trim()}`));
+        entries.push(activityEntry(`[User] ${textWithVoice(item.text, item.audio)}`));
         break;
       case "assistant_message":
       case "reasoning":

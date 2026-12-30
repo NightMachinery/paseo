@@ -13,12 +13,13 @@ export type DictationStatus =
 
 export interface UseDictationOptions {
   client: import("@getpaseo/client/internal/daemon-client").DaemonClient | null;
-  onTranscript: (text: string, meta: { requestId: string }) => void;
+  /** YPaseo fork: see YPASEO.md (voice messages). `segments` is the recording itself. */
+  onTranscript: (text: string, meta: { requestId: string; segments?: string[] }) => void;
   onPartialTranscript?: (text: string, meta: { requestId: string }) => void;
   onError?: (error: Error) => void;
   onPermanentFailure?: (error: Error, context: { requestId: string }) => void;
   /** YPaseo fork: see YPASEO.md. The failed recording is on this device, and its place is taken. */
-  onFailedRecording?: (recording: { id: string; durationMs: number }) => void;
+  onFailedRecording?: (recording: { id: string; durationMs: number; segments: string[] }) => void;
   canStart?: () => boolean;
   canConfirm?: () => boolean;
   enableDuration?: boolean;

@@ -2,6 +2,7 @@ import { RewindStoppedError } from "../ypaseo/rewind.js"; // YPaseo fork: see YP
 import { getSoundsRequest, synthesizeSpeechRequest } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
 import { listStartersRequest } from "../ypaseo/workspace-starters.js"; // YPaseo fork: see YPASEO.md
 import { nameAfterStarterItem, starterChatTitle } from "../ypaseo/starter-titles.js"; // YPaseo fork: see YPASEO.md
+import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
 import { checkIpaMessage } from "../ypaseo/ipa-check.js"; // YPaseo fork: see YPASEO.md
 import { listDeskNodesRequest } from "../ypaseo/desk-nodes.js"; // YPaseo fork: see YPASEO.md
 import { listKnownAppsRequest } from "../ypaseo/known-apps.js"; // YPaseo fork: see YPASEO.md
@@ -5438,9 +5439,10 @@ export class Session {
           attachments,
           logger: this.sessionLogger,
         }));
+      const said = saidInMessage(trimmedPrompt, attachments); // YPaseo fork: see YPASEO.md (voice messages)
       const { provisionalTitle } = resolveCreateAgentTitles({
         configTitle: config.title,
-        initialPrompt: trimmedPrompt,
+        initialPrompt: said,
       });
 
       const firstAgentContext: FirstAgentContext = {
@@ -5505,7 +5507,7 @@ export class Session {
       await this.agentUpdates.forwardLiveAgent(
         this.agentManager.getAgent(snapshot.id) ?? liveSnapshot,
       );
-      if (resolvedIntent.createdDirectoryWorkspace && trimmedPrompt) {
+      if (resolvedIntent.createdDirectoryWorkspace && said) {
         this.workspaceAutoName.scheduleForDirectory(
           {
             workspaceId: resolvedIntent.intent.workspaceId,
@@ -10399,7 +10401,9 @@ export class Session {
         }
         const stored = await this.agentStorage.get(agentId);
         if (stored && !stored.title && !stored.lastUserMessageAt) {
-          const { provisionalTitle } = resolveCreateAgentTitles({ initialPrompt: msg.text });
+          const { provisionalTitle } = resolveCreateAgentTitles({
+            initialPrompt: saidInMessage(msg.text, msg.attachments), // YPaseo fork: see YPASEO.md
+          });
           if (provisionalTitle) await this.agentManager.setTitle(agentId, provisionalTitle);
         }
         if (switched.disposition === "turn_started") {
@@ -10491,7 +10495,7 @@ export class Session {
       messageId: msg.messageId,
       request,
       admit: async () => {
-        await this.prepareAgentMessage(agentId, msg.text);
+        await this.prepareAgentMessage(agentId, saidInMessage(msg.text, msg.attachments)); // YPaseo fork: see YPASEO.md
         const receipt = await this.agentMessages.enqueue({
           recipientId: agentId,
           messageId: msg.messageId,
@@ -10586,7 +10590,8 @@ export class Session {
         | { messageId: string; activeTurnBehavior: AgentMessageBehavior; guidance: string }
         | undefined;
       const enqueue = async () => {
-        if (!msg.sourceAgentId && !beforeLoad) await this.prepareAgentMessage(agentId, msg.text);
+        if (!msg.sourceAgentId && !beforeLoad)
+          await this.prepareAgentMessage(agentId, saidInMessage(msg.text, msg.attachments)); // YPaseo fork: see YPASEO.md
         const receipt = await this.agentMessages.enqueue({
           recipientId: agentId,
           messageId: msg.messageId,
@@ -10617,7 +10622,8 @@ export class Session {
           if (error instanceof Error && error.name === "AbortError") return;
           this.handleAgentRunError(agentId, error, "Failed to dispatch queued agent message");
         });
-        if (beforeLoad) this.ypaseoLoadAfterAnswer(agentId, msg.text);
+        if (beforeLoad)
+          this.ypaseoLoadAfterAnswer(agentId, saidInMessage(msg.text, msg.attachments)); // YPaseo fork: see YPASEO.md
       };
       const send = async (beforeDispatch: () => Promise<void>): Promise<"queued" | void> => {
         if (beforeLoad) {
@@ -10625,7 +10631,8 @@ export class Session {
           await this.agentQueue.flush({ agentId });
           return "queued";
         }
-        if (!msg.sourceAgentId) await this.prepareAgentMessage(agentId, msg.text);
+        if (!msg.sourceAgentId)
+          await this.prepareAgentMessage(agentId, saidInMessage(msg.text, msg.attachments)); // YPaseo fork: see YPASEO.md
         const result = await sendPromptToAgent({
           agentMessages: this.agentMessages,
           agentManager: this.agentManager,

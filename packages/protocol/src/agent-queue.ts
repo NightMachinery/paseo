@@ -1,4 +1,5 @@
 import type { AgentQueueSummary, QueuedAgentMessagePayload } from "./messages.js";
+import { saidInMessage } from "./ypaseo/voice-text.js"; // YPaseo fork: see YPASEO.md (voice messages).
 // YPaseo fork: see YPASEO.md (queue-batch-ui).
 import { planEntryOfQueueItem, planQueueDelivery } from "./ypaseo/agent-queue-plan.js";
 
@@ -25,7 +26,7 @@ export function summarizeAgentQueue(queue: {
         messageId: item.id,
         state: held ? "held" : item.state,
         source: item.sender,
-        firstLine: queuedMessageFirstLine(item.text),
+        firstLine: queuedMessageFirstLine(saidInMessage(item.text, item.attachments)),
         batchable: item.batchable ?? false,
         turn: turns.get(item.id)?.turn,
         turnSize: turns.get(item.id)?.turnSize,

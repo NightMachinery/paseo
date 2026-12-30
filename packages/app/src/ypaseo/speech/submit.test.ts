@@ -73,7 +73,9 @@ it("takes what was said along as files, numbered after those the reader added", 
       answers: [text],
       ...(id ? { recording: { id, seconds: 2, file: file(id) } } : {}),
     }) as never;
-  const own = { kind: "file", attachment: file("song") };
+  // A dictation that goes out as a recording is one of the attachments, last when sent at once.
+  const dictation = { ...file("song"), transcript: "Weiter.", durationMs: 900 };
+  const own = { kind: "file", attachment: dictation };
   const picture = { kind: "file", attachment: { ...file("x"), role: "image" } };
   const answers = [
     answer("Eins.", "", "one"),

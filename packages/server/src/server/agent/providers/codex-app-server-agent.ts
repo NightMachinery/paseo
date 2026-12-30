@@ -1,3 +1,4 @@
+import { keepTranscript, withKeptTranscripts } from "../../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { resolveCodexNativeTranscript } from "../native-transcript-source.js";
 import type { NativeTranscriptAgent } from "../agent-sdk-types.js";
 import type { ProviderOptions, UploadedAudio } from "@getpaseo/protocol/agent-types";
@@ -2339,7 +2340,8 @@ export async function threadItemToTimeline(
 
   switch (normalizedType) {
     case "userMessage":
-      return mapCodexThreadUserMessageItem(normalizedItem, includeUserMessage);
+      // YPaseo fork: see YPASEO.md (voice messages).
+      return withKeptTranscripts(mapCodexThreadUserMessageItem(normalizedItem, includeUserMessage));
     case "agentMessage":
       return mapCodexAgentMessage(normalizedItem);
     case "plan":
@@ -3793,6 +3795,7 @@ export async function codexAppServerTurnInputFromPrompt(
         data: block.data,
         mimeType: block.mimeType,
       });
+      await keepTranscript(filePath, block.transcript); // YPaseo fork: see YPASEO.md (voice messages)
       output.push({ type: "localAudio", path: filePath });
       previousTextBlock = false;
       continue;

@@ -1,3 +1,4 @@
+import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
 import type { PaseoAgentQueueItem } from "@getpaseo/client";
 import type { TFunction } from "i18next";
 import type { AgentQueueSnapshot } from "@/agent-queue";
@@ -54,7 +55,8 @@ function presentSender(
 ): Pick<QueueRowView, "icon" | "label" | "preview"> {
   const { sender } = item;
   if (sender.kind === "user") {
-    return { icon: null, label: null, preview: item.text };
+    // YPaseo fork: see YPASEO.md (voice messages).
+    return { icon: null, label: null, preview: saidInMessage(item.text, item.attachments) };
   }
   if (sender.kind === "change_request_update") {
     const isMergeRequest = sender.url.includes("/merge_requests/");
@@ -67,7 +69,7 @@ function presentSender(
   const title = agentTitle(sender.agentId, sender.serverId) || sender.title || sender.agentId;
   // Messages written for agents open with blank lines and markup. Run them together so the
   // two preview lines carry text.
-  const preview = item.text.replace(/\s+/g, " ").trim();
+  const preview = saidInMessage(item.text, item.attachments).replace(/\s+/g, " ").trim();
   if (sender.kind === "agent_message") {
     return { icon: "agent", label: t("composer.queue.sentBy", { title }), preview };
   }

@@ -3,6 +3,8 @@ import { useDisclosureHold } from "@/agent-stream/disclosure";
 import { MessagePreview, MessageSender } from "@/components/user-message";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { getAgentAttachmentPillContent } from "@/attachments/attachment-pill-content";
+import { saidInMessage, voiceOf } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md (voice messages)
+import { SentVoicePill } from "@/ypaseo/voice-message/pill"; // YPaseo fork: see YPASEO.md (voice messages)
 import type { AttachmentMetadata } from "@/attachments/types";
 import { useDaemonUploadedImage } from "@/attachments/use-daemon-uploaded-image";
 import { AssistantForkMenu, type AssistantForkTarget } from "@/components/assistant-fork-menu";
@@ -474,9 +476,12 @@ export const UserMessage = memo(function UserMessage({
   );
   const resolvedDisableOuterSpacing = useDisableOuterSpacing(disableOuterSpacing);
   const hasText = message.trim().length > 0;
+  // YPaseo fork: see YPASEO.md (voice messages). What was only spoken can be copied and rewound too.
+  const said = saidInMessage(message, attachments);
+  const saysSomething = said.length > 0;
   const hasImages = images.length > 0;
   const hasAttachments = attachments.length > 0;
-  const showTrailingRow = !isPending && hasText && (isCompact || isNative || isHovered);
+  const showTrailingRow = !isPending && saysSomething && (isCompact || isNative || isHovered);
   const formattedTimestamp = useMemo(
     () => formatMessageTimestamp(new Date(timestamp)),
     [timestamp],
@@ -485,12 +490,12 @@ export const UserMessage = memo(function UserMessage({
 
   const handlePointerEnter = useCallback(() => setIsHovered(true), []);
   const handlePointerLeave = useCallback(() => setIsHovered(false), []);
-  const getMessageContent = useCallback(() => message, [message]);
+  const getMessageContent = useCallback(() => said, [said]);
   const handleRewind = useCallback(
     (input: { mode: RewindMode; rewoundText: string }) => {
-      return rewindMutation.rewindAgent(input);
+      return rewindMutation.rewindAgent({ ...input, rewoundVoice: voiceOf(attachments) });
     },
-    [rewindMutation],
+    [attachments, rewindMutation],
   );
 
   const containerStyle = useMemo(
@@ -555,6 +560,10 @@ export const UserMessage = memo(function UserMessage({
             {hasAttachments ? (
               <View style={attachmentPreviewContainerStyle}>
                 {attachments.map((attachment, index) => {
+                  // YPaseo fork: see YPASEO.md (voice messages).
+                  if (attachment.type === "uploaded_file" && attachment.role === "audio") {
+                    return <SentVoicePill key={attachment.id} file={attachment} client={client} />;
+                  }
                   const content = getAgentAttachmentPillContent(attachment, t);
                   return (
                     <AttachmentFrame
@@ -581,7 +590,7 @@ export const UserMessage = memo(function UserMessage({
             ) : null}
           </MessagePreview>
         </View>
-        {hasText ? (
+        {saysSomething ? (
           <View
             style={trailingRowStyle}
             pointerEvents={showTrailingRow ? "auto" : "none"}
@@ -590,7 +599,7 @@ export const UserMessage = memo(function UserMessage({
             <Text style={userMessageStylesheet.timestampText} testID="user-message-timestamp">
               {formattedTimestamp}
             </Text>
-            {capabilities && isRewindableMessage(messageId, message) ? (
+            {capabilities && isRewindableMessage(messageId, said) ? (
               <RewindMenu
                 // YPaseo fork: see YPASEO.md
                 serverId={serverId}

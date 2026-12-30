@@ -228,6 +228,9 @@ content-addressed attachment directory, like images, and sends `{ type: "localAu
 WebM and Ogg, so other formats are refused before the turn. Replayed `localAudio` items map back to
 the user message's `audio`, which the timeline shows as an audio chip.
 
+YPaseo also sends dictations this way, with a transcript for models that cannot hear: see
+[voice messages](ypaseo-voice-messages.md).
+
 To add audio to another provider: implement `acceptsAudioInput()` from the model's catalog entry,
 convert the `audio` block to the provider's input, and fill `inputModalities` in its catalog.
 

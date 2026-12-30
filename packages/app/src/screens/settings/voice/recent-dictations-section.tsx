@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import * as Clipboard from "expo-clipboard";
-import { Copy, RefreshCcw, Trash2 } from "lucide-react-native";
+import { Copy, FileMusic, RefreshCcw, Trash2 } from "lucide-react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
 import { Button } from "@/components/ui/button";
@@ -18,9 +18,11 @@ import { transcribeRecording } from "@/dictation/recordings/transcribe-recording
 import { useDictationRecordings } from "@/dictation/recordings/use-dictation-recordings";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
+import { useCopyDictation } from "@/ypaseo/voice-message/copy-dictation"; // YPaseo fork: see YPASEO.md (voice messages)
 import { confirmDialog } from "@/utils/confirm-dialog";
 
 const ThemedCopy = withUnistyles(Copy);
+const ThemedCopyAudio = withUnistyles(FileMusic);
 const ThemedTrash = withUnistyles(Trash2);
 const mutedIconMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
@@ -132,6 +134,8 @@ function RecordingRow({
     toast.copied();
   }, [outcome, toast]);
 
+  const copyAudio = useCopyDictation(recording); // YPaseo fork: see YPASEO.md (voice messages)
+
   const remove = useCallback(async () => {
     const confirmed = await confirmDialog({
       title: t("settings.voice.recordings.deleteTitle"),
@@ -165,6 +169,9 @@ function RecordingRow({
             <ThemedCopy size={ICON_SIZE.sm} uniProps={mutedIconMapping} />
           </ToolbarButton>
         ) : null}
+        <ToolbarButton label="Copy audio" onPress={copyAudio}>
+          <ThemedCopyAudio size={ICON_SIZE.sm} uniProps={mutedIconMapping} />
+        </ToolbarButton>
         <ToolbarButton label={t("settings.voice.recordings.delete")} onPress={remove}>
           <ThemedTrash size={ICON_SIZE.sm} uniProps={mutedIconMapping} />
         </ToolbarButton>

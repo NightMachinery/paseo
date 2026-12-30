@@ -162,15 +162,7 @@ export function toUploadedAudioAttachments(
   if (!audio || audio.length === 0) {
     return undefined;
   }
-  return audio.map(({ id, fileName, mimeType, size, path }) => ({
-    type: "uploaded_file",
-    id,
-    fileName,
-    mimeType,
-    size,
-    path,
-    role: "audio",
-  }));
+  return audio.map((file) => ({ ...file, type: "uploaded_file", role: "audio" }));
 }
 
 export interface UserMessageItem {

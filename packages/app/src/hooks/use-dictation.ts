@@ -206,7 +206,8 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
   // YPaseo fork: see YPASEO.md. The composer keeps a failed recording as a mark in its text. One
   // that could not be saved stays here, where it can still be retried.
   const handOverFailedRecording = useCallback(async () => {
-    const durationMs = pcmDurationMs(senderRef.current?.getSegments() ?? []);
+    const segments = senderRef.current?.getSegments() ?? [];
+    const durationMs = pcmDurationMs(segments);
     const id = await keeperRef.current?.savedId();
     if (!id || !onFailedRecordingRef.current) return;
     if (isRecordingRef.current || isProcessingRef.current) return;
@@ -214,7 +215,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     setDuration(0);
     setError(null);
     clearStreamingState();
-    onFailedRecordingRef.current({ id, durationMs });
+    onFailedRecordingRef.current({ id, durationMs, segments });
   }, [clearStreamingState]);
 
   const startNewStream = useCallback(async (reason: string) => {
@@ -287,8 +288,9 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
         return;
       }
       recordOutcome({ kind: "transcribed", text: transcriptText });
+      const segments = senderRef.current?.getSegments() ?? []; // YPaseo fork: see YPASEO.md
       clearStreamingState();
-      onTranscriptRef.current?.(transcriptText, { requestId });
+      onTranscriptRef.current?.(transcriptText, { requestId, segments });
     },
     [clearStreamingState, recordOutcome],
   );

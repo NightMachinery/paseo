@@ -1,4 +1,6 @@
 // YPaseo fork: see YPASEO.md.
+import type { Sound } from "./host-sounds";
+
 export type SpeechSpeed = "slow" | "natural";
 
 export interface SpeechRequest {
@@ -12,6 +14,8 @@ export interface SpeechRequest {
   agentId?: string;
   /** Play this recording of the reader (said-store.ts) instead of speaking. */
   recording?: string;
+  /** Play this sound instead: a voice message. Asked for in the press itself. */
+  load?: () => Promise<Sound>;
 }
 
 /** How speaking ended. Any other failure rejects. */

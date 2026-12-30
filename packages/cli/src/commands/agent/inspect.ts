@@ -1,3 +1,4 @@
+import { hearsAudio } from "../../ypaseo/hears-audio.js"; // YPaseo fork: see YPASEO.md (voice messages)
 import { stripVTControlCharacters } from "node:util";
 import type { Command } from "commander";
 import { summarizeAgentQueue } from "@getpaseo/protocol/agent-queue";
@@ -26,6 +27,8 @@ interface AgentInspect {
   Provider: string;
   Model: string;
   Thinking: string;
+  /** YPaseo fork: see YPASEO.md (voice messages). Null when its provider does not say. */
+  HearsAudio: boolean | null;
   // YPaseo fork: see YPASEO.md (message delivery).
   AgentSendBehavior: string;
   ChatDisplay: string;
@@ -129,13 +132,14 @@ function buildCapabilities(snapshot: AgentSnapshotPayload): AgentInspect["Capabi
 }
 
 /** Convert agent snapshot to inspection data */
-function toInspectData(snapshot: AgentSnapshotPayload): AgentInspect {
+function toInspectData(snapshot: AgentSnapshotPayload, hears: boolean | null): AgentInspect {
   return {
     Id: snapshot.id,
     Name: snapshot.title ?? "-",
     Provider: snapshot.provider,
     Model: resolveDisplayModel(snapshot) ?? "-",
     Thinking: snapshot.effectiveThinkingOptionId ?? "auto",
+    HearsAudio: hears,
     // YPaseo fork: see YPASEO.md (message delivery).
     AgentSendBehavior: getAgentSendBehavior(snapshot.labels) ?? "default",
     ChatDisplay: getChatDisplay(snapshot.labels) ?? "default",
@@ -171,6 +175,7 @@ function toInspectRows(agent: AgentInspect): InspectRow[] {
     { key: "Provider", value: agent.Provider },
     { key: "Model", value: agent.Model },
     { key: "Thinking", value: agent.Thinking },
+    { key: "HearsAudio", value: String(agent.HearsAudio ?? "unknown") },
     // YPaseo fork: see YPASEO.md (message delivery).
     { key: "Messages from agents", value: agent.AgentSendBehavior },
     { key: "Chat display", value: agent.ChatDisplay },
@@ -263,7 +268,9 @@ export async function runInspectCommand(
       throw error;
     }
 
-    const inspectData = toInspectData(fetchResult.agent);
+    // YPaseo fork: see YPASEO.md (voice messages).
+    const hears = await hearsAudio(client, fetchResult.agent).catch(() => null);
+    const inspectData = toInspectData(fetchResult.agent, hears);
     // COMPAT(agentMessageQueue): omit the queue when inspecting an older host.
     if (
       !inspectData.Archived &&

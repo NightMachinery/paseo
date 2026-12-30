@@ -1,3 +1,4 @@
+import { textWithVoice } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
 import type { Command } from "commander";
 
 export function addAttachOptions(cmd: Command): Command {
@@ -54,7 +55,7 @@ function printTimelineItem(item: AgentTimelineItem): void {
       break;
 
     case "user_message":
-      console.log(`\n[User] ${item.text}`);
+      console.log(`\n[User] ${textWithVoice(item.text, item.audio)}`);
       break;
 
     default:

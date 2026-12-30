@@ -1100,6 +1100,17 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `agent-manager.ts`, `codex-app-server-agent.ts`, `composer/index.tsx` and the i18n resource
   files.
 
+- **Voice messages.** [Design](docs/ypaseo-voice-messages.md). For a model that hears, a dictation
+  goes out as the recording, with its transcript kept for the person and for a model that cannot
+  hear. Voice pills open the text, play it, and copy text or audio; `paseo send --audio`,
+  `--audio-text` and `HearsAudio` in `paseo inspect`. Also keeps the audio of messages with a sender
+  or in a batch, which `envelopeMessage` dropped. Own code in the `ypaseo` folders named there;
+  hooks in `composer/index.tsx`, `composer/input/input.tsx`, `hooks/use-dictation.ts`,
+  `components/message.tsx`, `components/rewind/`, `agent-manager.ts` (`voiceFor`, `placeVoice`),
+  `prompt-attachments.ts`, `agent-messages/envelope.ts`, the Codex adapter and
+  `cli/src/commands/agent/{send,inspect,attach}.ts`. Fork only. Builds on the audio attachments
+  above; drop when upstream sends dictations as audio.
+
 - **Startup survives project roots that never answer.** A project root on a volume that does
   not answer (a macOS privacy prompt nobody has seen, a dead network mount, a sleeping or
   failing disk) kept the daemon from becoming ready: `WorkspaceReconciliationService.start()`

@@ -1,3 +1,4 @@
+import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
 import { getForgeDefinitionOrNeutral } from "@getpaseo/protocol/forge-manifest";
 import type {
   AgentAttachment,
@@ -26,6 +27,7 @@ export interface PromptAudio {
   data: string;
   mimeType: string;
   fileName?: string;
+  transcript?: string; // YPaseo fork: see YPASEO.md (voice messages).
 }
 
 export function isAudioMimeType(mimeType: string): boolean {
@@ -98,9 +100,7 @@ export function buildAgentPrompt(
   for (const clip of audio ?? []) {
     blocks.push({
       type: "audio",
-      data: clip.data,
-      mimeType: clip.mimeType,
-      ...(clip.fileName ? { fileName: clip.fileName } : {}),
+      ...clip,
     });
   }
   blocks.push(...otherAttachments);
@@ -124,6 +124,7 @@ async function resolveUploadedAudio(input: {
   attachment: UploadedFileAttachment & { role: "audio" };
 }): Promise<{ clip: PromptAudio; metadata: UploadedAudio }> {
   const { attachment } = input;
+  const transcript = attachment.transcript?.trim();
   if (!isAudioMimeType(attachment.mimeType)) {
     throw new Error(`${attachment.fileName} is not an audio file (${attachment.mimeType}).`);
   }
@@ -133,6 +134,8 @@ async function resolveUploadedAudio(input: {
     mimeType: attachment.mimeType,
     size: attachment.size,
     path: attachment.path,
+    ...(transcript ? { transcript } : {}),
+    ...(attachment.durationMs ? { durationMs: attachment.durationMs } : {}),
   };
   const file = await readUploadedAudioFile({
     paseoHome: input.paseoHome,
@@ -143,6 +146,7 @@ async function resolveUploadedAudio(input: {
       data: file.bytes.toString("base64"),
       mimeType: attachment.mimeType,
       fileName: attachment.fileName,
+      ...(transcript ? { transcript } : {}),
     },
     metadata: { ...metadata, size: file.size, path: file.resolvedPath },
   };
@@ -394,7 +398,7 @@ export function buildAgentBranchNameSeed(
     return undefined;
   }
   const parts: string[] = [];
-  const prompt = firstAgentContext.prompt?.trim();
+  const prompt = saidInMessage(firstAgentContext.prompt, firstAgentContext.attachments); // YPaseo fork: see YPASEO.md
   if (prompt) {
     parts.push(["<user-prompt>", prompt, "</user-prompt>"].join("\n"));
   }

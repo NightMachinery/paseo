@@ -1,3 +1,4 @@
+import { saidInMessage, voiceOf } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md (voice messages)
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Undo2 } from "lucide-react-native";
@@ -86,7 +87,11 @@ export function RewindCommandCenterRegistration({
           },
         ]
       : [];
-    if (!message || !isRewindableMessage(message.messageId, message.text)) return restore;
+    if (
+      !message ||
+      !isRewindableMessage(message.messageId, saidInMessage(message.text, message.attachments))
+    )
+      return restore;
     const conversationHint = supported ? t("rewind.tooltip") : t("rewind.warning");
     return restore.concat(
       items.map(
@@ -106,7 +111,11 @@ export function RewindCommandCenterRegistration({
           run: async () => {
             const dismiss = toast.show(`${item.label}…`, { durationMs: null });
             try {
-              await rewindAgent({ mode: item.mode, rewoundText: message.text });
+              await rewindAgent({
+                mode: item.mode,
+                rewoundText: message.text,
+                rewoundVoice: voiceOf(message.attachments), // YPaseo fork: see YPASEO.md (voice messages)
+              });
             } catch {
               // The mutation reports the failure through the app toast.
             } finally {
