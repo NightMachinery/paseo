@@ -128,7 +128,8 @@ the | house·door = front door | is | off·locked = locked
 ````
 
 `Haustür` is one box with two connected parts, `Haus` and `tür`, each with its own spelling,
-pronunciation and meaning. The bar below them has the meaning of the whole word.
+pronunciation and meaning. The bar below them has the meaning of the whole word. If only its
+pronunciation as a whole is known, that stands in the bar too, once the word is uncovered.
 
 - On `gloss-de` and `gloss-de-quiz` cards the parts are there from the start. The meaning of each part
   and that of the whole word are covered, and each opens with its own press.

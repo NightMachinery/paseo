@@ -194,4 +194,4 @@ export const segmentStyles = StyleSheet.create((theme) => ({
   },
 }));
 
-export const WHOLE_IPA = [styles.wordIpa, styles.underSegments];
+const WHOLE_IPA = [styles.wordIpa, styles.underSegments];

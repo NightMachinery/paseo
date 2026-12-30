@@ -481,6 +481,7 @@ it("marks a play link held down, and not one the pointer moves across", async ()
 
 const CUT = "Die | Haus·tür.\ndiː | ˈhaʊ̯stüːɐ̯\nthe | house·door = front door\n= A sentence.";
 const cutCard = (mode: string) => `\`\`\`gloss-de${mode}\n${CUT}\n\`\`\``;
+const bar = () => all("gloss-whole")[0]!.textContent;
 const partTexts = () => all("gloss-piece").map((part) => part.textContent);
 
 it("shows the parts of a cut word, and covers what each and the whole mean", () => {
@@ -490,16 +491,15 @@ it("shows the parts of a cut word, and covers what each and the whole mean", () 
   const whole = () => all("gloss-whole")[0]!;
   expect(container.textContent).not.toContain("Haus·tür");
   expect(partTexts()).toEqual(["Haus···", "tür.···"]);
-  expect(whole().textContent).toBe("···");
-  expect(all("gloss-word")[1]!.textContent).toContain("ˈhaʊ̯stüːɐ̯");
+  expect(bar()).toBe("ˈhaʊ̯stüːɐ̯···");
   for (const secret of ["house", "door", "front"])
     expect(container.innerHTML).not.toContain(secret);
   click(all("gloss-piece")[1]);
   expect(partTexts()).toEqual(["Haus···", "tür.door"]);
   expect(all("gloss-piece")[1]!.getAttribute("aria-label")).toBe("tür., part 2 of 2, door");
-  expect(whole().textContent).toBe("···");
+  expect(bar()).toBe("ˈhaʊ̯stüːɐ̯···");
   click(whole());
-  expect(whole().textContent).toBe("front door");
+  expect(bar()).toBe("ˈhaʊ̯stüːɐ̯front door");
   expect(container.innerHTML).not.toContain("house");
   expect(spoken().map((args) => args?.text)).toEqual(["Haustür", "Haustür"]);
   // Nothing is left to open there: a press stops what is playing.
@@ -519,7 +519,8 @@ it("opens a part of a listening card in two steps, and the whole meaning apart",
   click(all("gloss-piece")[0]);
   expect(partTexts()).toEqual(["Haushouse", "······"]);
   click(all("gloss-whole")[0]);
-  expect(all("gloss-whole")[0]!.textContent).toBe("front door");
+  // Its pronunciation would give the covered part away.
+  expect(bar()).toBe(" front door");
   expect(all("gloss-whole")[0]!.getAttribute("aria-label")).toBe("Covered word 2 of 2, front door");
   expect(container.innerHTML).not.toContain("tür");
   // The button opens spellings only.
@@ -536,7 +537,7 @@ it("opens a part of a listening card in two steps, and the whole meaning apart",
 it("shows everything about a cut word on an open card", () => {
   render(inChat(cutCard("-open")));
   expect(partTexts()).toEqual(["Haushouse", "tür.door"]);
-  expect(all("gloss-whole")[0]!.textContent).toBe("front door");
+  expect(bar()).toBe("ˈhaʊ̯stüːɐ̯front door");
   click(all("gloss-whole")[0]);
   expect(spoken().map((args) => args?.text)).toEqual(["Haustür"]);
   expect(createElementClipboardContent(container)?.plainText).toBe(

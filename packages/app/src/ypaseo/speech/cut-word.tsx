@@ -1,7 +1,8 @@
 // YPaseo fork: see YPASEO.md. A word whose parts have meanings of their own (`Haus·tür` above
 // `house·door = front door`, gloss.ts). Each part is a button: on a listening card the first press
-// shows how it is written and said, the next one what it means. The bar below them has the meaning of
-// the whole word, which opens apart from its parts.
+// shows how it is written and said, the next one what it means. The bar below them is the whole word:
+// what it means, which opens apart from its parts, and how it is said, if that is not known part by
+// part.
 import { useCallback, useMemo } from "react";
 import {
   Text,
@@ -18,7 +19,7 @@ import type { cardPressGuard } from "./card-press";
 import type { CardState } from "./card-state";
 import { SPEECH_TEXT, speechDataSet, useSpokenSpeed } from "./use-speech";
 import { useWordHold } from "./word-hold";
-import { Segment, segmentStyles, WHOLE_IPA, type Press } from "./word-segments";
+import { Segment, segmentStyles, type Press } from "./word-segments";
 
 type Keys = Partial<Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">>;
 
@@ -48,7 +49,7 @@ interface CutWordProps {
 
 /** What each part shows. */
 function partsOf({ word, meanings, seen, showText, showMeanings }: CutWordProps) {
-  // Where only the pronunciation of the whole word is known, it stands below the parts.
+  // Where only the pronunciation of the whole word is known, it stands in the bar.
   const ipaInParts = Boolean(word.pieceIpa) || !word.ipa;
   const parts = word.pieces.map((piece, place) => {
     const isRead = showText || Boolean(seen?.pieces.includes(place));
@@ -128,11 +129,9 @@ export function CutWord(props: CutWordProps) {
             />
           ))}
         </View>
-        {ipaInParts ? null : (
-          <Text style={WHOLE_IPA}>{(!covered && unbrokenIpa(word.ipa)) || " "}</Text>
-        )}
-        <WholeMeaning
+        <WholeWord
           name={name}
+          ipa={ipaInParts ? null : (!covered && unbrokenIpa(word.ipa)) || " "}
           text={opensWhole ? null : word.meaning}
           onPress={pressWhole}
           onMark={mark}
@@ -142,13 +141,16 @@ export function CutWord(props: CutWordProps) {
   );
 }
 
-function WholeMeaning({
+function WholeWord({
   name,
+  ipa,
   text,
   onPress,
   onMark,
 }: {
   name: string;
+  /** Null where the parts have theirs. */
+  ipa: string | null;
   /** Null while it is covered. */
   text: string | null;
   onPress: (event: GestureResponderEvent, shift: boolean) => void;
@@ -179,6 +181,7 @@ function WholeMeaning({
       dataSet={dataSet}
       testID="gloss-whole"
     >
+      {ipa === null ? null : <Text style={BAR_IPA}>{ipa}</Text>}
       <Text style={BAR_TEXT}>{(text ?? DOTS) || " "}</Text>
     </PressHighlight>
   );
@@ -191,7 +194,7 @@ function barStyle({ hovered }: PressableStateCallbackType & { hovered?: boolean 
 const barStyles = StyleSheet.create((theme) => ({
   bar: {
     flexGrow: 1,
-    minHeight: 32,
+    minHeight: 40,
     justifyContent: "center",
     paddingHorizontal: theme.spacing[2],
     paddingVertical: theme.spacing[1],
@@ -201,4 +204,5 @@ const barStyles = StyleSheet.create((theme) => ({
   text: { textAlign: "center" },
 }));
 
+const BAR_IPA = [styles.wordIpa, barStyles.text];
 const BAR_TEXT = [styles.wordMeaning, barStyles.text];
