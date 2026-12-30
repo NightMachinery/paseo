@@ -1181,6 +1181,19 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `restoreContentEnd` in `packages/app/modules/paseo-scroll/android/.../PaseoScrollView.java`.
   Fork only; upstream not yet asked. Drop when React Native keeps the position of a detached
   scroll view, or upstream does this.
+- **Rows that arrive in a hidden tab.** A workspace keeps its other tabs mounted but hidden. On a
+  phone, a chat mounted there has no size, and LegendList skipped the update for rows that arrived
+  before it had one, then forgot them. Shown later, the last rows were missing from the content
+  height, so the turn footer lay over them; in some orders the list retried measuring such a row
+  without end. It also gave up on opening at the end after 8 hidden frames. Both are fixed in
+  `patches/@legendapp+list+3.7.1.patch` (changes 15 and 16). Test:
+  `agent-stream/legend-list-hidden-mount.browser.test.tsx`. Not yet reported to LegendApp or
+  upstream. Drop when a LegendList release fixes them.
+- **A chat that follows its end is at its end (phones).** The end pin holds the end in the frame a
+  row mounts, but not for rows that land in the same commit as the pin, as when a freshly started
+  app catches up. Once the content was quiet for 6 frames, a chat that follows its end and is not
+  there goes there. Code: `packages/app/src/ypaseo/end-check/end-check.ts`, and `goToMissedEnd` in
+  `agent-stream/strategy-native.tsx`. Fork only; upstream not yet asked. Drop when the pin covers it.
 - **Reading place: a chat reopens where it was being read.** A phone keeps only the workspace on
   screen mounted (`workspace-deck-retention.ts`), so going to another one and back opened the chat
   at its end. Now each chat remembers the row at the top of its view and how much of that row is

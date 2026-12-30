@@ -1,0 +1,48 @@
+// YPaseo fork: see YPASEO.md ("A chat that follows its end is at its end").
+
+export interface EndCheck {
+  /** The content or the list's placement changed: look again once things are quiet. */
+  request(): void;
+  /** Something still moves: a requested check waits for quiet frames from here on. */
+  defer(): void;
+  cancel(): void;
+}
+
+/**
+ * Runs `check` once after `quietFrames` frames without another request or movement. The end pin
+ * keeps a following chat at its end in the frame a row mounts; this looks after the few mounts the
+ * pin cannot see, such as rows that land in the same commit as the pin itself.
+ */
+export function createEndCheck(input: {
+  quietFrames: number;
+  requestFrame: (callback: () => void) => number;
+  cancelFrame: (handle: number) => void;
+  check: () => void;
+}): EndCheck {
+  let frame: number | null = null;
+  let framesLeft = 0;
+
+  const step = () => {
+    framesLeft -= 1;
+    if (framesLeft > 0) {
+      frame = input.requestFrame(step);
+      return;
+    }
+    frame = null;
+    input.check();
+  };
+
+  return {
+    request() {
+      framesLeft = input.quietFrames;
+      frame ??= input.requestFrame(step);
+    },
+    defer() {
+      if (frame !== null) framesLeft = input.quietFrames;
+    },
+    cancel() {
+      if (frame !== null) input.cancelFrame(frame);
+      frame = null;
+    },
+  };
+}

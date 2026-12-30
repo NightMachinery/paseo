@@ -67,6 +67,7 @@ import {
 } from "./history-start-settle-scheduler";
 // YPaseo fork: see YPASEO.md ("Prompt pill").
 import { useNativePromptJump } from "@/ypaseo/prompt-pill/use-native-prompt-jump";
+import { createEndCheck } from "@/ypaseo/end-check/end-check";
 import { ExerciseRoom } from "@/ypaseo/speech/exercise-room-view";
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
@@ -88,6 +89,8 @@ const NATIVE_STREAM_DRAW_DISTANCE = 2000;
 const AT_END_OFFSET_PX = 1;
 // A disclosure settles after this many frames without an item size change.
 const DISCLOSURE_QUIET_FRAMES = 2;
+// YPaseo fork: see YPASEO.md ("A chat that follows its end is at its end").
+const END_CHECK_QUIET_FRAMES = 6;
 const BOTTOM_ANCHOR_TRANSPORT_BEHAVIOR = Object.freeze({
   verificationDelayFrames: 2,
   verificationRetryMode: "recheck" as const,
@@ -378,6 +381,22 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       onRelease: releaseDisclosure,
     }),
   );
+  // YPaseo fork: see YPASEO.md ("A chat that follows its end is at its end").
+  const goToMissedEnd = useStableEvent(() => {
+    if (bottomAnchorController.mode !== "sticky-bottom" || !isListPlacedRef.current) return;
+    if (isUserScrollActiveRef.current || isAtEnd()) return;
+    if (streamViewportMetricsRef.current.viewportHeight <= 0) return;
+    scrollToBottom(false);
+  });
+  const [endCheck] = useState(() =>
+    createEndCheck({
+      quietFrames: END_CHECK_QUIET_FRAMES,
+      requestFrame: requestAnimationFrame,
+      cancelFrame: cancelAnimationFrame,
+      check: goToMissedEnd,
+    }),
+  );
+  useEffect(() => () => endCheck.cancel(), [endCheck]);
   const cancelDisclosureHold = useStableEvent(() => {
     disclosureHold.cancel();
     setEndHold(null);
@@ -609,6 +628,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     const previousOffsetY = scrollOffsetYRef.current;
     scrollOffsetYRef.current = contentOffset.y;
+    endCheck.defer(); // YPaseo fork: see YPASEO.md
     scrollKeyboardDismiss.onScroll(event);
 
     streamViewportMetricsRef.current = {
@@ -739,6 +759,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     };
     endHold?.distance.noteContentSize(streamViewportMetricsRef.current);
     bottomAnchorController.handleContentSizeChange();
+    endCheck.request(); // YPaseo fork: see YPASEO.md
     promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
     reportPlace(); // YPaseo fork: see YPASEO.md
     // Content growing below a detached viewport moves the end away without a scroll event.
@@ -762,6 +783,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       contentMeasuredForKey: "native-virtualized",
     };
     bottomAnchorController.handleContentSizeChange();
+    endCheck.request(); // YPaseo fork: see YPASEO.md
     if (startAt) promptJump.guardPlace(startAt); // YPaseo fork: see YPASEO.md
     promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
     evaluateHistoryStart();
