@@ -5,6 +5,13 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 27 (2026-12-30, Paseo 0.19.2)
+
+- A workspace started from a story or another item of a starter list is called by that item's name.
+- Dictations to models that can hear, such as Astra 6.3, are sent as your recording instead of the transcript. Tap the voice pill to play it, read or copy the text, or copy the audio.
+- Copied audio can be pasted into another chat, and on the Mac into other apps. Recent dictations have Copy audio too.
+- Recordings in messages that wait in the queue together, or that come from another agent, are no longer lost.
+
 ## Y 26 (2026-12-30, Paseo 0.19.2)
 
 - In a word cut into parts, each part can have a meaning of its own, beside the meaning of the whole word.
