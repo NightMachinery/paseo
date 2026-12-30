@@ -7,9 +7,14 @@ interface Voice {
   transcript?: string;
 }
 
-/** What a person said and wrote in a message: its text, then the words of its recordings. */
+/**
+ * What a person said and wrote in a message: its text, then the words of its recordings. A message
+ * to a model that cannot hear has them in its text already.
+ */
 export function textWithVoice(text: string, voices: readonly Voice[] | undefined): string {
-  const said = (voices ?? []).flatMap(({ transcript }) => transcript?.trim() || []);
+  const said = (voices ?? []).flatMap(({ transcript }) =>
+    transcript && !text.includes(transcriptBlock(transcript)) ? transcript.trim() || [] : [],
+  );
   return [text.trim(), ...said].filter(Boolean).join("\n\n");
 }
 

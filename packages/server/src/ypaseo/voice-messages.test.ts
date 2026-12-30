@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { saidInMessage, transcriptBlock } from "@getpaseo/protocol/ypaseo/voice-text";
+import {
+  saidInMessage,
+  textWithVoice,
+  transcriptBlock,
+} from "@getpaseo/protocol/ypaseo/voice-text";
 import { envelopeMessage, projectAgentMessages } from "../server/agent/agent-messages/envelope.js";
 import type {
   AgentPromptContentBlock,
@@ -95,4 +99,10 @@ test("a message is named by its text and what was said in it", () => {
   const file = { type: "uploaded_file" as const, ...clip("1", " Open the door. ") };
   expect(saidInMessage(" Hi ", [{ ...file, role: "audio" }, file])).toBe("Hi\n\nOpen the door.");
   expect(saidInMessage(undefined, undefined)).toBe("");
+});
+
+test("words a model already got as text are not said twice", () => {
+  const spoken = [{ transcript: "Wo ist er?" }, { transcript: "Und wer?" }];
+  const text = transcriptBlock("Wo ist er?");
+  expect(textWithVoice(text, spoken)).toBe(`${text}\n\nUnd wer?`);
 });
