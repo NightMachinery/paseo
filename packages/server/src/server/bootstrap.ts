@@ -1,6 +1,7 @@
 import { configureSpawnCommandResolution } from "../utils/resolve-spawn-command.js";
 import { lookForAppleTools } from "../ypaseo/apple-tool-stubs.js"; // YPaseo fork: see YPASEO.md
 import { prepareSoundsOfCards } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
+import { followStarterTitles } from "../ypaseo/starter-titles.js"; // YPaseo fork: see YPASEO.md
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
 import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
 import { createRestartRecovery } from "./agent/restart-recovery/index.js";
@@ -1650,6 +1651,15 @@ async function assemblePaseoDaemon({
   });
 
   prepareSoundsOfCards(agentManager, logger); // YPaseo fork: see YPASEO.md
+  // YPaseo fork: see YPASEO.md (workspace starters).
+  followStarterTitles({
+    agents: agentManager,
+    storage: agentStorage,
+    workspaces: workspaceRegistry,
+    publishWorkspaces: emitWorkspaceUpdatesExternal,
+    paseoHome: config.paseoHome,
+    logger,
+  });
 
   /** A deleted agent's queue goes with it, and a withdrawn message has no completion to report. */
   function connectAgentMessageLifecycle(

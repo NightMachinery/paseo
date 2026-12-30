@@ -33,14 +33,15 @@ screen opens and again when its project list opens, so a change needs no restart
 under another name (not ending in `.json`) and rename it, so that Paseo never reads half of it.
 To take the row away, delete the file.
 
-| Field         | Meaning                                                                   |
-| ------------- | ------------------------------------------------------------------------- |
-| `title`       | The row's text. Required.                                                 |
-| `description` | Small text beside the title.                                              |
-| `icon`        | A [Lucide](https://lucide.dev/icons) name: `cooking-pot` or `CookingPot`. |
-| `agent`       | Settings for every item, see below.                                       |
-| `items`       | The list, in the order to show it.                                        |
-| `command`     | A program that prints the list, instead of `items`.                       |
+| Field                   | Meaning                                                                   |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `title`                 | The row's text. Required.                                                 |
+| `description`           | Small text beside the title.                                              |
+| `icon`                  | A [Lucide](https://lucide.dev/icons) name: `cooking-pot` or `CookingPot`. |
+| `agent`                 | Settings for every item, see below.                                       |
+| `items`                 | The list, in the order to show it.                                        |
+| `command`               | A program that prints the list, instead of `items`.                       |
+| `workspaceTitleCommand` | A program that knows what a chat is called now, see [Titles](#titles).    |
 
 Each item:
 
@@ -81,6 +82,28 @@ When the list changes by itself, give a command instead of `items`:
   the agent settings change.
 - Without a `prompt`, the folder and the settings are filled in and the user writes the message.
 - The settings count for this chat only. They do not become the defaults of other workspaces.
+
+## Titles
+
+If an item's `prompt` is sent as it is, the new workspace and its chat are called what the item is
+called. No model is asked for a title. A message the user wrote gets its title as in any other
+workspace.
+
+An item such as "New recipe" has no real name yet. Your program can give it one later:
+
+```json
+{ "title": "Recipes", "workspaceTitleCommand": ["~/recipes/bin/recipe-title"], "items": [] }
+```
+
+- After each turn of a chat that was started from an item of this file, the host runs it with one
+  more argument: the chat's id, which is `PASEO_AGENT_ID` for the commands of that chat.
+- Its first line with text becomes the title of the workspace and of the chat, without control
+  characters and cut at 200 characters. When it prints nothing, both keep their titles.
+- It runs like `command`: without a shell, in your home directory, for at most 3 seconds. When it
+  fails, the titles stay and the reason goes once to the host's log.
+- A name the user gives stays. The host changes only a title that it gave itself, also after a
+  restart. The workspace and the chat count separately.
+- Only the chat that opened the workspace counts, not others the user opens in it.
 
 ## Finding it with the keyboard
 

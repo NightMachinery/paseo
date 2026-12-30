@@ -281,6 +281,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   lines `packages/desktop/src/main.ts` (argv, `open-url`, `second-instance`), `daemon-manager.ts` and
   `packages/app/src/app/_layout.tsx`. A link must never start an item. Browser test
   `ypaseo-installer.spec.ts`.
+  The chosen item names the workspace and its chat, and `workspaceTitleCommand` renames them later:
+  `packages/server/src/ypaseo/starter-titles.ts`. The host recognizes the item by its folder and
+  first message, so an older app works too, and keeps the titles it gave in the chat's metadata
+  (`ypaseo.starter`). Upstream lines: `session.ts` (`handleWorkspaceCreation`, the first title in
+  `createSessionAgent`, and no generated title for a workspace created with one) and `bootstrap.ts`.
+  Test `starter-titles.e2e.test.ts`.
   Fork only; upstream not asked. Drop when upstream lets programs offer workspaces.
 - **Defaults file.** [For installers](docs/ypaseo-defaults.md): `~/.config/ypaseo/defaults.json` sets
   whether modal keys start on, and skips setup. Electron main reads it for each window and hands

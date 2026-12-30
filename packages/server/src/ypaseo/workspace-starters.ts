@@ -2,15 +2,16 @@
 // picker by putting a file in $PASEO_HOME/workspace-starters (docs/ypaseo-workspace-starters.md).
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve as absolute } from "node:path";
 import { z } from "zod";
+import { MAX_EXPLICIT_AGENT_TITLE_CHARS } from "@getpaseo/protocol/agent-title-limits";
 import type { SessionOutboundMessage } from "@getpaseo/protocol/messages";
 import {
   starterAgentSchema,
   starterItemSchema,
   type WorkspaceStarter,
 } from "@getpaseo/protocol/ypaseo/workspace-starters";
-import { resolvePaseoHome } from "../server/paseo-home.js";
+import { expandTilde } from "../utils/path.js";
 import {
   commandSchema,
   createRegistrationFolder,
@@ -43,6 +44,7 @@ const fileSchema = z
     agent: starterAgentSchema.default({}),
     items: z.array(itemSchema).optional(),
     command: commandSchema.optional(),
+    workspaceTitleCommand: commandSchema.optional(),
   })
   .refine(
     ({ items, command }) => (items === undefined) !== (command === undefined),
@@ -89,6 +91,22 @@ async function itemsFromCommand(command: Command, timeout: number) {
   return itemsSchema.parse(value).items;
 }
 
+/** What a program calls something, as one line that fits a title. Null when nothing is left. */
+export function cleanTitle(text: string): string | null {
+  const line = text
+    .split(/[\r\n\u2028\u2029]/)
+    // Control characters, and the marks that turn the direction of the text after them.
+    .map((part) => part.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, " "))
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .find(Boolean);
+  if (!line) return null;
+  const cut = line.slice(0, MAX_EXPLICIT_AGENT_TITLE_CHARS);
+  // Not half of a character that takes two places.
+  return cut.replace(/[\ud800-\udbff]$/, "").trim();
+}
+
+export type WorkspaceStarters = ReturnType<typeof createWorkspaceStarters>;
+
 export function createWorkspaceStarters({
   directory,
   warn,
@@ -101,6 +119,7 @@ export function createWorkspaceStarters({
 }) {
   const folder = createRegistrationFolder({ directory, schema: fileSchema, warn });
   let running: Promise<WorkspaceStarter[]> | null = null;
+  let handedOut: WorkspaceStarter[] | null = null;
 
   async function read({
     id,
@@ -130,29 +149,78 @@ export function createWorkspaceStarters({
     };
   }
 
-  const list = async () => Promise.all((await folder.list()).map(read));
+  const readAll = async () => (handedOut = await Promise.all((await folder.list()).map(read)));
 
   /** Clients that ask at the same time share one run of the commands. */
-  return function listStarters(): Promise<WorkspaceStarter[]> {
-    running ??= list().finally(() => {
+  function list(): Promise<WorkspaceStarter[]> {
+    running ??= readAll().finally(() => {
       running = null;
     });
     return running;
+  }
+
+  return {
+    list,
+
+    /** The item a new chat was started from. An app sends its folder and first message unchanged. */
+    async findItem(chat: { cwd: string; prompt: string }) {
+      const cwd = absolute(expandTilde(chat.cwd));
+      const prompt = chat.prompt.trim();
+      if (!prompt) return null;
+      for (const { id, items } of handedOut ?? (await list())) {
+        const item = items.find(
+          (one) => one.prompt?.trim() === prompt && absolute(one.cwd) === cwd,
+        );
+        const name = item && cleanTitle(item.title);
+        if (name) return { starter: id, title: name };
+      }
+      return null;
+    },
+
+    /** What the starter's program calls this chat now. Null when it has no name for it. */
+    async askTitle(starter: string, agentId: string): Promise<string | null> {
+      const found = (await folder.list()).find(({ id }) => id === starter);
+      const command = found?.file.workspaceTitleCommand;
+      if (!command) return null;
+      const place = `${found.path} (workspaceTitleCommand)`;
+      try {
+        const printed = await run([...command, agentId], timeout);
+        folder.solved(place);
+        return cleanTitle(printed);
+      } catch (failure) {
+        folder.report(place, failure);
+        return null;
+      }
+    },
   };
 }
 
-let listStarters: ReturnType<typeof createWorkspaceStarters> | null = null;
+interface Log {
+  warn: (details: object, message: string) => void;
+}
+
+/** One for each home folder, since tests run several hosts in one process. */
+const ofHome = new Map<string, WorkspaceStarters>();
+
+export function startersOf(paseoHome: string, logger: Log): WorkspaceStarters {
+  let starters = ofHome.get(paseoHome);
+  if (!starters) {
+    starters = createWorkspaceStarters({
+      directory: join(paseoHome, "workspace-starters"),
+      warn: (path, problem) => logger.warn({ path, problem }, "Workspace starter has a problem"),
+    });
+    ofHome.set(paseoHome, starters);
+  }
+  return starters;
+}
 
 export async function listStartersRequest(
   msg: { requestId: string },
-  logger: { warn: (details: object, message: string) => void },
+  paseoHome: string,
+  logger: Log,
 ): Promise<SessionOutboundMessage> {
-  listStarters ??= createWorkspaceStarters({
-    directory: join(resolvePaseoHome(), "workspace-starters"),
-    warn: (path, problem) => logger.warn({ path, problem }, "Workspace starter has a problem"),
-  });
   return {
     type: "workspace.starters.list.response",
-    payload: { requestId: msg.requestId, starters: await listStarters() },
+    payload: { requestId: msg.requestId, starters: await startersOf(paseoHome, logger).list() },
   };
 }

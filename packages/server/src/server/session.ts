@@ -1,6 +1,7 @@
 import { RewindStoppedError } from "../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
 import { getSoundsRequest, synthesizeSpeechRequest } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
 import { listStartersRequest } from "../ypaseo/workspace-starters.js"; // YPaseo fork: see YPASEO.md
+import { nameAfterStarterItem, starterChatTitle } from "../ypaseo/starter-titles.js"; // YPaseo fork: see YPASEO.md
 import { checkIpaMessage } from "../ypaseo/ipa-check.js"; // YPaseo fork: see YPASEO.md
 import { listDeskNodesRequest } from "../ypaseo/desk-nodes.js"; // YPaseo fork: see YPASEO.md
 import { listKnownAppsRequest } from "../ypaseo/known-apps.js"; // YPaseo fork: see YPASEO.md
@@ -3650,7 +3651,9 @@ export class Session {
         return checkIpaMessage(msg, this.sessionLogger).then((response) => this.emit(response));
       // YPaseo fork: see YPASEO.md
       case "workspace.starters.list.request":
-        return listStartersRequest(msg, this.sessionLogger).then((response) => this.emit(response));
+        return listStartersRequest(msg, this.paseoHome, this.sessionLogger).then((response) =>
+          this.emit(response),
+        );
       // YPaseo fork: see YPASEO.md
       case "desk.nodes.list.request":
         return listDeskNodesRequest(msg).then((response) => this.emit(response));
@@ -5213,7 +5216,9 @@ export class Session {
       ) {
         throw new Error("Session is not authorized to create an agent");
       }
-      const agentInput = request.agent;
+      // YPaseo fork: see YPASEO.md (workspace starters).
+      const named = await nameAfterStarterItem(request, this.paseoHome, this.sessionLogger);
+      const agentInput = named.agent;
       const preResolvedAgentPrompt = agentInput
         ? await resolveAgentPrompt({
             paseoHome: this.paseoHome,
@@ -5236,7 +5241,7 @@ export class Session {
           provision: async (id) => {
             const descriptor = await this.createRequestedWorkspace(
               {
-                ...request,
+                ...named,
                 firstAgentContext: agentInput
                   ? { prompt: agentInput.initialPrompt, attachments: agentInput.attachments }
                   : request.firstAgentContext,
@@ -5491,7 +5496,7 @@ export class Session {
           labels: resolvedIntent.intent.labels,
           metadata: msg.metadata,
           env,
-          provisionalTitle,
+          provisionalTitle: starterChatTitle(msg.metadata) ?? provisionalTitle, // YPaseo fork: see YPASEO.md
           firstAgentContext,
         },
       );
@@ -8416,7 +8421,8 @@ export class Session {
           "Background snapshot refresh failed after workspace.create",
         );
       });
-    if (request.firstAgentContext) {
+    // YPaseo fork: see YPASEO.md. A given title stays, so no model is asked for another one.
+    if (request.firstAgentContext && !explicitTitle) {
       const firstAgentContext = request.firstAgentContext;
       this.workspaceAutoName.scheduleForDirectory(
         {
