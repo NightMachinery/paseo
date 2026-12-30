@@ -14,7 +14,7 @@ import com.facebook.react.views.scroll.ReactScrollView;
 import com.facebook.react.views.scroll.ReactScrollViewHelper;
 
 /**
- * React Native's vertical scroll view with five corrections. Java, because the content-position
+ * React Native's vertical scroll view with six corrections. Java, because the content-position
  * config type is internal to React Native's Kotlin module.
  */
 final class PaseoScrollView extends ReactScrollView {
@@ -27,6 +27,13 @@ final class PaseoScrollView extends ReactScrollView {
         return true;
       };
   private @Nullable MaintainVisibleScrollPositionHelper.Config visibleContentPosition = null;
+  // YPaseo fork: see YPASEO.md ("A chat that grew behind another screen").
+  private final ViewTreeObserver.OnPreDrawListener restoreEndBeforeDraw =
+      () -> {
+        restoreContentEnd();
+        return true;
+      };
+  private boolean isEndRestorePending = false;
   private boolean isClampPending = false;
   private boolean isUserDragging = false;
   private boolean isFocusRevealSkipped = false;
@@ -167,9 +174,39 @@ final class PaseoScrollView extends ReactScrollView {
     ReactScrollViewHelper.emitLayoutChangeEvent(this);
   }
 
+  // YPaseo fork: a screen that opens on top (Settings) takes the timeline out of its window, and
+  // React Native stops keeping the content position until it is back. Lines that mount meanwhile
+  // grow the content without moving the offset, so a timeline that follows its end came back short
+  // of it, with the last lines under the composer. The pin says that it follows, so the end is
+  // restored before the first frame after the return.
+  @Override
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    if (isEndRestorePending || !isEndPinTheAnchor()) return;
+    isEndRestorePending = true;
+    getViewTreeObserver().addOnPreDrawListener(restoreEndBeforeDraw);
+  }
+
+  private void restoreContentEnd() {
+    // Behind a hidden parent there is no layout to measure yet.
+    if (!isShown() || getHeight() == 0) return;
+    cancelPendingEndRestore();
+    View content = getChildAt(0);
+    if (content == null || isUserDragging || !isEndPinTheAnchor()) return;
+    int maxScrollY = content.getHeight() - (getHeight() - getPaddingTop() - getPaddingBottom());
+    if (maxScrollY > getScrollY()) scrollTo(getScrollX(), maxScrollY);
+  }
+
+  private void cancelPendingEndRestore() {
+    if (!isEndRestorePending) return;
+    isEndRestorePending = false;
+    getViewTreeObserver().removeOnPreDrawListener(restoreEndBeforeDraw);
+  }
+
   @Override
   protected void onDetachedFromWindow() {
     cancelPendingClamp();
+    cancelPendingEndRestore();
     isUserDragging = false;
     super.onDetachedFromWindow();
   }

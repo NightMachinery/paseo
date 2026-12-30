@@ -1173,6 +1173,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `renderLiveAuxiliary`) and `panels/agent-panel.tsx` (the import, and `<WorkspaceSwitcher>` for a
   draft in `AgentStreamSection`). Fork only; upstream not yet asked.
   Drop when upstream ships a workspace switcher on mobile.
+- **A chat that grew behind another screen (Android).** A screen that opens on top, such as
+  Settings, takes the chat out of its window, and React Native stops keeping the content position
+  while it is out. A chat that followed its end came back short of it, with the lines that arrived
+  meanwhile under the composer. The scroll view now goes to its end before the first frame after
+  its return, when the chat's end pin says that it follows. Code: `onAttachedToWindow` and
+  `restoreContentEnd` in `packages/app/modules/paseo-scroll/android/.../PaseoScrollView.java`.
+  Fork only; upstream not yet asked. Drop when React Native keeps the position of a detached
+  scroll view, or upstream does this.
 - **Reading place: a chat reopens where it was being read.** A phone keeps only the workspace on
   screen mounted (`workspace-deck-retention.ts`), so going to another one and back opened the chat
   at its end. Now each chat remembers the row at the top of its view and how much of that row is
