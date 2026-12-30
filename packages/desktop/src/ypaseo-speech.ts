@@ -24,7 +24,8 @@ const RESTART_LENGTH = 200;
 // A helper can hang inside macOS: one did when osascript let go of a synthesizer during a callback.
 // The helper itself gives up after 20 s, unless it hangs.
 const START_MS = 25_000;
-// AVSpeechUtterance rates: 0 to 1, where 0.5 is natural speed.
+// AVSpeechUtterance rates: 0 to 1, where 0.5 is natural speed. A natural Siri voice stays clear at
+// the slowest one, so there the helper takes 0 for slow, as the host does.
 const RATES: Record<SpeechSpeed, number> = { slow: 0.1, natural: 0.5 };
 
 // One process stays warm between presses, because loading a voice takes most of a second. It reads
@@ -118,7 +119,8 @@ synth.delegate = events;
 function write(text, voice, rate, onBuffer) {
   const utterance = $.AVSpeechUtterance.speechUtteranceWithString(text);
   utterance.voice = voice;
-  utterance.rate = rate;
+  const natural = ObjC.unwrap(voice.identifier).includes(".siri.natural.");
+  utterance.rate = natural && rate === ${RATES.slow} ? 0 : rate;
   writing = true;
   quietSince = Date.now();
   synth.writeUtteranceToBufferCallback(utterance, (buffer) => {

@@ -11,7 +11,7 @@ const IDLE_MS = 5 * 60_000;
 /** The voice has 48 kHz, and s, sch and ch live up there. */
 const BIT_RATE = 64_000;
 /** AVSpeechUtterance rates, as on the desktop: 0 to 1, where 0.5 is natural speed. */
-const SLOW_RATE = 0.1;
+const SLOW_RATE = 0;
 const NATURAL_RATE = 0.5;
 
 const LIST_SCRIPT = `
