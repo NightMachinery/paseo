@@ -5,6 +5,14 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 26 (2026-12-30, Paseo 0.19.2)
+
+- In a word cut into parts, each part can have a meaning of its own, beside the meaning of the whole word.
+- With modal keys, pick the word to ask about by its letters.
+- A long word stays inside its card.
+- The last lines of a chat are no longer covered by the line below them, such as Worked for 0s.
+- On the phone, a chat that got messages while you were elsewhere comes back at its end, unless you had scrolled up.
+
 ## Y 25 (2026-12-30, Paseo 0.19.2)
 
 - The sounds of a card are ready before the first press, on the phone too, and also without a connection.
