@@ -1,6 +1,7 @@
-// YPaseo fork: see YPASEO.md. What the box of a word (WordCell in card-parts.tsx) holds on a
-// listening card when the word was cut into parts: a segment for each. A covered one opens with its
-// own press. Once all are open, the box is a button like any other, and still shows its segments.
+// YPaseo fork: see YPASEO.md. What the box of a word (WordCell in card-parts.tsx) holds when the word
+// was cut into parts without a meaning for each (those are in cut-word.tsx): a segment for each part.
+// On a listening card a covered one opens with its own press. Once all are open, the box is a button
+// like any other, and still shows its segments.
 import { useCallback, useMemo } from "react";
 import {
   Text,
@@ -10,13 +11,13 @@ import {
 } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
-import { DOTS, styles } from "./card-parts";
+import { DOTS, styles, type Mark } from "./card-parts";
 import { unbrokenIpa, type GlossWord } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import { SPEECH_TEXT, speechDataSet, useSpokenSpeed } from "./use-speech";
 import { useWordHold } from "./word-hold";
 
-type Press = (event: GestureResponderEvent, shift: boolean, piece: number) => void;
+export type Press = (event: GestureResponderEvent, shift: boolean, piece: number) => void;
 
 /**
  * For a word whose parts are all open. Its pronunciation is that of the whole word: put together, the
@@ -28,7 +29,7 @@ function OpenSegments({ word }: { word: GlossWord }) {
       <View style={segmentStyles.row}>
         {word.pieces.map((piece, index) => (
           // eslint-disable-next-line react/no-array-index-key -- a part can occur twice
-          <View key={index} style={index ? SEGMENT : segmentStyles.segment}>
+          <View key={index} style={segmentStyles.segment}>
             <Text style={styles.wordText}>{piece.trim()}</Text>
           </View>
         ))}
@@ -90,50 +91,68 @@ function CoveredSegments({ word, wordId, label, opened, language, index, onPress
   );
 }
 
-function Segment({
+/** One part of a word as a button. */
+export function Segment({
   text,
   ipa,
+  meaning,
+  opensMeaning = false,
   label,
   index,
   count,
   onPress,
+  onMark = nothing,
 }: {
   /** Null while it is covered. */
   text: string | null;
   ipa: string | undefined;
+  /** Of this part alone, or dots; undefined where the block gives none. */
+  meaning?: string;
+  /** The next press shows it. */
+  opensMeaning?: boolean;
   label: string;
   index: number;
   count: number;
   onPress: Press;
+  /** Of the whole word, once it can be marked. A hold is no press before that either. */
+  onMark?: Mark;
 }) {
-  // A covered word cannot be marked, but a hold is not a press either.
-  const { consume, ...hold } = useWordHold(nothing);
+  const { consume, ...hold } = useWordHold(onMark);
   const press = useCallback(
     (event: GestureResponderEvent) => {
       if (consume()) return;
       const { shiftKey, metaKey, ctrlKey } = event.nativeEvent as Partial<
         Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">
       >;
-      if (!metaKey && !ctrlKey) onPress(event, Boolean(shiftKey), index);
+      if (metaKey || ctrlKey) onMark(event);
+      else onPress(event, Boolean(shiftKey), index);
     },
-    [consume, index, onPress],
+    [consume, index, onMark, onPress],
   );
   const style = useCallback(
     ({ hovered }: PressableStateCallbackType & { hovered?: boolean }) => [
-      index ? SEGMENT : segmentStyles.segment,
+      segmentStyles.segment,
+      meaning !== undefined && styles.underAll,
       hovered && styles.highlighted,
     ],
-    [index],
+    [meaning],
   );
   const dataSet = useMemo(
-    () => ({ ...speechDataSet.control, ...(text === null ? { ypaseoCovered: "true" } : {}) }),
-    [text],
+    () => ({
+      ...speechDataSet.control,
+      ...(text === null ? { ypaseoCovered: "true" } : {}),
+      ...(opensMeaning ? { ypaseoReveal: "true" } : {}),
+    }),
+    [opensMeaning, text],
   );
+  const known = opensMeaning ? "" : meaning;
   return (
     <PressHighlight
       highlightStyle={styles.highlighted}
       accessibilityRole="button"
-      accessibilityLabel={`${text ?? label}, ${SPEECH_TEXT.part(index, count)}`}
+      accessibilityLabel={[text ?? label, SPEECH_TEXT.part(index, count), text && known]
+        .filter(Boolean)
+        .join(", ")}
       onPress={press}
       {...hold}
       style={style}
@@ -141,6 +160,7 @@ function Segment({
       testID="gloss-piece"
     >
       <SegmentText text={text ?? DOTS} ipa={text === null && ipa !== undefined ? "" : ipa} />
+      {meaning === undefined ? null : <Text style={styles.wordMeaning}>{meaning || " "}</Text>}
     </PressHighlight>
   );
 }
@@ -157,17 +177,21 @@ function SegmentText({ text, ipa }: { text: string; ipa: string | undefined }) {
 
 const nothing = () => {};
 
-const segmentStyles = StyleSheet.create((theme) => ({
+export const segmentStyles = StyleSheet.create((theme) => ({
   row: { flexDirection: "row", flexWrap: "wrap" },
+  // Too wide for one row they wrap. The box hides the outer lines, which lie under its border.
   segment: {
     flexGrow: 1,
     flexShrink: 1,
     minWidth: 44,
+    marginLeft: -1,
+    marginTop: -1,
+    borderLeftWidth: 1,
+    borderTopWidth: 1,
+    borderColor: theme.colors.border,
     paddingHorizontal: theme.spacing[2],
     paddingTop: theme.spacing[1],
   },
-  divider: { borderLeftWidth: 1, borderLeftColor: theme.colors.border },
 }));
 
-const SEGMENT = [segmentStyles.segment, segmentStyles.divider];
-const WHOLE_IPA = [styles.wordIpa, styles.underSegments];
+export const WHOLE_IPA = [styles.wordIpa, styles.underSegments];

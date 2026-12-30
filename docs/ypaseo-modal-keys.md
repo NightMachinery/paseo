@@ -213,7 +213,7 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 | `w` / `b` | `w` / `b` | `C-l w` / `C-l b` | mark the next or previous word of the card          |
 | `z a`     | `v`       | `C-l v`           | next part, or open and cover the translation        |
 | `z R`     | `t`       | `C-l t`           | show the whole text of a listening card             |
-| `m`       | `a`       | `C-l a`           | mark the word (or the line's link) to ask about it  |
+| `m`       | `a`       | `C-l a`           | mark a word to ask about it                         |
 |           | `g`       | `C-l g`           | ask for the grammar of the card's sentence          |
 | `i`       | `i`       | `C-l i`           | write into the exercise (`i`: the marked one)       |
 |           | `o`       | `C-l o`           | say the exercise aloud, or stop recording           |
@@ -226,11 +226,14 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 - Marking never plays. `)` and `(` scroll through the chat to find the next line, and take a count.
 - From a text box the draft and the caret stay as they are.
 - On a listening card, `w`, `b` and `SPC l f` reach covered boxes too. Press `s` to hear a word
-  and uncover it, then its meaning. A word cut into parts opens one part per press, from the left;
-  `SPC l f` labels each part. `z a` opens the first covered part of the card.
+  and uncover it, then its meaning. A word cut into parts opens one part per press, from the left,
+  then what each part means, then the meaning of the whole word; `SPC l f` labels each of them.
+  `z a` opens the first covered part of the card, and no meaning.
   `z R` leaves meanings and the translation covered.
-- `m` asks about a complete word in your next message. It appears above the text box and `m`
-  again takes it back. On a card without a marked word, `m` asks for the grammar of the sentence.
+- `m` asks about a word in your next message. It appears above the text box, and `m` again takes it
+  back. At a word or a play link you marked, it acts at once. Otherwise letters appear on every word,
+  play link and **Explain grammar** on screen: type one to mark it, or to take its mark back. With
+  `Shift` the letters stay for the next one, until `ESC`. Covered words get none.
 - In an exercise's text box, `RET` goes on to the next box and from the last one to the message box;
   `S-RET` goes back. `C-l v` opens the next step of its help without leaving the box. After `ESC`,
   `)` and `(` go to the other exercises, `w` and `b` through the words to pick from, and `i` back in.

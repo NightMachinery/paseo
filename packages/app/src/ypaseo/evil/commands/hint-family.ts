@@ -10,7 +10,7 @@ export const HINT_FAMILIES = [
   "destructive",
 ] as const;
 export type HintFamily = (typeof HINT_FAMILIES)[number];
-export type HintAction = "click" | "menu" | "copy";
+export type HintAction = "click" | "menu" | "copy" | "mark";
 
 export interface HintTraits {
   role?: string | null;
@@ -56,7 +56,7 @@ const ordinary: readonly [RegExp, HintFamily][] = [
 
 export function hintFamily(t: HintTraits, action: HintAction): HintFamily {
   if (action === "menu") return "menu";
-  if (action === "copy") return "general";
+  if (action === "copy" || action === "mark") return "general";
   const id = t.testId ?? "";
   if (t.marker === "destructive" || danger.some((pattern) => pattern.test(id)))
     return "destructive";

@@ -25,6 +25,7 @@ import {
   WordCell,
 } from "./card-parts";
 import { useCheckedIpa } from "./checked-ipa";
+import { CutWord } from "./cut-word";
 import { cardPressGuard } from "./card-press";
 import { mainAction, nextPiece, nextWord, uncover } from "./card-state";
 import { hearableOf } from "@getpaseo/protocol/ypaseo/gloss/sounds";
@@ -42,7 +43,12 @@ import {
 } from "./use-speech";
 
 function useCardControls(gloss: Gloss, language: string, mode: GlossMode) {
-  const { card, setCard, key } = useOpenedCard(mode, gloss.sentence);
+  const { card: opened, setCard, key } = useOpenedCard(mode, gloss.sentence);
+  // Only a listening card covers its text.
+  const card = useMemo(
+    () => (mode === "hidden" ? opened : { ...opened, text: true }),
+    [mode, opened],
+  );
   const { allow, wordId } = useMemo(
     () => ({
       allow: cardPressGuard(),
@@ -57,7 +63,7 @@ function useCardControls(gloss: Gloss, language: string, mode: GlossMode) {
       control: number | "main" | "text",
       event: GestureResponderEvent,
       shift = false,
-      piece?: number,
+      piece?: number | "whole",
     ) => {
       const main = action === "next" ? nextWord(card, gloss) : action;
       const step = control === "main" ? main : control;
@@ -149,6 +155,26 @@ function WordCard({ code, language, mode }: { code: string } & GlossFence) {
         const seen = card.words[index];
         const covered = nextPiece(card, gloss, index) !== -1;
         const label = SPEECH_TEXT.covered(index, gloss.words.length);
+        if (word.pieceMeanings) {
+          return (
+            <CutWord
+              // eslint-disable-next-line react/no-array-index-key -- a word can occur twice
+              key={index}
+              word={word}
+              meanings={word.pieceMeanings}
+              seen={seen}
+              showText={card.text}
+              showMeanings={mode === "open"}
+              coveredLabel={label}
+              sentence={gloss.sentence}
+              language={language}
+              wordId={wordId(index)}
+              index={index}
+              onPress={press}
+              allow={allow}
+            />
+          );
+        }
         return (
           <WordCell
             // eslint-disable-next-line react/no-array-index-key -- a word can occur twice

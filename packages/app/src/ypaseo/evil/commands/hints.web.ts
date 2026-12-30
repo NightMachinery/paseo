@@ -80,7 +80,9 @@ const HINT_SKIP = '[data-testid="chat-outline-rail"], [data-testid$="resize-hand
  * (speech.web.ts), and `w` and `b` step through them.
  */
 const isGlossWord = (element: HTMLElement) =>
-  element.matches('[data-testid="gloss-word"], [data-testid="gloss-piece"]');
+  element.matches(
+    '[data-testid="gloss-word"], [data-testid="gloss-piece"], [data-testid="gloss-whole"]',
+  );
 
 /** Where hints look, and what they leave out. */
 export interface HintScope {
@@ -92,6 +94,10 @@ export interface HintScope {
   preferred: HTMLElement | null;
   /** A target inside root that hints still leave out. */
   skip: (element: HTMLElement) => boolean;
+  /** What counts as a target, if not everything that can be clicked. */
+  targets?: string;
+  /** Said when there is none. */
+  none?: string;
   /** Says where the hints looked, for the diagnostics copy. */
   name: string;
 }
@@ -210,7 +216,7 @@ interface HintTarget {
  * (the inner one, which owns the handler). */
 export function collectHintTargets(scope: HintScope, read = layerReader()): HintTarget[] {
   const found: HintTarget[] = [];
-  for (const element of scope.root.querySelectorAll<HTMLElement>(CLICKABLE)) {
+  for (const element of scope.root.querySelectorAll<HTMLElement>(scope.targets ?? CLICKABLE)) {
     if (scope.skip(element) || element.closest(HINT_SKIP)) continue;
     const verdict = hintVerdict(element, read);
     if (verdict.ok) found.push({ element, centre: verdict.centre });
@@ -360,6 +366,12 @@ export function takesText(element: HTMLElement): boolean {
   return isTextBox(element);
 }
 
+/** Marks a word, a play link or a sentence's grammar for the next message, or takes the mark back. */
+export function askAbout(element: HTMLElement): void {
+  const metaKey = !element.matches('[data-testid="gloss-grammar"]');
+  element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey }));
+}
+
 /** Acts on a picked target, after checking it is still there and visible. */
 export function activateHint(element: HTMLElement, kind: HintAction): void {
   if (!element.isConnected || !isVisible(element)) {
@@ -372,6 +384,10 @@ export function activateHint(element: HTMLElement, kind: HintAction): void {
   }
   if (kind === "menu") {
     openContextMenuAt(element);
+    return;
+  }
+  if (kind === "mark") {
+    askAbout(element);
     return;
   }
   if (takesText(element)) {
@@ -406,6 +422,12 @@ const HINTS_CAPTURE: EvilCapture = {
     } else if (step.kind === "pick") {
       const picked = hints.marks.find((hint) => hint.label === step.label);
       const kind = action;
+      if (kind === "mark" && picked && stroke !== stroke.toLowerCase()) {
+        // With Shift the letters stay, for the next word.
+        useEvilNavStore.setState({ hints: { ...hints, typed: "" } });
+        activateHint(picked.element, kind);
+        return true;
+      }
       endEvilCapture(HINTS_CAPTURE);
       closeHints();
       if (picked) {
@@ -472,7 +494,7 @@ export function startHintsIn(scope: HintScope, kind: HintAction, pickLone = fals
   } else if (scope.overlay) {
     awaitOverlay(scope, kind, pickLone, performance.now() + OVERLAY_FADE_MS);
   } else {
-    showEvilFeedback(HINT_TEXT.none);
+    showEvilFeedback(scope.none ?? HINT_TEXT.none);
   }
   return true;
 }

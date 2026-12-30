@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { Square, Volume2 } from "lucide-react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { isNative } from "@/constants/platform";
+import { isNative, isWeb } from "@/constants/platform";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import {
@@ -29,7 +29,7 @@ export const PLAYING_LINE = { ...speechDataSet.line, ...speechDataSet.playing } 
 export const PARAGRAPH = { paseoMarkdownTag: "p" } as const;
 const BUTTON = { accessibilityRole: "button" } as const;
 /** Its buttons are inside it, for a screen reader too. */
-const GROUP = { role: "group", accessible: false, focusable: false } as const;
+export const GROUP = { role: "group", accessible: false, focusable: false } as const;
 const COVERED = { ...speechDataSet.control, ...markdownCopyDataSet.ignore } as const;
 
 /** As wide as the text word by word, so that it breaks into the same lines, but not readable. */
@@ -194,6 +194,31 @@ function WholeWord({ word }: { word: GlossWord | null }) {
   );
 }
 
+/** Marking a word to be asked about. A covered one cannot be: the draft would show it. */
+export function useWordMark(
+  word: string,
+  sentence: string,
+  { covered, index, allow }: WordPlace & { covered: boolean },
+) {
+  const readText = useCallback(() => word, [word]);
+  const asked = useIsAsked(readText, sentence);
+  const toggleMark = useToggleWordQuestion();
+  const mark = useCallback<Mark>(
+    (event) => {
+      if (!covered && allow(index, event.nativeEvent)) toggleMark(word, sentence);
+    },
+    [covered, allow, index, toggleMark, word, sentence],
+  );
+  return { marked: !covered && asked, mark };
+}
+
+export type Mark = (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
+
+interface WordPlace {
+  index: number;
+  allow: ReturnType<typeof cardPressGuard>;
+}
+
 export function WordCell({
   wordId,
   word,
@@ -227,15 +252,11 @@ export function WordCell({
   const spoken = spokenWord(word.word);
   const readText = useCallback(() => spoken, [spoken]);
   const speed = useSpokenSpeed(readText, language, wordId);
-  const asked = useIsAsked(readText, sentence);
-  const marked = !covered && asked;
-  const toggleMark = useToggleWordQuestion();
-  const mark = useCallback(
-    (event: { nativeEvent: { pageX: number; pageY: number } }) => {
-      if (!covered && allow(index, event.nativeEvent)) toggleMark(spoken, sentence);
-    },
-    [covered, allow, index, toggleMark, spoken, sentence],
-  );
+  const { marked, mark } = useWordMark(spoken, sentence, {
+    covered: Boolean(covered),
+    index,
+    allow,
+  });
   const { consume, ...hold } = useWordHold(mark);
   const press = useCallback(
     (event: GestureResponderEvent) => {
@@ -304,7 +325,7 @@ export function WordCell({
  * A box of the wrapping row, whose badge hangs over its corner. The badge stands beside the button:
  * on Android a button clips what it holds (press-highlight.android.tsx).
  */
-function Markable({
+export function Markable({
   marked,
   testID,
   children,
@@ -464,13 +485,15 @@ export const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.base,
     fontWeight: theme.fontWeight.medium,
   },
-  inline: { flex: 1 },
+  inline: { flex: 1, minWidth: 0 },
   sentence: {
     color: theme.colors.foreground,
     fontFamily: theme.fontFamily.ui,
     fontSize: Math.round(theme.fontSize.content * 1.15),
     lineHeight: 28,
     fontWeight: theme.fontWeight.medium,
+    // A word longer than a phone is wide.
+    ...(isWeb ? { overflowWrap: "anywhere" } : null),
   },
   ipa: {
     color: theme.colors.foregroundMuted,

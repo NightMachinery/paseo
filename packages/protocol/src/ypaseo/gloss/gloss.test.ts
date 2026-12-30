@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseGloss, parseGlossFence, unbrokenIpa, withIpa, withoutIpaJoiners } from "./gloss.js";
+import {
+  parseGloss,
+  parseGlossFence,
+  unbrokenIpa,
+  withIpa,
+  withoutIpaJoiners,
+  type GlossMode,
+} from "./gloss.js";
 
 describe("parseGlossFence", () => {
   it.each([
@@ -58,6 +65,111 @@ it("gives each piece the pronunciation the program cut for it", () => {
   expect(parts([[], ["ˈhaʊ̯s", "ˌtyːɐ̯"]])).toEqual([undefined, ["ˈhaʊ̯s", "ˌtyːɐ̯"]]);
   for (const unknown of [undefined, [[], []], [[], ["ˈhaʊ̯sˌtyːɐ̯"]]])
     expect(parts(unknown)).toEqual([undefined, undefined]);
+});
+
+describe("words cut in the first row", () => {
+  const source = "Die | Haus·tür | ist | ab·geschlossen.";
+  const meanings = "the | house·door = front door | is | off·locked = locked";
+  const parts = (rows: string, mode?: GlossMode, language = "de") =>
+    parseGloss(rows, language, mode).words.map((word) => [
+      word.word,
+      word.pieces.join("+"),
+      word.pieceMeanings?.join("+"),
+      word.meaning,
+    ]);
+  const read = [
+    ["Haustür", "Haus+tür", "house+door", "front door"],
+    ["abgeschlossen.", "ab+geschlossen.", "off+locked", "locked"],
+  ];
+
+  it("gives each part its meaning on the cards that show parts", () => {
+    for (const mode of ["plain", "quiz", "open", "hidden"] as const) {
+      const [die, door, , locked] = parts(`${source}\n${meanings}`, mode);
+      expect([door, locked]).toEqual(read);
+      expect(die).toEqual(["Die", mode === "hidden" ? "Die" : "", undefined, "the"]);
+    }
+    expect(parseGloss(source, "de").sentence).toBe("Die Haustür ist abgeschlossen.");
+  });
+
+  it("takes only the cuts out for an exercise", () => {
+    for (const mode of ["write", "order", "blank", "speak"] as const)
+      expect(parts(`Haus·tür | mein·[em]\nhouse·door = front door | my`, mode)).toEqual([
+        ["Haustür", "", undefined, "front door"],
+        ["mein[em]", "", undefined, "my"],
+      ]);
+  });
+
+  it("cuts once at a hyphen, and cuts the spaces and hyphens of a word that is cut", () => {
+    const one = (cell: string, mode?: GlossMode) => parts(cell, mode)[0]!.slice(0, 2);
+    for (const train of ["8-·Uhr-·Zug", "8·-Uhr·-Zug", "8-Uhr-·Zug"])
+      expect(one(train)).toEqual(["8-Uhr-Zug", "8-+Uhr-+Zug"]);
+    expect(one("8-Uhr-Zug", "hidden")).toEqual(["8-Uhr-Zug", "8-+Uhr-+Zug"]);
+    expect(one("20-·Uhr-·Nach·richten!")[1]).toBe("20-+Uhr-+Nach+richten!");
+    // Uncut, it stays one box.
+    expect(one("8-Uhr-Zug")).toEqual(["8-Uhr-Zug", ""]);
+    expect(parts("U-Bahn\nunder·train = subway")[0]).toEqual([
+      "U-Bahn",
+      "U-+Bahn",
+      "under+train",
+      "subway",
+    ]);
+  });
+
+  it("cuts where the dot stands, and never shows it", () => {
+    expect(parts("Wie | geht·'s? | „Gru\u0308n·tee“ | 3 · 4 | a··b")).toEqual([
+      ["Wie", "", undefined, ""],
+      ["geht's?", "geht+'s?", undefined, ""],
+      ["„Gru\u0308ntee“", "„Grün+tee“", undefined, ""],
+      ["3 · 4", "", undefined, ""],
+      ["ab", "a+b", undefined, ""],
+    ]);
+  });
+
+  it("leaves the letter of Catalan alone", () => {
+    expect(parts("la | col·lega\nthe | colleague", "hidden", "ca-ES")[1]).toEqual([
+      "col·lega",
+      "col·lega",
+      undefined,
+      "colleague",
+    ]);
+  });
+
+  it("keeps the whole meaning when the parts do not fit, and a part may have none", () => {
+    const meaning = (cell: string, word = "er·wischt") => parts(`${word}\n${cell}`)[0]!.slice(2);
+    expect(meaning("-·caught = managed to catch")).toEqual(["+caught", "managed to catch"]);
+    expect(meaning("a·b·c = caught")).toEqual([undefined, "caught"]);
+    expect(meaning("a = caught")).toEqual([undefined, "caught"]);
+    expect(meaning("-·- = caught")).toEqual([undefined, "caught"]);
+    expect(meaning("caught")).toEqual([undefined, "caught"]);
+    expect(meaning("a·b = caught", "erwischt")).toEqual([undefined, "caught"]);
+    expect(meaning("x = 3", "x=3")).toEqual([undefined, "x = 3"]);
+  });
+
+  it("keeps the pronunciation behind a cut word", () => {
+    const [phone] = parseGloss("Smart·phone /ˈsmaːɐ̯tfoʊ̯n/!\nsmart·phone = smartphone", "de").words;
+    expect(phone).toEqual({
+      word: "Smartphone!",
+      pieces: ["Smart", "phone!"],
+      ipa: "ˈsmaːɐ̯tfoʊ̯n",
+      written: { word: "Smartphone /ˈsmaːɐ̯tfoʊ̯n/!", ipa: "" },
+      meaning: "smartphone",
+      pieceMeanings: ["smart", "phone"],
+    });
+  });
+
+  it("never shows a dot while the word arrives", () => {
+    for (let end = 1; end <= source.length; end++)
+      expect(parseGloss(source.slice(0, end), "de").sentence).not.toContain("·");
+  });
+
+  it("still takes the cuts from a line of their own", () => {
+    expect(
+      parts("Haustür | Früh·stück\n- | -\nfront door | breakfast\n+ Haus·tür", "hidden"),
+    ).toEqual([
+      ["Haustür", "Haus+tür", undefined, "front door"],
+      ["Frühstück", "Früh+stück", undefined, "breakfast"],
+    ]);
+  });
 });
 
 describe("unbrokenIpa", () => {

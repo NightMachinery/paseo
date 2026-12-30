@@ -15,10 +15,20 @@ const openPieces = z.union([
 export const cardSchema = z.object({
   text: z.boolean(),
   translation: z.boolean(),
-  words: z.record(z.string(), z.object({ pieces: openPieces, meaning: z.boolean() })),
+  words: z.record(
+    z.string(),
+    z.object({
+      pieces: openPieces,
+      meaning: z.boolean(),
+      /** The places of the pieces whose own meaning is open. */
+      pieceMeanings: z.array(z.number().int().nonnegative()).optional(),
+    }),
+  ),
   everText: z.boolean(),
   everTranslation: z.boolean(),
   everWords: z.record(z.string(), z.enum(["text", "meaning"])),
+  /** For each word, the pieces whose own meaning was open. */
+  everPieces: z.record(z.string(), z.array(z.number().int().nonnegative())).optional(),
   /** An exercise: its word boxes are shown, and what the reader sent as the answer. */
   help: z.boolean().optional(),
   sent: z.array(z.string()).optional(),
@@ -58,38 +68,69 @@ export function mainAction(
   return "hide";
 }
 
+type SeenWord = CardState["words"][string];
+const UNSEEN: SeenWord = { pieces: [], meaning: false };
+
+const withWord = (card: CardState, word: number, seen: SeenWord): CardState => ({
+  ...card,
+  words: { ...card.words, [word]: seen },
+});
+
+function withPiece(card: CardState, gloss: Gloss, word: number, piece: number): CardState {
+  const seen = card.words[word] ?? UNSEEN;
+  const updated = {
+    ...withWord(card, word, { ...seen, pieces: [...seen.pieces, piece] }),
+    everWords: { ...card.everWords, [word]: card.everWords[word] ?? ("text" as const) },
+  };
+  return nextWord(updated, gloss) === -1 ? { ...updated, text: true, everText: true } : updated;
+}
+
+function withMeaning(card: CardState, gloss: Gloss, word: number): CardState {
+  const seen = card.words[word] ?? UNSEEN;
+  if (!gloss.words[word]!.meaning || seen.meaning) return card;
+  return {
+    ...withWord(card, word, { ...seen, meaning: true }),
+    everWords: { ...card.everWords, [word]: "meaning" },
+  };
+}
+
+function withPieceMeaning(card: CardState, word: number, piece: number): CardState {
+  const seen = card.words[word] ?? UNSEEN;
+  const known = seen.pieceMeanings ?? [];
+  const ever = card.everPieces?.[word] ?? [];
+  return {
+    ...withWord(card, word, { ...seen, pieceMeanings: [...known, piece] }),
+    everPieces: {
+      ...card.everPieces,
+      [word]: ever.includes(piece) ? ever : [...ever, piece],
+    },
+  };
+}
+
+/** Its text first, piece by piece. Then its meaning, which a piece may have too. */
+function uncoverWord(card: CardState, gloss: Gloss, word: number, piece?: number): CardState {
+  const { pieceMeanings } = gloss.words[word]!;
+  const next = nextPiece(card, gloss, word);
+  const place = piece ?? next;
+  const isRead = next === -1 || Boolean(card.words[word]?.pieces.includes(place));
+  if (!isRead) return withPiece(card, gloss, word, place);
+  if (!pieceMeanings) return next === -1 ? withMeaning(card, gloss, word) : card;
+  const isKnown = !pieceMeanings[place] || card.words[word]?.pieceMeanings?.includes(place);
+  return isKnown ? card : withPieceMeaning(card, word, place);
+}
+
 export function uncover(
   card: CardState,
   gloss: Gloss,
   action: number | "text" | "translate" | "cover" | "hide",
-  /** Which piece of the word, if not the first one covered. */
-  piece?: number,
+  /** Which piece of the word, if not the first one covered, or its meaning as a whole. */
+  piece?: number | "whole",
 ): CardState {
   if (action === "hide") return { ...card, text: false, translation: false, words: {} };
   if (action === "translate") return { ...card, translation: true, everTranslation: true };
   if (action === "cover") return { ...card, translation: false };
   if (action === "text") return { ...card, text: true, everText: true };
-  const word = gloss.words[action]!;
-  const open = card.words[action]?.pieces ?? [];
-  const next = nextPiece(card, gloss, action);
-  const complete = next === -1;
-  if (!complete && piece !== undefined && open.includes(piece)) return card;
-  if (complete && (!word.meaning || card.words[action]?.meaning)) return card;
-  const updated: CardState = {
-    ...card,
-    words: {
-      ...card.words,
-      [action]: {
-        pieces: complete ? word.pieces.map((_, place) => place) : [...open, piece ?? next],
-        meaning: complete,
-      },
-    },
-    everWords: {
-      ...card.everWords,
-      [action]: complete ? "meaning" : (card.everWords[action] ?? "text"),
-    },
-  };
-  if (!complete && nextWord(updated, gloss) === -1)
-    return { ...updated, text: true, everText: true };
-  return updated;
+  return piece === "whole"
+    ? withMeaning(card, gloss, action)
+    : uncoverWord(card, gloss, action, piece);
 }

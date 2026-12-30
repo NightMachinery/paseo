@@ -65,6 +65,7 @@ export const SPEECH_TEXT = {
   takeOut: (word: string) => `Take out ${word}`,
   coverHint: "Press to cover it again",
   hide: "Hide again",
+  whole: "meaning of the whole word",
   part: (index: number, count: number) => `part ${index + 1} of ${count}`,
   covered: (index: number, count: number) => `Covered word ${index + 1} of ${count}`,
   grammar: "Explain grammar",

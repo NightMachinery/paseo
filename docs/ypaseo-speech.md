@@ -101,9 +101,9 @@ the first word.
 - `gloss-de-quiz` looks the same as `gloss-de`, but the reader's next message tells you what they
   opened (see "What the reader opened").
 - `gloss-de-hidden` starts with play buttons and one covered box per word. Press a box to hear
-  the word and uncover it with its pronunciation. Press once more for the meaning. A word cut into
-  parts (see below) takes a press for each. **Next part** uncovers the first covered part. **Show the text**
-  uncovers all words at once. When the text is complete, the sentence and pronunciation appear
+  the word and uncover it with its pronunciation. Press once more for the meaning. A
+  [word cut into parts](#words-cut-into-parts) takes a press for each. **Next part** uncovers the first
+  covered part, never a meaning. **Show the text** uncovers all words at once. When the text is complete, the sentence and pronunciation appear
   below the boxes. **Show the translation** opens the translation alone.
 
 Four more names make [exercises](#exercises-the-reader-writes-the-sentence)
@@ -115,7 +115,48 @@ that a new kind of card gives nothing away. Older apps show it as `gloss-de`.
 On a listening card, **Hide again** covers everything you opened, including individual meanings. It
 appears once the translation is open, or without a translation line once the text is complete.
 
-### Splitting words on a listening card
+### Words cut into parts
+
+From Y 26 on, a `·` in the first row cuts a word, and the meanings can say what each part means:
+
+````markdown
+```gloss-de
+Die | Haus·tür | ist | ab·geschlossen.
+the | house·door = front door | is | off·locked = locked
+= The front door is locked.
+```
+````
+
+`Haustür` is one box with two connected parts, `Haus` and `tür`, each with its own spelling,
+pronunciation and meaning. The bar below them has the meaning of the whole word.
+
+- On `gloss-de` and `gloss-de-quiz` cards the parts are there from the start. The meaning of each part
+  and that of the whole word are covered, and each opens with its own press.
+- On a listening card the first press on a part shows how it is written and said, the next one what it
+  means. The bar opens on its own at any time.
+- An `open` card shows everything.
+- An exercise only takes the cuts out and uses the meaning of the whole word. A cut may stand inside
+  a box: `[Haus·tür]`.
+
+Writing them:
+
+- The `·` is never shown, spoken, copied or compared with an answer.
+- It stands between two letters or digits. `3 · 4` is text. In Catalan (`ca`) `·` is a letter and
+  cuts nothing.
+- Beside a hyphen it is one cut together with it. In a word that is cut, every hyphen and space cuts
+  too, so `8-·Uhr-·Zug` and `8-Uhr-·Zug` both have three parts. The hyphen stays with the part before it.
+- In the meanings, `=` with a space on both sides separates the parts from the whole. Give as many
+  parts as the word has, and `-` for one without a meaning of its own: `-·caught = managed to catch`.
+  With another number only the whole meaning counts.
+- Without `=` the parts have no meanings of their own. The box then has one meaning, below the parts.
+- A word without `·` stays as it is, also with a hyphen, unless its meaning has the parts:
+  `U-Bahn` above `under·train = subway`.
+- Parts that are too wide for the screen go on in a second row inside the box.
+
+Every press speaks the whole word. Before Y 26 an app shows and speaks the `·`, and shows the meaning
+as written.
+
+### Splitting words on a listening card, the older way
 
 ````markdown
 ```gloss-de-hidden
@@ -127,7 +168,8 @@ the | train journey | begins | today
 ```
 ````
 
-The optional `+` line lists multipart words in any order, separated by `|`. Put `·` between pieces.
+This works from Y 15 on and on listening cards only. The optional `+` line lists multipart words in any
+order, separated by `|`. Put `·` between pieces.
 Here `Zugfahrt` is one box with two connected segments, both `···` and equally wide, so the reader
 sees how many parts the word has. Each segment opens with its own press, in any order, and shows its
 text with its pronunciation below, if the [host's program](#pronunciations-from-a-program) knows
@@ -139,7 +181,7 @@ The app takes the spelling and punctuation from the first row and applies the cu
 without regard to case. It accepts `+` or `‧` between pieces too. You can repeat the entire row
 or put `-` for words without cuts. Empty pieces and unmatched entries change nothing.
 
-A word without cuts takes one press. A space or a hyphen within a cell also separates pieces.
+A word without cuts takes one press. On a listening card, a space or a hyphen within a cell also separates pieces.
 Punctuation stays with the piece it touches. A cell without letters or digits starts uncovered.
 Other modes and apps before Y 15 skip the `+` line.
 
@@ -287,8 +329,8 @@ answers each with one line, in the same order, until its input ends:
   `ipa` has an entry for each word, which is empty where that line has none.
 - The answer has as many entries. Change one only if it is wrong, and leave it empty if the word is
   unknown: an empty entry changes nothing on the card.
-- `pieces` comes from Y 24 on, and only for a listening card with a cut word: for each word its parts
-  as the card cuts them, with their punctuation, or an empty list. The answer may have `pieces` too,
+- `pieces` comes from Y 24 on, and only for a card with a cut word (before Y 26 only for a listening
+  card): for each word its parts as the card cuts them, with their punctuation, or an empty list. The answer may have `pieces` too,
   with the pronunciation of each part, or an empty list for a word where they are unknown. A program
   that leaves it out still works: the card then shows no pronunciation until the word is complete.
 - The program keeps running while it is asked, and ends after five idle minutes. An answer that
@@ -341,12 +383,18 @@ Opened: only the text of „Haustür“, „Wo ist der Schlüssel?“
 Opened: „Der Schlüssel liegt unter der alten …“, „Treppe“; only the text of „Haustür“
 Opened: all 8
 Opened: all 8, „Treppe“
+Opened: „tür“ in „Haustür“
+Opened: „Haustür“, the parts of „Haustür“
 ```
 
 - A sentence means its translation was opened. A word means its meaning was opened in its box.
   Both can appear. A sentence longer than seven words is cut after six.
 - `only the text of` names a listening card if its whole text was uncovered, otherwise each word
   with at least one piece uncovered. Each name appears once. A meaning takes precedence over text.
+- `„tür“ in „Haustür“` means the reader opened what that part of a
+  [cut word](#words-cut-into-parts) means, and `the parts of „Haustür“` that they opened it for every
+  part that has a meaning. `„Haustür“` alone is the meaning of the whole word. A word with an open
+  part is not listed under `only the text of`.
 - `all 8` means the reader opened every translation on eight quiz and listening cards. If even one
   has no translation line, the message lists names instead.
 - `nothing` means the reader opened no part of any quiz or listening card. Plain and `open` cards
@@ -428,7 +476,8 @@ press.
   `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host,
   `sound-store.ts` keeps it, `known-voices.ts` remembers which voice each host has, and
   `word-question.ts` keeps the marked words, as attachments of the draft, and `opened-cards.ts`
-  the opened cards. `exercise-card.tsx` draws the exercises (the parts it
+  the opened cards. `word-segments.tsx` and `cut-word.tsx` draw a word cut into parts, the second one
+  when the parts have meanings. `exercise-card.tsx` draws the exercises (the parts it
   shares with the other cards are in `card-parts.tsx`), `exercise-answer.ts` keeps the answers in
   the draft, and `exercise-focus.ts` finds the next box, and
   `exercise-room-view.tsx` keeps the exercise above a phone's keyboard. `submit.ts` puts all of this into the

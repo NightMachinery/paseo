@@ -19,6 +19,7 @@ import {
   type Gloss,
   type GlossFence,
   type GlossMode,
+  type GlossWord,
 } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { CLOSED, cardSchema, type CardState } from "./card-state";
 import { isExercise, parseExercises } from "@getpaseo/protocol/ypaseo/gloss/exercise";
@@ -172,6 +173,15 @@ function shortened({ gloss, language }: TestCard): string {
 
 const quote = (name: string) => `„${name}“`;
 
+/** The parts of a word whose own meanings were opened. */
+function partNames({ word, pieces, pieceMeanings = [] }: GlossWord, opened: readonly number[]) {
+  const name = quote(spokenWord(word));
+  const known = pieceMeanings.flatMap((meaning, place) => (meaning ? [place] : []));
+  const seen = known.filter((place) => opened.includes(place));
+  if (known.length > 1 && seen.length === known.length) return [`the parts of ${name}`];
+  return seen.map((place) => `${quote(spokenWord(pieces[place]!))} in ${name}`);
+}
+
 /** The help that the reader took on exercises they had not sent yet. */
 function helpUsed(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
   const spoken = namesOfHelp(
@@ -211,22 +221,28 @@ function openedLine(cards: readonly TestCard[], chat: string, states: OpenedCard
   const entries = cards.map((card) => ({ ...card, state: states[keyOf(chat, card)] ?? CLOSED }));
   const all = entries.every(({ state, gloss }) => gloss.translation && state.everTranslation);
   const meanings = new Set<string>();
+  const parts = new Set<string>();
   const text = new Set<string>();
   for (const card of entries) {
     const { state, gloss, mode } = card;
     if (state.everTranslation && gloss.translation) {
       if (!all) meanings.add(shortened(card));
     } else if (mode === "hidden" && state.everText) text.add(shortened(card));
-    gloss.words.forEach(({ word }, index) => {
+    gloss.words.forEach((entry, index) => {
+      const word = spokenWord(entry.word);
       const seen = state.everWords[index];
-      if (seen === "meaning") meanings.add(spokenWord(word));
-      else if (seen && !state.everText && mode === "hidden") text.add(spokenWord(word));
+      const names = partNames(entry, state.everPieces?.[index] ?? []);
+      for (const name of names) parts.add(name);
+      if (seen === "meaning") meanings.add(word);
+      else if (seen && !names.length && !state.everText && mode === "hidden") text.add(word);
     });
   }
   for (const name of meanings) text.delete(name);
-  const named = [...(all ? [`all ${cards.length}`] : []), ...Array.from(meanings, quote)].join(
-    ", ",
-  );
+  const named = [
+    ...(all ? [`all ${cards.length}`] : []),
+    ...Array.from(meanings, quote),
+    ...parts,
+  ].join(", ");
   const only = text.size ? `only the text of ${Array.from(text, quote).join(", ")}` : "";
   return [named, only].filter(Boolean).join("; ");
 }

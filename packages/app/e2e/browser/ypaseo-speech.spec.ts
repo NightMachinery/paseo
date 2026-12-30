@@ -351,8 +351,7 @@ test("a held word is asked about in the next message", async ({ page }) => {
       for (let i = 0; i < 4 && (await badge(page).textContent()) !== "NORMAL"; i++) {
         await press(page, "Escape");
       }
-      // On a card without a picked word, m asks for the grammar, as SPC l g does.
-      await press(page, "( ( ( m");
+      await press(page, "( ( ( SPC l g");
       await expect(pills(page)).toHaveCount(2);
       await expect(pills(page).last()).toContainText("Explain the grammar");
       await press(page, "SPC l g");
@@ -556,6 +555,140 @@ test("the keys open a cut word from the left, and hints reach each segment", asy
     await press(page, "m");
     await expect(pills(page)).toContainText("Haustür");
   } finally {
+    await agent.cleanup();
+  }
+});
+
+test("m puts letters on every word that can be asked about", async ({ page }) => {
+  test.setTimeout(120_000);
+  const agent = await openLesson(page, { evil: true });
+  const tags = page.locator(".ev-hint");
+  /** The letters of the tag nearest to the corner of the target. */
+  const letters = async (target: Locator) => {
+    const box = (await target.boundingBox())!;
+    const found = await Promise.all(
+      (await tags.all()).map(async (tag) => {
+        const at = (await tag.boundingBox())!;
+        return { text: await tag.innerText(), far: Math.hypot(at.x - box.x, at.y - box.y) };
+      }),
+    );
+    return found.sort((a, b) => a.far - b.far)[0]!.text.toLowerCase();
+  };
+  const word = (card: number, index: number) =>
+    cards(page).nth(card).getByTestId("gloss-word").nth(index);
+  try {
+    await expect(badge(page)).toHaveText("NORMAL");
+    await press(page, "m");
+    await expect(badge(page)).toHaveText("HINTS");
+    // Two play links (two more are above the screen), five words, their grammar, four words and
+    // their grammar. The words of the listening card are covered, and so is its grammar.
+    await expect(tags.first()).toBeVisible();
+    await shot(page, "mark-hints");
+    await expect(tags).toHaveCount(13);
+    const [train, coffee] = [await letters(word(0, 1)), await letters(word(2, 3))];
+    const type = async (keys: string) => {
+      for (const key of keys) await page.keyboard.press(key);
+    };
+    await type(train.toUpperCase());
+    await expect(pills(page)).toHaveText([/Zug/]);
+    await expect(tags).toHaveCount(13);
+    await type(coffee);
+    await expect(pills(page)).toHaveText([/Zug/, /Kaffee/]);
+    await expect(tags).toHaveCount(0);
+    expect(await spokenSoFar(page)).toEqual([]);
+    await expect(cards(page).nth(2)).not.toContainText("coffee");
+
+    // The same letters take a mark back. At the cursor, m acts at once.
+    await press(page, "SPC l a");
+    await type(train);
+    await expect(pills(page)).toHaveText([/Kaffee/]);
+    await press(page, "( w m");
+    await expect(tags).toHaveCount(0);
+    await expect(pills(page)).toHaveText([/Kaffee/, /Ich/]);
+    // A line alone is no word yet.
+    await press(page, "( m");
+    await expect(tags.first()).toBeVisible();
+    await press(page, "Escape");
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+test("each part of a cut word has its meaning, and the word has its own", async ({ page }) => {
+  test.setTimeout(120_000);
+  const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
+  await mkdir(folder, { recursive: true });
+  const program = `require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+    const { ipa, pieces } = JSON.parse(line);
+    const known = { Haus: "ˈhaʊ̯s", "tür": "ˌtyːɐ̯", ab: "ˈap", "geschlossen.": "ɡəˌʃlɔsn̩" };
+    console.log(JSON.stringify({ ipa, pieces: pieces?.map((parts) => parts.map((part) => known[part] ?? "")) }));
+  });`;
+  await writeFile(
+    join(folder, "check.json"),
+    JSON.stringify({ languages: ["de"], command: [process.execPath, "-e", program] }),
+  );
+  const door = `Die | Haus·tür | ist | ab·geschlossen.
+the | house·door = front door | is | off·locked = locked
+= The front door is locked.`;
+  const news = `Die | Donau·dampf·schiff·fahrts·gesellschaft | sieht | die | 20-·Uhr-·Nach·richten.
+the | Danube·steam·ship·journey's·company = Danube steamboat company | watches | the | twenty·o'clock·after·direct = eight o'clock news
+= The steamboat company watches the evening news.`;
+  const reply = [
+    `${FENCE}gloss-de-hidden\n${door}\n${FENCE}`,
+    `${FENCE}gloss-de-quiz\n${door}\n${FENCE}`,
+    `${FENCE}gloss-de-open\n${news}\n${FENCE}`,
+    "That is all.",
+  ].join("\n\n");
+  const agent = await openLesson(page, { evil: true, reply, cardCount: 3 });
+  try {
+    const [hidden, quiz, open] = [0, 1, 2].map((index) => cards(page).nth(index));
+    const parts = (card: Locator) => card.getByTestId("gloss-piece");
+    await expect(parts(quiz!)).toHaveText([
+      "Hausˈhaʊ̯s···",
+      "türˌtyːɐ̯···",
+      "abˈap···",
+      "geschlossen.ɡə\u2060ˌʃlɔsn̩···",
+    ]);
+    await shot(page, "parts-arrive");
+    const box = hidden!.getByTestId("gloss-word").nth(1);
+    const height = async () => Math.round((await box.boundingBox())!.height);
+    const before = await height();
+    await parts(hidden!).nth(1).click();
+    await expect(parts(hidden!).nth(1)).toHaveText("türˌtyːɐ̯···");
+    await parts(hidden!).nth(1).click();
+    await expect(parts(hidden!).nth(1)).toHaveText("türˌtyːɐ̯door");
+    await box.getByTestId("gloss-whole").click();
+    await expect(box).toContainText("front door");
+    expect(await height()).toBe(before);
+    await shot(page, "parts-opened");
+
+    // By key: the spelling from the left, then each meaning, then the word's.
+    await page.keyboard.press("Escape");
+    await press(page, "( ( w w s");
+    await expect(parts(quiz!).nth(0)).toContainText("house");
+    await press(page, "s s");
+    await expect(quiz!.getByTestId("gloss-whole").first()).toHaveText("front door");
+    await expect(quiz!).not.toContainText("off");
+    await press(page, "m");
+    await expect(pills(page)).toHaveText([/Haustür/]);
+
+    for (const [width, scheme] of [
+      [360, "light"],
+      [360, "dark"],
+      [1280, "dark"],
+    ] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 1100 });
+      await show(open!);
+      await shot(page, `parts-${width}-${scheme}`);
+      const edge = (await open!.boundingBox())!;
+      for (const part of await parts(open!).all()) {
+        const at = (await part.boundingBox())!;
+        expect(at.x + at.width).toBeLessThanOrEqual(edge.x + edge.width);
+      }
+    }
+  } finally {
+    await rm(folder, { recursive: true, force: true });
     await agent.cleanup();
   }
 });

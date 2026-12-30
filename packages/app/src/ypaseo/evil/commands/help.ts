@@ -217,7 +217,7 @@ export const CHEATSHEET_CARDS: readonly CheatsheetCard[] = [
       row(["speech-word-prev", "speech-word-next"], "Previous / next word"),
       row(["speech-reveal"], "Next part, translation or hide"),
       row(["speech-show-text"], "Show the whole text"),
-      row(["speech-ask"], "Mark the word to ask about it"),
+      row(["speech-ask"], "Mark a word to ask about it"),
       row(["speech-grammar"], "Ask for the sentence's grammar"),
       row(["speech-hints"], "Play something by its hint"),
     ],

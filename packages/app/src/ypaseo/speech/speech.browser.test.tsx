@@ -478,3 +478,68 @@ it("marks a play link held down, and not one the pointer moves across", async ()
   click(button(), { metaKey: true });
   expect(marks()).toEqual([]);
 });
+
+const CUT = "Die | Haus·tür.\ndiː | ˈhaʊ̯stüːɐ̯\nthe | house·door = front door\n= A sentence.";
+const cutCard = (mode: string) => `\`\`\`gloss-de${mode}\n${CUT}\n\`\`\``;
+const partTexts = () => all("gloss-piece").map((part) => part.textContent);
+
+it("shows the parts of a cut word, and covers what each and the whole mean", () => {
+  let now = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+  render(inChat(cutCard("-quiz")));
+  const whole = () => all("gloss-whole")[0]!;
+  expect(container.textContent).not.toContain("Haus·tür");
+  expect(partTexts()).toEqual(["Haus···", "tür.···"]);
+  expect(whole().textContent).toBe("···");
+  expect(all("gloss-word")[1]!.textContent).toContain("ˈhaʊ̯stüːɐ̯");
+  for (const secret of ["house", "door", "front"])
+    expect(container.innerHTML).not.toContain(secret);
+  click(all("gloss-piece")[1]);
+  expect(partTexts()).toEqual(["Haus···", "tür.door"]);
+  expect(all("gloss-piece")[1]!.getAttribute("aria-label")).toBe("tür., part 2 of 2, door");
+  expect(whole().textContent).toBe("···");
+  click(whole());
+  expect(whole().textContent).toBe("front door");
+  expect(container.innerHTML).not.toContain("house");
+  expect(spoken().map((args) => args?.text)).toEqual(["Haustür", "Haustür"]);
+  // Nothing is left to open there: a press stops what is playing.
+  click(whole());
+  expect(commands.at(-1)?.command).toBe("ypaseo_stop_speaking");
+});
+
+it("opens a part of a listening card in two steps, and the whole meaning apart", () => {
+  let now = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+  render(inChat(cutCard("-hidden")));
+  expect(partTexts()).toEqual(["······", "······"]);
+  click(all("gloss-piece")[0]);
+  expect(partTexts()).toEqual(["Haus···", "······"]);
+  click(all("gloss-piece")[0], { metaKey: true });
+  expect(marks()).toEqual([]);
+  click(all("gloss-piece")[0]);
+  expect(partTexts()).toEqual(["Haushouse", "······"]);
+  click(all("gloss-whole")[0]);
+  expect(all("gloss-whole")[0]!.textContent).toBe("front door");
+  expect(all("gloss-whole")[0]!.getAttribute("aria-label")).toBe("Covered word 2 of 2, front door");
+  expect(container.innerHTML).not.toContain("tür");
+  // The button opens spellings only.
+  click(all("gloss-reveal")[0]);
+  click(all("gloss-reveal")[0]);
+  expect(partTexts()).toEqual(["Haushouse", "tür.···"]);
+  expect(all("gloss-reveal")[0]!.textContent).toBe("Show the translation");
+  for (const button of ["gloss-whole", "gloss-word", "gloss-piece"])
+    click(all(button).at(-1), { metaKey: true });
+  expect(marks()).toEqual([{ kind: "word_question", text: "Haustür", sentence: "Die Haustür." }]);
+  expect(all("gloss-word-mark")).toHaveLength(1);
+});
+
+it("shows everything about a cut word on an open card", () => {
+  render(inChat(cutCard("-open")));
+  expect(partTexts()).toEqual(["Haushouse", "tür.door"]);
+  expect(all("gloss-whole")[0]!.textContent).toBe("front door");
+  click(all("gloss-whole")[0]);
+  expect(spoken().map((args) => args?.text)).toEqual(["Haustür"]);
+  expect(createElementClipboardContent(container)?.plainText).toBe(
+    "Die Haustür.\n\n[diː ˈhaʊ̯stüːɐ̯]\n\nA sentence.",
+  );
+});

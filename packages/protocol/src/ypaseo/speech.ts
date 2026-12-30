@@ -84,7 +84,7 @@ export const checkIpaRequest = z.object({
   words: z.array(z.string()),
   /** One for each word; empty where the model wrote none. */
   ipa: z.array(z.string()),
-  /** For each word the parts it is cut into, or none for a word in one part. */
+  /** For each word the parts it is cut into, without the `·` between them, or none for a word in one part. */
   pieces: z.array(z.array(z.string())).optional(),
 });
 export const checkIpaResponse = z.object({

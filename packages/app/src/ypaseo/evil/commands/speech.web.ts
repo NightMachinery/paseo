@@ -13,13 +13,23 @@ import {
   selectedTextBox,
 } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
-import { startHintsIn } from "./hints.web";
+import { askAbout, startHintsIn } from "./hints.web";
 import type { EvilCommandDefinition } from "./registry";
 
 const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
 const WORD = '[data-testid="gloss-word"]';
-/** A word cut into parts opens one part per press, from the left. */
-const COVERED_PART = '[data-testid="gloss-piece"][data-ypaseo-covered]';
+/**
+ * Of a word cut into parts, what the next press opens: its spelling from the left, then what each part
+ * means, then what the word does. With nothing left, a press on any part plays the word.
+ */
+const PARTS = [
+  '[data-testid="gloss-piece"][data-ypaseo-covered]',
+  '[data-testid="gloss-piece"][data-ypaseo-reveal]',
+  '[data-testid="gloss-whole"]',
+];
+/** What can be asked about. */
+const ASKABLE =
+  '[data-testid="gloss-word"]:not([data-ypaseo-covered]), [data-testid="say-link-button"], [data-testid="gloss-grammar"]';
 const CONTROLS =
   '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"], [data-testid="exercise-chip"], [data-testid="exercise-hear"], [data-testid^="say-it"][role="button"]';
 /** A listening card's button, which stands first, else the translation itself. */
@@ -41,6 +51,7 @@ const TEXT = {
   noOlder: "No older line to hear",
   noWords: "This line has no words to pick",
   hidden: "Show the text first",
+  nothingToAsk: "Nothing to ask about here. A covered word has to be uncovered first",
   nothingHidden: "This line hides nothing",
   lastWord: "Last word",
   firstWord: "First word",
@@ -152,7 +163,7 @@ function currentLine(box: HTMLElement): HTMLElement | null {
   return linesIn(box).findLast((line) => top(line) < bottom) ?? null;
 }
 
-function press(element: HTMLElement, keys: { shiftKey?: boolean; metaKey?: boolean } = {}): void {
+function press(element: HTMLElement, keys: { shiftKey?: boolean } = {}): void {
   element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...keys }));
   void frames(1).then(cursorWord);
 }
@@ -170,7 +181,8 @@ function play(natural: boolean): boolean {
     return true;
   }
   if (word) {
-    press(word.querySelector<HTMLElement>(COVERED_PART) ?? word, { shiftKey: natural });
+    const part = PARTS.map((selector) => word.querySelector<HTMLElement>(selector)).find(Boolean);
+    press(part ?? word, { shiftKey: natural });
     return true;
   }
   const card = line.querySelector<HTMLElement>(
@@ -204,17 +216,29 @@ function grammar(): boolean {
 }
 
 /**
- * Marks the word at the cursor, the line's `say:` link, or the grammar of a card without a picked
- * word, for the next message; or unmarks it.
+ * Marks the word or the `say:` link at the cursor for the next message, or unmarks it. Without one,
+ * every word, link and sentence on screen that can be asked about gets letters to pick it by.
  */
 function ask(): boolean {
   const box = chatBox();
-  const line = box && currentLine(box);
-  if (!line) return false;
-  const target = cursorWord() ?? linkButton(line);
+  if (!box) return false;
+  const line = cursorLine(box);
+  const target = cursorWord() ?? (line && linkButton(line));
   if (target?.dataset.ypaseoCovered) showEvilFeedback(SPEECH_TEXT.uncoverFirst);
-  else if (target) press(target, { metaKey: true });
-  else askGrammar(line);
+  else if (target) askAbout(target);
+  else
+    return startHintsIn(
+      {
+        root: box,
+        overlay: null,
+        preferred: line ?? box,
+        skip: () => false,
+        targets: ASKABLE,
+        none: TEXT.nothingToAsk,
+        name: "speech",
+      },
+      "mark",
+    );
   return true;
 }
 
@@ -434,9 +458,9 @@ export const SPEECH_COMMANDS: readonly EvilCommandDefinition[] = [
   {
     ...NEEDS_LINE,
     id: "speech-ask",
-    label: "Mark the word to ask about it",
+    label: "Mark a word to ask about it",
     description:
-      "Marks the word at the speech cursor, or the line's play link, to be asked about in your next message. On a card without a picked word it asks for the grammar. Again: takes the mark back.",
+      "Marks the word or play link at the speech cursor, to be asked about in your next message. Without one, letters appear on every word, link and Explain grammar button on screen; with Shift they stay for the next one. Again: takes the mark back.",
     aliases: ["question", "explain", "clarify", "gloss"],
     run: ask,
   },

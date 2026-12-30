@@ -120,13 +120,20 @@ function show(...items: StreamItem[]) {
   } as never);
 }
 
-function practice(mode: GlossMode, source: string, ...actions: Parameters<typeof uncover>[2][]) {
+type Action = Parameters<typeof uncover>[2];
+/** An action, or a word and which of its pieces. */
+type Step = Action | [word: number, piece: number | "whole"];
+
+function practice(mode: GlossMode, source: string, ...steps: Step[]) {
   const gloss = parseGloss(source, "de", mode);
   const key = cardKey(buildDraftStoreKey(chat), "a1", mode, gloss.sentence);
   useOpenedCards.setState(({ cards }) => {
-    const state = actions.reduce<typeof CLOSED>(
-      (previous, action) => uncover(previous, gloss, action),
-      cards[key] ?? CLOSED,
+    // As gloss-card.tsx does: only a listening card covers its text.
+    const start = { ...(cards[key] ?? CLOSED), ...(mode === "hidden" ? {} : { text: true }) };
+    const state = steps.reduce<typeof CLOSED>(
+      (previous, step) =>
+        Array.isArray(step) ? uncover(previous, gloss, ...step) : uncover(previous, gloss, step),
+      start,
     );
     return { cards: { ...cards, [key]: state } };
   });
@@ -195,6 +202,31 @@ it("reports partial words and sentences completed piece by piece, even after hid
   practice("hidden", doorSource, 1, "hide");
   practice("hidden", QUESTION, 1, 0, 2, 3, "hide");
   expect(await line()).toBe("Opened: only the text of „Haustür“, „Wo ist der Schlüssel?“");
+});
+
+it("tells the meaning of a part from that of the whole word", async () => {
+  const words = "Die | Haus·tür | ist | er·wischt.";
+  const meanings = "the | house·door = front door | is | -·caught = managed to catch";
+  const source = `${words}\n${meanings}`;
+  const opened = async (mode: "hidden" | "quiz", ...steps: Step[]) => {
+    useOpenedCards.setState({ cards: {}, told: {} });
+    reply(`\`\`\`gloss-de-${mode}\n${source}\n= A translation.\n\`\`\``);
+    practice(mode, source, ...steps);
+    return line();
+  };
+  expect(await opened("quiz", [1, 1])).toBe("Opened: „tür“ in „Haustür“");
+  expect(await opened("quiz", [1, 0], [1, 1], [1, "whole"])).toBe(
+    "Opened: „Haustür“, the parts of „Haustür“",
+  );
+  // The only part with a meaning is not all of them.
+  expect(await opened("quiz", [3, 0], [3, 1])).toBe("Opened: „wischt“ in „erwischt“");
+  expect(await opened("hidden", [1, 1], [3, 0], "hide")).toBe(
+    "Opened: only the text of „Haustür“, „erwischt“",
+  );
+  expect(await opened("hidden", [1, 1], [1, 1], [3, 0], "hide")).toBe(
+    "Opened: „tür“ in „Haustür“; only the text of „erwischt“",
+  );
+  expect(await opened("hidden", [1, "whole"])).toBe("Opened: „Haustür“");
 });
 
 it("keeps a translation and a word of it, then the text alone", async () => {

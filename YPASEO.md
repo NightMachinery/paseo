@@ -188,9 +188,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Text that can be heard.** [Play buttons and word cards](docs/ypaseo-speech.md): a
   `[text](say:de)` link gets a speaker, and a `gloss-de` code block becomes a card with a
   sentence, its pronunciation, its translation, the speaker and one box per word. The
-  translation and each meaning wait for a press of their own unless the card says `open`. A listening card shows a word that the
-  optional `+` line cuts as a box of segments (`speech/word-segments.tsx`), each opened by its own
-  press. On an exercise (`write`, `order`, `blank`) the reader writes the sentence,
+  translation and each meaning wait for a press of their own unless the card says `open`. A word cut
+  with `·` is a box of segments (`speech/word-segments.tsx`), and each can have a meaning beside that
+  of the whole word (`speech/cut-word.tsx`). On a listening card, each opens with its own press. On an exercise (`write`, `order`, `blank`) the reader writes the sentence,
   and the answers go out with the next message (`speech/exercise*.ts`). On a phone,
   `exercise-room-view.tsx` wraps the chat list (`agent-stream/strategy-native.tsx`) and keeps the
   exercise in view above the keyboard, with `keyboard/shift/internal/target-lift.ts`. A `speak` card
@@ -224,7 +224,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   attachment kind of the draft (`attachments/types.ts`, `stores/draft-store/state.ts`,
   `composer/attachments/submit.ts`, `composer/actions.ts`), turned into text on its way out by
   `speech/submit.ts`, called in `composer/index.tsx`, which also draws its pill. The same step adds
-  which text and meanings the reader opened on `hidden` and `quiz` cards
+  which text and meanings, also of the parts of a word, the reader opened on `hidden` and `quiz` cards
   (`speech/card-state.ts`, `speech/opened-cards.ts`). Host chat find skips covered text
   (`packages/server/src/ypaseo/searchable-gloss.ts`, called by
   `packages/server/src/server/agent/chat-search/index.ts`).
