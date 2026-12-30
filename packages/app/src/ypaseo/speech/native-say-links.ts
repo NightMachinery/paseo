@@ -19,7 +19,7 @@ function useSayLinksInText(
   onLinkLongPress: LongPress | undefined,
 ) {
   const toast = useToast();
-  const { serverId } = useAssistantFileLinkEnvironment();
+  const { serverId, agentId } = useAssistantFileLinkEnvironment();
   usePreparedSpeech(useCallback(() => nativeSayTargets(markdown), [markdown]));
   const toggleMark = useToggleWordQuestion();
   const asked = useAskedIn(markdown.includes("](say:"));
@@ -31,7 +31,7 @@ function useSayLinksInText(
     const link = parseSayUrl(event.url);
     if (!link?.label) return;
     const { label: text, language } = link;
-    void speakWithToast({ text, language, speed: "slow", serverId }, toast);
+    void speakWithToast({ text, language, speed: "slow", serverId, agentId }, toast);
   });
   const longPress = useStableEvent((event: { url: string }) => {
     if (isSayUrl(event.url)) toggleMark(parseSayUrl(event.url)?.label ?? "", null);

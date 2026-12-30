@@ -2375,7 +2375,7 @@ export class VoiceAssistantWebSocketServer {
         nativeTranscript: true,
         // YPaseo fork: see YPASEO.md
         modelUpgrade: true,
-        ...(hostCanSpeak ? { hostSpeech: true } : {}),
+        ...(hostCanSpeak ? { hostSpeech: true, preparedSounds: true } : {}),
         workspaceStarters: true,
         deskNodes: true,
         ipaCheck: true,

@@ -7,8 +7,8 @@
 //   gloss-de-speak   the sentence is shown, and the reader says it (say-it.tsx)
 //
 // A block can hold several sentences, with an empty line between them.
-import { parseGloss, type Gloss, type GlossMode } from "./gloss";
-import { spokenWord } from "./say-link";
+import { parseGloss, type Gloss, type GlossMode, type GlossWord } from "./gloss.js";
+import { spokenWord } from "./spoken-text.js";
 
 const EXERCISES = ["write", "blank", "order", "speak"] as const;
 export type ExerciseMode = (typeof EXERCISES)[number];
@@ -35,6 +35,12 @@ const BLANK = /\[([^[\]]*)\]/u;
 const GAP = "___";
 
 const withoutBrackets = (text: string) => text.replace(/\[([^[\]]*)\]/gu, "$1");
+
+const withoutBoxes = ({ written, ...entry }: GlossWord): GlossWord => ({
+  ...entry,
+  word: withoutBrackets(entry.word),
+  ...(written ? { written: { ...written, word: withoutBrackets(written.word) } } : {}),
+});
 
 interface Sentence {
   lines: string[];
@@ -109,7 +115,7 @@ function toExercise(source: string, language: string, mode: ExerciseMode): Exerc
     gloss: {
       ...written,
       sentence: withoutBrackets(written.sentence),
-      words: written.words.map((entry) => ({ ...entry, word: withoutBrackets(entry.word) })),
+      words: written.words.map(withoutBoxes),
     },
     prompt: written.sentence.replace(/\[([^[\]]*)\]/u, GAP).replace(/\[([^[\]]*)\]/gu, GAP),
     blanks,

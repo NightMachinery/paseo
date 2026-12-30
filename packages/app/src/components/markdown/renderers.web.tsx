@@ -28,7 +28,7 @@ import { PENDING_MARKDOWN_LINK } from "./streaming";
 import { MarkdownStreamingContext } from "./streaming-context";
 import { WebBlockquote } from "./quote-block.web";
 // YPaseo fork: see YPASEO.md (play buttons and word cards).
-import { parseGlossFence } from "@/ypaseo/speech/gloss";
+import { parseGlossFence } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { GlossCard } from "@/ypaseo/speech/gloss-card";
 import { isSayUrl, parseSayUrl } from "@/ypaseo/speech/say-link";
 import { SayLink } from "@/ypaseo/speech/say-button.web";

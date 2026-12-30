@@ -17,9 +17,9 @@ import {
   identityForeground,
 } from "@/styles/identity-colors";
 import type { Theme } from "@/styles/theme";
-import { unbrokenIpa, type GlossMode, type GlossWord } from "./gloss";
+import { unbrokenIpa, type GlossMode, type GlossWord } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import type { cardPressGuard } from "./card-press";
-import { spokenWord } from "./say-link";
+import { spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import type { SpeechSpeed } from "./types";
 import { SPEECH_TEXT, speechDataSet, useSpeak, useSpokenSpeed } from "./use-speech";
 import { useWordHold } from "./word-hold";

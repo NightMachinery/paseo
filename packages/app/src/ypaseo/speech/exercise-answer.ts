@@ -7,7 +7,7 @@ import type { ComposerAttachment } from "@/attachments/types";
 import { useDraftStore } from "@/stores/draft-store";
 import { useSessionStore } from "@/stores/session-store";
 import { getAssistantReply } from "@/types/stream";
-import { answerIn, type Exercise } from "./exercise";
+import { answerIn, type Exercise } from "@getpaseo/protocol/ypaseo/gloss/exercise";
 import { replyIdOf } from "./opened-cards";
 import { isExerciseAnswer, type ExerciseAnswer, type Recording } from "./word-question-schema";
 import { attachmentsOf, useChatDraftKey } from "./word-question";

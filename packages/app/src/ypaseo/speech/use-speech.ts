@@ -4,7 +4,10 @@ import { useAssistantFileLinkEnvironment } from "@/assistant-file-links/provider
 import { MarkdownStreamingContext } from "@/components/markdown/streaming-context";
 import type { ToastApi } from "@/components/toast-host";
 import { useToast } from "@/contexts/toast-api-context";
+import { soundsOf, type Hearable } from "@getpaseo/protocol/ypaseo/gloss/sounds";
+import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { speechEngine } from "./engine";
+import { hostSounds } from "./host-sounds";
 import { speechPlayer, type Playback } from "./player";
 import type { SpeechSpeed } from "./types";
 
@@ -96,11 +99,11 @@ export async function speakWithToast(
 
 export function useSpeak(language: string) {
   const toast = useToast();
-  const { serverId } = useAssistantFileLinkEnvironment();
+  const { serverId, agentId } = useAssistantFileLinkEnvironment();
   return useCallback(
     (text: string, speed: SpeechSpeed, restart = false, wordId?: string) =>
-      void speakWithToast({ text, language, speed, serverId, wordId }, toast, restart),
-    [language, serverId, toast],
+      void speakWithToast({ text, language, speed, serverId, agentId, wordId }, toast, restart),
+    [language, serverId, agentId, toast],
   );
 }
 
@@ -115,35 +118,28 @@ export function useSpokenSpeed(
 }
 
 // Long enough that a row that only scrolls past asks for nothing.
-const PRELOAD_DELAY_MS = 500;
-/** Single words are quick to make and rarely pressed, so only a press asks for them. */
-const isSentence = (text: string) => /\S\s+\S/.test(text);
-
-interface Hearable {
-  text: string;
-  language: string;
-}
+const FETCH_DELAY_MS = 500;
 
 /**
- * Something on screen can be heard: gets its voice ready, and the sound of its sentences once they
- * are finished, so that the first press is not slow. `read` may read the page.
+ * Something on screen can be heard: gets its voice ready, and its sounds once they are finished, so
+ * that a press is heard at once. `read` may read the page.
  */
 export function usePreparedSpeech(read: () => Hearable[]): void {
   const streaming = useContext(MarkdownStreamingContext);
-  const { serverId } = useAssistantFileLinkEnvironment();
+  const { serverId, agentId } = useAssistantFileLinkEnvironment();
+  // Asks again when the connection is back.
+  const isConnected = useHostRuntimeIsConnected(serverId ?? "");
   useEffect(() => {
     if (streaming) return;
-    const cancels: (() => void)[] = [];
+    let takeBack = () => {};
     for (const { language } of read()) speechEngine.prepare(language);
     const timer = setTimeout(() => {
-      for (const { text, language } of read()) {
-        if (!isSentence(text)) continue;
-        cancels.push(speechEngine.preload({ text, language, speed: "slow", serverId }));
-      }
-    }, PRELOAD_DELAY_MS);
+      const sounds = soundsOf(read());
+      if (sounds.length > 0) takeBack = hostSounds.want({ serverId, agentId, sounds });
+    }, FETCH_DELAY_MS);
     return () => {
       clearTimeout(timer);
-      cancels.forEach((cancel) => cancel());
+      takeBack();
     };
-  }, [read, serverId, streaming]);
+  }, [read, serverId, agentId, isConnected, streaming]);
 }

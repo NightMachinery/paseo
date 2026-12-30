@@ -2,18 +2,12 @@
 // destination names the label's language as a BCP-47 tag. On web the label is read from the page;
 // native link events carry only the URL, so there the label travels in it (`say:de?Guten%20Morgen`).
 import type { Link, Nodes } from "mdast";
+import { isLanguageTag, spokenText } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import { getAssistantReply, getStreamItemMessageId, type StreamItem } from "@/types/stream";
 
 const SAY_SCHEME = "say:";
-const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i;
-const QUOTES = "\"'`„“”‚‘’«»‹›「」『』";
-const SURROUNDING_QUOTES = new RegExp(`^[\\s${QUOTES}]+|[\\s${QUOTES}]+$`, "g");
 // Code first, so an example of the syntax inside code stays as written.
 const CODE_OR_SAY_LINK = /(`+)[\s\S]*?\1|(?<!!)\[((?:[^[\]\\]|\\.)*)\]\(<?say:[^()\s>]*>?\)/gi;
-
-export function isLanguageTag(value: string): boolean {
-  return LANGUAGE_PATTERN.test(value);
-}
 
 export function isSayUrl(url: string): boolean {
   return url.toLowerCase().startsWith(SAY_SCHEME);
@@ -34,16 +28,6 @@ function decode(value: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** What is read aloud of a label: its text without surrounding quotes. */
-export function spokenText(label: string): string {
-  return label.replace(/\s+/g, " ").replace(SURROUNDING_QUOTES, "");
-}
-
-/** A single word, without the punctuation the sentence put around it. */
-export function spokenWord(word: string): string {
-  return word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 }
 
 function textOf(node: Nodes): string {

@@ -560,6 +560,43 @@ test("the keys open a cut word from the left, and hints reach each segment", asy
   }
 });
 
+test("a pronunciation stands behind its word, and only the host's program gets it there", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
+  const asked: string[][] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      const text = String(payload);
+      if (text.includes("speech.check_ipa.request")) asked.push(JSON.parse(text).message.words);
+    }),
+  );
+  const row = "Ich | bin | Anna /ˈana/ | Petersen /ˈpeːtɐzn̩/.";
+  const reply = `${FENCE}gloss-de\n${row}\nI | am | Anna | Petersen\n= I am Anna Petersen.\n${FENCE}\n\nThat is all.`;
+  const agent = await openLesson(page, { reply, cardCount: 1 });
+  try {
+    const card = cards(page).first();
+    await expect(card).toContainText("Ich bin Anna Petersen.");
+    await expect(card).toContainText("[ˈana ˈpeːtɐzn̩]");
+    await expect(card).not.toContainText("/");
+    const name = card.getByTestId("gloss-word").nth(3);
+    await expect(name).toContainText("ˈpeːtɐzn̩");
+    await name.click();
+    expect(await lastSpoken(page)).toEqual(de("Petersen"));
+    await shot(page, "ipa-behind-word");
+
+    await mkdir(folder, { recursive: true });
+    const command = [process.execPath, "-e", IPA_PROGRAM];
+    await writeFile(join(folder, "check.json"), JSON.stringify({ languages: ["de"], command }));
+    await page.reload();
+    await expect.poll(() => asked.at(-1), { timeout: 30_000 }).toEqual(row.split(" | "));
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+    await agent.cleanup();
+  }
+});
+
 test("a program on the host corrects and fills in the pronunciation", async ({ page }) => {
   test.setTimeout(120_000);
   const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
@@ -715,40 +752,68 @@ async function timeToSound(page: Page, button: Locator): Promise<number> {
   return Math.round(elapsed);
 }
 
-test("a client without a voice of its own plays what its Mac host reads", async ({ page }) => {
+function soundsIn(request: string): string[] {
+  const { sounds } = JSON.parse(request).message as { sounds: { text: string; speed: string }[] };
+  return sounds.map(({ text, speed }) => `${speed}: ${text}`);
+}
+
+/** The sounds kept in this browser. */
+const keptSounds = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const opening = indexedDB.open("ypaseo-sounds", 1);
+        opening.addEventListener("success", () => {
+          const count = opening.result.transaction("list").objectStore("list").count();
+          count.addEventListener("success", () => {
+            opening.result.close();
+            resolve(count.result);
+          });
+        });
+      }),
+  );
+
+test("a reply's sounds are there before the first press, and without the host", async ({
+  page,
+}) => {
   test.skip(process.platform !== "darwin", "only a Mac host can speak");
   test.setTimeout(120_000);
-  const requests: { text: string; background?: boolean }[] = [];
+  const asked = new Set<string>();
+  const pressed: string[] = [];
   page.on("websocket", (socket) =>
     socket.on("framesent", ({ payload }) => {
       const text = String(payload);
-      if (!text.includes("speech.synthesize_text.request")) return;
-      requests.push(JSON.parse(text).message);
+      if (text.includes("speech.get_sounds.request")) {
+        for (const sound of soundsIn(text)) asked.add(sound);
+      }
+      if (text.includes("speech.synthesize_text.request")) pressed.push(text);
     }),
   );
   const agent = await openLesson(page, { voice: installSilentOutput });
   try {
-    const word = page.getByTestId("say-link-button").nth(2);
-    const cold = await timeToSound(page, word);
-    // The sentences are fetched by themselves, the single words are not.
-    const sentences = ["Guten Morgen!", "Bis bald.", "der Bahnhof", "die Fahrkarte"];
-    const card = "Ich möchte einen Kaffee.";
+    for (const sound of [
+      "slow: Guten Morgen!",
+      "slow: Ich möchte einen Kaffee.",
+      "slow: möchte",
+      "natural: Ich möchte einen Kaffee.",
+    ]) {
+      await expect.poll(() => [...asked]).toContain(sound);
+    }
     await expect
-      .poll(() => requests.filter(({ background }) => background).map(({ text }) => text))
-      .toEqual(expect.arrayContaining([...sentences.slice(0, 2), card]));
-    expect(requests.map(({ text }) => text)).not.toContain("möchte");
-    await page.waitForTimeout(1500);
-    const before = requests.length;
-    const ready = await timeToSound(page, cards(page).nth(2).getByTestId("gloss-play-slow"));
-    const again = await timeToSound(page, word);
-    expect(requests).toHaveLength(before);
-    test.info().annotations.push({
-      type: "press to sound, ms",
-      description: JSON.stringify({ cold, ready, again }),
-    });
-    process.stdout.write(`press to sound, ms: ${JSON.stringify({ cold, ready, again })}\n`);
-    expect(ready).toBeLessThan(300);
+      .poll(async () => (await keptSounds(page)) - asked.size, { timeout: 90_000 })
+      .toBe(0);
+    await page.context().setOffline(true);
+    const card = cards(page).nth(2);
+    const sentence = await timeToSound(page, card.getByTestId("gloss-play-slow"));
+    const natural = await timeToSound(page, card.getByTestId("gloss-play-natural"));
+    const link = await timeToSound(page, page.getByTestId("say-link-button").nth(2));
+    expect(pressed).toEqual([]);
+    const description = JSON.stringify({ sentence, natural, link });
+    test.info().annotations.push({ type: "press to sound, ms", description });
+    process.stdout.write(`press to sound, ms: ${description}\n`);
+    expect(Math.max(sentence, natural, link)).toBeLessThan(300);
   } finally {
+    await page.context().setOffline(false);
     await agent.cleanup();
   }
 });

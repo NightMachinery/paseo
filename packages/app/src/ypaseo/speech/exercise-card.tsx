@@ -46,15 +46,16 @@ import {
   usedWords,
   type Exercise,
   type ExerciseMode,
-} from "./exercise";
+} from "@getpaseo/protocol/ypaseo/gloss/exercise";
 import { useChatHears } from "./chat-hears";
 import { useAnswerInChat, useExerciseAnswer } from "./exercise-answer";
 import { focusNextBox, useFittingBox } from "./exercise-focus";
 import { useExerciseRoom } from "./exercise-room-view";
-import type { Gloss, GlossFence } from "./gloss";
+import type { Gloss, GlossFence } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { useOpenedCard } from "./opened-cards";
 import { SayIt } from "./say-it";
-import { spokenText, spokenWord } from "./say-link";
+import { hearableOf } from "@getpaseo/protocol/ypaseo/gloss/sounds";
+import { spokenText, spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import {
   SPEECH_TEXT,
   speechDataSet,
@@ -146,13 +147,9 @@ function useExerciseItem({ exercise, language, mode }: Item) {
 }
 
 /** Whether the whole sentence is being spoken. */
-function usePlaysSentence(spoken: string, language: string, prepares: boolean): boolean {
-  usePreparedSpeech(
-    useCallback(
-      () => (prepares && spoken ? [{ text: spoken, language }] : []),
-      [prepares, spoken, language],
-    ),
-  );
+function usePlaysSentence({ gloss }: Exercise, language: string): boolean {
+  usePreparedSpeech(useCallback(() => [hearableOf(gloss, language)], [gloss, language]));
+  const spoken = spokenText(gloss.sentence);
   const readText = useCallback(() => spoken, [spoken]);
   return useSpokenSpeed(readText, language) !== null;
 }
@@ -169,7 +166,7 @@ function SpokenItem(item: Item) {
   const { sent } = boxes;
   const hears = useChatHears();
   const spoken = spokenText(gloss.sentence);
-  const playing = usePlaysSentence(spoken, language, true);
+  const playing = usePlaysSentence(exercise, language);
   const { said } = saying;
   return (
     <View
@@ -222,7 +219,7 @@ function WrittenItem(item: Item) {
   const view = useRef<View>(null);
   const room = useExerciseRoom();
   const spoken = spokenText(gloss.sentence);
-  const playing = usePlaysSentence(spoken, language, sent !== null);
+  const playing = usePlaysSentence(exercise, language);
   const onAnswer = useCallback(
     (event: GestureResponderEvent) => {
       if (allow("main", event.nativeEvent, true)) setCard({ ...card, text: !card.text });

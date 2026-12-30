@@ -37,7 +37,8 @@ the | train | goes | today | not
 ````
 
 1. the words, with their punctuation;
-2. their pronunciation (IPA);
+2. their pronunciation (IPA). To give only some of them, or none,
+   [leave this line out](#pronunciations-of-some-words);
 3. their meanings;
 4. a line that starts with `=`: the translation of the sentence. It may stand anywhere.
 
@@ -61,6 +62,30 @@ follows) are ignored, so that later additions do not break older apps.
 
 `-` leaves a cell empty, or a whole line. Rows of different lengths are shown as far as they go.
 Keep the lines readable. Clients without word cards show the block as written.
+
+### Pronunciations of some words
+
+From Y 25 on, a pronunciation can stand behind its word, between slashes, and its line is left out:
+
+````markdown
+```gloss-de
+Guten | Abend, | ich | bin | Anna /ˈana/ | Petersen /ˈpeːtɐzn̩/.
+good | evening | I | am | Anna | Petersen
+= Good evening, I'm Anna Petersen.
+```
+````
+
+- It is taken out of the word, so it is never shown there, spoken, copied or compared with an
+  answer. The card shows it where it shows every other pronunciation. In a `blank` card it may stand
+  behind a box: `[Petra] /ˈpeːtʁa/`.
+- A space comes before the first slash, and none stands right inside the slashes. So `und/oder`,
+  `km/h` and `1 / 2 / 3` stay text.
+- Several in one cell are joined by a space.
+- Three lines without a mark are still words, pronunciations and meanings. Two are words and
+  meanings, unless the second has only `-`: then it is a pronunciation line without any. If a word
+  has both, the one behind it wins.
+
+Before Y 25 an app shows and speaks the slashes, and takes two lines for words and pronunciations.
 
 ### Choosing what to cover
 
@@ -234,9 +259,9 @@ attached file.
 ### Pronunciations from a program
 
 A model gets a pronunciation wrong now and then, and writing them all takes time. A program on the
-chat's host can correct them and fill in the missing ones. Then write `-` for that line, or for a
-cell of it. Do not drop the line: the third line would become the second, and the card would show
-the meanings as the pronunciation.
+chat's host can correct them and fill in the missing ones. Then leave the line out, or write `-` for
+it or for a cell of it. Before Y 25 the line must be there: without it, the card shows the meanings
+as the pronunciation.
 
 A file in `$PASEO_HOME/ipa-checks/` (usually `~/.paseo/ipa-checks/`) registers it, with any name
 that ends in `.json`. Nothing needs a restart:
@@ -256,8 +281,10 @@ answers each with one line, in the same order, until its input ends:
 {"ipa":["diː","ˈhaʊ̯styːɐ̯"],"pieces":[[],["ˈhaʊ̯s","tyːɐ̯"]]}
 ```
 
-- `words` are the cells of the card, with their punctuation. `ipa` has an entry for each, which is
-  empty where the card has none.
+- `words` are the cells of the card, with their punctuation. From Y 25 on they have the pronunciation
+  [behind the word](#pronunciations-of-some-words) too, as written: `Petersen /ˈpeːtɐzn̩/.`. So the
+  program knows that it stands at its word, while one in the line of its own may have slipped.
+  `ipa` has an entry for each word, which is empty where that line has none.
 - The answer has as many entries. Change one only if it is wrong, and leave it empty if the word is
   unknown: an empty entry changes nothing on the card.
 - `pieces` comes from Y 24 on, and only for a listening card with a cut word: for each word its parts
@@ -332,7 +359,8 @@ wording is fixed too. Only cards opened on the device sending the message count.
 
 ## Listening
 
-- The speaker speaks slowly, at about two thirds of the natural speed. **1×** on a card is the
+- The speaker speaks slowly, at about two thirds of the natural speed, and a natural Siri voice at
+  the slowest speed it has. **1×** on a card is the
   natural speed. On the small speaker in a sentence that is Shift-click or right-click.
 - Pressing again stops playback unless the press uncovers more of a word. Then it repeats the word.
 - **Hold** a complete word of a card, or a speaker or link in a sentence, to ask about it in your next
@@ -360,21 +388,47 @@ wording is fixed too. Only cards opened on the device sending the message count.
 
 When there is no voice for the language, a message says so.
 
-The host reads a sentence into a file in about 0.8 seconds. So that a press is not that slow, a
-client that depends on a host asks for the sentences of a finished reply while they are on
-screen, one at a time and behind every press. Single words are made when pressed. Both sides
-keep what they made: the client 8 MB and the host 32 MB of the most recently used.
+### Sounds that are ready before the press
+
+A Siri voice takes about 0.5 seconds for a word and 1.2 for a sentence. From Y 25 on, nobody waits for
+that. The Mac host makes the sounds of a word card as soon as the agent has written its last line,
+while the rest of the reply is still on its way, and the app fetches them when the card is on
+screen: every sentence and every word slowly, from top to bottom, and then the sentences at natural
+speed. A word at natural speed is only made when pressed, and so is a text of more than 500 letters.
+
+- The host starts by itself only in chats where an app asked for a sound in the last 24 hours. An open
+  app does that for every card and `say:` link on screen, without a press. Chats that nobody listens to
+  cost nothing.
+- The host uses one voice and reads one text at a time. What somebody presses goes first, right
+  after the text that is being read.
+- The host keeps 300 MB of sounds in `$PASEO_HOME/cache/ypaseo-sounds`. Each app keeps 100 MB: a phone
+  in its cache folder, which Android leaves out of its backup and may empty when space runs out, and
+  a browser or the desktop app in IndexedDB. What was unused for longest is deleted first. These sounds
+  play without a connection too, also after a restart.
+- The Mac's desktop app plays the kept sounds as well. What is not there yet it speaks by itself, so
+  it never waits for a host.
+- A sound belongs to the voice that made it. After you chose another voice in the System Settings, the
+  host notices within five minutes, and an app at its next connection or within ten minutes. The sounds
+  are then made again. While another voice stands in for a Siri voice that failed, nothing is made
+  ahead, and apps do not keep what it says.
+
+Raise `SOUND_VERSION` in `packages/server/src/ypaseo/speech.ts` when the same text and voice give
+another sound, for example with another file format or speed. That puts all kept sounds out of date.
 
 Off a Mac, a host has nothing to offer. An older host is not asked, because only a host that
-reports the `hostSpeech` feature is.
+reports the `hostSpeech` feature is. One that does not report `preparedSounds` is only asked after a
+press.
 
 ## Code
 
-- `packages/app/src/ypaseo/speech/`: `say-link.ts` and `gloss.ts` parse, `gloss-card.tsx` and
+- `packages/protocol/src/ypaseo/gloss/`: `gloss.ts` and `exercise.ts` parse the cards, and `sounds.ts`
+  lists what can be heard on one, for the host and the app.
+- `packages/app/src/ypaseo/speech/`: `say-link.ts` parses the links, `gloss-card.tsx` and
   `say-button.web.tsx` render, `player.ts` holds the one thing being spoken, `engine.web.ts` and
-  `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host, and
+  `engine.ts` (phones) find a voice, `host-sounds.ts` fetches sound from a host,
+  `sound-store.ts` keeps it, `known-voices.ts` remembers which voice each host has, and
   `word-question.ts` keeps the marked words, as attachments of the draft, and `opened-cards.ts`
-  the opened cards. `exercise.ts` parses the exercises, `exercise-card.tsx` draws them (the parts it
+  the opened cards. `exercise-card.tsx` draws the exercises (the parts it
   shares with the other cards are in `card-parts.tsx`), `exercise-answer.ts` keeps the answers in
   the draft, and `exercise-focus.ts` finds the next box, and
   `exercise-room-view.tsx` keeps the exercise above a phone's keyboard. `submit.ts` puts all of this into the
@@ -384,8 +438,10 @@ reports the `hostSpeech` feature is.
 - `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`, or through
   `siri-voice.ts` when the best voice is a Siri voice, which `say` cannot use. That one works like
   the desktop's helper and has the same traps, so it has a `siri-voice.local.test.ts` too. The text goes
-  in as input, never as an argument, and without `say`'s embedded `[[ ]]` commands. The request is
-  `speech.synthesize_text` in `packages/protocol/src/ypaseo/speech.ts`.
+  in as input, never as an argument, and without `say`'s embedded `[[ ]]` commands. The requests are
+  `speech.synthesize_text` after a press and `speech.get_sounds` before one, in
+  `packages/protocol/src/ypaseo/speech.ts`. `card-watch.ts` finds the finished cards in what agents
+  write, `speech-queue.ts` holds the line, and `sound-files.ts` keeps the sounds.
 - `packages/desktop/src/ypaseo-speech.ts`: the macOS helper. It runs in Apple's own `osascript`
   because the Siri voices are visible only to Apple's programs. It has the voice write its sound
   into buffers and plays them itself, because macOS cuts a Siri voice off after 2.4 seconds when
@@ -395,4 +451,5 @@ reports the `hostSpeech` feature is.
   for a test. After a macOS update, run `ypaseo-speech.local.test.ts` beside it, which uses the
   real voices.
 - `packages/app/src/ypaseo/evil/commands/speech.web.ts`: the keys.
-- Tests: beside each file, and `packages/app/e2e/browser/ypaseo-speech.spec.ts`.
+- Tests: beside each file, and `packages/app/e2e/browser/ypaseo-speech.spec.ts`. Their hosts use `say`
+  only (`YPASEO_SIRI_VOICES=off`), so they do not slow down the voice somebody is listening to.

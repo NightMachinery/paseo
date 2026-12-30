@@ -5,21 +5,46 @@ import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { soundsOf, type Hearable } from "@getpaseo/protocol/ypaseo/gloss/sounds";
+import type { SessionInboundMessage, SessionOutboundMessage } from "@getpaseo/protocol/messages";
+import type {
+  GetSoundsRequest,
+  ReadySounds,
+  SoundText,
+  SynthesizedSpeech,
+  SynthesizeSpeechRequest,
+} from "@getpaseo/protocol/ypaseo/speech";
+import type { AgentManager } from "../server/agent/agent-manager.js";
+import { resolvePaseoHome } from "../server/paseo-home.js";
+import { createCardWatch } from "./card-watch.js";
 import { withoutPadding } from "./m4a.js";
 import { createSiriVoices, type SiriText, type SiriVoices } from "./siri-voice.js";
-import type { SessionInboundMessage, SessionOutboundMessage } from "@getpaseo/protocol/messages";
-import type { SynthesizedSpeech, SynthesizeSpeechRequest } from "@getpaseo/protocol/ypaseo/speech";
+import { createSoundFiles, type SoundFiles } from "./sound-files.js";
+import { createSpeechQueue, URGENCY, type Job, type Urgency } from "./speech-queue.js";
 
 const MAX_TEXT_LENGTH = 2000;
-const CACHE_BYTES = 32 * 1024 * 1024;
+/** Longer texts are made when somebody presses them. The voice cannot be interrupted. */
+const MAX_LENGTH_AHEAD = 500;
+const MAX_KEPT_BYTES = 300_000_000;
+/** Part of every key. Raise it when the same text and voice give another sound: file format,
+ * padding or speed. */
+const SOUND_VERSION = 1;
 const TIMEOUT_MS = 60_000;
 /** Listing the voices takes `say` 0.2 s. A newly downloaded voice is noticed after this. */
 const VOICES_TTL_MS = 5 * 60_000;
 /** After a Siri voice failed, such as in a session without a screen, `say` speaks for this long. */
 const SIRI_REST_MS = 5 * 60_000;
-/** One more than background work may use, so a press never waits for a whole background sentence. */
-const PARALLEL = 2;
-const PARALLEL_BACKGROUND = 1;
+/** A sound that could not be made ahead is not tried again for this long. */
+const FAILED_REST_MS = 10 * 60_000;
+/** A chat's new cards get their sounds ahead for this long after an app last asked for one. */
+const CHAT_WANTS_MS = 24 * 60 * 60_000;
+/** An app that waits for sounds hears from this host after this time at the latest. */
+const WAIT_MS = 20_000;
+/** Once the first is ready, others may join it for this long, which saves requests. */
+const GATHER_MS = 1000;
+/** About 80 sounds. The app asks again for the rest. */
+const MAX_ANSWER_BYTES = 1_000_000;
 /** Words per minute. This lasts 1.5 times as long as the natural speed, as on the desktop. */
 const SLOW_RATE = 78;
 // A quarter of the size of the default, which is uncompressed.
@@ -81,71 +106,52 @@ export function withoutSpeechCommands(text: string): string {
   return text.replace(/\[\[[\s\S]*?\]\]/g, " ").replace(/\[{2,}/g, "[");
 }
 
-interface Job {
-  background: boolean;
-  start: () => void;
+/** An app keeps a sound under this name of the voice, too (`voice` in protocol/ypaseo/speech.ts). */
+const idOf = ({ name }: Voice) => `${name}#${SOUND_VERSION}`;
+
+interface Wanted {
+  text: string;
+  language: string;
+  slow: boolean;
+  voice: Voice;
+  key: string;
 }
 
-/** Runs jobs a few at a time, those somebody waits for first. */
-function createQueue() {
-  const waiting: Job[] = [];
-  let running = 0;
-  function next() {
-    const index = waiting.findIndex((job) => !job.background);
-    const job = waiting[Math.max(index, 0)];
-    if (!job || running >= (job.background ? PARALLEL_BACKGROUND : PARALLEL)) return;
-    waiting.splice(waiting.indexOf(job), 1);
-    running += 1;
-    job.start();
-    next();
-  }
-  return {
-    next,
-    run<T>(job: { background: boolean }, work: () => Promise<T>): Promise<T> {
-      return new Promise<T>((resolve, reject) => {
-        const start = () => {
-          void work()
-            .then(resolve, reject)
-            .finally(() => {
-              running -= 1;
-              next();
-            });
-        };
-        waiting.push(Object.assign(job, { start }));
-        next();
-      });
-    },
-  };
-}
+const keyOf = (voice: Voice, slow: boolean, text: string) =>
+  JSON.stringify([idOf(voice), slow ? "slow" : "natural", text]);
 
 export function createHostSpeech({
   run,
+  files,
   siri,
-  cacheBytes = CACHE_BYTES,
+  gatherMs = GATHER_MS,
   now = Date.now,
 }: {
   run: RunSay;
+  files: SoundFiles;
   siri?: SiriVoices;
-  cacheBytes?: number;
+  gatherMs?: number;
   now?: () => number;
 }) {
-  const queue = createQueue();
-  const cache = new Map<string, SynthesizedSpeech>();
-  const inFlight = new Map<
-    string,
-    { job: { background: boolean }; speech: Promise<SynthesizedSpeech> }
-  >();
-  let cachedBytes = 0;
+  const enqueue = createSpeechQueue();
+  const inFlight = new Map<string, { job: Job; made: Promise<{ voice: Voice; sound: Buffer }> }>();
+  const failedUntil = new Map<string, number>();
+  const chatsAskedAt = new Map<string, number>();
   let voices: { list: Promise<Voice[]>; until: number } | null = null;
+  let siriVoices: Voice[] = [];
   let siriRestsUntil = 0;
 
+  /** When macOS does not answer, those of last time: otherwise every sound would be out of date. */
   async function listSiriVoices(): Promise<Voice[]> {
-    const list = (await siri?.list().catch(() => [])) ?? [];
-    return list.map(({ id, language }) => ({
-      name: id,
-      language: language.toLowerCase(),
-      siri: true,
-    }));
+    try {
+      const list = (await siri?.list()) ?? [];
+      siriVoices = list.map(({ id, language }) => ({
+        name: id,
+        language: language.toLowerCase(),
+        siri: true,
+      }));
+    } catch {}
+    return siriVoices;
   }
 
   function listVoices(): Promise<Voice[]> {
@@ -157,16 +163,7 @@ export function createHostSpeech({
     return list;
   }
 
-  function remember(key: string, speech: SynthesizedSpeech) {
-    cachedBytes -= cache.get(key)?.audio?.length ?? 0;
-    cache.set(key, speech);
-    cachedBytes += speech.audio?.length ?? 0;
-    for (const [oldest, { audio }] of cache) {
-      if (cachedBytes <= cacheBytes) break;
-      cache.delete(oldest);
-      cachedBytes -= audio?.length ?? 0;
-    }
-  }
+  const rests = (voice: Voice) => voice.siri === true && now() < siriRestsUntil;
 
   async function pick(language: string, siriToo = now() >= siriRestsUntil): Promise<Voice | null> {
     const all = await listVoices();
@@ -184,18 +181,18 @@ export function createHostSpeech({
     }
   }
 
-  /** Also tells which voice spoke in the end. */
+  /** Also tells which voice spoke in the end. Another one only steps in when somebody waits. */
   async function record(
-    voice: Voice,
-    { text, language, slow }: { text: string; language: string; slow: boolean },
+    { voice, text, language, slow }: Wanted,
+    { urgency }: Job,
     logger?: Logger,
-  ): Promise<{ voice: Voice; speech: SynthesizedSpeech }> {
+  ): Promise<{ voice: Voice; sound: Buffer }> {
     const directory = await mkdtemp(join(tmpdir(), "paseo-speech-"));
     try {
       const file = join(directory, "speech.m4a");
       const siriText = { text, voice: voice.name, slow, path: file };
       if (voice.siri && !(await writeWithSiri(siriText, logger))) {
-        const other = await pick(language, false);
+        const other = urgency === URGENCY.pressed ? await pick(language, false) : null;
         if (!other) throw new Error("The voice cannot speak this now");
         voice = other;
       }
@@ -203,52 +200,142 @@ export function createHostSpeech({
         const rate = slow ? ["-r", String(SLOW_RATE)] : [];
         await run(["-v", voice.name, ...rate, ...FORMAT, "-o", file, "-f", "-"], text);
       }
-      const sound = withoutPadding(await readFile(file));
-      const speech = { audio: sound.toString("base64"), mimeType: "audio/mp4" } as const;
-      return { voice, speech };
+      return { voice, sound: withoutPadding(await readFile(file)) };
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
   }
 
-  return async function synthesize(
-    request: SynthesizeSpeechRequest,
-    logger?: Logger,
-  ): Promise<SynthesizedSpeech> {
-    const { language, speed, background = false } = request;
-    const text = withoutSpeechCommands(request.text).trim();
-    if (!text) throw new Error("There is nothing to speak");
-    if (text.length > MAX_TEXT_LENGTH) throw new Error("The text is too long to speak");
-    const voice = await pick(language);
-    if (!voice) return NO_VOICE;
-    const keyOf = ({ name }: Voice) => JSON.stringify([name, speed, text]);
-    const key = keyOf(voice);
-    const cached = cache.get(key);
-    if (cached) {
-      cache.delete(key);
-      cache.set(key, cached);
-      return cached;
-    }
-    const pending = inFlight.get(key);
+  /** One sound for everybody who wants it, as early as the most urgent of them needs it. */
+  function make(wanted: Wanted, urgency: Urgency, logger?: Logger) {
+    const pending = inFlight.get(wanted.key);
     if (pending) {
-      if (!background && pending.job.background) {
-        pending.job.background = false;
-        queue.next();
+      if (urgency < pending.job.urgency) pending.job.urgency = urgency;
+      return pending.made;
+    }
+    const job: Job = { urgency };
+    const made = enqueue(job, async () => {
+      try {
+        const { voice, sound } = await record(wanted, job, logger);
+        await files
+          .write(keyOf(voice, wanted.slow, wanted.text), sound)
+          .catch((err) => logger?.warn({ err }, "Could not keep a sound"));
+        return { voice, sound };
+      } finally {
+        inFlight.delete(wanted.key);
       }
-      return pending.speech;
-    }
-    const job = { background };
-    const speech = queue.run(job, async () => {
-      const made = await record(voice, { text, language, slow: speed === "slow" }, logger);
-      remember(keyOf(made.voice), made.speech);
-      return made.speech;
     });
-    inFlight.set(key, { job, speech });
-    try {
-      return await speech;
-    } finally {
-      inFlight.delete(key);
+    inFlight.set(wanted.key, { job, made });
+    return made;
+  }
+
+  async function makeAhead(wanted: Wanted, logger?: Logger): Promise<void> {
+    await make(wanted, wanted.slow ? URGENCY.slow : URGENCY.natural, logger).catch(() => {});
+    if (files.has(wanted.key) || rests(wanted.voice)) return;
+    failedUntil.set(wanted.key, now() + FAILED_REST_MS);
+  }
+
+  function failed(key: string): boolean {
+    const until = failedUntil.get(key);
+    if (until !== undefined && now() >= until) failedUntil.delete(key);
+    return failedUntil.has(key);
+  }
+
+  const isMissing = ({ key, voice }: Wanted) => !files.has(key) && !failed(key) && !rests(voice);
+
+  /** Null when this host never makes that sound ahead. */
+  async function toWanted({ text: written, language, speed }: SoundText): Promise<Wanted | null> {
+    const text = withoutSpeechCommands(written).trim();
+    // Even while the best voice rests: what another one says would soon be out of date.
+    const voice = await pick(language, true);
+    if (!voice || !text || text.length > MAX_LENGTH_AHEAD) return null;
+    const slow = speed === "slow";
+    return { text, language, slow, voice, key: keyOf(voice, slow, text) };
+  }
+
+  async function readReady(wanted: readonly (Wanted | null)[]): Promise<ReadySounds["sounds"]> {
+    const ready: ReadySounds["sounds"] = [];
+    let bytes = 0;
+    for (const [index, each] of wanted.entries()) {
+      if (bytes >= MAX_ANSWER_BYTES) break;
+      if (!each || failed(each.key)) {
+        ready.push({ index, audio: null });
+        continue;
+      }
+      const sound = await files.read(each.key);
+      if (!sound) continue;
+      bytes += sound.length;
+      ready.push({ index, audio: sound.toString("base64"), voice: idOf(each.voice) });
     }
+    return ready;
+  }
+
+  function noteChat(agentId: string | undefined) {
+    if (agentId) chatsAskedAt.set(agentId, now());
+  }
+
+  return {
+    async synthesize(
+      { text: written, language, speed, background, agentId }: SynthesizeSpeechRequest,
+      logger?: Logger,
+    ): Promise<SynthesizedSpeech> {
+      noteChat(agentId);
+      const text = withoutSpeechCommands(written).trim();
+      if (!text) throw new Error("There is nothing to speak");
+      if (text.length > MAX_TEXT_LENGTH) throw new Error("The text is too long to speak");
+      const voice = await pick(language);
+      if (!voice) return NO_VOICE;
+      const slow = speed === "slow";
+      const key = keyOf(voice, slow, text);
+      const kept = await files.read(key).catch(() => null);
+      const urgency = background ? URGENCY.slow : URGENCY.pressed;
+      const spoken = kept
+        ? { voice, sound: kept }
+        : await make({ text, language, slow, voice, key }, urgency, logger);
+      return {
+        audio: spoken.sound.toString("base64"),
+        mimeType: "audio/mp4",
+        voice: idOf(spoken.voice),
+      };
+    },
+
+    /** Answers with what is ready, and waits for the first sound when nothing is. */
+    async getSounds(
+      { agentId, sounds, languages }: GetSoundsRequest,
+      logger?: Logger,
+    ): Promise<ReadySounds> {
+      noteChat(agentId);
+      await files.load();
+      const known = await Promise.all(
+        languages.map(async (language) => {
+          const voice = await pick(language, true);
+          return { language, voice: voice && idOf(voice) };
+        }),
+      );
+      const wanted = await Promise.all(sounds.map(toWanted));
+      const making = wanted
+        .filter((each) => each !== null)
+        .filter(isMissing)
+        .map((each) => makeAhead(each, logger));
+      const ready = await readReady(wanted);
+      if (ready.length > 0 || making.length === 0) return { voices: known, sounds: ready };
+      await Promise.race([...making, delay(WAIT_MS, undefined, { ref: false })]);
+      await Promise.race([Promise.all(making), delay(gatherMs, undefined, { ref: false })]);
+      return { voices: known, sounds: await readReady(wanted) };
+    },
+
+    /** Whether an app that has this chat open plays its sounds. */
+    wants(agentId: string): boolean {
+      return now() - (chatsAskedAt.get(agentId) ?? -Infinity) < CHAT_WANTS_MS;
+    },
+
+    /** Makes the sounds of a card before anybody asks for them. */
+    async prepare(card: readonly Hearable[], logger?: Logger): Promise<void> {
+      await files.load();
+      const wanted = await Promise.all(soundsOf(card).map(toWanted));
+      const missing = wanted.filter((each) => each !== null).filter(isMissing);
+      await Promise.all(missing.map((each) => makeAhead(each, logger)));
+    },
   };
 }
 
@@ -263,7 +350,17 @@ const runSay: RunSay = (args, input) =>
     child.stdin?.end(input);
   });
 
-const synthesize = createHostSpeech({ run: runSay, siri: createSiriVoices() });
+let created: ReturnType<typeof createHostSpeech> | null = null;
+const hostSpeech = () =>
+  (created ??= createHostSpeech({
+    run: runSay,
+    // Off in the browser tests, which must not slow down the voice somebody is listening to.
+    siri: process.env.YPASEO_SIRI_VOICES === "off" ? undefined : createSiriVoices(),
+    files: createSoundFiles({
+      directory: join(resolvePaseoHome(), "cache", "ypaseo-sounds"),
+      maxBytes: MAX_KEPT_BYTES,
+    }),
+  }));
 
 export const hostCanSpeak = process.platform === "darwin";
 
@@ -272,9 +369,31 @@ export async function synthesizeSpeechRequest(
   logger: Logger,
 ): Promise<SessionOutboundMessage> {
   if (!hostCanSpeak) throw new Error("This host cannot speak");
-  const speech = await synthesize(msg, logger);
+  const speech = await hostSpeech().synthesize(msg, logger);
   return {
     type: "speech.synthesize_text.response",
     payload: { requestId: msg.requestId, ...speech },
   };
+}
+
+export async function getSoundsRequest(
+  msg: Extract<SessionInboundMessage, { type: "speech.get_sounds.request" }>,
+  logger: Logger,
+): Promise<SessionOutboundMessage> {
+  if (!hostCanSpeak) throw new Error("This host cannot speak");
+  const ready = await hostSpeech().getSounds(msg, logger);
+  return { type: "speech.get_sounds.response", payload: { requestId: msg.requestId, ...ready } };
+}
+
+/** From now on, a new card gets its sounds while the rest of the reply is still being written. */
+export function prepareSoundsOfCards(agents: AgentManager, logger: Logger): void {
+  if (!hostCanSpeak) return;
+  const watch = createCardWatch({
+    wants: (agentId) => created?.wants(agentId) ?? false,
+    onCard: (card) =>
+      void hostSpeech()
+        .prepare(card, logger)
+        .catch((err) => logger.warn({ err }, "Could not prepare the sounds of a card")),
+  });
+  agents.subscribe(watch, { replayState: false });
 }

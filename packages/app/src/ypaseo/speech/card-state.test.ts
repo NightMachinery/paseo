@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { cardSchema, CLOSED, nextPiece, nextWord, uncover } from "./card-state";
-import { parseGloss } from "./gloss";
+import { parseGloss } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 
 const gloss = parseGloss(
   "Die | Haustürklinke\n- | -\nthe | knob\n+ Haus·tür·klinke",

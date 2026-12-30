@@ -5,7 +5,13 @@ import { memo, useCallback, useMemo } from "react";
 import { Text, View, type GestureResponderEvent } from "react-native";
 import { isNative } from "@/constants/platform";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
-import { parseGloss, parseGlossFence, type Gloss, type GlossMode, type GlossFence } from "./gloss";
+import {
+  parseGloss,
+  parseGlossFence,
+  type Gloss,
+  type GlossMode,
+  type GlossFence,
+} from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import {
   GrammarToggle,
   PARAGRAPH,
@@ -21,10 +27,11 @@ import {
 import { useCheckedIpa } from "./checked-ipa";
 import { cardPressGuard } from "./card-press";
 import { mainAction, nextPiece, nextWord, uncover } from "./card-state";
-import { isExercise } from "./exercise";
+import { hearableOf } from "@getpaseo/protocol/ypaseo/gloss/sounds";
+import { isExercise } from "@getpaseo/protocol/ypaseo/gloss/exercise";
 import { ExerciseCard } from "./exercise-card";
 import { useOpenedCard } from "./opened-cards";
-import { spokenText, spokenWord } from "./say-link";
+import { spokenText, spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import { WordSegments } from "./word-segments";
 import {
   SPEECH_TEXT,
@@ -100,7 +107,7 @@ function WordCard({ code, language, mode }: { code: string } & GlossFence) {
     language,
     mode,
   );
-  usePreparedSpeech(useCallback(() => [{ text: spoken, language }], [spoken, language]));
+  usePreparedSpeech(useCallback(() => [hearableOf(written, language)], [written, language]));
   const readText = useCallback(() => spoken, [spoken]);
   const playing = useSpokenSpeed(readText, language) !== null;
   const listening = mode === "hidden";

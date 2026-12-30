@@ -10,7 +10,7 @@ import {
 } from "react";
 import { CircleHelp, Square, Volume2 } from "lucide-react-native";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
-import { spokenText } from "./say-link";
+import { spokenText } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import {
   SPEECH_TEXT,
   speechDataSet,

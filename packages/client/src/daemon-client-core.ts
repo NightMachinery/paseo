@@ -7316,6 +7316,17 @@ export class DaemonClientCore {
   }
 
   // YPaseo fork: see YPASEO.md
+  async getSounds(
+    request: import("@getpaseo/protocol/ypaseo/speech").GetSoundsRequest,
+  ): Promise<import("@getpaseo/protocol/ypaseo/speech").ReadySounds> {
+    return this.sendCorrelatedSessionRequest({
+      message: { ...request, type: "speech.get_sounds.request" },
+      responseType: "speech.get_sounds.response",
+      timeout: 60000,
+    });
+  }
+
+  // YPaseo fork: see YPASEO.md
   async checkIpa(
     request: import("@getpaseo/protocol/ypaseo/speech").CheckIpaRequest,
   ): Promise<import("@getpaseo/protocol/ypaseo/speech").CheckedIpa> {

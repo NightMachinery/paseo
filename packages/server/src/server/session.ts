@@ -1,5 +1,5 @@
 import { RewindStoppedError } from "../ypaseo/rewind.js"; // YPaseo fork: see YPASEO.md
-import { synthesizeSpeechRequest } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
+import { getSoundsRequest, synthesizeSpeechRequest } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
 import { listStartersRequest } from "../ypaseo/workspace-starters.js"; // YPaseo fork: see YPASEO.md
 import { checkIpaMessage } from "../ypaseo/ipa-check.js"; // YPaseo fork: see YPASEO.md
 import { listDeskNodesRequest } from "../ypaseo/desk-nodes.js"; // YPaseo fork: see YPASEO.md
@@ -3642,6 +3642,9 @@ export class Session {
         return synthesizeSpeechRequest(msg, this.sessionLogger).then((response) =>
           this.emit(response),
         );
+      // YPaseo fork: see YPASEO.md
+      case "speech.get_sounds.request":
+        return getSoundsRequest(msg, this.sessionLogger).then((response) => this.emit(response));
       // YPaseo fork: see YPASEO.md
       case "speech.check_ipa.request":
         return checkIpaMessage(msg, this.sessionLogger).then((response) => this.emit(response));

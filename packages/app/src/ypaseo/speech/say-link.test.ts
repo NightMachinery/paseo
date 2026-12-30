@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { prepareMarkdownSource } from "@/components/markdown/source";
 import { createMarkdownClipboardContent } from "@/utils/rich-clipboard";
+import { spokenText, spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import {
   messagesWithSpeech,
   nativeSayTargets,
   parseSayUrl,
-  spokenText,
-  spokenWord,
   withAskedSayLinks,
   withoutSayLinks,
 } from "./say-link";

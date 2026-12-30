@@ -8,7 +8,7 @@ import {
 } from "@/composer/submit";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useDraftStore } from "@/stores/draft-store";
-import { answerLine } from "./exercise";
+import { answerLine } from "@getpaseo/protocol/ypaseo/gloss/exercise";
 import { isCommand, takeOpenedReport, type OpenedReport } from "./opened-cards";
 import { wordQuestionLine } from "./word-question";
 import { isCardMark, isExerciseAnswer, isWordQuestion } from "./word-question-schema";

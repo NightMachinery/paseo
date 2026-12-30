@@ -2518,6 +2518,8 @@ export type {
 import {
   checkIpaRequest,
   checkIpaResponse,
+  getSoundsRequest,
+  getSoundsResponse,
   synthesizeRequest,
   synthesizeResponse,
 } from "./ypaseo/speech.js";
@@ -4167,6 +4169,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   modelUpgrade.previewRequest,
   modelUpgrade.applyRequest,
   synthesizeRequest,
+  getSoundsRequest,
   checkIpaRequest,
   listStartersRequest,
   listDeskNodesRequest,
@@ -4724,6 +4727,8 @@ export const ServerInfoStatusPayloadSchema = z
         // YPaseo fork: see YPASEO.md
         modelUpgrade: z.boolean().optional(),
         hostSpeech: z.boolean().optional(),
+        /** Answers `speech.get_sounds`. */
+        preparedSounds: z.boolean().optional(),
         workspaceStarters: z.boolean().optional(),
         deskNodes: z.boolean().optional(),
         ipaCheck: z.boolean().optional(),
@@ -8683,6 +8688,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   modelUpgrade.previewResponse,
   modelUpgrade.applyResponse,
   synthesizeResponse,
+  getSoundsResponse,
   checkIpaResponse,
   listStartersResponse,
   listDeskNodesResponse,

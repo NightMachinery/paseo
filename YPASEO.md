@@ -200,6 +200,13 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   its own) and `utils/pcm16-wav.ts` (`pcm16WavHeader`). The Mac desktop app
   speaks with macOS's own voices through a helper process; every other client plays sound that a
   Mac host makes with `say` or a Siri voice (`speech.synthesize_text`, feature `hostSpeech`).
+  So that a press is heard at once, the host makes the sounds of a card as soon as the card is written
+  (`server/src/ypaseo/card-watch.ts`, `speech-queue.ts`, `sound-files.ts`; one line in
+  `bootstrap.ts`), and every app, the Mac's too, fetches and keeps them (`speech.get_sounds`, feature
+  `preparedSounds`; `speech/host-sounds.ts`, `sound-store.ts`, `sound-files.*`, `known-voices.ts`).
+  Host and app take the list of sounds from the same parser, `packages/protocol/src/ypaseo/gloss/`.
+  A phone uses one player for all of them (`speech/lasting-player.ts`, and an optional argument of
+  `playFile` in `packages/app/src/audio/file-playback.ts`).
   Code: `packages/app/src/ypaseo/speech/`, `packages/desktop/src/ypaseo-speech.ts`,
   `packages/app/src/ypaseo/evil/commands/speech.web.ts`, and for the host
   `packages/server/src/ypaseo/speech.ts`, `siri-voice.ts` and `packages/protocol/src/ypaseo/speech.ts`. Upstream lines touched, all under
@@ -210,8 +217,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `test-stubs/lucide-react-native.ts` (`Volume2`) and the handler registration in
   `packages/desktop/src/daemon/daemon-manager.ts`. For the host, the usual lines of a request:
   `messages.ts`, `daemon-client-core.ts`, `session.ts`, `websocket-server.ts` and
-  `operation-permissions.ts`; and `playEncodedAudio` in `packages/app/src/audio/audio-engine.native.ts`
-  is exported. A held word, or a card's **Explain grammar**, is marked to be asked about:
+  `operation-permissions.ts`. `packages/app/playwright.config.ts` keeps the tests' hosts off the Siri
+  voice. `packages/app/plugins/with-android-backup-rules.js` (in `app.config.js`) leaves the reader's
+  recordings and failed dictations out of Android's cloud backup. A held word, or a card's **Explain grammar**, is marked to be asked about:
   `speech/word-question.ts`, stored as an
   attachment kind of the draft (`attachments/types.ts`, `stores/draft-store/state.ts`,
   `composer/attachments/submit.ts`, `composer/actions.ts`), turned into text on its way out by

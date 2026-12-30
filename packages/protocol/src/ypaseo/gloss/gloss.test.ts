@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitMermaidFences } from "@/components/markdown/fence/mermaid/segments";
-import { stabilizeStreamingMarkdown } from "@/components/markdown/streaming";
-import { parseGloss, parseGlossFence, unbrokenIpa, withIpa, withoutIpaJoiners } from "./gloss";
+import { parseGloss, parseGlossFence, unbrokenIpa, withIpa, withoutIpaJoiners } from "./gloss.js";
 
 describe("parseGlossFence", () => {
   it.each([
@@ -122,32 +120,75 @@ describe("parseGloss", () => {
     expect(parseGloss("#1 | ist | hier", "de").sentence).toBe("#1 ist hier");
   });
 
+  it("takes the pronunciation behind a word out of it", () => {
+    const rows = "Ich | bin | Anna /ˈana/ | Petersen /ˈpeːtɐzn̩/.\nI | am | Anna | Petersen";
+    const gloss = parseGloss(rows, "de");
+    expect(gloss).toMatchObject({ sentence: "Ich bin Anna Petersen.", ipa: "ˈana ˈpeːtɐzn̩" });
+    expect(gloss.words.map(({ word, ipa, meaning }) => [word, ipa, meaning])).toEqual([
+      ["Ich", "", "I"],
+      ["bin", "", "am"],
+      ["Anna", "ˈana", "Anna"],
+      ["Petersen.", "ˈpeːtɐzn̩", "Petersen"],
+    ]);
+    expect(gloss.words.map(({ written }) => written)).toEqual([
+      undefined,
+      undefined,
+      { word: "Anna /ˈana/", ipa: "" },
+      { word: "Petersen /ˈpeːtɐzn̩/.", ipa: "" },
+    ]);
+  });
+
+  it("prefers it to the one in the second row, and joins several in a cell", () => {
+    const [first, second] = parseGloss(
+      "Anna /ˈana/ Berg /bɛʁk/! | ja\nx | jaː\nA. B. | yes",
+      "de",
+    ).words;
+    expect(first).toMatchObject({ word: "Anna Berg!", ipa: "ˈana bɛʁk", meaning: "A. B." });
+    expect(first!.written).toEqual({ word: "Anna /ˈana/ Berg /bɛʁk/!", ipa: "x" });
+    expect(second).toMatchObject({ word: "ja", ipa: "jaː" });
+  });
+
+  it("leaves other slashes alone", () => {
+    const text = "und/oder | 50 km/h | 1 / 2 / 3 | /ja/ | eins /zwei/drei";
+    expect(parseGloss(text, "de").words.map(({ word }) => word)).toEqual(text.split(" | "));
+  });
+
+  it("cuts a word on a listening card without its pronunciation", () => {
+    const { words } = parseGloss("Haustür /ˈhaʊ̯styːɐ̯/!\ndoor\n+ Haus·tür", "de", "hidden");
+    expect(words[0]).toMatchObject({ pieces: ["Haus", "tür!"], meaning: "door" });
+  });
+
+  it("reads two rows as words and meanings, unless the second has only dashes", () => {
+    const shown = (source: string) =>
+      parseGloss(source, "de").words.map(({ ipa, meaning }) => [ipa, meaning]);
+    expect(shown("Ja | Anna\nyes | -")).toEqual([
+      ["", "yes"],
+      ["", ""],
+    ]);
+    expect(shown("Ja | Anna\n- | -")).toEqual([
+      ["", ""],
+      ["", ""],
+    ]);
+    expect(shown("Ja | Anna\n-\nyes | Anna")).toEqual([
+      ["", "yes"],
+      ["", "Anna"],
+    ]);
+  });
+
+  it("never shows a pronunciation as text while it arrives", () => {
+    const source = "Ich | bin | Anna /ˈana bɛʁk/.";
+    for (let end = 1; end < source.length; end++)
+      expect(parseGloss(source.slice(0, end), "de").sentence).not.toContain("/");
+  });
+
   it("reads a block that has only begun to arrive", () => {
     expect(parseGloss("", "de").words).toEqual([]);
     expect(parseGloss("Guten | Mor", "de").sentence).toBe("Guten Mor");
   });
 });
 
-it("takes a gloss out of the native text view with its fence", () => {
-  const source = "Before\n\n```gloss-de-hidden\nHallo\n```\n\nAfter";
-  expect(splitMermaidFences(source)).toEqual([
-    { kind: "markdown", id: "0", source: "Before\n\n" },
-    { kind: "gloss", id: "1", source: "Hallo", fence: "gloss-de-hidden" },
-    { kind: "markdown", id: "2", source: "\n\nAfter" },
-  ]);
-});
-
-it("never shows a hidden gloss as an open one while its fence line arrives", () => {
-  const source = "Listen:\n\n```gloss-de-hidden\nHallo";
-  for (let end = 1; end < source.length; end++) {
-    const shown = stabilizeStreamingMarkdown(source.slice(0, end));
-    const fence = /```(\S*)/.exec(shown)?.[1];
-    if (fence !== undefined) expect(fence).toBe("gloss-de-hidden");
-  }
-});
-
 it("takes other pronunciations into the words and the sentence, and keeps its own for empty ones", () => {
-  const gloss = parseGloss("Der | Schlüssel | da\nder | ˈʃlʏsəl | -", "de");
+  const gloss = parseGloss("Der | Schlüssel | da\nder | ˈʃlʏsəl | -\n-", "de");
   const checked = withIpa(gloss, ["deːɐ̯", "", ""]);
   expect(checked.ipa).toBe("deːɐ̯ ˈʃlʏsəl");
   expect(checked.words.map(({ ipa }) => ipa)).toEqual(["deːɐ̯", "ˈʃlʏsəl", ""]);

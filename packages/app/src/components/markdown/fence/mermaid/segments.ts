@@ -1,7 +1,7 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Definition, RootContent } from "mdast";
 // YPaseo fork: see YPASEO.md (word cards, pictures from the internet).
-import { parseGlossFence } from "@/ypaseo/speech/gloss";
+import { parseGlossFence } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { PICTURE_FENCE } from "@/ypaseo/pictures/remote-picture";
 
 export interface Segment {

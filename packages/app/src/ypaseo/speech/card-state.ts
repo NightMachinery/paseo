@@ -1,6 +1,6 @@
 // YPaseo fork: see YPASEO.md. The card can be practised again without taking back its report.
 import { z } from "zod";
-import type { Gloss, GlossMode } from "./gloss";
+import type { Gloss, GlossMode } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 
 /** The places of the open pieces of a word. Until Y 23 it was their number, from the first on. */
 const openPieces = z.union([

@@ -19,11 +19,11 @@ import {
   type Gloss,
   type GlossFence,
   type GlossMode,
-} from "./gloss";
+} from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { CLOSED, cardSchema, type CardState } from "./card-state";
-import { isExercise, parseExercises } from "./exercise";
+import { isExercise, parseExercises } from "@getpaseo/protocol/ypaseo/gloss/exercise";
 import type { ExerciseAnswer } from "./word-question-schema";
-import { spokenText, spokenWord } from "./say-link";
+import { spokenText, spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 
 /** The oldest are forgotten, which only closes a card far up in a chat. */
 const MAX_CARDS = 400;

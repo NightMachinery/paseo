@@ -12,6 +12,9 @@ function videoMode(): "on" | "on-first-retry" | "retain-on-failure" {
   return "retain-on-failure";
 }
 
+// YPaseo fork: see docs/ypaseo-speech.md. The hosts of the tests inherit it.
+process.env.YPASEO_SIRI_VOICES = "off";
+
 export default defineConfig({
   testDir: "./e2e/browser",
   globalSetup: "./e2e/support/global-setup.ts",

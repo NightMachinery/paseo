@@ -8,10 +8,11 @@
 //   @ Anna
 //   ```
 //
+// Or without the second line, and `Morgen /ˈmɔʁɡn̩/!` in the first for a word that needs it.
 // `=` starts the translation and `@` names the speaker. Lines with a marker not known here are
 // skipped, so that a later addition does not break the card in this version.
 // The Markdown engine hands over only the first word of a fence line.
-import { isLanguageTag } from "./say-link";
+import { isLanguageTag } from "./spoken-text.js";
 
 /** A last part of 5 to 8 letters names a kind of card, not a variant of the language. */
 const FENCE_PATTERN = /^gloss-(.+?)(?:-(quiz|open|[a-z]{5,8}))?$/i;
@@ -32,6 +33,8 @@ export interface GlossWord {
   word: string;
   pieces: string[];
   ipa: string;
+  /** The cells as they stand in the block, where the pronunciation is behind its word. */
+  written?: { word: string; ipa: string };
   /** The pronunciation of each piece, where the host's program knows them. */
   pieceIpa?: string[];
   meaning: string;
@@ -145,6 +148,34 @@ function piecesOf(cell: string, cuts: Map<string, number[]>): string[] {
   return pieces;
 }
 
+/** Behind a word and a space. `und/oder`, `km/h` and `1 / 2 / 3` are text. */
+const OWN_IPA = /(?<=\S)\s+\/([^\s/](?:[^/]*[^\s/])?)\/(?![\p{L}\p{N}])/gu;
+const ARRIVING_IPA = /(?<=\S)\s+\/(?:[^\s/][^/]*)?$/u;
+
+/** A cell of the first row, `Petersen /ˈpeːtɐzn̩/.`, as the word and the pronunciation behind it. */
+function wordOf(cell: string): { word: string; ipa: string } {
+  const own = Array.from(cell.matchAll(OWN_IPA), (match) => match[1]!);
+  return { word: cell.replace(OWN_IPA, ""), ipa: joinIpa(own) };
+}
+
+interface Rows {
+  words: string[];
+  ipa: string[];
+  meanings: string[];
+}
+
+/** Three rows have the pronunciation in the middle. Of two, the second has the meanings. */
+function rowsOf(rows: readonly string[], isArriving: boolean): Rows {
+  const first = isArriving ? rows[0]?.replace(ARRIVING_IPA, "") : rows[0];
+  const second = cells(rows[1]);
+  const hasIpaRow = rows.length > 2 || !second.some(Boolean);
+  return {
+    words: cells(first),
+    ipa: hasIpaRow ? second : [],
+    meanings: hasIpaRow ? cells(rows[2]) : second,
+  };
+}
+
 /** Reads whatever is there: rows of different lengths, missing rows, or a block still arriving. */
 export function parseGloss(source: string, language: string, mode: GlossMode = "plain"): Gloss {
   const cuts = new Map<string, number[]>();
@@ -159,18 +190,25 @@ export function parseGloss(source: string, language: string, mode: GlossMode = "
       for (const entry of cells(text.slice(1).trim())) addCuts(cuts, entry);
     } else if (text && !UNKNOWN_MARKER.test(text)) rows.push(text);
   }
-  const [words, ipa, meanings] = [cells(rows[0]), cells(rows[1]), cells(rows[2])];
-  const count = Math.max(words.length, ipa.length, meanings.length);
+  const isArriving = rows.length === 1 && translation.length === 0;
+  const { words: written, ipa, meanings } = rowsOf(rows, isArriving);
+  const count = Math.max(written.length, ipa.length, meanings.length);
+  const words = Array.from({ length: count }, (_, index): GlossWord => {
+    const cell = { word: written[index] ?? "", ipa: ipa[index] ?? "" };
+    const own = wordOf(cell.word);
+    return {
+      word: own.word,
+      pieces: mode === "hidden" ? piecesOf(own.word.normalize("NFC"), cuts) : [],
+      ipa: own.ipa || cell.ipa,
+      ...(own.ipa ? { written: cell } : {}),
+      meaning: meanings[index] ?? "",
+    };
+  }).filter((entry) => entry.word || entry.ipa || entry.meaning);
   return {
     speaker,
-    sentence: joinWords(words.filter(Boolean), language),
-    ipa: joinIpa(ipa),
+    sentence: joinWords(words.map(({ word }) => word).filter(Boolean), language),
+    ipa: joinIpa(words.map((entry) => entry.ipa)),
     translation: translation.filter(Boolean).join(" "),
-    words: Array.from({ length: count }, (_, index) => ({
-      word: words[index] ?? "",
-      pieces: mode === "hidden" ? piecesOf((words[index] ?? "").normalize("NFC"), cuts) : [],
-      ipa: ipa[index] ?? "",
-      meaning: meanings[index] ?? "",
-    })).filter((entry) => entry.word || entry.ipa || entry.meaning),
+    words,
   };
 }

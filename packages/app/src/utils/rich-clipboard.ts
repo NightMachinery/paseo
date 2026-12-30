@@ -1,5 +1,5 @@
 import { createAssistantMarkdownParser } from "./assistant-markdown-parser";
-import { withoutIpaJoiners } from "@/ypaseo/speech/gloss"; // YPaseo fork: see YPASEO.md.
+import { withoutIpaJoiners } from "@getpaseo/protocol/ypaseo/gloss/gloss"; // YPaseo fork: see YPASEO.md.
 import { withoutSayLinks } from "@/ypaseo/speech/say-link"; // YPaseo fork: see YPASEO.md.
 
 const markdownRenderer = createAssistantMarkdownParser();

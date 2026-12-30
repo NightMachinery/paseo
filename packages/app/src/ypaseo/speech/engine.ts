@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. The phone plays sounds a host made. engine.web.ts is the web and
 // desktop one.
-import { playEncodedAudio } from "@/audio/audio-engine.native";
 import { hostSounds } from "./host-sounds";
+import { playSound, preparePlayer } from "./lasting-player";
 import { loadSaid } from "./said-store";
 import type { SpeechEngine, SpeechRequest } from "./types";
 
@@ -22,7 +22,7 @@ export const speechEngine: SpeechEngine = {
     if (mine.signal.aborted) return "stopped";
     if (!sound) return "no-voice";
     try {
-      await playEncodedAudio(sound.bytes, sound.mimeType, mine.signal, NO_CAPTURE);
+      await playSound(sound, mine.signal);
       return "done";
     } catch (error) {
       if (mine.signal.aborted) return "stopped";
@@ -30,8 +30,5 @@ export const speechEngine: SpeechEngine = {
     }
   },
   stop: () => current?.abort(),
-  prepare() {},
-  preload: (request) => hostSounds.preload(request),
+  prepare: preparePlayer,
 };
-
-const NO_CAPTURE = { isCaptureActive: () => false };

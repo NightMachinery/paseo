@@ -7,7 +7,7 @@ import { MarkdownStreamingContext } from "@/components/markdown/streaming-contex
 import { useFetchQuery } from "@/data/query";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
-import { withIpa, type Gloss } from "./gloss";
+import { withIpa, type Gloss } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 
 /** A card of a reply still being written is finished once it stays the same for this long. */
 const SETTLED_MS = 400;
@@ -53,8 +53,10 @@ export function useCheckedIpa(
     retry: false,
   });
   const settled = useIsSettled(gloss);
-  const words = useMemo(() => gloss.words.map(({ word }) => word), [gloss]);
-  const ipa = useMemo(() => gloss.words.map((word) => word.ipa), [gloss]);
+  // As written: the program then knows which pronunciations stand at their word.
+  const cells = useMemo(() => gloss.words.map((word) => word.written ?? word), [gloss]);
+  const words = useMemo(() => cells.map(({ word }) => word), [cells]);
+  const ipa = useMemo(() => cells.map((cell) => cell.ipa), [cells]);
   const pieces = useMemo(() => partsOf(gloss), [gloss]);
   const { data, isError } = useFetchQuery({
     // By content, so that a card is asked about once, wherever and however often it is shown.

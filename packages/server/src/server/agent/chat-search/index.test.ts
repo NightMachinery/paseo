@@ -108,4 +108,15 @@ it("counts no covered text, translation or word meaning from card source", async
     { seq: 1, role: "assistant", count: 1 },
   ]);
   expect((await searchTimeline({ rows: source, query: "Z·ug" })).locations).toEqual([]);
+  const withoutIpaRow = rows([
+    { type: "assistant_message", text: "```gloss-de\nZug /tsuːk/!\ntrain\n= Train\n```" },
+  ]);
+  for (const [query, count] of [
+    ["Zug!", 1],
+    ["tsuːk", 1],
+    ["train", 0],
+  ] as const) {
+    const { locations } = await searchTimeline({ rows: withoutIpaRow, query });
+    expect(locations).toHaveLength(count);
+  }
 });

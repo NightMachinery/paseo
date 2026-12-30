@@ -19,9 +19,16 @@ let speaking: SpeechSynthesisUtterance | null = null;
 let playing: AudioBufferSourceNode | null = null;
 let output: AudioContext | null = null;
 
+/** Takes 150 ms, so it is done before the first press. Asleep, it does not hold the audio device. */
+function createOutput(): AudioContext {
+  const context = new AudioContext();
+  void context.suspend();
+  return context;
+}
+
 /** Called in the press itself: a browser lets a page make sound only from there. */
 function openOutput(): AudioContext {
-  output ??= new AudioContext();
+  output ??= createOutput();
   void output.resume();
   return output;
 }
@@ -55,7 +62,7 @@ const speakOnMac: Speak = ({ text, language, speed }) =>
 
 async function play(sound: Sound, stopped: () => boolean): Promise<SpeechOutcome> {
   const context = openOutput();
-  // Decoding takes the buffer away, and the cache still needs it.
+  // Decoding takes the buffer away, and the store may still be writing it.
   const buffer = await context.decodeAudioData(sound.bytes.slice().buffer);
   if (stopped()) return "stopped";
   const source = context.createBufferSource();
@@ -72,6 +79,13 @@ async function play(sound: Sound, stopped: () => boolean): Promise<SpeechOutcome
   void context.suspend();
   return "done";
 }
+
+/** The desktop app speaks what is not on this device yet by itself, which is as fast as asking. */
+const speakFromDevice: Speak = async (request, stopped) => {
+  const sound = await hostSounds.find(request);
+  if (stopped()) return "stopped";
+  return sound ? play(sound, stopped) : "no-voice";
+};
 
 const speakFromHost: Speak = async (request, stopped) => {
   const sound = await hostSounds.get(request);
@@ -106,9 +120,11 @@ const speakInBrowser: Speak = async ({ text, language, speed }, stopped) => {
   });
 };
 
-function waysToSpeak({ recording }: SpeechRequest, onMac: boolean): Speak[] {
-  if (recording) return [playSaid];
-  return onMac ? [speakOnMac, speakFromHost] : [speakFromHost, speakInBrowser];
+function waysToSpeak(request: SpeechRequest, onMac: boolean): Speak[] {
+  if (request.recording) return [playSaid];
+  if (!onMac) return [speakFromHost, speakInBrowser];
+  // Known at once, so the helper never waits for a look into the store.
+  return [...(hostSounds.has(request) ? [speakFromDevice] : []), speakOnMac, speakFromHost];
 }
 
 export const speechEngine: SpeechEngine = {
@@ -138,10 +154,11 @@ export const speechEngine: SpeechEngine = {
     if (onMacDesktop()) void invokeDesktopCommand("ypaseo_stop_speaking").catch(() => {});
   },
   prepare(language) {
+    if ("AudioContext" in window) output ??= createOutput();
+    void hostSounds.load();
     if (onMacDesktop())
       void invokeDesktopCommand("ypaseo_prepare_speech", { language }).catch(() => {});
     // Asking for the voices is what makes the browser load them.
     else window.speechSynthesis?.getVoices();
   },
-  preload: (request) => (onMacDesktop() ? () => {} : hostSounds.preload(request)),
 };

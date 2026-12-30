@@ -16,7 +16,11 @@ export interface FilePlayer {
 }
 
 /** Own completion, load failure and resource release for the native file backend. */
-export function playFile(player: FilePlayer, signal: AbortSignal): Promise<number> {
+export function playFile(
+  player: FilePlayer,
+  signal: AbortSignal,
+  release = () => player.remove(), // YPaseo fork: see YPASEO.md. The speech player stays.
+): Promise<number> {
   return new Promise((resolve, reject) => {
     let settled = false;
     // expo-audio 1.x does not report Android decoder errors. A local file that
@@ -33,7 +37,7 @@ export function playFile(player: FilePlayer, signal: AbortSignal): Promise<numbe
       try {
         player.pause();
       } finally {
-        player.remove();
+        release();
       }
       if (error) reject(error);
       else resolve(duration);

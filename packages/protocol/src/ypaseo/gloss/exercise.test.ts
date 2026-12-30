@@ -6,7 +6,7 @@ import {
   shuffledWords,
   toggleWord,
   usedWords,
-} from "./exercise";
+} from "./exercise.js";
 
 const CAREFUL =
   "Ich | muss | vorsichtig | sein.\n-\nI | must | careful | be\n= I need to be careful.";
@@ -69,6 +69,22 @@ it("reads the boxes of a sentence with gaps, also at the end of a word", () => {
     "„Ich gehe mit mein___ Hund in ___ Park.“ → em, …",
   );
   expect(parseExercises("Ohne | Lücke.", "de", "blank")).toEqual([]);
+});
+
+it("keeps the pronunciation behind a box out of the question and the answers", () => {
+  const source = "Ich | bin | [Petra] /ˈpeːtʁa/ | Berg[er] /ˈbɛʁɡɐ/.\nI | am | Petra | Berger";
+  const [exercise] = parseExercises(source, "de", "blank");
+  expect(exercise).toMatchObject({
+    prompt: "Ich bin ___ Berg___.",
+    gloss: { sentence: "Ich bin Petra Berger.", ipa: "ˈpeːtʁa ˈbɛʁɡɐ" },
+    blanks: [
+      { word: 2, before: "", after: "" },
+      { word: 3, before: "Berg", after: "." },
+    ],
+  });
+  expect(exercise!.gloss.words[2]!.written).toEqual({ word: "Petra /ˈpeːtʁa/", ipa: "" });
+  const ordered = parseExercises(source.replace(/[[\]]/g, ""), "de", "order")[0]!;
+  expect(shuffledWords(ordered.gloss).toSorted()).toEqual(["Berger", "Ich", "Petra", "bin"]);
 });
 
 it("shows the sentence that is to be said, and names the recording in the answer", () => {

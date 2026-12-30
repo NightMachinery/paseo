@@ -3,7 +3,7 @@ import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useSessionStore } from "@/stores/session-store";
 import type { StreamItem } from "@/types/stream";
 import { CLOSED, uncover } from "./card-state";
-import { parseGloss, type GlossMode } from "./gloss";
+import { parseGloss, type GlossMode } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { cardKey, openedSchema, useOpenedCards } from "./opened-cards";
 import { submitAgentInput, withCardLines } from "./submit";
 import { wordQuestionLine } from "./word-question";

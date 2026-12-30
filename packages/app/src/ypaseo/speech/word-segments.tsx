@@ -11,8 +11,8 @@ import {
 import { StyleSheet } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { DOTS, styles } from "./card-parts";
-import { unbrokenIpa, type GlossWord } from "./gloss";
-import { spokenWord } from "./say-link";
+import { unbrokenIpa, type GlossWord } from "@getpaseo/protocol/ypaseo/gloss/gloss";
+import { spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import { SPEECH_TEXT, speechDataSet, useSpokenSpeed } from "./use-speech";
 import { useWordHold } from "./word-hold";
 
