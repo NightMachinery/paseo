@@ -2510,7 +2510,7 @@ export class VoiceAssistantWebSocketServer {
         // YPaseo fork: see YPASEO.md (message delivery).
         messageDelivery: { defaultBehavior: this.daemonConfigStore.agentSendDefault() },
         // YPaseo fork: see YPASEO.md (compaction limits).
-        compactionLimits: { programs: this.agentManager.compactionPrograms() },
+        compactionLimits: { programs: this.agentManager.compactionPrograms(), hearLast: true },
         clientLogsUpload: true,
         // COMPAT(daemonDiagnostics): added in v0.1.100, remove gate after 2026-12-25 once daemon floor >= v0.1.100.
         daemonDiagnostics: true,

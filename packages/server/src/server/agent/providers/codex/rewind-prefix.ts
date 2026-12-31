@@ -22,13 +22,17 @@ export type CodexRewindPrefix = z.infer<typeof Prefix> & {
   // A compaction replaces the entire context. Its display starts at the
   // beginning of the source thread, including any earlier rewinds.
   sourcePrefixes?: CodexRewindPrefix[];
+  // YPaseo fork: see YPASEO.md (old recordings). All of the thread's own rows, to its end;
+  // `beforeMessageId` is then empty.
+  whole?: boolean;
 };
 const PrefixTree: z.ZodType<CodexRewindPrefix> = Prefix.extend({
   sourcePrefixes: z.lazy(() => z.array(PrefixTree)).optional(),
+  whole: z.boolean().optional(),
 });
 export const CodexRewindPrefixes = z.array(PrefixTree).default([]);
 
-const Row = z.object({
+export const Row = z.object({
   ordinal: z.number().int(),
   type: z.string(),
   payload: z.record(z.string(), z.unknown()),
@@ -53,7 +57,11 @@ function userId(item: unknown) {
 const MAX_REPLAY_BYTES = 64 * 1024 * 1024;
 const CHUNK_BYTES = 512 * 1024;
 
-async function* reverseRollout(client: CodexThreadHistoryClient, threadId: string) {
+export async function* reverseRollout(
+  client: CodexThreadHistoryClient,
+  threadId: string,
+  maxRecordBytes = MAX_REPLAY_BYTES,
+) {
   const { thread } = z
     .object({
       thread: z.object({
@@ -84,10 +92,10 @@ async function* reverseRollout(client: CodexThreadHistoryClient, threadId: strin
         const at = chunk.lastIndexOf(10, right - 1);
         const piece = chunk.subarray(at + 1, right);
         bytes += piece.length;
-        if (piece.length && bytes <= MAX_REPLAY_BYTES) pieces.push(piece);
+        if (piece.length && bytes <= maxRecordBytes) pieces.push(piece);
         right = at;
         if ((at < 0 && end !== 0) || bytes === 0) continue;
-        if (bytes > MAX_REPLAY_BYTES) yield null;
+        if (bytes > maxRecordBytes) yield null;
         else yield pieces.length === 1 ? pieces[0]! : Buffer.concat(pieces.toReversed());
         bytes = 0;
         pieces = [];
@@ -114,7 +122,7 @@ function stripBootstrap(items: RawItem[], position: number) {
   items.length = 0;
 }
 
-function completeItems(items: RawItem[]): boolean {
+export function completeItems(items: RawItem[]): boolean {
   const pending = new Map<string, string>();
   for (const item of items) {
     switch (item.type) {
@@ -210,7 +218,7 @@ function boundary(row: RolloutRow) {
     : "invalid";
 }
 
-const Replacement = z.object({
+export const Replacement = z.object({
   replacement_history: z.array(Row.shape.payload),
   replacement_history_metadata: z.array(
     z.object({
@@ -336,6 +344,15 @@ async function* readPrefixRows(
   prefix: CodexRewindPrefix,
 ): AsyncGenerator<CodexHistoryRow> {
   let index = 0;
+  if (prefix.whole) {
+    for await (const row of readPaginatedHistory(client, prefix.threadId)) {
+      const id = userId(row.item);
+      if (id !== null && id !== prefix.messageIds[index++]) break;
+      yield row;
+    }
+    if (index === prefix.messageIds.length) return;
+    throw new Error("Codex could not recover the chat before its recordings were written out");
+  }
   const rows = prefix.sourcePrefixes
     ? withRewindPrefixes(
         client,

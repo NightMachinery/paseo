@@ -1,4 +1,5 @@
 import type { SessionCompaction } from "../../../ypaseo/compaction/session.js"; // YPaseo fork: see YPASEO.md
+import { OldRecordings } from "../../../ypaseo/old-recordings/session.js"; // YPaseo fork: see YPASEO.md
 import { keepTranscript, withKeptTranscripts } from "../../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { resolveCodexNativeTranscript } from "../native-transcript-source.js";
 import type { NativeTranscriptAgent } from "../agent-sdk-types.js";
@@ -5610,6 +5611,71 @@ export class CodexAppServerAgentSession implements AgentSession {
     },
   };
 
+  // YPaseo fork: see YPASEO.md (old recordings).
+  private readonly oldRecordings = new OldRecordings();
+
+  /** Between turns only, and with no background work. True when the chat moved to a new thread. */
+  async writeOutOldRecordings(keepSeconds: number): Promise<boolean> {
+    if (!this.savedCurrentThreadId() || !this.acceptsAudioInput()) return false;
+    await this.connect();
+    const client = this.client;
+    const threadId = this.savedCurrentThreadId();
+    if (!client || !threadId) return false;
+    if (await this.reopenBlocker(client, threadId)) return false;
+    const next = await this.oldRecordings.writeOut(
+      {
+        client,
+        threadId,
+        details: async () => {
+          await this.ensureThreadLoaded();
+          await this.ensureHistoryIndexed();
+          const developerInstructions = this.threadDeveloperInstructions();
+          const config = this.buildCodexInnerConfig();
+          return {
+            prefixes: this.rewindPrefixes,
+            messageIds: this.userMessageTurnIds,
+            fork: {
+              cwd: this.config.cwd ?? null,
+              model: this.config.model ?? null,
+              serviceTier: this.serviceTier,
+              ...(config ? { config } : {}),
+              ...(developerInstructions ? { developerInstructions } : {}),
+            },
+          };
+        },
+      },
+      keepSeconds,
+    );
+    if (!next || this.closed || this.client !== client || this.currentThreadId !== threadId)
+      return false;
+    await this.continueInFork(client, next.threadId, next.prefixes);
+    this.logger.info(
+      { from: threadId, to: next.threadId, swapped: next.swapped, seconds: next.seconds },
+      "Wrote out a chat's older recordings",
+    );
+    // The old thread keeps up to 60 MB of recordings in Codex's memory while it is loaded.
+    await client.request("thread/unsubscribe", { threadId }).catch(() => undefined);
+    return true;
+  }
+
+  private async continueInFork(
+    client: CodexAppServerClient,
+    threadId: string,
+    prefixes: CodexRewindPrefix[],
+  ): Promise<void> {
+    await this.instructionSnapshot.apply(
+      threadId,
+      client.request.bind(client),
+      this.supportsInstructionSnapshots,
+    );
+    await this.restoreConfiguredPermissions(client, threadId); // YPaseo fork: see YPASEO.md (provider modes).
+    this.currentThreadId = threadId;
+    this.rewindPrefixes = prefixes;
+    // Codex writes a forked thread's rollout when it forks it, even before any turn.
+    this.savedThreadId = threadId;
+    this.cachedRuntimeInfo = null;
+  }
+
   private async deliveryHasBackgroundWork(client: CodexAppServerClientLike, threadId: string) {
     const terminals = z
       .object({ data: z.array(z.unknown()), nextCursor: z.string().nullable() })
@@ -6094,17 +6160,7 @@ export class CodexAppServerAgentSession implements AgentSession {
               throw new Error("Codex rewind changed the retained prompts");
             }
           }
-          await this.instructionSnapshot.apply(
-            threadId,
-            client.request.bind(client),
-            this.supportsInstructionSnapshots,
-          );
-          await this.restoreConfiguredPermissions(client, threadId); // YPaseo fork: see YPASEO.md (provider modes).
-          this.currentThreadId = threadId;
-          this.rewindPrefixes = prefixes;
-          // Codex writes a forked thread's rollout when it forks it, even before any turn.
-          this.savedThreadId = threadId;
-          this.cachedRuntimeInfo = null;
+          await this.continueInFork(client, threadId, prefixes);
           this.stagedHistory = null;
           this.historyIndexed = false;
         },

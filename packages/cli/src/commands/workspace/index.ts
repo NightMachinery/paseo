@@ -8,7 +8,11 @@ import { runRenameCommand } from "./rename.js";
 import { runSetupCommand } from "./setup.js";
 // YPaseo fork: see YPASEO.md (compaction limits).
 import { COMPACTION_PROGRAMS } from "@getpaseo/protocol/ypaseo/compaction";
-import { compactAfterReplyOption, compactAtOption } from "../../ypaseo/compaction.js";
+import {
+  compactAfterReplyOption,
+  compactAtOption,
+  hearLastOption,
+} from "../../ypaseo/compaction.js";
 import { runWorkspaceUpdateCommand } from "./update.js";
 
 export function createWorkspaceCommand(): Command {
@@ -78,6 +82,7 @@ export function createWorkspaceCommand(): Command {
       .argument("<workspace-id>", "Workspace id")
       .addOption(compactAtOption())
       .addOption(compactAfterReplyOption())
+      .addOption(hearLastOption())
       .addOption(
         new Option("--program <program>", "Give the numbers only to this program's chats").choices([
           ...COMPACTION_PROGRAMS,

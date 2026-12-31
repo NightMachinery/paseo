@@ -391,6 +391,21 @@ paseo workspace update <id> --program codex --compact-at 400k
 
 A running chat takes a new limit with its next message; if its background work is still running, with the first message after that. Claude Code cannot compact below 67,000 tokens. The context meter counts up to the limit, so 100% is where the chat compacts.
 
+#### Recordings in a Codex chat
+
+Codex keeps about 23 minutes of recordings in one chat, whatever their size. Past that it drops the oldest at nearly every message, leaves nothing in their place, and shows "Context compacted". Each time the start of the chat changes, so the model has to read all of it again before it answers.
+
+YPaseo steps in before that. Once a chat holds 18 minutes of recordings, it replaces the older ones with their text, all at once, and keeps the newest 7 minutes as sound. Your last message always stays sound, however long it is. The chat you see does not change, and Rewind still works.
+
+Choose how many minutes stay under **Recordings kept as sound** in the same sheets (in a workspace, under Codex), or with:
+
+```bash
+paseo agent update <id> --hear-last 10
+paseo workspace update <id> --hear-last all
+```
+
+`all` leaves the recordings to Codex, `default` removes the choice, and 15 minutes is the most. Agents use `hearLast` in the same tools as `compactAt`.
+
 ### Default send behavior
 
 To change the default for recipients without an override, set `agents.defaultSendBehavior` in the daemon’s `config.json` to `queue`, `steer` or `interrupt`, for example `paseo daemon config set agents.defaultSendBehavior steer --home ~/.paseo`, which saves and reloads the running daemon (after editing the file by hand, run `paseo daemon reload`). The setting covers agent sends through the CLI and MCP `send_agent_prompt`. An explicit `--behavior`, `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior` still wins, and a person's sends are unchanged. Finish notifications follow the setting too, while change-request updates always wait for the recipient's turn to end. Any other value logs a warning on the daemon and queues.

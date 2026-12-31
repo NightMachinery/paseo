@@ -14,12 +14,21 @@ import {
   workspaceCompaction,
   workspaceCompactionPatch,
 } from "@getpaseo/protocol/ypaseo/compaction";
+import {
+  DEFAULT_HEAR_LAST,
+  formatMinutes,
+  type HearLastChoice,
+  readHearLast,
+  WORKSPACE_HEAR_LAST_KEY,
+  workspaceHearLastPatch,
+} from "@getpaseo/protocol/ypaseo/old-recordings";
 import { AdaptiveModalSheet, FULL_SHEET_SNAP_POINTS } from "@/components/adaptive-modal-sheet";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceFields } from "@/stores/session-store-hooks";
 import { agentSheetStyles, useAgentSheetSave } from "../agent-sheet-choice";
 import { CompactionNumberChoice } from "./number-choice";
+import { RecordingsChoice } from "./recordings-choice";
 import { allProgramsHelp } from "./view";
 import {
   closeWorkspaceCompaction,
@@ -51,9 +60,10 @@ function scopeRows(field: CompactionField, scope: Scope, numbers: WorkspaceCompa
 
 function WorkspaceCompactionSheet({ serverId, workspaceId }: WorkspaceCompactionTarget) {
   const client = useSessionStore((s) => s.sessions[serverId]?.client);
-  const programs = useSessionStore(
-    (s) => s.sessions[serverId]?.serverInfo?.features?.compactionLimits?.programs,
+  const limits = useSessionStore(
+    (s) => s.sessions[serverId]?.serverInfo?.features?.compactionLimits,
   );
+  const programs = limits?.programs;
   const workspace = useWorkspaceFields(serverId, workspaceId, (fields) => ({
     id: fields.id,
     name: fields.title ?? fields.name,
@@ -71,6 +81,13 @@ function WorkspaceCompactionSheet({ serverId, workspaceId }: WorkspaceCompaction
       );
     },
     [client, scope, workspace],
+  );
+  const changeHearLast = useCallback(
+    async (choice: HearLastChoice) => {
+      if (client && workspace)
+        await client.setWorkspaceMetadata(workspace.id, workspaceHearLastPatch(choice));
+    },
+    [client, workspace],
   );
   const header = useMemo(
     () => ({
@@ -97,7 +114,7 @@ function WorkspaceCompactionSheet({ serverId, workspaceId }: WorkspaceCompaction
       ),
     ];
   }, [programs]);
-  if (!client || !workspace || !programs) return null;
+  if (!client || !workspace || !limits) return null;
   const numbers = workspaceCompaction(workspace.metadata);
   const shown = scope === "all" ? numbers : (numbers.programs?.[scope] ?? {});
   return (
@@ -138,6 +155,17 @@ function WorkspaceCompactionSheet({ serverId, workspaceId }: WorkspaceCompaction
             change={change}
           />
         ))}
+        {scope === "codex" && limits.hearLast ? (
+          <RecordingsChoice
+            value={readHearLast(workspace.metadata?.[WORKSPACE_HEAR_LAST_KEY])}
+            followLabel={`The last ${formatMinutes(DEFAULT_HEAR_LAST)}`}
+            followHelp="The default."
+            testID="workspace-compaction-hearLast"
+            saving={saving}
+            save={save}
+            change={changeHearLast}
+          />
+        ) : null}
         {error ? (
           <Text accessibilityRole="alert" style={agentSheetStyles.note}>
             {error}

@@ -1,9 +1,8 @@
 // YPaseo fork: see YPASEO.md (compaction limits). One of the two numbers in a sheet: follow the
 // wider level, a number of one's own, or none.
-import { useCallback, useMemo, useState } from "react";
-import { Keyboard, Text, View } from "react-native";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Check } from "lucide-react-native";
+import { useCallback } from "react";
+import { Text, View } from "react-native";
+import { StyleSheet } from "react-native-unistyles";
 import {
   type CompactionChoice,
   type CompactionField,
@@ -12,16 +11,9 @@ import {
   compactionProblem,
   parseTokens,
 } from "@getpaseo/protocol/ypaseo/compaction";
-import { Button } from "@/components/ui/button";
-import { FormTextInput } from "@/components/ui/form-field";
-import { isNative } from "@/constants/platform";
 import { AgentSheetChoice, agentSheetStyles } from "../agent-sheet-choice";
+import { OwnNumberRow, type ReadNumber } from "./own-number-row";
 import { FIELD_NOTES, FIELD_TITLES, tokensText } from "./view";
-
-const Selected = withUnistyles(Check, (theme) => ({
-  size: theme.iconSize.md,
-  color: theme.colors.foreground,
-}));
 
 interface Row {
   label: string;
@@ -48,72 +40,28 @@ function NumberRow({
   field,
   program,
   value,
-  testID,
-  saving,
-  save,
   change,
+  ...row
 }: Omit<CompactionNumberChoiceProps, "followRow" | "noneRow" | "status">) {
-  const current = typeof value === "number" ? value : undefined;
-  const initial = current === undefined ? "" : tokensText(current);
-  const [text, setText] = useState(initial);
-  const [problem, setProblem] = useState<string | null>(null);
-  const submit = useCallback(() => {
-    const tokens = parseTokens(text);
-    const wrong =
-      tokens === null
-        ? "Write a number of tokens, such as 250k."
-        : compactionProblem(field, tokens, program);
-    setProblem(wrong);
-    if (tokens === null || wrong) return;
-    // Saving rebuilds this row. If its field still had the focus, Android would hand it to the
-    // message box behind the sheet: the keyboard would stay, and typing would go there.
-    if (isNative) Keyboard.dismiss();
-    void save(() => change(field, tokens));
-  }, [change, field, program, save, text]);
-  const edit = useCallback((next: string) => {
-    setText(next);
-    setProblem(null);
-  }, []);
-  const label = FIELD_TITLES[field];
-  const style = useMemo(
-    () => [agentSheetStyles.row, current !== undefined && agentSheetStyles.highlight],
-    [current],
+  const read = useCallback(
+    (text: string): ReadNumber => {
+      const tokens = parseTokens(text);
+      if (tokens === null) return { problem: "Write a number of tokens, such as 250k." };
+      const problem = compactionProblem(field, tokens, program);
+      return problem ? { problem } : { value: tokens };
+    },
+    [field, program],
   );
+  const set = useCallback((tokens: number) => change(field, tokens), [change, field]);
   return (
-    <View>
-      <View style={style} testID={`${testID}-number`}>
-        <Text style={styles.label}>Own number</Text>
-        <View style={styles.input}>
-          <FormTextInput
-            size="sm"
-            initialValue={initial}
-            onChangeText={edit}
-            onSubmitEditing={submit}
-            placeholder="250k"
-            accessibilityLabel={`${label}, own number of tokens`}
-            autoCapitalize="none"
-            autoCorrect={false}
-            invalid={Boolean(problem)}
-            testID={`${testID}-input`}
-          />
-        </View>
-        <Button
-          size="sm"
-          variant="secondary"
-          onPress={submit}
-          disabled={saving || !text.trim()}
-          testID={`${testID}-set`}
-        >
-          Set
-        </Button>
-        {current === undefined ? null : <Selected />}
-      </View>
-      {problem ? (
-        <Text accessibilityRole="alert" style={styles.problem} testID={`${testID}-problem`}>
-          {problem}
-        </Text>
-      ) : null}
-    </View>
+    <OwnNumberRow
+      {...row}
+      accessibilityLabel={`${FIELD_TITLES[field]}, own number of tokens`}
+      placeholder="250k"
+      current={typeof value === "number" ? tokensText(value) : undefined}
+      read={read}
+      set={set}
+    />
   );
 }
 
@@ -166,23 +114,9 @@ export function CompactionNumberChoice({
 }
 
 const styles = StyleSheet.create((theme) => ({
-  label: { flex: 1, fontSize: theme.fontSize.base, color: theme.colors.foreground },
-  // The field has the colour of a chosen row, so only the line shows that it can be edited there.
-  input: {
-    width: 112,
-    borderWidth: 1,
-    borderColor: theme.colors.borderAccent,
-    borderRadius: theme.borderRadius.md,
-  },
   status: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.foreground,
-    marginHorizontal: theme.spacing[3],
-    marginBottom: theme.spacing[2],
-  },
-  problem: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.palette.red[300],
     marginHorizontal: theme.spacing[3],
     marginBottom: theme.spacing[2],
   },

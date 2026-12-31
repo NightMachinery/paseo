@@ -6489,10 +6489,17 @@ describe("update_agent MCP tool", () => {
     await expect(tool.handler({ agentId: "agent-1", compactAt: 60_000 })).rejects.toThrow(
       "Claude cannot compact below 67k tokens.",
     );
+    await expect(tool.handler({ agentId: "agent-1", hearLast: 10 })).rejects.toThrow(
+      "hearLast needs a Codex agent; claude takes none.",
+    );
     spies.agentManager.getAgent.mockReturnValue({ provider: "codex" } as ManagedAgent);
-    await invokeToolWithParsedInput(tool, { agentId: "agent-1", compactAt: 60_000 });
+    // The tool's own schema refuses more than there is room for.
+    await expect(
+      invokeToolWithParsedInput(tool, { agentId: "agent-1", hearLast: 16 }),
+    ).rejects.toThrow();
+    await invokeToolWithParsedInput(tool, { agentId: "agent-1", compactAt: 60_000, hearLast: 10 });
     expect(spies.agentManager.updateAgentMetadata).toHaveBeenLastCalledWith("agent-1", {
-      labels: { "ypaseo.compact-at": "60000" },
+      labels: { "ypaseo.compact-at": "60000", "ypaseo.hear-last": "10" },
     });
     spies.agentManager.getAgent.mockReturnValue({ provider: "opencode" } as ManagedAgent);
     await expect(tool.handler({ agentId: "agent-1", compactAt: 250_000 })).rejects.toThrow(
@@ -6986,7 +6993,7 @@ describe("update_workspace MCP tool", () => {
     );
 
     await expect(invokeToolWithParsedInput(tool, { workspaceId: "wks_active" })).rejects.toThrow(
-      "Specify at least one field to update: title, metadata, compactAt or compactAfterReply",
+      "Specify at least one field to update: title, metadata, compactAt, compactAfterReply or hearLast",
     );
 
     await expect(

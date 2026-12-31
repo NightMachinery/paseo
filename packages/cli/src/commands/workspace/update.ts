@@ -8,18 +8,27 @@ import {
   workspaceCompaction,
   workspaceCompactionPatch,
 } from "@getpaseo/protocol/ypaseo/compaction";
+import {
+  DEFAULT_HEAR_LAST,
+  readHearLast,
+  WORKSPACE_HEAR_LAST_KEY,
+  workspaceHearLastPatch,
+} from "@getpaseo/protocol/ypaseo/old-recordings";
 import { connectToDaemon, getDaemonHost } from "../../utils/client.js";
 import type { CommandError, ListResult, OutputSchema } from "../../output/index.js";
 import {
   compactionChoices,
   type CompactionOptions,
   hostCompactionPrograms,
+  requireHearLast,
 } from "../../ypaseo/compaction.js";
 
 interface WorkspaceLimitRow {
   program: string;
   compactAt: number | string;
   compactAfterReply: number | string;
+  /** Minutes; only Codex takes it. */
+  hearLast?: number | string;
 }
 
 const schema: OutputSchema<WorkspaceLimitRow> = {
@@ -28,6 +37,7 @@ const schema: OutputSchema<WorkspaceLimitRow> = {
     { header: "CHATS", field: "program", width: 14 },
     { header: "COMPACT AT", field: "compactAt", width: 12 },
     { header: "AFTER A REPLY", field: "compactAfterReply", width: 14 },
+    { header: "HEAR LAST", field: (item) => String(item.hearLast ?? ""), width: 10 },
   ],
 };
 
@@ -79,6 +89,7 @@ export async function runWorkspaceUpdateCommand(
   });
   try {
     hostCompactionPrograms(client);
+    if (options.hearLast !== undefined) requireHearLast(client);
     const workspace = await findWorkspace(client, workspaceId);
     if (!workspace)
       throw {
@@ -87,8 +98,13 @@ export async function runWorkspaceUpdateCommand(
         details: 'Use "paseo workspace ls --background" to list workspaces',
       } satisfies CommandError;
     let metadata: Record<string, unknown> | null | undefined = workspace.metadata;
-    if (Object.keys(choices).length > 0) {
-      const patch = workspaceCompactionPatch(metadata, choices, options.program);
+    const patch = {
+      ...workspaceHearLastPatch(options.hearLast),
+      ...(Object.keys(choices).length > 0
+        ? workspaceCompactionPatch(metadata, choices, options.program)
+        : {}),
+    };
+    if (Object.keys(patch).length > 0) {
       metadata = await client.setWorkspaceMetadata(
         workspaceId,
         patch as Parameters<typeof client.setWorkspaceMetadata>[1],
@@ -99,7 +115,10 @@ export async function runWorkspaceUpdateCommand(
       type: "list",
       schema,
       data: [
-        row("all", own),
+        {
+          ...row("all", own),
+          hearLast: readHearLast(metadata?.[WORKSPACE_HEAR_LAST_KEY]) ?? DEFAULT_HEAR_LAST,
+        },
         ...COMPACTION_PROGRAMS.filter((program) => programs?.[program]).map((program) =>
           row(COMPACTION_PROGRAM_NAMES[program], programs?.[program]),
         ),

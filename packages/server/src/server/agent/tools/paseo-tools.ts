@@ -11,6 +11,7 @@ import {
   workspaceCompactionFields,
 } from "../../ypaseo/message-delivery.js";
 import { workspaceCompactionPatch } from "@getpaseo/protocol/ypaseo/compaction";
+import { workspaceHearLastPatch } from "@getpaseo/protocol/ypaseo/old-recordings";
 import { compactionReportSchema, reportCompaction } from "../../../ypaseo/compaction/report.js";
 // YPaseo fork: see YPASEO.md (message delivery).
 import { instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
@@ -2789,12 +2790,14 @@ function createToolCatalog(
     async ({ workspaceId: requestedWorkspaceId, title, metadata, compactProgram, ...compact }) => {
       // YPaseo fork: see YPASEO.md (compaction limits).
       const compaction = compactionChoices(compact, compactProgram);
-      const changesCompaction = Object.keys(compaction).length > 0;
-      if (compactProgram && !changesCompaction)
+      const hearLast = workspaceHearLastPatch(compact.hearLast);
+      const changesLimits = Object.keys(compaction).length > 0;
+      const changesCompaction = changesLimits || Object.keys(hearLast).length > 0;
+      if (compactProgram && !changesLimits)
         throw new PaseoToolInputError("compactProgram needs compactAt or compactAfterReply");
       if (title === undefined && metadata === undefined && !changesCompaction) {
         throw new PaseoToolInputError(
-          "Specify at least one field to update: title, metadata, compactAt or compactAfterReply",
+          "Specify at least one field to update: title, metadata, compactAt, compactAfterReply or hearLast",
         );
       }
       if (!options.workspaceRegistry) {
@@ -2819,7 +2822,8 @@ function createToolCatalog(
                 metadata: applyRecordPatch<JsonValue>(existing.metadata, {
                   ...validatedPatch,
                   // YPaseo fork: see YPASEO.md (compaction limits).
-                  ...(changesCompaction
+                  ...hearLast,
+                  ...(changesLimits
                     ? workspaceCompactionPatch(existing.metadata, compaction, compactProgram)
                     : {}),
                 }),

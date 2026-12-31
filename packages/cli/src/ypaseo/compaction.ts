@@ -13,11 +13,20 @@ import {
   formatTokens,
   parseTokens,
 } from "@getpaseo/protocol/ypaseo/compaction";
+import {
+  HEAR_LAST_LABEL,
+  HEAR_LAST_PROBLEM,
+  type HearLastChoice,
+  hearLastLabels,
+  parseMinutes,
+  readHearLast,
+} from "@getpaseo/protocol/ypaseo/old-recordings";
 import type { CommandError } from "../output/index.js";
 
 export interface CompactionOptions {
   compactAt?: CompactionChoice;
   compactAfterReply?: CompactionChoice;
+  hearLast?: HearLastChoice;
 }
 
 export function parseCompactionChoice(text: string): CompactionChoice {
@@ -43,6 +52,20 @@ export function compactAfterReplyOption() {
   ).argParser(parseCompactionChoice);
 }
 
+function parseHearLastChoice(text: string): HearLastChoice {
+  if (text === "all" || text === "default") return text;
+  const minutes = parseMinutes(text);
+  if (minutes === null) throw new InvalidArgumentError(`${HEAR_LAST_PROBLEM} Or all, or default.`);
+  return minutes;
+}
+
+export function hearLastOption() {
+  return new Option(
+    "--hear-last <minutes>",
+    "Keep this many minutes of a Codex chat's newest recordings as sound; older ones become their text (all: leave it to Codex; default: the next wider level, 7)",
+  ).argParser(parseHearLastChoice);
+}
+
 function refuse(message: string): never {
   throw { code: "INVALID_COMPACTION_LIMIT", message } satisfies CommandError;
 }
@@ -62,7 +85,11 @@ export function compactionChoices(options: CompactionOptions, program?: Compacti
 
 interface Host {
   getLastServerInfoMessage():
-    | { features?: { compactionLimits?: { programs: Record<string, string> } | undefined } | null }
+    | {
+        features?: {
+          compactionLimits?: { programs: Record<string, string>; hearLast?: boolean } | undefined;
+        } | null;
+      }
     | null
     | undefined;
 }
@@ -75,17 +102,28 @@ export function hostCompactionPrograms(client: Host): Record<string, string> {
   );
 }
 
+/** Refuses a host that would store the choice unread. */
+export function requireHearLast(client: Host): void {
+  if (!client.getLastServerInfoMessage()?.features?.compactionLimits?.hearLast)
+    refuse("Update the host to choose how much of a chat's recordings stays sound.");
+}
+
 /** The labels that give one agent its own numbers; empty when none are asked for. */
 export function agentCompactionLabels(
   options: CompactionOptions,
   provider: string,
   client: Host,
 ): Record<string, string> {
-  if (options.compactAt === undefined && options.compactAfterReply === undefined) return {};
+  const { compactAt, compactAfterReply, hearLast } = options;
+  if ([compactAt, compactAfterReply, hearLast].every((choice) => choice === undefined)) return {};
   const name = hostCompactionPrograms(client)[provider];
   const program = COMPACTION_PROGRAMS.find((known) => known === name);
   if (!program) refuse(`Compaction limits need a Claude or Codex agent; ${provider} takes none.`);
-  return compactionLabels(compactionChoices(options, program));
+  if (hearLast !== undefined) {
+    requireHearLast(client);
+    if (program !== "codex") refuse(`--hear-last needs a Codex agent; ${provider} takes none.`);
+  }
+  return { ...compactionLabels(compactionChoices(options, program)), ...hearLastLabels(hearLast) };
 }
 
 /** What `paseo inspect` says: the agent's own numbers, and where its chat compacts now. */
@@ -104,5 +142,6 @@ export function compactionFacts(agent: {
     CompactAt: show(own.compactAt),
     CompactAfterReply: show(own.afterReply),
     CompactsNowAt: now?.limit ?? now?.own ?? null,
+    HearLast: readHearLast(agent.labels[HEAR_LAST_LABEL]) ?? "default",
   };
 }

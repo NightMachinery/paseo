@@ -12,6 +12,7 @@ import {
   agentCompactionLabels,
   compactAfterReplyOption,
   compactAtOption,
+  hearLastOption,
   type CompactionOptions,
 } from "../../ypaseo/compaction.js";
 import { Command, Option } from "commander";
@@ -68,6 +69,7 @@ export function addRunOptions(cmd: Command): Command {
       .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
       .addOption(compactAtOption())
       .addOption(compactAfterReplyOption())
+      .addOption(hearLastOption())
       .option("--thinking <id>", "Thinking option ID to use for this run")
       .option("--mode <mode>", "Provider-specific mode (e.g., plan, default, bypass)")
       .option("--new-workspace <local|worktree>", "Create a separate local or worktree workspace")

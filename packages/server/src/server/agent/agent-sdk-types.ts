@@ -889,6 +889,8 @@ export interface AgentSession {
   steerActiveTurn?(prompt: AgentPromptInput, options: SteerActiveTurnOptions): Promise<SteerResult>;
   /** Whether the session's current model hears audio blocks. Without it, audio is refused. */
   acceptsAudioInput?(): boolean;
+  /** YPaseo fork: see YPASEO.md (old recordings). True when the chat went on in a new thread. */
+  writeOutOldRecordings?(keepSeconds: number): Promise<boolean>;
   subscribe(callback: (event: AgentStreamEvent) => void): () => void;
   streamHistory(): AsyncGenerator<AgentStreamEvent>;
   getRuntimeInfo(): Promise<AgentRuntimeInfo>;

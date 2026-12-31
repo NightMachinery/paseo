@@ -777,6 +777,20 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   only; iOS corrects from JS). The last row seen in each chat is kept on the device, by the same
   `place-store.ts` as reading places. A request that waits below puts a dot on the round button
   (`request-below.tsx`). Fork only. Drop when upstream has such a setting.
+- **Old recordings become text.** Codex keeps 64 MiB of decoded sound per chat, about 23 minutes, then
+  drops the oldest recordings at nearly every message (`core/src/compact_audio.rs`) and leaves nothing in
+  their place. At the start of a turn, `packages/server/src/ypaseo/old-recordings/` looks at a chat whose
+  history grew enough. Above 18 minutes it moves the chat to a new thread in which all but the newest
+  recordings are their transcripts: `swap.ts` forks the thread the chat came from before its first turn
+  and adds the rewritten items with `thread/inject_items`, as a rewind inside a turn does. The new thread
+  is kept as a rewind prefix with `whole: true`, so later rewinds and reads find the old turns. A chat
+  that cannot be moved goes on as it is, with a warning in the log. How much stays sound is
+  `ypaseo.hear-last`, an agent label or workspace metadata: minutes, or `all` for no change; 7 when
+  unset (`packages/protocol/src/ypaseo/old-recordings.ts`). It is set in the compaction sheets, with
+  `--hear-last` and `hearLast`. Gate: `server_info.features.compactionLimits.hearLast`. Seams:
+  `writeOutOldRecordings` in `agent-manager.ts` and `codex-app-server-agent.ts`. After a Codex update,
+  check the limit in its source and that `thread/inject_items` still takes `input_audio`. Fork only. Drop
+  when Codex keeps the text of what it drops and trims in larger steps.
 - **Compaction limits per agent, profile and workspace.** Two numbers, `compactAt` (the program compacts
   there at the latest) and the optional `compactAfterReply` (the daemon sends `/compact` once a reply
   has rested for a minute). `packages/protocol/src/ypaseo/compaction.ts` holds where they are kept and

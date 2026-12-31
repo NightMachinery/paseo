@@ -115,6 +115,7 @@ describe("canonical CLI surface", () => {
       expect(cmd?.helpInformation()).toContain("--agent-send-behavior");
       expect(cmd?.helpInformation()).toContain("--chat-display");
       expect(cmd?.helpInformation()).toContain("--follow-reply");
+      expect(cmd?.helpInformation()).toContain("--hear-last <minutes>");
     }
     expect(scheduleCreate?.helpInformation()).toContain("--thinking <id>");
   });

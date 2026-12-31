@@ -93,20 +93,22 @@ interface CodexRewindTarget {
   prefixes?: readonly CodexRewindPrefix[];
 }
 
-function sourceOf(threadId: string, prefixes: readonly CodexRewindPrefix[], index: number) {
+export function sourceOf(threadId: string, prefixes: readonly CodexRewindPrefix[], index: number) {
   for (;;) {
     const entry = prefixes.find(
       (p) => p.position <= index && index < p.position + p.messageIds.length,
     );
     if (!entry) break;
     threadId = entry.threadId;
+    // YPaseo fork: see YPASEO.md (old recordings). That thread shows these messages itself.
+    if (entry.whole) return { threadId, prefixes: prefixes.slice(0, prefixes.indexOf(entry)) };
     if (!entry.sourcePrefixes) break;
     prefixes = entry.sourcePrefixes;
   }
   return { threadId, prefixes };
 }
 
-async function firstTurn(client: CodexRewindClient, threadId: string) {
+export async function firstTurn(client: CodexRewindClient, threadId: string) {
   const response = await client.request("thread/turns/list", {
     threadId,
     sortDirection: "asc",

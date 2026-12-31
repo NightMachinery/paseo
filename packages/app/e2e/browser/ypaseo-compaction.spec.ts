@@ -114,7 +114,23 @@ for (const phone of [false, true]) {
         "false",
       );
       await shot("workspace");
+      const kept = page.getByTestId("workspace-compaction-hearLast");
+      await expect(page.getByTestId("workspace-compaction-hearLast-default")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await page.getByTestId("workspace-compaction-hearLast-input").fill("20");
+      await page.getByTestId("workspace-compaction-hearLast-set").click();
+      await expect(kept).toContainText("Use 0 to 15 minutes.");
+      await page.getByTestId("workspace-compaction-hearLast-input").fill("10");
+      await page.getByTestId("workspace-compaction-hearLast-set").click();
+      await expect(page.getByTestId("workspace-compaction-hearLast-default")).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
+      await shot("workspace-recordings");
       await page.getByTestId("workspace-compaction-scope-claude").click();
+      await expect(kept).toHaveCount(0);
       await page.getByTestId("workspace-compaction-compactAt-input").fill("50k");
       await page.getByTestId("workspace-compaction-compactAt-set").click();
       await expect(page.getByTestId("workspace-compaction-compactAt-problem")).toHaveText(
@@ -149,6 +165,19 @@ for (const phone of [false, true]) {
       await expect(status.first()).toHaveText("Compacts at 300k, from the workspace.");
       await page.getByTestId("compaction-compactAt-none").click();
       await expect(status.first()).toContainText("Codex's own settings");
+
+      await expect(page.getByTestId("compaction-hearLast")).toContainText(
+        "The last 10 minutes there.",
+      );
+      await page.getByTestId("compaction-hearLast-all").click();
+      await expect(page.getByTestId("compaction-hearLast-all")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await shot("agent-recordings");
+      await expect
+        .poll(async () => (await labels())?.["ypaseo.hear-last"], { timeout: 10000 })
+        .toBe("all");
     } finally {
       await workspace.cleanup();
     }

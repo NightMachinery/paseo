@@ -19,9 +19,21 @@ import {
   compactionProblem,
   type CompactionProgram,
 } from "@getpaseo/protocol/ypaseo/compaction";
+import {
+  HEAR_LAST_PROBLEM,
+  type HearLastChoice,
+  hearLastLabels,
+  MAX_HEAR_LAST,
+} from "@getpaseo/protocol/ypaseo/old-recordings";
 import { PaseoToolInputError } from "../agent/tools/types.js";
 
 const compactionChoice = z.union([z.enum(["none", "default"]), z.number().int().positive()]);
+const hearLastChoice = z.union([
+  z.enum(["all", "default"]),
+  z.number().min(0).max(MAX_HEAR_LAST, HEAR_LAST_PROBLEM),
+]);
+const HEAR =
+  "Minutes of the user's newest recordings the model keeps as sound; older ones become their text, many at once, before Codex would drop them. The last message always stays whole. Codex only.";
 const HARD = "Compact this chat at this many tokens at the latest, even in the middle of a reply.";
 const SOFT =
   "Compact once a reply is over and the chat is past this many tokens (Claude and Codex).";
@@ -36,6 +48,9 @@ export const agentCompactionFields = {
   compactAfterReply: compactionChoice
     .optional()
     .describe(`${SOFT} default follows the workspace's number, none turns it off.`),
+  hearLast: hearLastChoice
+    .optional()
+    .describe(`${HEAR} default follows the workspace (7 minutes), all leaves it to Codex.`),
 };
 export const workspaceCompactionFields = {
   compactAt: compactionChoice
@@ -46,6 +61,9 @@ export const workspaceCompactionFields = {
   compactAfterReply: compactionChoice
     .optional()
     .describe(`${SOFT} default removes the number, none turns it off.`),
+  hearLast: hearLastChoice
+    .optional()
+    .describe(`${HEAR} default is 7 minutes, all leaves it to Codex.`),
   compactProgram: z
     .enum(COMPACTION_PROGRAMS)
     .optional()
@@ -55,10 +73,11 @@ export const workspaceCompactionFields = {
 export interface CompactionInput {
   compactAt?: CompactionChoice;
   compactAfterReply?: CompactionChoice;
+  hearLast?: HearLastChoice;
 }
 
 export function namesCompaction(input: CompactionInput): boolean {
-  return input.compactAt !== undefined || input.compactAfterReply !== undefined;
+  return [input.compactAt, input.compactAfterReply, input.hearLast].some((v) => v !== undefined);
 }
 
 /** The choices by the names they are kept under. Refuses a number the program does not take. */
@@ -86,7 +105,9 @@ export function agentCompactionLabels(
     throw new PaseoToolInputError(
       `Compaction limits need a Claude or Codex agent; ${provider} takes none.`,
     );
-  return compactionLabels(choices);
+  if (input.hearLast !== undefined && program !== "codex")
+    throw new PaseoToolInputError(`hearLast needs a Codex agent; ${provider} takes none.`);
+  return { ...compactionLabels(choices), ...hearLastLabels(input.hearLast) };
 }
 
 /** Labels to write, or what was asked for when no choice adds any. */

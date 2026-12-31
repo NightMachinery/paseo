@@ -1,5 +1,9 @@
 // YPaseo fork: see YPASEO.md (message delivery).
-import { compactAfterReplyOption, compactAtOption } from "../../ypaseo/compaction.js";
+import {
+  compactAfterReplyOption,
+  compactAtOption,
+  hearLastOption,
+} from "../../ypaseo/compaction.js";
 import {
   behaviorOption,
   chatDisplayOption,
@@ -135,6 +139,7 @@ export function createAgentCommand(): Command {
       .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
       .addOption(compactAtOption())
       .addOption(compactAfterReplyOption())
+      .addOption(hearLastOption())
       .option("--thinking <id>", "Update the agent's thinking option ID")
       .option(
         "--label <label>",

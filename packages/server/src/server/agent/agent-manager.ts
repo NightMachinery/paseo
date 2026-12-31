@@ -1,4 +1,5 @@
 import { AgentCompaction, COMPACT_PROMPT } from "../../ypaseo/compaction/agents.js"; // YPaseo fork: see YPASEO.md
+import { resolveHearLast } from "@getpaseo/protocol/ypaseo/old-recordings"; // YPaseo fork: see YPASEO.md
 import { retainDirectMedia } from "../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
 import { placeVoice, rowsWithLateWords, writeOutVoice } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { projectedMessageIds } from "./agent-messages/envelope.js"; // YPaseo fork: see YPASEO.md
@@ -5102,6 +5103,27 @@ export class AgentManager {
     );
   }
 
+  // YPaseo fork: see YPASEO.md (old recordings). A chat that cannot be moved goes on as it is.
+  private async writeOutOldRecordings(agent: ActiveManagedAgent): Promise<void> {
+    const { session } = agent;
+    if (!session.writeOutOldRecordings || this.backgroundWork.list(agent.id).length > 0) return;
+    if (session.hasPendingWakeup?.()) return;
+    try {
+      const workspace = agent.workspaceId
+        ? await this.compaction.workspaceMetadata(agent.workspaceId)
+        : undefined;
+      const keep = resolveHearLast(agent.labels, workspace);
+      if (keep === "all" || !(await session.writeOutOldRecordings(keep * 60))) return;
+      this.refreshSessionPersistence(agent);
+      this.emitState(agent);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, agentId: agent.id },
+        "Could not write out a chat's old recordings",
+      );
+    }
+  }
+
   /** A foreground start the provider canceled before its turn began. */
   private async settleCanceledStart(params: {
     agent: ActiveManagedAgent;
@@ -5161,6 +5183,7 @@ export class AgentManager {
       await this.settleOpenRewind(agent, { judge: false, replayId: options?.clientMessageId });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
       await this.prepareCompaction(agent); // YPaseo fork: see YPASEO.md (compaction limits).
+      await this.writeOutOldRecordings(agent); // YPaseo fork: see YPASEO.md (old recordings).
       if (this.sessionsWithFailedModeRestore.has(agent.session)) {
         throw new Error(
           "Session mode could not be restored. Set the session mode before sending another prompt.",

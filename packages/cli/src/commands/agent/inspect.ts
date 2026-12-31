@@ -41,6 +41,8 @@ interface AgentInspect {
   CompactAt: string;
   CompactAfterReply: string;
   CompactsNowAt: number | null;
+  // See YPASEO.md (old recordings): minutes, "all" or "default".
+  HearLast: number | string;
   Status: string;
   Archived: boolean;
   ArchivedAt: string | null;
@@ -192,6 +194,7 @@ function toInspectRows(agent: AgentInspect): InspectRow[] {
     { key: "Follow reply", value: agent.FollowReply },
     { key: "Compact at", value: agent.CompactAt },
     { key: "Compact after a reply", value: agent.CompactAfterReply },
+    { key: "Hear last", value: String(agent.HearLast) },
     ...(agent.CompactsNowAt === null
       ? []
       : [{ key: "Compacts now at", value: formatTokens(agent.CompactsNowAt) }]),

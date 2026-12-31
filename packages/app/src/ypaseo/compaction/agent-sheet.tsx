@@ -11,11 +11,19 @@ import {
   compactionLabels,
   formatTokens,
 } from "@getpaseo/protocol/ypaseo/compaction";
+import {
+  HEAR_LAST_LABEL,
+  type HearLastChoice,
+  hearLastLabels,
+  readHearLast,
+  resolveHearLast,
+} from "@getpaseo/protocol/ypaseo/old-recordings";
 import { AdaptiveModalSheet, FULL_SHEET_SNAP_POINTS } from "@/components/adaptive-modal-sheet";
 import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceFields } from "@/stores/session-store-hooks";
 import { agentSheetStyles as styles, useAgentSheetSave } from "../agent-sheet-choice";
 import { CompactionNumberChoice } from "./number-choice";
+import { hearLastHelp, RecordingsChoice } from "./recordings-choice";
 import {
   chatCompaction,
   type ChatCompaction,
@@ -51,8 +59,8 @@ export function CompactionSheet({
 }) {
   const agent = useSessionStore((s) => s.sessions[serverId]?.agents.get(agentId));
   const client = useSessionStore((s) => s.sessions[serverId]?.client);
-  const programs = useSessionStore(
-    (s) => s.sessions[serverId]?.serverInfo?.features?.compactionLimits?.programs,
+  const limits = useSessionStore(
+    (s) => s.sessions[serverId]?.serverInfo?.features?.compactionLimits,
   );
   const workspace = useWorkspaceFields(serverId, agent?.workspaceId ?? null, (fields) => ({
     metadata: fields.metadata,
@@ -61,6 +69,11 @@ export function CompactionSheet({
   const change = useCallback(
     async (field: CompactionField, choice: CompactionChoice) =>
       client?.updateAgent(agentId, { labels: compactionLabels({ [field]: choice }) }),
+    [agentId, client],
+  );
+  const changeHearLast = useCallback(
+    async (choice: HearLastChoice) =>
+      client?.updateAgent(agentId, { labels: hearLastLabels(choice) }),
     [agentId, client],
   );
   const header = useMemo(
@@ -74,8 +87,8 @@ export function CompactionSheet({
     }),
     [agent?.title],
   );
-  if (!agent || !client || !programs) return null;
-  const program = compactionProgram(programs, agent.provider);
+  if (!agent || !client || !limits) return null;
+  const program = compactionProgram(limits.programs, agent.provider);
   const workspaceMetadata = workspace?.metadata;
   const chat = chatCompaction(agent.runtimeInfo?.extra);
   const numbers = agentCompaction(agent.labels);
@@ -119,6 +132,17 @@ export function CompactionSheet({
             Codex.
           </Text>
         )}
+        {program === "codex" && limits.hearLast ? (
+          <RecordingsChoice
+            value={readHearLast(agent.labels[HEAR_LAST_LABEL])}
+            followLabel="Follow the workspace"
+            followHelp={hearLastHelp(resolveHearLast(null, workspaceMetadata))}
+            testID="compaction-hearLast"
+            saving={saving}
+            save={save}
+            change={changeHearLast}
+          />
+        ) : null}
         {error ? (
           <Text accessibilityRole="alert" style={styles.note}>
             {error}
