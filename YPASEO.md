@@ -149,7 +149,8 @@ are. If a merge or a change cannot keep one, stop and ask the owner first.
 - **[Workspace starters](docs/ypaseo-workspace-starters.md):** the format, with `modeId`, and the
   link `paseo://starter/<id>`.
 - **The app's own CLI, `Contents/Resources/bin/paseo`:** `daemon status --json` (`localDaemon`),
-  `ls -g --json` (`status`) and `daemon stop --json`.
+  `ls -g --json` (`status`), `daemon stop --json` and `usage --refresh` (also with `--agent`), which
+  a check before each hand-out runs to see that nothing is contacted.
 - **The app:** `YPaseoVersion` in `Info.plist`; SIGTERM ends the app and the server it started.
 - **Codex under another program name:** no usage request goes to chatgpt.com (upstream's
   `isWrapperLaunch` in `plugins/usage-sources/provider-env.ts`).
