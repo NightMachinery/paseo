@@ -15,6 +15,23 @@ function clip(a: HintBox, b: HintBox): HintBox {
 function nonempty(box: HintBox) {
   return box.right > box.left && box.bottom > box.top;
 }
+function join(a: HintBox, b: HintBox): HintBox {
+  return {
+    left: Math.min(a.left, b.left),
+    top: Math.min(a.top, b.top),
+    right: Math.max(a.right, b.right),
+    bottom: Math.max(a.bottom, b.bottom),
+  };
+}
+
+/** The boxes of a word card (ypaseo/speech). */
+const BOXED =
+  '[data-testid="gloss-word"], [data-testid="gloss-piece"], [data-testid="gloss-whole"], [data-testid="gloss-grammar"]';
+/**
+ * The timing button stretches across the whole transcript, and the grey bars of a translation across
+ * their card. Only what is visible of them tells the reader what a tag acts on.
+ */
+const STRETCHED = '[data-testid="turn-footer-timing-label"], [data-testid="gloss-translation"]';
 
 export function measureHintTags(
   marks: readonly EvilHintMark[],
@@ -44,27 +61,23 @@ export function measureHintTags(
   const targets = marks.map(({ element }): HintTarget | null => {
     if (!element.isConnected) return null;
     const box = clip(read(element).rect, contentBounds(element.parentElement));
-    return nonempty(box) ? { box, textLeft: null } : null;
+    return nonempty(box) ? { box, textLeft: null, boxed: element.matches(BOXED) } : null;
   });
   const owners = new Map<Element, HintTarget | null>(
     marks.map(({ element }, i) => [element, targets[i]]),
   );
   const range = document.createRange();
+  const written = new Map<HintTarget, HintBox>();
   function readText(element: Element, child: ChildNode, target: HintTarget | null) {
     range.selectNodeContents(child);
     for (const rect of range.getClientRects()) {
       const run = clip(rect, contentBounds(element));
       if (!nonempty(run)) continue;
       text.push(run);
-      if (target && target.textLeft === null) {
-        target.textLeft = run.left;
-        // The timing button stretches across the whole transcript. Only
-        // the visible duration tells the reader what it acts on.
-        if (element.getAttribute("data-testid") === "turn-footer-timing-label") {
-          const label = clip(run, target.box);
-          if (nonempty(label)) target.box = label;
-        }
-      }
+      if (!target) continue;
+      target.textLeft ??= run.left;
+      const label = element.closest(STRETCHED) ? clip(run, target.box) : null;
+      if (label && nonempty(label)) written.set(target, join(written.get(target) ?? label, label));
     }
   }
   function visit(element: Element, owner: HintTarget | null) {
@@ -100,6 +113,9 @@ export function measureHintTags(
     }
   }
   visit(root, null);
+  // A little wider, so that the line to the tag ends beside the first letter and not on it.
+  for (const [target, box] of written)
+    target.box = { ...box, left: box.left - 3, right: box.right + 3 };
   const places = placeHintTags({
     targets,
     bounds,

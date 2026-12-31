@@ -11,6 +11,8 @@ export interface HintBox {
 export interface HintTarget {
   box: HintBox;
   textLeft: number | null;
+  /** One of many boxes side by side that look alike, such as the words of a card. */
+  boxed?: boolean;
 }
 interface Line {
   from: HintPoint;
@@ -88,6 +90,7 @@ interface Item {
   marked: boolean;
   textLeft: number | null;
   icon: boolean;
+  boxed: boolean;
 }
 interface Reserved {
   box: HintBox;
@@ -108,15 +111,17 @@ export function placeHintTags(input: {
   const result: (HintTagPlace | null)[] = targets.map(() => null);
   const items: Item[] = targets.flatMap((t, index) => {
     if (!t || !intersects(t.box, bounds)) return [];
-    const { box, textLeft } = t;
+    const { box, textLeft, boxed = false } = t;
     return [
       {
         index,
         box,
         textLeft,
         width: hintTagWidth(labels[index]),
+        boxed,
         marked: input.marked?.[index] ?? false,
-        icon: textLeft === null && box.right - box.left <= 44 && box.bottom - box.top <= 44,
+        icon:
+          !boxed && textLeft === null && box.right - box.left <= 44 && box.bottom - box.top <= 44,
       },
     ];
   });
@@ -333,8 +338,42 @@ export function placeHintTags(input: {
     }
     return null;
   }
+
+  // Between two boxes a tag could belong to either, so it goes into its own: beside the last line,
+  // which is dots until the meaning is open, else beside a line above it that is shorter, else into
+  // the blank below, else over an edge.
+  function nook(item: Item): HintTagPlace | null {
+    const { box: b } = item;
+    const compact = item.marked;
+    const w = widthOf(item, compact);
+    const vicinity = grow(b, H);
+    // A line is higher than its letters.
+    const words = text
+      .filter((t) => intersects(vicinity, t))
+      .map(({ left, right, top, bottom }) => ({ left, right, top: top + 3, bottom: bottom - 3 }));
+    const taken = [...words, ...icons, ...reserved.map((r) => r.box)];
+    const own = words.filter((t) => intersects(b, t)).sort((s, t) => t.bottom - s.bottom);
+    const corner = b.right - w - 2;
+    const spots = own.map((line): HintPoint => {
+      const { y } = center(line);
+      const row = own.filter((t) => Math.abs(center(t).y - y) < 4);
+      return { x: Math.max(corner, ...row.map((t) => t.right + 2)), y: Math.round(y - H / 2) };
+    });
+    spots.push({ x: corner, y: b.bottom - H - 2 });
+    for (const y of [b.top - H + 6, b.bottom - 6]) {
+      for (let x = corner; x >= b.left; x -= 4) spots.push({ x, y });
+    }
+    const spot = spots.find(({ x, y }) => {
+      const tag = boxAt(x, y, w);
+      const isFree = !taken.some((t) => intersects(t, tag));
+      return isFree && tag.right <= b.right + 4 && contains(bounds, tag);
+    });
+    return spot ? { ...spot, width: w, compact, target: b, line: null, fallback: null } : null;
+  }
   function place(item: Item): HintTagPlace {
     const { box: b } = item;
+    const inside = item.boxed && nook(item);
+    if (inside) return inside;
     const near = search(item);
     const c = center(b);
     const y = clamp(
@@ -397,7 +436,8 @@ export function placeHintTags(input: {
     return { x: left, y, width: w, compact, target: b, line: null, fallback: "icon" };
   }
   const area = ({ box: b }: Item) => (b.right - b.left) * (b.bottom - b.top);
-  for (const item of items.sort((a, b) => area(a) - area(b))) {
+  const order = (a: Item, b: Item) => Number(b.boxed) - Number(a.boxed) || area(a) - area(b);
+  for (const item of items.sort(order)) {
     if (!result[item.index]) reserve(item, place(item));
   }
   return result;

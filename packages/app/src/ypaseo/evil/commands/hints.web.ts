@@ -46,6 +46,7 @@ const CLICKABLE = [
   '[data-menu-item="true"]',
   "[data-combobox-option-index]",
   '[tabindex]:not([tabindex="-1"])',
+  '[data-testid="gloss-translation"][data-ypaseo-hint]', // open, it is text that a press covers
 ].join(",");
 
 /** Evil's own surfaces never get hints. */
@@ -75,14 +76,15 @@ export function topOverlayElement(): HTMLElement | null {
  */
 const HINT_SKIP = '[data-testid="chat-outline-rail"], [data-testid$="resize-handle"]';
 
-/**
- * A gloss card has a button per word or part of one, whose tags would cover the text; `SPC l f` hints them
- * (speech.web.ts), and `w` and `b` step through them.
- */
-const isGlossWord = (element: HTMLElement) =>
-  element.matches(
-    '[data-testid="gloss-word"], [data-testid="gloss-piece"], [data-testid="gloss-whole"]',
-  );
+/** A word of a word card (ypaseo/speech), or a part of one. */
+const WORD = '[data-testid="gloss-word"], [data-testid="gloss-piece"]';
+/** The box around a word cut into parts, which are the buttons. */
+const WORD_FRAME = '[data-testid="gloss-word"][role="group"]';
+/** What else a word card leaves out: its words have no menu, and covered text is nothing to copy. */
+const CARD_SKIP: Partial<Record<HintAction, string>> = {
+  menu: `${WORD}, [data-testid="gloss-whole"]`,
+  copy: '[data-testid^="gloss-"][data-ypaseo-covered], [data-testid="gloss-translation"][role="button"]',
+};
 
 /** Where hints look, and what they leave out. */
 export interface HintScope {
@@ -107,17 +109,18 @@ export interface HintScope {
  * lists included; targets in the focused region get the shorter labels. Only HINT_SKIP (the chat
  * outline rail, resize handles) and what is not on screen are left out.
  */
-export function hintScope(): HintScope {
+export function hintScope(kind: HintAction = "click"): HintScope {
   const overlay = topOverlayElement();
   if (overlay) {
     return { root: overlay, overlay, preferred: overlay, skip: () => false, name: "dialog" };
   }
   const region = useEvilUiStore.getState().region;
+  const skipped = [WORD_FRAME, CARD_SKIP[kind]].filter(Boolean).join(", ");
   return {
     root: document.body,
     overlay: null,
     preferred: regionElement(region),
-    skip: isGlossWord,
+    skip: (element) => element.matches(skipped),
     name: region,
   };
 }
@@ -343,10 +346,13 @@ function closeHints(): void {
 }
 
 async function copyText(element: HTMLElement): Promise<void> {
+  // The box of a word also holds its pronunciation and its meaning.
+  const word = element.matches(WORD) ? element.firstElementChild?.textContent : null;
   const text = (
     element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
       ? element.value
-      : element.innerText ||
+      : word ||
+        element.innerText ||
         element.getAttribute("aria-label") ||
         element.getAttribute("title") ||
         ""
@@ -366,14 +372,23 @@ export function takesText(element: HTMLElement): boolean {
   return isTextBox(element);
 }
 
+/** What a mark for the next message looks like in the composer. It opens nothing. */
+const MARK_PILL = '[data-testid="word-question-pill"]';
+/** What Shift can press several of in a row: the words, their parts and what plays or opens them. */
+const CARD_PART =
+  '[data-testid^="gloss-"], [data-testid="say-link-button"], [data-testid="exercise-chip"]';
+
 /** Marks a word, a play link or a sentence's grammar for the next message, or takes the mark back. */
 export function askAbout(element: HTMLElement): void {
   const metaKey = !element.matches('[data-testid="gloss-grammar"]');
   element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey }));
 }
 
-/** Acts on a picked target, after checking it is still there and visible. */
-export function activateHint(element: HTMLElement, kind: HintAction): void {
+/**
+ * Acts on a picked target, after checking it is still there and visible. With `stay` the focus stays
+ * where it is, because moving it closes the hints.
+ */
+export function activateHint(element: HTMLElement, kind: HintAction, stay = false): void {
   if (!element.isConnected || !isVisible(element)) {
     showEvilFeedback(HINT_TEXT.gone);
     return;
@@ -395,7 +410,12 @@ export function activateHint(element: HTMLElement, kind: HintAction): void {
     element.focus();
     return;
   }
-  element.focus({ preventScroll: true });
+  if (element.matches(MARK_PILL)) {
+    // Its × shows only under the mouse.
+    (element.nextElementSibling as HTMLElement | null)?.click();
+    return;
+  }
+  if (!stay) element.focus({ preventScroll: true });
   element.click();
 }
 
@@ -422,10 +442,12 @@ const HINTS_CAPTURE: EvilCapture = {
     } else if (step.kind === "pick") {
       const picked = hints.marks.find((hint) => hint.label === step.label);
       const kind = action;
-      if (kind === "mark" && picked && stroke !== stroke.toLowerCase()) {
-        // With Shift the letters stay, for the next word.
+      const several = kind === "mark" || (kind === "click" && picked?.element.matches(CARD_PART));
+      if (several && picked && stroke !== stroke.toLowerCase()) {
+        // With Shift the letters stay, for the next word. What opens now can move them.
         useEvilNavStore.setState({ hints: { ...hints, typed: "" } });
-        activateHint(picked.element, kind);
+        activateHint(picked.element, kind, true);
+        requestAnimationFrame(() => requestAnimationFrame(repositionHints));
         return true;
       }
       endEvilCapture(HINTS_CAPTURE);
@@ -451,7 +473,7 @@ export function repositionHints(): void {
 
 /** Labels every target in the hint scope (hintScope). Says so when there is none. */
 export function startHints(kind: HintAction): boolean {
-  return startHintsIn(hintScope(), kind);
+  return startHintsIn(hintScope(kind), kind);
 }
 
 /**

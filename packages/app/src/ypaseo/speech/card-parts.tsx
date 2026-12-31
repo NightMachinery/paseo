@@ -31,6 +31,7 @@ const BUTTON = { accessibilityRole: "button" } as const;
 /** Its buttons are inside it, for a screen reader too. */
 export const GROUP = { role: "group", accessible: false, focusable: false } as const;
 const COVERED = { ...speechDataSet.control, ...markdownCopyDataSet.ignore } as const;
+const UNCOVERED = { ...speechDataSet.control, ...PARAGRAPH } as const;
 
 /** As wide as the text word by word, so that it breaks into the same lines, but not readable. */
 function scrambled(text: string): string {
@@ -60,7 +61,7 @@ export function Translation({
         accessibilityHint={always ? undefined : SPEECH_TEXT.coverHint}
         onPress={always ? undefined : onPress}
         style={styles.translation}
-        dataSet={PARAGRAPH}
+        dataSet={always ? PARAGRAPH : UNCOVERED}
         testID="gloss-translation"
       >
         {text}

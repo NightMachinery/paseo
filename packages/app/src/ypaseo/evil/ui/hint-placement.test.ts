@@ -260,6 +260,87 @@ describe("hint connectors", () => {
   });
 });
 
+describe("the boxes of a word card", () => {
+  const line = (left: number, top: number, width: number): HintBox => ({
+    left,
+    top,
+    right: left + width,
+    bottom: top + 16,
+  });
+  /** A box of 44 by 57 with its word, its pronunciation and its meaning. */
+  const word = (left: number, top: number, widths: [number, number, number], height = 57) => ({
+    target: { ...target(left, top, 44, height, left + 9), boxed: true },
+    text: widths.map((width, row) => line(left + 9, top + 5 + row * 15, width)),
+  });
+  function place(words: ReturnType<typeof word>[], label = "a", more: HintBox[] = []) {
+    const places = placeHintTags({
+      targets: words.map((one) => one.target),
+      labels: words.map((_, index) => label + "sdfghjkl"[index]),
+      bounds: VIEWPORT,
+      text: [...words.flatMap((one) => one.text), ...more],
+      marked: words.map(() => true),
+    });
+    return places.map((spot) => spot!);
+  }
+  const middle = (spot: { y: number }) => spot.y + HINT_TAG_HEIGHT / 2;
+
+  it("puts the tag of each into the box, beside the dots", () => {
+    const words = [0, 1, 2].map((index) => word(100 + 52 * index, 200, [20, 26, 9]));
+    for (const [index, spot] of place(words).entries()) {
+      const { box } = words[index].target;
+      expect(spot.x).toBeGreaterThanOrEqual(box.left + 18);
+      expect(spot.x + spot.width).toBeLessThanOrEqual(box.right);
+      expect(Math.abs(middle(spot) - (200 + 5 + 30 + 8))).toBeLessThanOrEqual(1);
+      expect(spot).toMatchObject({ compact: true, line: null, fallback: null });
+    }
+  });
+
+  it("goes beside a shorter line when the meaning is open and fills the last one", () => {
+    const [spot] = place([word(100, 200, [26, 8, 26])]);
+    expect(middle(spot)).toBe(200 + 5 + 15 + 8);
+  });
+
+  it("goes below the text in a box that is as high as its neighbours", () => {
+    const [spot] = place([word(100, 200, [26, 26, 26], 97)]);
+    expect(spot.y).toBeGreaterThanOrEqual(200 + 5 + 30 + 16 - 3);
+    expect(spot.y + HINT_TAG_HEIGHT).toBeLessThanOrEqual(200 + 97);
+  });
+
+  it("hangs over an edge where every line is full, and never over another tag or a letter", () => {
+    const rows = Array.from({ length: 6 }, (_, index) =>
+      word(100 + 52 * (index % 3), 200 + 65 * Math.floor(index / 3), [26, 26, 26]),
+    );
+    const badge = line(134, 193, 18); // a marked word's question mark
+    const spots = place(rows, "a", [badge]);
+    for (const [index, spot] of spots.entries()) {
+      const { box } = rows[index].target;
+      const edges = [box.top, box.bottom].map((edge) => Math.abs(middle(spot) - edge));
+      expect(Math.min(...edges)).toBeLessThan(HINT_TAG_HEIGHT / 2);
+      expect(spot.x).toBeGreaterThanOrEqual(box.left);
+      expect(spot.x + spot.width).toBeLessThanOrEqual(box.right);
+      for (const other of spots.slice(index + 1)) {
+        expect(
+          spot.x + spot.width <= other.x ||
+            other.x + other.width <= spot.x ||
+            Math.abs(spot.y - other.y) >= HINT_TAG_HEIGHT,
+        ).toBe(true);
+      }
+    }
+    expect(spots[0].x + spots[0].width).toBeLessThanOrEqual(badge.left);
+  });
+
+  it("leaves the boxes to their own tags", () => {
+    const words = [0, 1].map((index) => word(100 + 52 * index, 200, [20, 26, 9]));
+    const [button] = placeHintTags({
+      targets: [target(100, 164, 32, 28), ...words.map((one) => one.target)],
+      labels: ["as", "ad", "af"],
+      bounds: VIEWPORT,
+      text: words.flatMap((one) => one.text),
+    });
+    expect(button!.y + HINT_TAG_HEIGHT <= 200 || button!.x + button!.width <= 100).toBe(true);
+  });
+});
+
 describe("line collisions", () => {
   it("rejects crossing, touching and overlapping connectors but accepts separate parallel lines", () => {
     const a = { from: { x: 1, y: 0 }, to: { x: 9, y: 8 } };

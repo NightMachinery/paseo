@@ -92,6 +92,19 @@ async function press(page: Page, keys: string): Promise<void> {
   for (const key of keys.split(" ")) await page.keyboard.press(key === "SPC" ? "Space" : key);
 }
 
+/** The letters of the hint on an element, as `press` takes them. Empty when it has none. */
+async function lettersOf(page: Page, target: Locator): Promise<string> {
+  const { x, y } = (await target.boundingBox())!;
+  const tags = await page.locator(".ev-hint").evaluateAll((all) =>
+    all.map((tag) => {
+      const { targetX, targetY } = (tag as HTMLElement).dataset;
+      return { x: Number(targetX), y: Number(targetY), letters: tag.textContent ?? "" };
+    }),
+  );
+  const tag = tags.find((one) => Math.abs(one.x - x) < 1 && Math.abs(one.y - y) < 1);
+  return [...(tag?.letters.toLowerCase() ?? "")].join(" ");
+}
+
 async function shot(page: Page, name: string): Promise<void> {
   const path = test.info().outputPath(`${name}.png`);
   await page.screenshot({ path, animations: "disabled" });
@@ -300,11 +313,33 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await expect(cursor(page)).toHaveCount(0);
     });
 
-    await test.step("hints: f covers the buttons, SPC l f the words too", async () => {
+    await test.step("hints: f reaches the words too, SPC l f only what can be heard", async () => {
       const tags = page.locator(".ev-hint");
+      const word = (index: number) => cards(page).nth(2).getByTestId("gloss-word").nth(index);
       await press(page, "f");
       await expect(tags.first()).toBeVisible();
       await shot(page, "evil-hints");
+      await press(page, await lettersOf(page, word(0)));
+      expect(await lastSpoken(page)).toEqual(de("Ich"));
+      await expect(word(0)).toContainText("I");
+      await expect(tags).toHaveCount(0);
+      // With Shift the letters stay for the next word.
+      await press(page, "f");
+      await expect(tags.first()).toBeVisible();
+      const letters = await lettersOf(page, word(2));
+      await press(
+        page,
+        letters.replace(/.$/, (last) => `Shift+${last.toUpperCase()}`),
+      );
+      expect(await lastSpoken(page)).toEqual(de("einen"));
+      await press(page, await lettersOf(page, word(3)));
+      expect(await lastSpoken(page)).toEqual(de("Kaffee"));
+      await expect(tags).toHaveCount(0);
+      await press(page, "Escape");
+      // Words have no context menu.
+      await press(page, "Shift+F");
+      await expect(tags.first()).toBeVisible();
+      expect(await lettersOf(page, word(0))).toBe("");
       await press(page, "Escape");
       await expect(tags).toHaveCount(0);
       await press(page, "SPC l");
@@ -563,17 +598,6 @@ test("m puts letters on every word that can be asked about", async ({ page }) =>
   test.setTimeout(120_000);
   const agent = await openLesson(page, { evil: true });
   const tags = page.locator(".ev-hint");
-  /** The letters of the tag nearest to the corner of the target. */
-  const letters = async (target: Locator) => {
-    const box = (await target.boundingBox())!;
-    const found = await Promise.all(
-      (await tags.all()).map(async (tag) => {
-        const at = (await tag.boundingBox())!;
-        return { text: await tag.innerText(), far: Math.hypot(at.x - box.x, at.y - box.y) };
-      }),
-    );
-    return found.sort((a, b) => a.far - b.far)[0]!.text.toLowerCase();
-  };
   const word = (card: number, index: number) =>
     cards(page).nth(card).getByTestId("gloss-word").nth(index);
   try {
@@ -585,14 +609,11 @@ test("m puts letters on every word that can be asked about", async ({ page }) =>
     await expect(tags.first()).toBeVisible();
     await shot(page, "mark-hints");
     await expect(tags).toHaveCount(13);
-    const [train, coffee] = [await letters(word(0, 1)), await letters(word(2, 3))];
-    const type = async (keys: string) => {
-      for (const key of keys) await page.keyboard.press(key);
-    };
-    await type(train.toUpperCase());
+    const [train, coffee] = [await lettersOf(page, word(0, 1)), await lettersOf(page, word(2, 3))];
+    await press(page, train.toUpperCase());
     await expect(pills(page)).toHaveText([/Zug/]);
     await expect(tags).toHaveCount(13);
-    await type(coffee);
+    await press(page, coffee);
     await expect(pills(page)).toHaveText([/Zug/, /Kaffee/]);
     await expect(tags).toHaveCount(0);
     expect(await spokenSoFar(page)).toEqual([]);
@@ -600,7 +621,7 @@ test("m puts letters on every word that can be asked about", async ({ page }) =>
 
     // The same letters take a mark back. At the cursor, m acts at once.
     await press(page, "SPC l a");
-    await type(train);
+    await press(page, train);
     await expect(pills(page)).toHaveText([/Kaffee/]);
     await press(page, "( w m");
     await expect(tags).toHaveCount(0);

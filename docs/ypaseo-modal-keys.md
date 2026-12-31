@@ -204,30 +204,33 @@ The window has three **regions**: the sidebar (`M-1`), the main area with its sp
 Replies can hold [text that can be heard](ypaseo-speech.md): lines with a speaker, and cards that
 take a sentence apart. These keys work in the focused pane's chat, from any region:
 
-| Normal    | `SPC l …` | In a text box     | What it does                                        |
-| --------- | --------- | ----------------- | --------------------------------------------------- |
-| `s`       | `s`       | `C-s`, `C-l s`    | play the line slowly, or stop                       |
-| `S`       | `n`       | `C-l n`           | the same at natural speed                           |
-| `.`       | `r`       | `C-;`, `C-l r`    | hear the last thing again, at the same speed        |
-| `)` / `(` | `j` / `k` | `C-l j` / `C-l k` | mark the next or previous line                      |
-| `w` / `b` | `w` / `b` | `C-l w` / `C-l b` | mark the next or previous word of the card          |
-| `z a`     | `v`       | `C-l v`           | next part, or open and cover the translation        |
-| `z R`     | `t`       | `C-l t`           | show the whole text of a listening card             |
-| `m`       | `a`       | `C-l a`           | mark a word to ask about it                         |
-|           | `g`       | `C-l g`           | ask for the grammar of the card's sentence          |
-| `i`       | `i`       | `C-l i`           | write into the exercise (`i`: the marked one)       |
-|           | `o`       | `C-l o`           | say the exercise aloud, or stop recording           |
-| `f`       | `f`       | `C-l f`           | play something by hint; `SPC l f` has the words too |
-| `ESC`     | `ESC`     |                   | stop the voice, then drop the mark                  |
+| Normal    | `SPC l …` | In a text box     | What it does                                  |
+| --------- | --------- | ----------------- | --------------------------------------------- |
+| `s`       | `s`       | `C-s`, `C-l s`    | play the line slowly, or stop                 |
+| `S`       | `n`       | `C-l n`           | the same at natural speed                     |
+| `.`       | `r`       | `C-;`, `C-l r`    | hear the last thing again, at the same speed  |
+| `)` / `(` | `j` / `k` | `C-l j` / `C-l k` | mark the next or previous line                |
+| `w` / `b` | `w` / `b` | `C-l w` / `C-l b` | mark the next or previous word of the card    |
+| `z a`     | `v`       | `C-l v`           | next part, or open and cover the translation  |
+| `z R`     | `t`       | `C-l t`           | show the whole text of a listening card       |
+| `m`       | `a`       | `C-l a`           | mark a word to ask about it                   |
+|           | `g`       | `C-l g`           | ask for the grammar of the card's sentence    |
+| `i`       | `i`       | `C-l i`           | write into the exercise (`i`: the marked one) |
+|           | `o`       | `C-l o`           | say the exercise aloud, or stop recording     |
+| `f`       | `f`       | `C-l f`           | press a word or anything else by its letters  |
+| `ESC`     | `ESC`     |                   | stop the voice, then drop the mark            |
 
 - The **marked** line or word has an outline, and `s` plays it. With nothing marked, `s` plays the
   lowest line on screen, which at the end of a chat is the newest. A new reply with lines of its
   own takes over from an old mark.
 - Marking never plays. `)` and `(` scroll through the chat to find the next line, and take a count.
 - From a text box the draft and the caret stay as they are.
-- On a listening card, `w`, `b` and `SPC l f` reach covered boxes too. Press `s` to hear a word
+- `f` puts letters on everything in the window, `SPC l f` only on what this chat's cards and links
+  have, so its letters are shorter. Type the last one with Shift, and the letters stay for the next
+  word.
+- On a listening card, `w`, `b` and `f` reach covered boxes too. Press `s` to hear a word
   and uncover it, then its meaning. A word cut into parts opens one part per press, from the left,
-  then what each part means, then the meaning of the whole word; `SPC l f` labels each of them.
+  then what each part means, then the meaning of the whole word; `f` gives each of them letters.
   `z a` opens the first covered part of the card, and no meaning.
   `z R` leaves meanings and the translation covered.
 - `m` asks about a word in your next message. It appears above the text box, and `m` again takes it
@@ -312,15 +315,16 @@ shorter labels. The shape and mark tell you what the key will do.
 
 - A blue point with a chevron opens a destination, such as a workspace, tab, link or file.
 - A violet speech bubble with a return arrow selects the composer, queues or sends a message.
-- A teal capsule with a dot controls dictation, voice or playback. The words of a word card get
-  tags only from `SPC l f`.
+- A teal capsule with a dot controls dictation, voice or playback. On the words of a word card and
+  their parts it is smaller, has no dot and sits in the box, beside the `···` of the meaning.
 - An amber square with three bars opens a menu or picker, or chooses an ordinary menu item.
 - A heavy rounded red border with a cross closes or dismisses something.
 - A red tag with clipped corners and a cross stops, deletes, archives, discards or rewinds.
 - A neutral rounded tag covers other actions, including Copy and unrecognized controls.
 
-`F` opens a context menu, so all its tags are amber. `y f` copies text, so all its tags are
-neutral. Type the letters only. As you type, matching tags stay put, the typed letters
+`F` opens a context menu, so all its tags are amber. The words of a word card have none and get no
+tag. `y f` copies text, so all its tags are neutral; of a word card it copies the word alone, and
+nothing that is still covered. Type the letters only. As you type, matching tags stay put, the typed letters
 are underlined and the remaining targets get outlines. `DEL` takes back a letter.
 `ESC` cancels.
 
