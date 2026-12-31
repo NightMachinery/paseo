@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentProviderNotice } from "@getpaseo/protocol/agent-types";
 import {
   applyAgentChanges,
+  parseAgentChanges,
   toAgentUpdateResult,
   type AgentMetadataChanges,
   type AgentUpdateClient,
@@ -80,6 +81,20 @@ describe("applyAgentChanges", () => {
         type: "warning",
         message: "Thinking changes apply to the next turn.",
       },
+    });
+  });
+});
+
+// YPaseo fork: see YPASEO.md (follow a reply, old recordings, compaction limits).
+describe("parseAgentChanges", () => {
+  it.each([
+    [{ followReply: "start" as const }, { "ypaseo.follow-reply": "start" }],
+    [{ hearLast: 10 }, { "ypaseo.hear-last": "10" }],
+    [{ compactAt: 250_000 }, { "ypaseo.compact-at": "250000" }],
+  ])("takes %o as the only change", (options, labels) => {
+    expect(parseAgentChanges(options as Parameters<typeof parseAgentChanges>[0])).toEqual({
+      type: "metadata",
+      updates: { labels },
     });
   });
 });

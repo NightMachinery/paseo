@@ -10,6 +10,7 @@ import {
   type CompactionOptions,
 } from "../../ypaseo/compaction.js";
 import { compactionLabels } from "@getpaseo/protocol/ypaseo/compaction";
+import { hearLastLabels } from "@getpaseo/protocol/ypaseo/old-recordings";
 import { instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
 import type { Command } from "commander";
 import type { AgentProviderNotice } from "@getpaseo/protocol/agent-types";
@@ -163,7 +164,7 @@ function formatLabels(labels: Record<string, string>): string {
   return entries.map(([key, value]) => `${key}=${value}`).join(",");
 }
 
-function parseAgentChanges(options: AgentUpdateOptions): AgentChanges {
+export function parseAgentChanges(options: AgentUpdateOptions): AgentChanges {
   const name = options.name?.trim();
   if (options.name !== undefined && !name) {
     throw {
@@ -175,7 +176,12 @@ function parseAgentChanges(options: AgentUpdateOptions): AgentChanges {
 
   const labels = parseLabelOptions(options.label);
   // YPaseo fork: see YPASEO.md (message delivery).
-  Object.assign(labels, choiceLabels(options), compactionLabels(compactionChoices(options)));
+  Object.assign(
+    labels,
+    choiceLabels(options),
+    compactionLabels(compactionChoices(options)),
+    hearLastLabels(options.hearLast),
+  );
   const thinkingOptionId = options.thinking?.trim();
   if (options.thinking !== undefined && !thinkingOptionId) {
     throw {

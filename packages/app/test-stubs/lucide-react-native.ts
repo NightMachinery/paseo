@@ -119,6 +119,7 @@ export const Star = StubIcon;
 export const Sun = StubIcon;
 export const Tag = StubIcon;
 export const Terminal = StubIcon;
+export const TextCursorInput = StubIcon; // YPaseo fork: see YPASEO.md (voice messages)
 export const Trash2 = StubIcon;
 export const TriangleAlert = StubIcon;
 export const Undo2 = StubIcon;
