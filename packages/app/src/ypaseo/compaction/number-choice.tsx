@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md (compaction limits). One of the two numbers in a sheet: follow the
 // wider level, a number of one's own, or none.
 import { useCallback, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Keyboard, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { Check } from "lucide-react-native";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@getpaseo/protocol/ypaseo/compaction";
 import { Button } from "@/components/ui/button";
 import { FormTextInput } from "@/components/ui/form-field";
+import { isNative } from "@/constants/platform";
 import { AgentSheetChoice, agentSheetStyles } from "../agent-sheet-choice";
 import { FIELD_NOTES, FIELD_TITLES, tokensText } from "./view";
 
@@ -63,7 +64,11 @@ function NumberRow({
         ? "Write a number of tokens, such as 250k."
         : compactionProblem(field, tokens, program);
     setProblem(wrong);
-    if (tokens !== null && !wrong) void save(() => change(field, tokens));
+    if (tokens === null || wrong) return;
+    // Saving rebuilds this row. If its field still had the focus, Android would hand it to the
+    // message box behind the sheet: the keyboard would stay, and typing would go there.
+    if (isNative) Keyboard.dismiss();
+    void save(() => change(field, tokens));
   }, [change, field, program, save, text]);
   const edit = useCallback((next: string) => {
     setText(next);
