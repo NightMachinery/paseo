@@ -80,7 +80,8 @@ export async function installSyntheticMicrophone(
  */
 export async function installDictationTranscriptHarness(
   page: Page,
-  transcripts: (string | { error: string })[],
+  // YPaseo fork: a promise holds the answer back.
+  transcripts: (string | Promise<string> | { error: string })[],
 ) {
   const queue = [...transcripts];
   let resolveAudioChunk!: () => void;
@@ -91,7 +92,7 @@ export async function installDictationTranscriptHarness(
   await page.routeWebSocket(daemonWsRoutePattern(), (ws) => {
     const server = ws.connectToServer();
 
-    ws.onMessage((message) => {
+    ws.onMessage(async (message) => {
       const request = sessionMessage(message);
       const type = request?.type;
       const dictationId = typeof request?.dictationId === "string" ? request.dictationId : null;
@@ -113,11 +114,12 @@ export async function installDictationTranscriptHarness(
         return;
       }
       if (type === "dictation_stream_finish" && dictationId) {
-        const next = queue.shift() ?? "";
+        const answer = queue.shift() ?? "";
         sendSessionMessage(ws, {
           type: "dictation_stream_finish_accepted",
-          payload: { dictationId, timeoutMs: 5_000 },
+          payload: { dictationId, timeoutMs: 60_000 },
         });
+        const next = await answer;
         sendSessionMessage(
           ws,
           typeof next === "string"

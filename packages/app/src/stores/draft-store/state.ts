@@ -78,6 +78,11 @@ const UploadedFileSchema = z.strictObject({
   mimeType: z.string(),
   size: z.number().int().nonnegative(),
   path: z.string(),
+  // YPaseo fork: see YPASEO.md (voice messages). Without these a draft with a recording was refused.
+  role: z.enum(["image", "audio"]).optional(),
+  transcript: z.string().optional(),
+  durationMs: z.number().optional(),
+  wordsLater: z.boolean().optional(),
 });
 const ForgeItemFields = {
   forge: z.string().optional(),

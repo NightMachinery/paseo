@@ -1,3 +1,4 @@
+import type { VoiceRecording } from "@/ypaseo/voice-message/voice-file"; // YPaseo fork: see YPASEO.md (voice messages)
 import type { TakeVoice } from "@/ypaseo/voice-message/use-voice-upload"; // YPaseo fork: see YPASEO.md (voice messages)
 import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { draftCaretFor, useDraftCaret } from "@/ypaseo/draft-caret"; // YPaseo fork: see YPASEO.md
@@ -198,6 +199,8 @@ export interface MessageInputProps {
    * `send`. False when that failed. Absent when the model does not hear.
    */
   onVoice?: TakeVoice;
+  /** YPaseo fork: `onVoice` gets a dictation before it is transcribed. */
+  voiceBeforeWords?: boolean;
   client: DaemonClient | null;
   /** Dictation start gate from host runtime (socket connected + directory ready). */
   isReadyForDictation?: boolean;
@@ -1256,6 +1259,7 @@ interface ResolvedMessageInputProps {
   onPasteFiles: ((files: File[]) => void) | undefined;
   onPasteImages: ((files: readonly NativePastedFile[]) => void) | undefined;
   onVoice: TakeVoice | undefined;
+  voiceBeforeWords: boolean | undefined;
   client: DaemonClient | null;
   isReadyForDictation: boolean | undefined;
   placeholder: string | undefined;
@@ -1306,6 +1310,7 @@ function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInpu
     onPasteFiles: props.onPasteFiles,
     onPasteImages: props.onPasteImages,
     onVoice: props.onVoice,
+    voiceBeforeWords: props.voiceBeforeWords,
     client: props.client,
     isReadyForDictation: props.isReadyForDictation,
     placeholder: props.placeholder,
@@ -1410,6 +1415,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       onPasteFiles,
       onPasteImages,
       onVoice,
+      voiceBeforeWords,
       client,
       isReadyForDictation,
       placeholder,
@@ -1712,33 +1718,54 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       ],
     );
 
+    // YPaseo fork: see YPASEO.md (voice messages). False when the recording did not reach the host.
+    const giveVoice = useCallback(
+      async (recording: VoiceRecording, autoSend: boolean) => {
+        if (!onVoice) return false;
+        const waits = defaultSendBehavior === "queue" && isAgentRunning && Boolean(onQueue);
+        const sends = autoSend && !hasFailedDictation(valueRef.current);
+        const send = sends
+          ? { text: valueRef.current, forceSend: (isAgentRunning && !waits) || undefined }
+          : null;
+        return onVoice(recording, send);
+      },
+      [defaultSendBehavior, isAgentRunning, onQueue, onVoice],
+    );
+
     const handleDictationTranscript = useCallback(
       (text: string, { segments = [] }: { requestId: string; segments?: string[] }) => {
         const autoSend = sendAfterTranscriptRef.current;
         sendAfterTranscriptRef.current = false;
         // YPaseo fork: see YPASEO.md (voice messages).
         if (!onVoice || !segments.length) return insertTranscript(text, autoSend);
-        const waits = defaultSendBehavior === "queue" && isAgentRunning && Boolean(onQueue);
-        const sends = autoSend && !hasFailedDictation(valueRef.current);
-        const send = sends
-          ? { text: valueRef.current, forceSend: (isAgentRunning && !waits) || undefined }
-          : null;
-        void onVoice({ segments, transcript: text }, send).then((taken) => {
+        void giveVoice({ segments, transcript: text }, autoSend).then((taken) => {
           if (!taken && text) insertTranscript(text, autoSend);
           return undefined;
         });
       },
-      [defaultSendBehavior, insertTranscript, isAgentRunning, onQueue, onVoice],
+      [giveVoice, insertTranscript, onVoice],
+    );
+
+    // YPaseo fork: see YPASEO.md (voice messages).
+    const handleRecording = useCallback(
+      async (recording: { segments: string[]; words: Promise<string> }) => {
+        const autoSend = sendAfterTranscriptRef.current;
+        sendAfterTranscriptRef.current = false;
+        if (await giveVoice(recording, autoSend)) return;
+        const text = await recording.words;
+        if (text) insertTranscript(text, autoSend);
+      },
+      [giveVoice, insertTranscript],
     );
 
     const handleFailedRecording = useCallback(
       async (recording: { id: string; durationMs: number; segments: string[] }) => {
         // YPaseo fork: see YPASEO.md (voice messages). A model that hears needs no transcript.
         const { segments } = recording;
-        if (onVoice && segments.length && (await onVoice({ segments }, null))) return;
+        if (segments.length && (await giveVoice({ segments }, false))) return;
         replaceText(addFailedDictation(valueRef.current, recording));
       },
-      [onVoice, replaceText],
+      [giveVoice, replaceText],
     );
 
     const handleDictationError = useCallback(
@@ -1797,6 +1824,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       onError: handleDictationError,
       onFailedRecording: handleFailedRecording,
       takesRecording: Boolean(onVoice),
+      beforeWords: voiceBeforeWords,
+      onRecording: handleRecording,
       canStart: canStartDictation,
       canConfirm: canConfirmDictation,
       enableDuration: true,

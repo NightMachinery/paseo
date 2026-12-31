@@ -41,7 +41,7 @@ const WORDS = "Take the red one, please.";
 const shoot = (page: Page, name: string) =>
   page.screenshot({ path: test.info().outputPath(`${name}.png`), animations: "disabled" });
 
-async function open(page: Page, answers: (string | { error: string })[]) {
+async function open(page: Page, answers: (string | Promise<string> | { error: string })[]) {
   await page.setViewportSize({ width: 1280, height: 850 });
   await installSyntheticMicrophone(page);
   const harness = await installDictationTranscriptHarness(page, answers);
@@ -183,6 +183,57 @@ test("a recording nobody could transcribe goes out all the same", async ({ page 
     await expect(sent(page).getByTestId("voice-pill")).toContainText(/Voice 0:0[12]/);
     await expect(page.getByText("Heard audio: .wav", { exact: true })).toHaveCount(2);
   } finally {
+    await workspace.cleanup();
+  }
+});
+
+test("a recording goes out before it is transcribed, and its text follows on every device", async ({
+  page,
+  context,
+}) => {
+  let transcribed!: (words: string) => void;
+  const words = new Promise<string>((resolve) => (transcribed = resolve));
+  let transcribedNext!: (words: string) => void;
+  const nextWords = new Promise<string>((resolve) => (transcribedNext = resolve));
+  const { workspace, dictate } = await open(page, [words, nextWords]);
+  const elsewhere = await context.newPage();
+  try {
+    await elsewhere.goto(page.url());
+    await dictate("Insert transcription and send");
+    await expect(reply(page)).toHaveText("Heard audio: .wav", { timeout: 30_000 });
+    for (const device of [page, elsewhere])
+      await expect(sent(device).getByTestId("voice-pill")).toContainText("Transcribing…");
+    await sent(page).getByTestId("voice-pill").click();
+    await expect(page.getByTestId("voice-transcript")).toHaveText(/The text appears here/);
+    await shoot(page, "waiting");
+
+    // The recorder is free again meanwhile. Its next recording waits in the text box.
+    await closeSheet(page);
+    await dictate();
+    await expect(pill(page)).toContainText("Transcribing…");
+    await shoot(page, "waiting-pill");
+
+    transcribed(WORDS);
+    await expect(sent(page).getByTestId("voice-pill")).toContainText(WORDS);
+    await expect(sent(elsewhere).getByTestId("voice-pill")).toContainText(WORDS, {
+      timeout: 30_000,
+    });
+    await expect(pill(page)).toContainText("Transcribing…");
+    await elsewhere.close();
+    transcribedNext("And the blue one.");
+    await expect(pill(page)).toContainText("And the blue one.");
+
+    await page.reload();
+    await expect(sent(page).getByTestId("voice-pill")).toContainText(WORDS, { timeout: 30_000 });
+    await expect(pill(page)).toContainText("And the blue one.");
+    await composerLocator(page).click();
+    await composerLocator(page).press("Enter");
+    await expect(page.getByText("Heard audio: .wav", { exact: true })).toHaveCount(2, {
+      timeout: 30_000,
+    });
+    await expect(sent(page).getByTestId("voice-pill")).toContainText("And the blue one.");
+  } finally {
+    await elsewhere.close();
     await workspace.cleanup();
   }
 });

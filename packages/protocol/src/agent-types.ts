@@ -449,6 +449,8 @@ export interface UploadedAudio extends UploadedImage {
   /** YPaseo fork: see YPASEO.md (voice messages). For the reader; the model heard the file. */
   transcript?: string;
   durationMs?: number;
+  /** Sent before it was transcribed: `transcript` follows. */
+  wordsLater?: boolean;
 }
 
 export type AgentTimelineItem =

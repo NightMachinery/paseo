@@ -2201,6 +2201,11 @@ function ComposerContentImpl({
     send: sendVoice,
   });
   const copiedAudio = useCopiedAudio();
+  // A new chat is named by what is said in its first message, so that one waits for its words.
+  const voiceBeforeWords =
+    useSessionStore(
+      (state) => state.sessions[serverId]?.serverInfo?.features?.voiceWordsLater === true,
+    ) && agentState.status !== null;
   const hostKeepsWords = useSessionStore(
     (state) => state.sessions[serverId]?.serverInfo?.features?.audioTranscripts === true,
   );
@@ -2943,6 +2948,7 @@ function ComposerContentImpl({
         onAddImages={addImages}
         onPasteFiles={handlePasteFiles}
         onVoice={acceptsAudio && hostKeepsWords ? takeVoice : undefined}
+        voiceBeforeWords={acceptsAudio && voiceBeforeWords}
         onPasteImages={handleNativePasteImages}
         client={client}
         isReadyForDictation={isDictationReady}

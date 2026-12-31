@@ -7336,6 +7336,15 @@ export class DaemonClientCore {
     });
   }
 
+  // YPaseo fork: see YPASEO.md (voice messages)
+  async saveVoiceWords(words: { path: string; words: string }): Promise<void> {
+    const { error } = await this.sendCorrelatedSessionRequest({
+      message: { ...words, type: "voice.save_words.request" },
+      responseType: "voice.save_words.response",
+    });
+    if (error) throw new Error(error);
+  }
+
   // YPaseo fork: see YPASEO.md
   async listWorkspaceStarters(): Promise<
     import("@getpaseo/protocol/ypaseo/workspace-starters").WorkspaceStarter[]

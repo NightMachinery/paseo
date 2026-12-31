@@ -9,6 +9,11 @@ transcript would mislead a model that can listen for itself.
 - With a model that hears (see [Audio input](providers.md#audio-input)) on a host that advertises
   `features.audioTranscripts`, a finished dictation becomes a voice pill in the text box instead of
   text: its length and its first words. With any other model a dictation is text, as before.
+- In a chat that exists already, the pill appears as soon as the recording ends, or the message goes
+  out, and the text follows: until then the pill says "Transcribing…". It appears on every device,
+  also when the message was sent long before. The next recording can start meanwhile. The first
+  message of a new chat still waits for its text, because the chat is named after it, and so does
+  everything on a host without `features.voiceWordsLater`.
 - A tap on a voice pill, in the text box or in a sent message, opens its text with **Play**, **Copy
   text** and **Copy audio**. In the text box there is also **Send as text instead**, which puts the
   text into the message as a dictation would and takes the recording out, and **Remove**.
@@ -41,6 +46,17 @@ the transcript is written beside that copy, for a history that is read back from
 
 Messages that share a prompt keep their own recordings. Before, a message with a sender or in a
 batch lost its audio.
+
+### Text that comes later
+
+An attachment with `wordsLater` was sent before it was transcribed. The app that recorded it sends
+the text with `voice.save_words.request` when it has it, empty if nothing was understood, and the
+host writes it to a file beside the recording (its path plus `.txt`), and beside Codex's copy. The
+message in the timeline is not rewritten: whoever reads the chat (a device, a search, `paseo logs`,
+a new provider) gets the text filled in, and a message that waited in the queue is delivered with
+it. A device that shows the message meanwhile looks for the file for about two minutes. After an
+hour without a file nobody waits any longer, for example because the app was closed over it; the
+recording is in Recent dictations then, on the device that made it.
 
 ## From the command line
 

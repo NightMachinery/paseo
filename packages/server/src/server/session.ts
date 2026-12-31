@@ -3,6 +3,7 @@ import { getSoundsRequest, synthesizeSpeechRequest } from "../ypaseo/speech.js";
 import { listStartersRequest } from "../ypaseo/workspace-starters.js"; // YPaseo fork: see YPASEO.md
 import { nameAfterStarterItem, starterChatTitle } from "../ypaseo/starter-titles.js"; // YPaseo fork: see YPASEO.md
 import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
+import { saveVoiceWords } from "../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { checkIpaMessage } from "../ypaseo/ipa-check.js"; // YPaseo fork: see YPASEO.md
 import { listDeskNodesRequest } from "../ypaseo/desk-nodes.js"; // YPaseo fork: see YPASEO.md
 import { listKnownAppsRequest } from "../ypaseo/known-apps.js"; // YPaseo fork: see YPASEO.md
@@ -3650,6 +3651,9 @@ export class Session {
       // YPaseo fork: see YPASEO.md
       case "speech.check_ipa.request":
         return checkIpaMessage(msg, this.sessionLogger).then((response) => this.emit(response));
+      // YPaseo fork: see YPASEO.md (voice messages)
+      case "voice.save_words.request":
+        return saveVoiceWords(msg, this.paseoHome).then((response) => this.emit(response));
       // YPaseo fork: see YPASEO.md
       case "workspace.starters.list.request":
         return listStartersRequest(msg, this.paseoHome, this.sessionLogger).then((response) =>

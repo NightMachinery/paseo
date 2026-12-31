@@ -221,6 +221,30 @@ describe("draft-store normalization", () => {
     ).toEqual({ text: "Review this", attachments: [attachment] });
   });
 
+  // YPaseo fork: see YPASEO.md (voice messages).
+  it("preserves a recording when hydrating a draft", () => {
+    const recording = {
+      type: "uploaded_file" as const,
+      id: "upload-1",
+      fileName: "voice.wav",
+      mimeType: "audio/wav",
+      size: 42,
+      path: "/tmp/voice.wav",
+      role: "audio" as const,
+      durationMs: 1200.5,
+    };
+    const input = {
+      text: "Listen",
+      attachments: [
+        { kind: "file" as const, attachment: { ...recording, wordsLater: true } },
+        { kind: "file" as const, attachment: { ...recording, transcript: "Ja" } },
+      ],
+    };
+    expect(toDraftInputIfReady({ input, lifecycle: "active", updatedAt: 1, version: 1 })).toEqual(
+      input,
+    );
+  });
+
   it("preserves attachments restored from a queued message when hydrating a draft", () => {
     const attachment = {
       kind: "agent_attachment" as const,

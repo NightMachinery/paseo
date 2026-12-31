@@ -2619,6 +2619,7 @@ export class VoiceAssistantWebSocketServer {
         audioAttachments: true,
         noToolsSchedules: true, // YPaseo fork: see YPASEO.md
         audioTranscripts: true, // YPaseo fork: see YPASEO.md (voice messages)
+        voiceWordsLater: true, // YPaseo fork: see YPASEO.md (voice messages)
       },
     };
   }

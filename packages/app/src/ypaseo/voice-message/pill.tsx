@@ -10,6 +10,7 @@ import { getUploadedFilePillContent } from "@/attachments/attachment-pill-conten
 import { AttachmentFrame, AttachmentLabel, AttachmentPill } from "@/components/attachment-pill";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
+import { useWithWords } from "./late-words";
 import { VoiceSheet, voiceTitle } from "./sheet";
 import { readVoice } from "./voice-file";
 
@@ -35,7 +36,7 @@ export const isVoice = (attachment: { type: string; role?: string }): boolean =>
 function VoiceLabel({ file }: { file: UploadedFileAttachment }) {
   const { t } = useTranslation();
   const title = voiceTitle(file);
-  const words = file.transcript?.replace(/\s+/g, " ").trim();
+  const words = file.wordsLater ? "Transcribing…" : file.transcript?.replace(/\s+/g, " ").trim();
   return (
     <AttachmentLabel
       icon={micIcon}
@@ -80,7 +81,7 @@ export function SentVoicePill({
 
 export function ComposerVoicePill({
   serverId,
-  file,
+  file: attached,
   index,
   disabled,
   onRemove,
@@ -96,6 +97,8 @@ export function ComposerVoicePill({
   voice: ComposerVoice;
 }) {
   const client = useHostRuntimeClient(serverId);
+  const attachedFiles = useMemo(() => [attached], [attached]);
+  const file = useWithWords(client, attachedFiles)[0]!;
   const { isOpen, open, sheet } = useSheet(file, client);
   const remove = useCallback(() => onRemove(index), [index, onRemove]);
   const { transcript } = file;
@@ -120,7 +123,9 @@ export function ComposerVoicePill({
           {...sheet}
           onRemove={remove}
           onSendAsText={sendAsText}
-          note={voice.heard ? undefined : NOT_HEARD[transcript ? "text" : "nothing"]}
+          note={
+            voice.heard || file.wordsLater ? undefined : NOT_HEARD[transcript ? "text" : "nothing"]
+          }
         />
       ) : null}
     </>

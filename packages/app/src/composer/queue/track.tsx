@@ -1,3 +1,5 @@
+import { useLateWords } from "@/ypaseo/voice-message/late-words"; // YPaseo fork: see YPASEO.md
+import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { Text, View } from "react-native";
@@ -81,14 +83,19 @@ export function ComposerQueueTrack({
   const isCompact = useIsCompactFormFactor();
   const { model, queue } = useAgentQueue(serverId, agentId);
   const titles = useSessionStore(useShallow(selectSenderTitles(queue.items, serverId)));
+  // YPaseo fork: see YPASEO.md (voice messages).
+  const client = useHostRuntimeClient(serverId);
+  const attached = useMemo(() => queue.items.flatMap((item) => item.attachments ?? []), [queue]);
+  const words = useLateWords(client, attached);
   const view = useMemo(
     () =>
       presentQueue(queue, {
+        words,
         t,
         agentTitle: (senderId) => titles[senderId] ?? null,
         providerLabel,
       }),
-    [providerLabel, queue, t, titles],
+    [providerLabel, queue, t, titles, words],
   );
 
   const handleEdit = useCallback(

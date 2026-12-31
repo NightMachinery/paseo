@@ -1140,7 +1140,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `components/message.tsx`, `components/rewind/`, `agent-manager.ts` (`voiceFor`, `placeVoice`),
   `prompt-attachments.ts`, `agent-messages/envelope.ts`, the Codex adapter and
   `cli/src/commands/agent/{send,inspect,attach}.ts`. Fork only. Builds on the audio attachments
-  above; drop when upstream sends dictations as audio.
+  above; drop when upstream sends dictations as audio. In an existing chat a recording goes out
+  before it is transcribed (`wordsLater`, `voice.save_words`, `features.voiceWordsLater`): also
+  `composer/queue/`, `session.ts`, `provider-image-output.ts` and the timeline reads of
+  `agent-manager.ts`. Two faults upstream has as well are fixed with it: a recording vanished from a
+  sent message when the app loaded the chat from its own copy (`types/stream.ts`), and a draft with
+  one was thrown away on a reload (`stores/draft-store/state.ts`).
 
 - **Startup survives project roots that never answer.** A project root on a volume that does
   not answer (a macOS privacy prompt nobody has seen, a dead network mount, a sleeping or

@@ -4,6 +4,7 @@ import { MessagePreview, MessageSender } from "@/components/user-message";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { getAgentAttachmentPillContent } from "@/attachments/attachment-pill-content";
 import { saidInMessage, voiceOf } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md (voice messages)
+import { useWithWords } from "@/ypaseo/voice-message/late-words"; // YPaseo fork: see YPASEO.md (voice messages)
 import { SentVoicePill } from "@/ypaseo/voice-message/pill"; // YPaseo fork: see YPASEO.md (voice messages)
 import type { AttachmentMetadata } from "@/attachments/types";
 import { useDaemonUploadedImage } from "@/attachments/use-daemon-uploaded-image";
@@ -448,6 +449,8 @@ function UserMessageImagePill({
 
 const MESSAGE_TEXT_DATASET = { messageText: "true" };
 
+const NO_ATTACHMENTS: AgentAttachment[] = [];
+
 export const UserMessage = memo(function UserMessage({
   itemId,
   sender,
@@ -456,7 +459,7 @@ export const UserMessage = memo(function UserMessage({
   messageId,
   message,
   images = [],
-  attachments = [],
+  attachments: sentAttachments = NO_ATTACHMENTS,
   timestamp,
   capabilities,
   client,
@@ -465,6 +468,7 @@ export const UserMessage = memo(function UserMessage({
   isPending = false,
   disableOuterSpacing,
 }: UserMessageProps) {
+  const attachments = useWithWords(client, sentAttachments); // YPaseo fork: see YPASEO.md (voice messages)
   const isCompact = useIsCompactFormFactor();
   const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);

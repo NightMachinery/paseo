@@ -19,7 +19,7 @@ const PLAYED_AS = "voice-message";
 export interface VoiceSheetProps {
   /** Tells recordings apart. */
   id: string;
-  voice: Omit<VoiceFile, "bytes">;
+  voice: Omit<VoiceFile, "bytes"> & { wordsLater?: boolean };
   load: () => Promise<Sound>;
   onClose: () => void;
   onRemove?: () => void;
@@ -53,7 +53,10 @@ export function VoiceSheet({
   note,
 }: VoiceSheetProps) {
   const toast = useToast();
-  const { transcript } = voice;
+  const { transcript, wordsLater } = voice;
+  const noWords = wordsLater
+    ? "Transcribing… The text appears here when it is ready."
+    : "No text was understood for this recording.";
   const readPlaying = () => speechPlayer.speedOf(id, PLAYED_AS) !== null;
   const playing = useSyncExternalStore(speechPlayer.subscribe, readPlaying, () => false);
   const [sound, setSound] = useState<Sound | null>(null);
@@ -131,7 +134,7 @@ export function VoiceSheet({
         </View>
         {note ? <Text style={styles.note}>{note}</Text> : null}
         <Text selectable style={transcript ? styles.words : styles.note} testID="voice-transcript">
-          {transcript ?? "No text was understood for this recording."}
+          {transcript ?? noWords}
         </Text>
       </View>
     </AdaptiveModalSheet>

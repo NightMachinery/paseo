@@ -349,6 +349,8 @@ function produceUserMessage(
   const merged = createUserMessage({
     ...presentation,
     images: presentation.images ?? fallback.images,
+    // YPaseo fork: see YPASEO.md (voice messages). The device's copy of a chat has no recordings.
+    attachments: presentation.attachments ?? fallback.attachments,
     clientMessageId: incoming.clientMessageId ?? existing.clientMessageId,
     messageId: incoming.messageId ?? existing.messageId,
     ...advanceTimelinePosition(existing.timelineCursor, incoming.timelineCursor),

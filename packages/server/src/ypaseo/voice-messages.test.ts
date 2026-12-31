@@ -1,4 +1,7 @@
-import { expect, test } from "vitest";
+import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   saidInMessage,
   textWithVoice,
@@ -10,7 +13,15 @@ import type {
   AgentPromptInput,
   AgentTimelineItem,
 } from "../server/agent/agent-sdk-types.js";
-import { placeVoice, writeOutVoice } from "./voice-messages.js";
+import { resolveAgentPrompt } from "../server/agent/prompt-attachments.js";
+import { materializeProviderAudio } from "../server/agent/providers/provider-image-output.js";
+import {
+  placeVoice,
+  rowsWithLateWords,
+  saveVoiceWords,
+  withKeptTranscripts,
+  writeOutVoice,
+} from "./voice-messages.js";
 
 const voice = (transcript?: string) => ({
   type: "audio" as const,
@@ -105,4 +116,90 @@ test("words a model already got as text are not said twice", () => {
   const spoken = [{ transcript: "Wo ist er?" }, { transcript: "Und wer?" }];
   const text = transcriptBlock("Wo ist er?");
   expect(textWithVoice(text, spoken)).toBe(`${text}\n\nUnd wer?`);
+});
+
+describe("a recording that was sent before its words", () => {
+  let home: string;
+  let path: string;
+  beforeEach(async () => {
+    home = await realpath(await mkdtemp(join(tmpdir(), "paseo-late-words-")));
+    vi.stubEnv("PASEO_HOME", home);
+    await mkdir(join(home, "uploads", "a"), { recursive: true });
+    path = join(home, "uploads", "a", "voice.wav");
+    await writeFile(path, "sound");
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const save = (words: string, to = path) =>
+    saveVoiceWords({ type: "voice.save_words.request", requestId: "1", path: to, words }, home);
+  const saved = { type: "voice.save_words.response", payload: { requestId: "1", error: null } };
+  const rows = (): { item: AgentTimelineItem }[] => [
+    { item: { type: "assistant_message", text: "Hi" } },
+    {
+      item: { type: "user_message", text: "", audio: [{ ...clip("a"), path, wordsLater: true }] },
+    },
+  ];
+  const recording = async () => {
+    const [, { item }] = await rowsWithLateWords(rows());
+    return item.type === "user_message" ? item.audio?.[0] : null;
+  };
+
+  test("gets them when the chat is read again", async () => {
+    expect(await recording()).toMatchObject({ wordsLater: true });
+    expect(await save(" Take the red one. ")).toEqual(saved);
+    expect(await recording()).toEqual({ ...clip("a", "Take the red one."), path });
+  });
+
+  test("waits for none when nothing was understood, or nobody writes them anymore", async () => {
+    await save("");
+    expect(await recording()).toEqual({ ...clip("a"), path });
+    await rm(`${path}.txt`);
+    expect(await recording()).toMatchObject({ wordsLater: true });
+    const longAgo = new Date(Date.now() - 2 * 60 * 60_000);
+    await utimes(path, longAgo, longAgo);
+    expect(await recording()).toEqual({ ...clip("a"), path });
+  });
+
+  test("goes out of the queue with the words that arrived meanwhile", async () => {
+    const attachment = {
+      ...clip("a"),
+      path,
+      type: "uploaded_file" as const,
+      role: "audio" as const,
+      wordsLater: true,
+    };
+    const send = () => resolveAgentPrompt({ paseoHome: home, text: "", attachments: [attachment] });
+    const early = await send();
+    expect(early.uploadedImages).toMatchObject([{ wordsLater: true }]);
+    expect(early.prompt).toMatchObject([{ type: "audio" }]);
+    await save("Take the red one.");
+    const late = await send();
+    expect(late.uploadedImages[0]).toMatchObject({ transcript: "Take the red one." });
+    expect(late.uploadedImages[0]).not.toHaveProperty("wordsLater");
+    expect(writeOutVoice(late.prompt)).toEqual([
+      { type: "text", text: transcriptBlock("Take the red one.") },
+    ]);
+  });
+
+  test("has them beside the copy that Codex reads", async () => {
+    const data = (await readFile(path)).toString("base64");
+    const copy = await materializeProviderAudio({ data, mimeType: "audio/wav" });
+    await save("Take the red one.");
+    const item = { type: "user_message" as const, text: "", audio: [{ ...clip("c"), ...copy }] };
+    expect(await withKeptTranscripts(item)).toMatchObject({
+      audio: [{ transcript: "Take the red one." }],
+    });
+  });
+
+  test("is the only kind of file that gets any", async () => {
+    const outside = join(home, "notes");
+    await writeFile(outside, "mine");
+    expect(await save("x", outside)).toMatchObject({
+      payload: { error: expect.stringContaining("outside the uploads directory") },
+    });
+    await expect(readFile(`${outside}.txt`)).rejects.toThrow("ENOENT");
+  });
 });

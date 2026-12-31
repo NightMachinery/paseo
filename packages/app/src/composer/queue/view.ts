@@ -1,4 +1,5 @@
 import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
+import { withWords } from "@/ypaseo/voice-message/late-words"; // YPaseo fork: see YPASEO.md
 import type { PaseoAgentQueueItem } from "@getpaseo/client";
 import type { TFunction } from "i18next";
 import type { AgentQueueSnapshot } from "@/agent-queue";
@@ -27,6 +28,8 @@ interface PresentQueueContext {
   /** The current title of an agent this app knows about. */
   agentTitle: (agentId: string, serverId?: string) => string | null;
   providerLabel: (provider: string) => string;
+  /** YPaseo fork: see YPASEO.md (voice messages). Of recordings, by their id. */
+  words?: Readonly<Record<string, string>>;
 }
 
 export function presentQueue(queue: AgentQueueSnapshot, context: PresentQueueContext): QueueView {
@@ -51,12 +54,16 @@ export function presentQueue(queue: AgentQueueSnapshot, context: PresentQueueCon
 
 function presentSender(
   item: PaseoAgentQueueItem,
-  { t, agentTitle }: PresentQueueContext,
+  { t, agentTitle, words }: PresentQueueContext,
 ): Pick<QueueRowView, "icon" | "label" | "preview"> {
   const { sender } = item;
   if (sender.kind === "user") {
     // YPaseo fork: see YPASEO.md (voice messages).
-    return { icon: null, label: null, preview: saidInMessage(item.text, item.attachments) };
+    return {
+      icon: null,
+      label: null,
+      preview: saidInMessage(item.text, withWords(item.attachments ?? [], words)),
+    };
   }
   if (sender.kind === "change_request_update") {
     const isMergeRequest = sender.url.includes("/merge_requests/");
@@ -69,7 +76,9 @@ function presentSender(
   const title = agentTitle(sender.agentId, sender.serverId) || sender.title || sender.agentId;
   // Messages written for agents open with blank lines and markup. Run them together so the
   // two preview lines carry text.
-  const preview = saidInMessage(item.text, item.attachments).replace(/\s+/g, " ").trim();
+  const preview = saidInMessage(item.text, withWords(item.attachments ?? [], words))
+    .replace(/\s+/g, " ")
+    .trim();
   if (sender.kind === "agent_message") {
     return { icon: "agent", label: t("composer.queue.sentBy", { title }), preview };
   }

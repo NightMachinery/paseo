@@ -266,6 +266,66 @@ describe("useDictation for a model that hears", () => {
   });
 });
 
+describe("useDictation that hands over a recording before its words", () => {
+  const first = pcm16Base64([0, 9000, -9000]);
+  const second = pcm16Base64([0, 8000, -8000]);
+  beforeEach(async () => {
+    for (const { id } of await recordings.store!.list()) await recordings.store!.remove(id);
+  });
+
+  function renderEarly(client: FakeDictationClient) {
+    const onRecording = vi.fn<NonNullable<UseDictationOptions["onRecording"]>>();
+    const options = { takesRecording: true, beforeWords: true, onRecording };
+    return { ...renderDictation(client, options), onRecording };
+  }
+
+  it("is ready for the next one while the first is transcribed", async () => {
+    const client = new FakeDictationClient();
+    const answers: ((text: string) => void)[] = [];
+    client.finishDictationStream = (dictationId) =>
+      new Promise((resolve) => answers.push((text) => resolve({ dictationId, text })));
+    const { view, onTranscript, onRecording } = renderEarly(client);
+
+    await record(view, [first]);
+    expect(view.result.current).toMatchObject({ status: "idle", isProcessing: false });
+    await record(view, [second]);
+    expect(onRecording.mock.calls.map(([{ segments }]) => segments)).toEqual([[first], [second]]);
+    view.unmount();
+
+    answers[1]!("two");
+    answers[0]!(" one ");
+    const words = onRecording.mock.calls.map(([recording]) => recording.words);
+    expect(await Promise.all(words)).toEqual(["one", "two"]);
+    expect(onTranscript).not.toHaveBeenCalled();
+    const outcomes = (await savedRecordings()).map(({ outcome }) => outcome);
+    expect(outcomes).toHaveLength(2);
+    expect(outcomes).toContainEqual({ kind: "transcribed", text: "one" });
+    expect(outcomes).toContainEqual({ kind: "transcribed", text: "two" });
+  });
+
+  it("gives no words when that fails, and keeps the recording for another try", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const client = new FakeDictationClient();
+    client.finishDictationStream = async () => {
+      throw new Error("The speech service is off");
+    };
+    const { view, onRecording } = renderEarly(client);
+    await record(view, [first]);
+    expect(await onRecording.mock.calls[0]![0].words).toBe("");
+    expect(view.result.current).toMatchObject({ status: "idle", error: null });
+    expect(await savedRecordings()).toMatchObject([
+      { outcome: { kind: "failed", error: "The speech service is off" } },
+    ]);
+  });
+
+  it("keeps back a silent one", async () => {
+    const { view, onRecording } = renderEarly(new FakeDictationClient());
+    await record(view, [pcm16Base64([0, 40, -60])]);
+    expect(view.result.current.emptyReason).toBe("silent-audio");
+    expect(onRecording).not.toHaveBeenCalled();
+  });
+});
+
 describe("useDictation while the microphone opens", () => {
   let opened: () => void;
   beforeEach(() => {

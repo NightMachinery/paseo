@@ -1,4 +1,6 @@
 import { saidInMessage, voiceOf } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md (voice messages)
+import type { AgentAttachment } from "@getpaseo/protocol/messages";
+import { useWithWords } from "@/ypaseo/voice-message/late-words"; // YPaseo fork: see YPASEO.md (voice messages)
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Undo2 } from "lucide-react-native";
@@ -20,6 +22,8 @@ import {
   isRewindableMessage,
   useRewindMenuItems,
 } from "./use-rewind-capabilities";
+
+const NO_ATTACHMENTS: AgentAttachment[] = [];
 
 export function RewindCommandCenterRegistration({
   serverId,
@@ -67,6 +71,7 @@ export function RewindCommandCenterRegistration({
   const items = useRewindMenuItems(capabilities);
   // YPaseo fork: see YPASEO.md
   const { supported, undo } = useUndoRewind({ agentId, serverId });
+  const attachments = useWithWords(client, message?.attachments ?? NO_ATTACHMENTS); // YPaseo fork: see YPASEO.md (voice messages)
   const actions = useMemo<CommandCenterContribution[]>(() => {
     const restore: CommandCenterContribution[] = supported
       ? [
@@ -89,7 +94,7 @@ export function RewindCommandCenterRegistration({
       : [];
     if (
       !message ||
-      !isRewindableMessage(message.messageId, saidInMessage(message.text, message.attachments))
+      !isRewindableMessage(message.messageId, saidInMessage(message.text, attachments))
     )
       return restore;
     const conversationHint = supported ? t("rewind.tooltip") : t("rewind.warning");
@@ -114,7 +119,7 @@ export function RewindCommandCenterRegistration({
               await rewindAgent({
                 mode: item.mode,
                 rewoundText: message.text,
-                rewoundVoice: voiceOf(message.attachments), // YPaseo fork: see YPASEO.md (voice messages)
+                rewoundVoice: voiceOf(attachments), // YPaseo fork: see YPASEO.md (voice messages)
               });
             } catch {
               // The mutation reports the failure through the app toast.
@@ -125,7 +130,7 @@ export function RewindCommandCenterRegistration({
         }),
       ),
     );
-  }, [items, message, rewindAgent, t, toast, supported, undo]);
+  }, [attachments, items, message, rewindAgent, t, toast, supported, undo]);
 
   useCommandCenterActions({
     sourceId: `rewind:${serverId}:${agentId}`,

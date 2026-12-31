@@ -13,6 +13,8 @@ export interface VoiceRecording {
   segments: readonly string[];
   /** Missing when it could not be understood. */
   transcript?: string;
+  /** Instead of `transcript` while it is still being transcribed. Empty in the end if in vain. */
+  words?: Promise<string>;
 }
 
 export interface VoiceFile extends Sound {
@@ -42,6 +44,7 @@ export function voiceFile({ segments, transcript }: VoiceRecording, at = new Dat
 export async function uploadVoice(
   client: Pick<DaemonClient, "uploadFile">,
   { fileName, mimeType, bytes, transcript, durationMs }: VoiceFile,
+  wordsLater = false,
 ) {
   const readBytes = async () => bytes;
   const [uploaded] = await uploadFileAttachments({
@@ -55,6 +58,7 @@ export async function uploadVoice(
       ...uploaded!.attachment,
       ...(transcript ? { transcript } : {}),
       ...(durationMs ? { durationMs } : {}),
+      ...(wordsLater ? { wordsLater } : {}),
     },
   };
 }

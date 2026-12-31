@@ -1,4 +1,5 @@
 import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
+import { withLateWords } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { getForgeDefinitionOrNeutral } from "@getpaseo/protocol/forge-manifest";
 import type {
   AgentAttachment,
@@ -123,7 +124,8 @@ async function resolveUploadedAudio(input: {
   paseoHome: string;
   attachment: UploadedFileAttachment & { role: "audio" };
 }): Promise<{ clip: PromptAudio; metadata: UploadedAudio }> {
-  const { attachment } = input;
+  // YPaseo fork: see YPASEO.md (voice messages).
+  const attachment = await withLateWords(input.attachment);
   const transcript = attachment.transcript?.trim();
   if (!isAudioMimeType(attachment.mimeType)) {
     throw new Error(`${attachment.fileName} is not an audio file (${attachment.mimeType}).`);
@@ -136,6 +138,7 @@ async function resolveUploadedAudio(input: {
     path: attachment.path,
     ...(transcript ? { transcript } : {}),
     ...(attachment.durationMs ? { durationMs: attachment.durationMs } : {}),
+    ...(attachment.wordsLater ? { wordsLater: true } : {}),
   };
   const file = await readUploadedAudioFile({
     paseoHome: input.paseoHome,

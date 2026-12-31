@@ -6,6 +6,7 @@ import type { SelectedFile } from "@/attachments/selected-file";
 import type { UserComposerAttachment } from "@/attachments/types";
 import { useToast } from "@/contexts/toast-api-context";
 import { recognizeAudio } from "./audio-clipboard";
+import { keepLateWords } from "./late-words";
 import { uploadVoice, voiceFile, type VoiceFile, type VoiceRecording } from "./voice-file";
 
 /** What goes along when a dictation is accepted with "send". */
@@ -48,7 +49,11 @@ export function useVoiceUpload({
   const toast = useToast();
 
   const upload = useCallback(
-    async (audio: VoiceFile, place: (file: UserComposerAttachment) => void) => {
+    async (
+      audio: VoiceFile,
+      place: (file: UserComposerAttachment) => void,
+      words?: Promise<string>,
+    ) => {
       const pending: PendingFile = {
         id: nextPendingFileId.current++,
         file: { ...audio, readBytes: async () => audio.bytes },
@@ -56,7 +61,9 @@ export function useVoiceUpload({
       setPendingFiles((files) => [...files, pending]);
       try {
         if (!client) throw new Error("The host is not connected.");
-        place(await uploadVoice(client, audio));
+        const file = await uploadVoice(client, audio, Boolean(words));
+        if (words) void keepLateWords(client, file.attachment, words);
+        place(file);
         return true;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : String(error));
@@ -69,14 +76,15 @@ export function useVoiceUpload({
   );
 
   const addAudio = useCallback(
-    (audio: VoiceFile) => upload(audio, (file) => addFiles([file])),
+    (audio: VoiceFile, words?: Promise<string>) => upload(audio, (file) => addFiles([file]), words),
     [addFiles, upload],
   );
 
   const takeVoice = useCallback<TakeVoice>(
     (recording, what) => {
       const audio = voiceFile(recording);
-      return what ? upload(audio, (file) => send(file, what)) : addAudio(audio);
+      const { words } = recording;
+      return what ? upload(audio, (file) => send(file, what), words) : addAudio(audio, words);
     },
     [addAudio, send, upload],
   );

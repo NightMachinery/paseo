@@ -20,6 +20,13 @@ export interface UseDictationOptions {
    * is not silent goes to `onTranscript` with an empty text.
    */
   takesRecording?: boolean;
+  /**
+   * YPaseo fork: see YPASEO.md (voice messages). A recording that is not silent goes to
+   * `onRecording` the moment it ends, and nothing to `onTranscript`.
+   */
+  beforeWords?: boolean;
+  /** `words` is empty in the end when nothing was understood. */
+  onRecording?: (recording: { segments: string[]; words: Promise<string> }) => void;
   onPartialTranscript?: (text: string, meta: { requestId: string }) => void;
   onError?: (error: Error) => void;
   onPermanentFailure?: (error: Error, context: { requestId: string }) => void;

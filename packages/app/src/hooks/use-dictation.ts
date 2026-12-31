@@ -25,6 +25,50 @@ import {
   type UseDictationResult,
 } from "./use-dictation.shared";
 
+const createSender = (client: UseDictationOptions["client"]) =>
+  new DictationStreamSender({
+    client,
+    format: PCM_DICTATION_FORMAT,
+    createDictationId: generateMessageId,
+  });
+
+const createKeeper = (onErrorRef: { readonly current: UseDictationOptions["onError"] }) =>
+  new DictationRecordingKeeper({
+    store: getDictationRecordingStore(),
+    createId: generateMessageId,
+    now: Date.now,
+    onSaveFailed: (saveError) => {
+      const normalized = toError(saveError);
+      console.error("[useDictation] Failed to save dictation recording", normalized);
+      onErrorRef.current?.(
+        new Error(i18n.t("message.dictation.saveFailed", { error: normalized.message })),
+      );
+    },
+  });
+
+// YPaseo fork: see YPASEO.md (voice messages). Never fails: the recording is with the model, and
+// Recent dictations says what went wrong and can try again.
+async function transcribeDetached(
+  sender: DictationStreamSender,
+  keeper: DictationRecordingKeeper,
+  partial: string,
+): Promise<string> {
+  let text = "";
+  let outcome: DictationRecordingOutcome;
+  try {
+    text = ((await sender.finish(sender.getFinalSeq())).text.trim() || partial).trim();
+    outcome = text ? { kind: "transcribed", text } : { kind: "empty", reason: "no-speech" };
+  } catch (error) {
+    console.error("[useDictation] Failed to transcribe a recording that was sent", error);
+    outcome = { kind: "failed", error: toError(error).message };
+  }
+  sender.dispose();
+  await keeper.recordOutcome(outcome).catch((error: unknown) => {
+    console.error("[useDictation] Failed to update dictation recording", error);
+  });
+  return text;
+}
+
 export function useDictation(options: UseDictationOptions): UseDictationResult {
   const { t } = useTranslation();
   const {
@@ -35,6 +79,8 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     onPermanentFailure,
     onFailedRecording,
     takesRecording = false,
+    beforeWords,
+    onRecording,
     canStart,
     canConfirm,
     enableDuration = false,
@@ -94,6 +140,11 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     takesRecordingRef.current = takesRecording;
   }, [takesRecording]);
 
+  const onRecordingRef = useRef(beforeWords ? onRecording : undefined);
+  useEffect(() => {
+    onRecordingRef.current = beforeWords ? onRecording : undefined;
+  }, [beforeWords, onRecording]);
+
   const isRecordingRef = useRef(isRecording);
   useEffect(() => {
     isRecordingRef.current = isRecording;
@@ -119,33 +170,14 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
   const startCanceledRef = useRef(false);
 
   const senderRef = useRef<DictationStreamSender | null>(null);
-  if (!senderRef.current) {
-    senderRef.current = new DictationStreamSender({
-      client,
-      format: PCM_DICTATION_FORMAT,
-      createDictationId: generateMessageId,
-    });
-  }
+  senderRef.current ??= createSender(client);
   useEffect(() => {
     senderRef.current?.setClient(client);
   }, [client]);
 
   // The device copy of the current recording, so outcomes and retries update one entry.
   const keeperRef = useRef<DictationRecordingKeeper | null>(null);
-  if (!keeperRef.current) {
-    keeperRef.current = new DictationRecordingKeeper({
-      store: getDictationRecordingStore(),
-      createId: generateMessageId,
-      now: Date.now,
-      onSaveFailed: (saveError) => {
-        const normalized = toError(saveError);
-        console.error("[useDictation] Failed to save dictation recording", normalized);
-        onErrorRef.current?.(
-          new Error(i18n.t("message.dictation.saveFailed", { error: normalized.message })),
-        );
-      },
-    });
-  }
+  keeperRef.current ??= createKeeper(onErrorRef);
 
   const stopDurationTracking = useCallback(() => {
     if (durationIntervalRef.current) {
@@ -307,6 +339,29 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     },
     [clearStreamingState, recordOutcome],
   );
+
+  // YPaseo fork: see YPASEO.md (voice messages). The recording goes on its way, and the next one can
+  // start, while this one is transcribed.
+  const handOverRecording = useCallback((): boolean => {
+    const sender = senderRef.current;
+    const keeper = keeperRef.current;
+    const segments = sender?.getSegments() ?? [];
+    const reason = resolveDictationEmptyReason({
+      segmentCount: segments.length,
+      peak: recordingPeakRef.current,
+    });
+    if (!onRecordingRef.current || !sender || !keeper || reason !== "no-speech") return false;
+    const words = transcribeDetached(sender, keeper, latestPartialTranscriptRef.current);
+    senderRef.current = createSender(client);
+    keeperRef.current = createKeeper(onErrorRef);
+    setIsProcessing(false);
+    isProcessingRef.current = false;
+    setDuration(0);
+    setStatus("idle");
+    clearStreamingState();
+    onRecordingRef.current({ segments, words });
+    return true;
+  }, [clearStreamingState, client]);
 
   const handleDictationFailure = useCallback(
     (failure: unknown) => {
@@ -504,6 +559,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
       }
 
       saveRecording();
+      if (handOverRecording()) return; // YPaseo fork: see YPASEO.md (voice messages)
       const transcriptText = await ensureFinalTranscript(finalSeq);
       attemptGuardRef.current.assertCurrent(attemptId);
       handleStreamingTranscriptionSuccess(transcriptText, generateMessageId());
@@ -518,6 +574,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
   }, [
     audio,
     canConfirm,
+    handOverRecording,
     handleDictationFailure,
     handleStreamingTranscriptionSuccess,
     saveRecording,

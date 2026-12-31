@@ -1981,6 +1981,31 @@ describe("turn lifecycle events", () => {
     assert.strictEqual(userMessage.timestamp.getTime(), submittedTimestamp.getTime());
   });
 
+  // YPaseo fork: see YPASEO.md (voice messages).
+  it("gives a message from the device's own copy its recordings back", () => {
+    const recording = {
+      id: "upload-1",
+      fileName: "voice.wav",
+      mimeType: "audio/wav",
+      size: 1,
+      path: "/uploads/upload-1/voice.wav",
+      transcript: "Ja",
+    };
+    const at = new Date("2025-01-01T15:03:10Z");
+    const [message] = reduceStreamUpdate(
+      [createUserMessage({ clientMessageId: "msg_spoken", text: "", timestamp: at })],
+      {
+        type: "timeline",
+        provider: "codex",
+        item: { type: "user_message", text: "", clientMessageId: "msg_spoken", audio: [recording] },
+      },
+      at,
+      { source: "canonical", timelineCursor: { epoch: "epoch-1", seq: 1, anchorSeq: 1 } },
+    );
+    invariant(message?.kind === "user_message");
+    expect(message.attachments).toEqual([{ ...recording, type: "uploaded_file", role: "audio" }]);
+  });
+
   it("replaces a submitted image user message with the next canonical server user message", () => {
     const submittedTimestamp = new Date("2025-01-01T15:03:10Z");
     const image = {

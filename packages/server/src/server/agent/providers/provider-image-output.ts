@@ -146,6 +146,15 @@ export async function materializeProviderAudio(audio: {
   return await materializeProviderImage(audio);
 }
 
+/** YPaseo fork: see YPASEO.md (voice messages). Where {@link materializeProviderAudio} puts it. */
+export async function materializedAudioPath(bytes: Uint8Array, mimeType: string): Promise<string> {
+  const name = createHash("sha256").update(bytes).digest("hex");
+  return path.join(
+    await getMaterializedImageAttachmentDir(),
+    `${name}.${getAttachmentExtension(mimeType)}`,
+  );
+}
+
 function materializeInDirectory(
   dir: string,
   filename: string,

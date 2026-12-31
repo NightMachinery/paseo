@@ -1,6 +1,6 @@
 import { AgentCompaction, COMPACT_PROMPT } from "../../ypaseo/compaction/agents.js"; // YPaseo fork: see YPASEO.md
 import { retainDirectMedia } from "../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
-import { placeVoice, writeOutVoice } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
+import { placeVoice, rowsWithLateWords, writeOutVoice } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { projectedMessageIds } from "./agent-messages/envelope.js"; // YPaseo fork: see YPASEO.md
 import type {
   AttachedAgentTool,
@@ -2094,20 +2094,20 @@ export class AgentManager {
   }
 
   async getTimeline(id: string): Promise<AgentTimelineItem[]> {
-    await this.requireHistory(id);
-    const rows = await this.timeline.readRows({ agentId: id });
-    return rows.map((row) => row.item);
+    return (await this.getTimelineRows(id)).map((row) => row.item);
   }
 
   async getTimelineRows(id: string): Promise<AgentTimelineRow[]> {
     await this.requireHistory(id);
-    return await this.timeline.readRows({ agentId: id });
+    return rowsWithLateWords(await this.timeline.readRows({ agentId: id })); // YPaseo fork: see YPASEO.md (voice messages)
   }
 
   /** The agent's active prompt rows and timeline head, without its replies or tool output. */
   async getTimelinePrompts(id: string): Promise<TimelinePrompts> {
     await this.requireHistory(id);
-    return await this.timeline.readPrompts({ agentId: id });
+    // YPaseo fork: see YPASEO.md (voice messages).
+    const prompts = await this.timeline.readPrompts({ agentId: id });
+    return { ...prompts, rows: await rowsWithLateWords(prompts.rows) };
   }
 
   /** The timeline head of a loaded agent, or null when this agent is not loaded. Never loads. */
@@ -2121,7 +2121,9 @@ export class AgentManager {
     options?: AgentTimelineFetchOptions,
   ): Promise<AgentTimelineFetchResult> {
     await this.requireHistory(id);
-    return await this.timeline.fetch({ agentId: id }, options);
+    // YPaseo fork: see YPASEO.md (voice messages).
+    const page = await this.timeline.fetch({ agentId: id }, options);
+    return { ...page, rows: await rowsWithLateWords(page.rows) };
   }
 
   async listProviderSubagents(parentAgentId: string): Promise<ProviderSubagentDescriptor[]> {
@@ -4973,7 +4975,7 @@ export class AgentManager {
       markerRow?.item.type === "provider_switch" ? markerRow.item.fromProvider : agent.provider;
     const stored = this.registry ? await this.registry.get(agent.id) : null;
     const handoff = buildProviderSwitchHandoff({
-      rows: beforePage.rows,
+      rows: await rowsWithLateWords(beforePage.rows), // YPaseo fork: see YPASEO.md (voice messages)
       hasOlder: beforePage.hasOlder,
       fromProvider,
       toProvider: agent.provider,

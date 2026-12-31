@@ -882,6 +882,8 @@ export const UploadedAudioSchema = UploadedImageSchema.extend({
   // YPaseo fork: see YPASEO.md (voice messages).
   transcript: z.string().optional(),
   durationMs: z.number().nonnegative().optional(),
+  /** Sent before it was transcribed: `transcript` follows. */
+  wordsLater: z.boolean().optional(),
 });
 
 // zod-aot 0.20.4 miscompiles this as a nested discriminated union by omitting
@@ -1469,6 +1471,8 @@ export const UploadedFileAttachmentSchema = z.object({
   // A model that hears the file does not get it; any other model gets it instead of the file.
   transcript: z.string().optional(),
   durationMs: z.number().nonnegative().optional(),
+  /** Sent before it was transcribed. Needs a host advertising `features.voiceWordsLater`. */
+  wordsLater: z.boolean().optional(),
 });
 
 export const AgentAttachmentSchema = z.discriminatedUnion("type", [
@@ -2531,6 +2535,7 @@ import {
   synthesizeRequest,
   synthesizeResponse,
 } from "./ypaseo/speech.js";
+import { saveVoiceWordsRequest, saveVoiceWordsResponse } from "./ypaseo/voice-words.js";
 import { listStartersRequest, listStartersResponse } from "./ypaseo/workspace-starters.js";
 import { listDeskNodesRequest, listDeskNodesResponse } from "./ypaseo/desk-nodes.js";
 import { listKnownAppsRequest, listKnownAppsResponse } from "./ypaseo/known-apps.js";
@@ -4179,6 +4184,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   synthesizeRequest,
   getSoundsRequest,
   checkIpaRequest,
+  saveVoiceWordsRequest,
   listStartersRequest,
   listDeskNodesRequest,
   listKnownAppsRequest,
@@ -4801,6 +4807,7 @@ export const ServerInfoStatusPayloadSchema = z
         audioAttachments: z.boolean().optional(),
         noToolsSchedules: z.boolean().optional(), // YPaseo fork: see YPASEO.md
         audioTranscripts: z.boolean().optional(), // YPaseo fork: see YPASEO.md (voice messages)
+        voiceWordsLater: z.boolean().optional(), // YPaseo fork: see YPASEO.md (voice messages)
       })
       .optional(),
   })
@@ -8702,6 +8709,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   synthesizeResponse,
   getSoundsResponse,
   checkIpaResponse,
+  saveVoiceWordsResponse,
   listStartersResponse,
   listDeskNodesResponse,
   listKnownAppsResponse,

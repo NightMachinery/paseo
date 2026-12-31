@@ -1,14 +1,15 @@
 // YPaseo fork: see YPASEO.md (voice messages). The recording that was copied last. The app keeps it
 // with its words, which no system clipboard could. The Mac app also puts the file on the clipboard
 // of the Mac (packages/desktop/src/ypaseo-copy-audio.ts), so it can be pasted anywhere.
-import { create } from "zustand";
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 import { invokeDesktopCommand } from "@/desktop/electron/invoke";
 import { getDesktopHost } from "@/desktop/host";
 import { sameBytes, type VoiceFile } from "./voice-file";
 
-const copied = create<{ audio: VoiceFile | null }>(() => ({ audio: null }));
+const copied = createStore<{ audio: VoiceFile | null }>(() => ({ audio: null }));
 
-export const useCopiedAudio = () => copied((state) => state.audio);
+export const useCopiedAudio = () => useStore(copied, (state) => state.audio);
 
 /** True when other apps can paste it too. */
 export async function copyAudio(audio: VoiceFile): Promise<boolean> {
