@@ -5,6 +5,10 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 34 (2026-12-31, Paseo 0.19.2)
+
+- On Android, a chat that opens at a reply you have not seen shows its first line below the header, not under it.
+
 ## Y 33 (2026-12-31, Paseo 0.19.2)
 
 - A host can give every new chat of one provider the same reply and chat display settings, however the chat is started: "chat" at the provider in config.json.
