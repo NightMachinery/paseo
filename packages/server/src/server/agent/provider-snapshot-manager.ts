@@ -224,7 +224,10 @@ export interface AgentManagerProviderState {
   providerDefinitions: Partial<
     Record<
       AgentProvider,
-      Pick<ProviderDefinition, "enabled" | "derivedFromProviderId" | "applyToolPolicy">
+      Pick<
+        ProviderDefinition,
+        "enabled" | "derivedFromProviderId" | "chatLabels" | "applyToolPolicy" // YPaseo fork: `chatLabels`, see YPASEO.md (chat defaults).
+      >
     >
   >;
   clients: Partial<Record<AgentProvider, AgentClient>>;
@@ -559,6 +562,7 @@ export class ProviderSnapshotManager {
       providerDefinitions[provider] = {
         enabled: definition.enabled,
         derivedFromProviderId: definition.derivedFromProviderId,
+        chatLabels: definition.chatLabels, // YPaseo fork: see YPASEO.md (chat defaults).
         applyToolPolicy: definition.applyToolPolicy,
       };
       if (definition.enabled) {

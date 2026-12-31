@@ -310,6 +310,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `~/.codex/generated_images` finds the pictures it made. Codex takes it in a thread's config but
   refuses it as `-c`. One entry in `agent/providers/codex/options.ts`. Drop when upstream's schema
   has it.
+- **Chat defaults per provider.** `agents.providers.<id>.chat` in config.json holds `chatDisplay` and
+  `followReply` for the provider's chats. `createAgent` in `agent-manager.ts` writes them as the
+  chat's labels, whoever starts it; what the request says wins, and chats that exist stay as they
+  are. A provider that extends another follows its setting. Code: `packages/server/src/ypaseo/chat-defaults.ts`,
+  `ProviderChatDefaultsSchema` in `provider-config.ts`, `chatLabels` in `agent/provider-registry.ts`.
+  Fork only. Drop with chat display and follow a reply.
 - **Provider modes.** [The setting and the Codex mode "As configured"](docs/ypaseo-provider-modes.md):
   `agents.providers.<id>.modes` names the only modes a host offers and runs, and `config` is a Codex
   mode that names no approval policy or sandbox. Codex threads keep what an earlier turn named, so

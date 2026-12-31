@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AgentProvider } from "./agent-types.js";
+import { CHAT_DISPLAY_CHOICES, FOLLOW_REPLY_CHOICES } from "./agent-labels.js";
 import { AgentProviderSchema } from "./provider-manifest.js";
 
 export const ChildAgentSpeedSchema = z.enum(["cheaper", "copy", "never"]);
@@ -50,6 +51,13 @@ export const ProviderProfileModelSchema = z.object({
   thinkingOptions: z.array(ProviderProfileThinkingOptionSchema).optional(),
 });
 
+// YPaseo fork: see YPASEO.md (chat defaults). What this host does not know is ignored: a choice of a
+// newer version must not keep an older one from starting.
+export const ProviderChatDefaultsSchema = z.object({
+  chatDisplay: z.enum(CHAT_DISPLAY_CHOICES).optional().catch(undefined),
+  followReply: z.enum(FOLLOW_REPLY_CHOICES).optional().catch(undefined),
+});
+
 export const ProviderOverrideSchema = z.object({
   extends: z.string().optional(),
   label: z.string().optional(),
@@ -63,6 +71,7 @@ export const ProviderOverrideSchema = z.object({
   additionalModels: z.array(ProviderProfileModelSchema).optional(),
   shownModels: z.array(z.string()).optional(),
   modes: z.array(z.string().min(1)).min(1).optional(), // YPaseo fork: see YPASEO.md (provider modes).
+  chat: ProviderChatDefaultsSchema.optional().catch(undefined), // YPaseo fork: see YPASEO.md (chat defaults).
   disallowedTools: z.array(z.string()).optional(),
   paseoTools: ProviderPaseoToolsPolicySchema.optional(),
   enabled: z.boolean().optional(),

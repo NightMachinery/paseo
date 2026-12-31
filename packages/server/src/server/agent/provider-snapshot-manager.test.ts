@@ -1507,6 +1507,24 @@ describe("ProviderSnapshotManager public surface", () => {
     }
   });
 
+  // YPaseo fork: see YPASEO.md (chat defaults).
+  test("getAgentManagerProviderState carries a provider's chat defaults", () => {
+    const manager = new ProviderSnapshotManager({
+      logger: createTestLogger(),
+      providerOverrides: {
+        "my-codex": { extends: "codex", label: "My Codex", chat: { followReply: "start" } },
+      },
+    });
+    try {
+      const { providerDefinitions } = manager.getAgentManagerProviderState();
+      expect(providerDefinitions["my-codex"]?.chatLabels).toEqual({
+        "ypaseo.follow-reply": "start",
+      });
+    } finally {
+      manager.destroy();
+    }
+  });
+
   test("agent creation retries a failed workspace catalogue after the provider recovers", async () => {
     let extensionConflict = true;
     let probes = 0;

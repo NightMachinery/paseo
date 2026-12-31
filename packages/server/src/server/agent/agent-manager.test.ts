@@ -3497,6 +3497,37 @@ test("daemon append system prompt is injected into Pi configs", async () => {
   expect(client.createdConfigs[0]?.daemonAppendSystemPrompt).toBe("Daemon instructions.");
 });
 
+// YPaseo fork: see YPASEO.md (chat defaults).
+test("a new chat takes its provider's defaults, and what the request says wins", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-test-"));
+  const manager = new AgentManager({
+    clients: { pi: new TestAgentClient() as unknown as AgentClient },
+    providerDefinitions: {
+      pi: {
+        enabled: true,
+        chatLabels: { "ypaseo.chat-display": "full", "ypaseo.follow-reply": "start" },
+      },
+    },
+    registry: new AgentStorage(join(workdir, "agents"), logger),
+    logger,
+  });
+  const create = (labels?: Record<string, string>) =>
+    manager.createAgent({ provider: "pi", cwd: workdir }, undefined, {
+      workspaceId: undefined,
+      labels,
+    });
+
+  expect((await create()).labels).toEqual({
+    "ypaseo.chat-display": "full",
+    "ypaseo.follow-reply": "start",
+  });
+  expect((await create({ "ypaseo.follow-reply": "end", topic: "a" })).labels).toEqual({
+    "ypaseo.chat-display": "full",
+    "ypaseo.follow-reply": "end",
+    topic: "a",
+  });
+});
+
 test("setAgentMode persists the selected mode across session reload", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-test-"));
   const storagePath = join(workdir, "agents");

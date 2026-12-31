@@ -33,6 +33,14 @@ replies** in the chat's menu (on a phone too), in the command centre, with M-x `
 in the agent tools `create_agent` and `update_agent`, or as `agent.followReply` in a
 [workspace starter](ypaseo-workspace-starters.md).
 
+For every new chat of one provider, however it is started, set it in `$PASEO_HOME/config.json`, and
+run `paseo daemon reload`. `chatDisplay` works the same way. A setting that comes with the chat, such
+as a starter's, wins, and chats that exist stay as they are.
+
+```json
+{ "agents": { "providers": { "codex": { "chat": { "followReply": "start" } } } } }
+```
+
 ## How it works
 
 `useFollowReply` (`packages/app/src/ypaseo/follow-reply/`) answers two questions for the viewports:

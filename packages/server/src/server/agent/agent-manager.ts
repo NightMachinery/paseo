@@ -568,6 +568,7 @@ interface AgentManagerRescueTimeouts {
 interface ProviderEnabledFlag {
   enabled: boolean;
   derivedFromProviderId?: string | null;
+  chatLabels?: Record<string, string>; // YPaseo fork: see YPASEO.md (chat defaults).
   applyToolPolicy?: (
     config: AgentSessionConfig,
     toolPolicy: ToolPolicy | undefined,
@@ -2225,6 +2226,9 @@ export class AgentManager {
     options: CreateAgentOptions,
   ): Promise<ManagedAgent> {
     const resolvedAgentId = validateAgentId(agentId ?? this.idFactory(), "createAgent");
+    // YPaseo fork: see YPASEO.md (chat defaults). What the request says wins.
+    const chatLabels = this.providerDefinitions.get(config.provider)?.chatLabels;
+    if (chatLabels) options = { ...options, labels: { ...chatLabels, ...options.labels } };
     return this.trackAgentRegistrationOperation(
       this.runLifecycleMutation(resolvedAgentId, () =>
         this.createAgentInternal(config, resolvedAgentId, options),

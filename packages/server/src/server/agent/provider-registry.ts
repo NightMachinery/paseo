@@ -58,6 +58,7 @@ import {
   getAgentProviderDefinition,
   type AgentProviderDefinition,
 } from "@getpaseo/protocol/provider-manifest";
+import { chatDefaultLabels } from "../../ypaseo/chat-defaults.js"; // YPaseo fork: see YPASEO.md (chat defaults).
 import { OfferedModes } from "../../ypaseo/provider-modes.js"; // YPaseo fork: see YPASEO.md (provider modes).
 
 function isNonEmptyStringArray(value: string[]): value is [string, ...string[]] {
@@ -80,6 +81,7 @@ export interface ProviderDefinition extends AgentProviderDefinition {
    * generic ACP providers (which only extend the literal "acp" sentinel).
    */
   derivedFromProviderId: string | null;
+  chatLabels?: Record<string, string>; // YPaseo fork: see YPASEO.md (chat defaults).
   supportsExactMcpPreapproval: boolean;
   supportsLaunchWrap: boolean;
   applyToolPolicy: (
@@ -1091,11 +1093,15 @@ export function buildProviderRegistry(
   return Object.fromEntries(
     [...resolvedProviders.entries()].map(([provider, resolved]) => [
       provider,
-      createRegistryEntry(
-        logger,
-        provider,
-        withOfferedModes(provider, resolved, providerOverrides), // YPaseo fork: see YPASEO.md (provider modes).
-      ),
+      {
+        ...createRegistryEntry(
+          logger,
+          provider,
+          withOfferedModes(provider, resolved, providerOverrides), // YPaseo fork: see YPASEO.md (provider modes).
+        ),
+        // YPaseo fork: see YPASEO.md (chat defaults).
+        chatLabels: chatDefaultLabels(provider, resolved.derivedFromProviderId, providerOverrides),
+      },
     ]),
   ) as Record<AgentProvider, ProviderDefinition>;
 }
