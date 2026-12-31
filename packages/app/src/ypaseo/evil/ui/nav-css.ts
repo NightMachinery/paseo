@@ -11,7 +11,7 @@ export const EVIL_NAV_CSS = `
 .ev-hint span{position:relative}
 .ev-hint b{color:var(--ev-hint-prefix);font-weight:700;text-decoration:underline}
 
-.ev-cursor-ring{position:fixed;z-index:25;pointer-events:none;box-sizing:border-box;
+.ev-cursor-ring{position:absolute;inset:1px 2px;z-index:1;pointer-events:none;box-sizing:border-box;
   border:1.5px solid var(--ev-accent);border-radius:6px;
   box-shadow:0 0 0 2px var(--ev-accent-soft);background:var(--ev-accent-soft)}
 

@@ -342,6 +342,39 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 
+  test(`evil nav (${theme}): the cursor ring stays on its row and under menus`, async ({
+    page,
+  }, testInfo) => {
+    await seedStorage(page, theme);
+    const { workspace } = await seedTwoWorkspaces(page, `evil-nav-ring-${theme}-`);
+    try {
+      await page.keyboard.press("Alt+1");
+      const row = sidebarRow(page, workspace.workspaceId);
+      await expectRingOn(page, row);
+
+      // The rows move without a scroll, a resize or a new element.
+      const before = (await row.boundingBox())?.y ?? 0;
+      await row.evaluate((element) => {
+        const block = element.parentElement;
+        if (block) block.style.paddingTop = "40px";
+      });
+      await expect.poll(async () => (await row.boundingBox())?.y ?? 0).toBeGreaterThan(before + 30);
+      await expectRingOn(page, row);
+
+      // The ring belongs to the row's layer, so a menu opened over the row covers it.
+      await row.click({ button: "right" });
+      await expectMenuSettled(page);
+      const inRow = await ring(page).evaluate(
+        (element) => element.closest('[data-testid^="sidebar-workspace-row-"]') !== null,
+      );
+      expect(inRow).toBe(true);
+      await shoot(page, testInfo, `${theme}-ring-under-menu`);
+      await page.keyboard.press("Escape");
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   test(`evil nav (${theme}): the sidebar cursor`, async ({ page }, testInfo) => {
     await seedStorage(page, theme);
     const { workspace, otherId } = await seedTwoWorkspaces(page, `evil-nav-side-${theme}-`);
@@ -390,6 +423,10 @@ for (const theme of ["light", "dark"] as const) {
       // not checked: the new workspace's tab takes the region, at a time that varies.
       const otherBox = await sidebarRow(page, otherId).boundingBox();
       for (let step = 0; step < 6; step++) {
+        // The ring is drawn a frame after the cursor moves.
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        );
         const box = await ring(page).boundingBox();
         if (Math.abs((box?.y ?? 0) - (otherBox?.y ?? 0)) < 4) break;
         await page.keyboard.press("j");
