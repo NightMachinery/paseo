@@ -1,8 +1,8 @@
-// YPaseo fork: see YPASEO.md. Link hints (Avy): `f` and `SPC j` click a visible target, `F`
-// opens its context menu, `y f` copies its text. Targets are what a mouse could click right now:
-// visible, enabled, not covered, inside the viewport (hint-visibility.ts has the exact rule), and
-// inside the open stock dialog or menu when one is open (hintScope). The focused region's targets
-// get the shorter labels.
+// YPaseo fork: see YPASEO.md. Link hints (Avy): `f` and `SPC j` click a visible target, `F` does
+// what holding it does (heldAction), `y f` copies its text. Targets are what a mouse could click
+// right now: visible, enabled, not covered, inside the viewport (hint-visibility.ts has the exact
+// rule), and inside the open stock dialog or menu when one is open (hintScope). The focused region's
+// targets get the shorter labels.
 // Labels come from hint-labels.ts; the tags are ui/hints.web.tsx. While hints are open they are a
 // key capture (engine/capture.ts) with the HINTS badge. `hints-diagnose` copies what was considered
 // and why, for a report from the installed app.
@@ -80,11 +80,24 @@ const HINT_SKIP = '[data-testid="chat-outline-rail"], [data-testid$="resize-hand
 const WORD = '[data-testid="gloss-word"], [data-testid="gloss-piece"]';
 /** The box around a word cut into parts, which are the buttons. */
 const WORD_FRAME = '[data-testid="gloss-word"][role="group"]';
-/** What else a word card leaves out: its words have no menu, and covered text is nothing to copy. */
-const CARD_SKIP: Partial<Record<HintAction, string>> = {
-  menu: `${WORD}, [data-testid="gloss-whole"]`,
-  copy: '[data-testid^="gloss-"][data-ypaseo-covered], [data-testid="gloss-translation"][role="button"]',
-};
+/** Covered text is nothing to copy. */
+const COVERED =
+  '[data-testid^="gloss-"][data-ypaseo-covered], [data-testid="gloss-translation"][role="button"]';
+/** What the next message can ask about: a whole word, a play link, the grammar of a sentence. */
+export const ASKABLE =
+  '[data-testid="gloss-word"]:not([data-ypaseo-covered]), [data-testid="say-link-button"], [data-testid="gloss-grammar"]';
+const ON_CARD = '[data-testid="gloss-card"] *, [data-testid="exercise-card"] *';
+
+/** Holding something marks it if it can be asked about, and opens the menu of anything else. */
+function heldAction(element: HTMLElement, kind: HintAction): HintAction {
+  return kind === "menu" && element.matches(ASKABLE) ? "mark" : kind;
+}
+
+/** What each action leaves out on a card. Nothing else there reacts to being held. */
+function skippedOnCard(element: HTMLElement, kind: HintAction): boolean {
+  if (kind === "menu") return element.matches(ON_CARD) && !element.matches(ASKABLE);
+  return element.matches(kind === "copy" ? `${WORD_FRAME}, ${COVERED}` : WORD_FRAME);
+}
 
 /** Where hints look, and what they leave out. */
 export interface HintScope {
@@ -115,12 +128,12 @@ export function hintScope(kind: HintAction = "click"): HintScope {
     return { root: overlay, overlay, preferred: overlay, skip: () => false, name: "dialog" };
   }
   const region = useEvilUiStore.getState().region;
-  const skipped = [WORD_FRAME, CARD_SKIP[kind]].filter(Boolean).join(", ");
   return {
     root: document.body,
     overlay: null,
     preferred: regionElement(region),
-    skip: (element) => element.matches(skipped),
+    skip: (element) => skippedOnCard(element, kind),
+    targets: kind === "menu" ? `${CLICKABLE}, ${ASKABLE}` : undefined,
     name: region,
   };
 }
@@ -378,6 +391,11 @@ const MARK_PILL = '[data-testid="word-question-pill"]';
 const CARD_PART =
   '[data-testid^="gloss-"], [data-testid="say-link-button"], [data-testid="exercise-chip"]';
 
+/** Whether Shift on the last letter keeps the letters for another one. */
+function takesSeveral(element: HTMLElement, kind: HintAction): boolean {
+  return heldAction(element, kind) === "mark" || (kind === "click" && element.matches(CARD_PART));
+}
+
 /** Marks a word, a play link or a sentence's grammar for the next message, or takes the mark back. */
 export function askAbout(element: HTMLElement): void {
   const metaKey = !element.matches('[data-testid="gloss-grammar"]');
@@ -393,15 +411,16 @@ export function activateHint(element: HTMLElement, kind: HintAction, stay = fals
     showEvilFeedback(HINT_TEXT.gone);
     return;
   }
-  if (kind === "copy") {
+  const does = heldAction(element, kind);
+  if (does === "copy") {
     void copyText(element);
     return;
   }
-  if (kind === "menu") {
+  if (does === "menu") {
     openContextMenuAt(element);
     return;
   }
-  if (kind === "mark") {
+  if (does === "mark") {
     askAbout(element);
     return;
   }
@@ -442,8 +461,7 @@ const HINTS_CAPTURE: EvilCapture = {
     } else if (step.kind === "pick") {
       const picked = hints.marks.find((hint) => hint.label === step.label);
       const kind = action;
-      const several = kind === "mark" || (kind === "click" && picked?.element.matches(CARD_PART));
-      if (several && picked && stroke !== stroke.toLowerCase()) {
+      if (picked && takesSeveral(picked.element, kind) && stroke !== stroke.toLowerCase()) {
         // With Shift the letters stay, for the next word. What opens now can move them.
         useEvilNavStore.setState({ hints: { ...hints, typed: "" } });
         activateHint(picked.element, kind, true);
@@ -567,7 +585,7 @@ function makeMarks(
         link: element.matches("a[href]"),
         textBox: isTextBox(element),
       },
-      kind,
+      heldAction(element, kind),
     );
     return {
       element,
@@ -588,8 +606,11 @@ export const HINT_COMMANDS: readonly EvilCommandDefinition[] = [
   },
   {
     id: "hints-menu",
-    label: "Open something's context menu by its hint",
-    aliases: ["avy", "right click", "menu"],
+    label: "Mark a word or open something's context menu by its hint",
+    description:
+      "The second action of a hint, as holding does on a phone: a word of a word card, a play link " +
+      "or a sentence's grammar is marked for your next message; anything else opens its menu.",
+    aliases: ["avy", "right click", "menu", "hold", "ask about", "explain"],
     run: () => startHints("menu"),
   },
   {

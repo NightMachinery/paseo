@@ -218,6 +218,7 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
 | `i`       | `i`       | `C-l i`           | write into the exercise (`i`: the marked one) |
 |           | `o`       | `C-l o`           | say the exercise aloud, or stop recording     |
 | `f`       | `f`       | `C-l f`           | press a word or anything else by its letters  |
+| `F`       |           |                   | mark a word by its letters, or open a menu    |
 | `ESC`     | `ESC`     |                   | stop the voice, then drop the mark            |
 
 - The **marked** line or word has an outline, and `s` plays it. With nothing marked, `s` plays the
@@ -237,6 +238,8 @@ take a sentence apart. These keys work in the focused pane's chat, from any regi
   back. At a word or a play link you marked, it acts at once. Otherwise letters appear on every word,
   play link and **Explain grammar** on screen: type one to mark it, or to take its mark back. With
   `Shift` the letters stay for the next one, until `ESC`. Covered words get none.
+- `F` marks a word by its letters too, among everything else in the window: `f` presses, `F` holds.
+  The letters of `m` are shorter, because only what can be marked gets some.
 - In an exercise's text box, `RET` goes on to the next box and from the last one to the message box;
   `S-RET` goes back. `C-l v` opens the next step of its help without leaving the box. After `ESC`,
   `)` and `(` go to the other exercises, `w` and `b` through the words to pick from, and `i` back in.
@@ -322,11 +325,16 @@ shorter labels. The shape and mark tell you what the key will do.
 - A red tag with clipped corners and a cross stops, deletes, archives, discards or rewinds.
 - A neutral rounded tag covers other actions, including Copy and unrecognized controls.
 
-`F` opens a context menu, so all its tags are amber. The words of a word card have none and get no
-tag. `y f` copies text, so all its tags are neutral; of a word card it copies the word alone, and
-nothing that is still covered. Type the letters only. As you type, matching tags stay put, the typed letters
-are underlined and the remaining targets get outlines. `DEL` takes back a letter.
-`ESC` cancels.
+`F` does what holding does on a phone. A word of a [word card](#listening), a play link and
+**Explain grammar** are marked for your next message, or their mark is taken back; their tags are
+neutral, and with `Shift` on the last letter the letters stay for the next one. Everything else opens
+its context menu, so those tags are amber.
+
+`y f` copies text, so all its tags are neutral. Of a word card it copies the word alone, and nothing
+that is still covered.
+
+Type the letters only. As you type, matching tags stay put, the typed letters are underlined and the
+remaining targets get outlines. `DEL` takes back a letter. `ESC` cancels.
 
 Tags follow scrolling and resizing. In an open menu or dialog, only its own controls
 get tags. You can press `f` while a menu is still fading in.

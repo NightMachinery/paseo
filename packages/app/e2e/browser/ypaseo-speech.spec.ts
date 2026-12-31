@@ -336,12 +336,15 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       expect(await lastSpoken(page)).toEqual(de("Kaffee"));
       await expect(tags).toHaveCount(0);
       await press(page, "Escape");
-      // Words have no context menu.
-      await press(page, "Shift+F");
-      await expect(tags.first()).toBeVisible();
-      expect(await lettersOf(page, word(0))).toBe("");
-      await press(page, "Escape");
-      await expect(tags).toHaveCount(0);
+      // F holds: it marks a word, and does it once more to take the mark back. Nothing is spoken.
+      for (const marked of [[/Kaffee/], []]) {
+        await press(page, "Shift+F");
+        await expect(tags.first()).toBeVisible();
+        await press(page, await lettersOf(page, word(3)));
+        await expect(tags).toHaveCount(0);
+        await expect(pills(page)).toHaveText(marked);
+      }
+      expect(await lastSpoken(page)).toEqual(de("Kaffee"));
       await press(page, "SPC l");
       await page.waitForTimeout(700);
       await shot(page, "evil-which-key");
@@ -618,6 +621,27 @@ test("m puts letters on every word that can be asked about", async ({ page }) =>
     await expect(tags).toHaveCount(0);
     expect(await spokenSoFar(page)).toEqual([]);
     await expect(cards(page).nth(2)).not.toContainText("coffee");
+
+    // F gives letters to the same words, among everything else in the window, and none to the
+    // rest of a card. A listening card's words are covered.
+    await press(page, "Shift+F");
+    await expect(tags.first()).toBeVisible();
+    await shot(page, "hold-hints");
+    expect(await tags.count()).toBeGreaterThan(13);
+    expect(await lettersOf(page, word(0, 1))).not.toBe("");
+    expect(await lettersOf(page, word(1, 0))).toBe("");
+    for (const control of ["gloss-play-slow", "gloss-translation"])
+      expect(await lettersOf(page, cards(page).nth(0).getByTestId(control))).toBe("");
+    const third = await lettersOf(page, word(2, 2));
+    await press(
+      page,
+      third.replace(/.$/, (last) => `Shift+${last.toUpperCase()}`),
+    );
+    await expect(pills(page)).toHaveText([/Zug/, /Kaffee/, /einen/]);
+    await press(page, third);
+    await expect(pills(page)).toHaveText([/Zug/, /Kaffee/]);
+    await expect(tags).toHaveCount(0);
+    expect(await spokenSoFar(page)).toEqual([]);
 
     // The same letters take a mark back. At the cursor, m acts at once.
     await press(page, "SPC l a");

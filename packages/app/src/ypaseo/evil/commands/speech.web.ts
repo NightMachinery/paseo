@@ -13,7 +13,7 @@ import {
   selectedTextBox,
 } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
-import { askAbout, startHintsIn } from "./hints.web";
+import { ASKABLE, askAbout, startHintsIn } from "./hints.web";
 import type { EvilCommandDefinition } from "./registry";
 
 const LINE = `[data-ypaseo-speech="${speechDataSet.line.ypaseoSpeech}"]`;
@@ -27,9 +27,6 @@ const PARTS = [
   '[data-testid="gloss-piece"][data-ypaseo-reveal]',
   '[data-testid="gloss-whole"]',
 ];
-/** What can be asked about. */
-const ASKABLE =
-  '[data-testid="gloss-word"]:not([data-ypaseo-covered]), [data-testid="say-link-button"], [data-testid="gloss-grammar"]';
 const CONTROLS =
   '[data-testid="say-link-button"], [data-testid^="gloss-"][role="button"], [data-testid="exercise-chip"], [data-testid="exercise-hear"], [data-testid^="say-it"][role="button"]';
 /** A listening card's button, which stands first, else the translation itself. */

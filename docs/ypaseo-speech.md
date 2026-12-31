@@ -437,10 +437,10 @@ No IPA: „Sara“, „Anna Petersen“
   natural speed. On the small speaker in a sentence that is Shift-click or right-click.
 - Pressing again stops playback unless the press uncovers more of a word. Then it repeats the word.
 - **Hold** a complete word of a card, or a speaker or link in a sentence, to ask about it in your next
-  message (⌘-click or Ctrl-click does the same). It gets a question mark, and appears above the text
-  box with a × to take it back; holding it again does that too. Nothing is spoken, and a quiz card
-  keeps its answer. The marks belong to the chat's draft: they stay when you leave the chat and go
-  once the message is sent.
+  message. ⌘-click or Ctrl-click does the same, and on the keyboard `m` or `F` with the letters of the
+  word. It gets a question mark, and appears above the text box with a × to take it back; holding it
+  again does that too. Nothing is spoken, and a quiz card keeps its answer. The marks belong to the
+  chat's draft: they stay when you leave the chat and go once the message is sent.
 - Messages with something to hear stay on screen when
   [the chat collapses its turns](../public-docs/cli.md#chat-display).
 - Every control has a key: see [Listening](ypaseo-modal-keys.md#listening).
