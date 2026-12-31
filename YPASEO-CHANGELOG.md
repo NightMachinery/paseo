@@ -5,6 +5,13 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 29 (2026-12-31, Paseo 0.19.2)
+
+- Compaction limits: choose how large a chat may grow before it compacts, for one agent, for a workspace (also per program), or in a saved profile. Open "Compaction" from the menu of an agent tab or a workspace, on the desktop and the phone.
+- A second, optional number compacts a chat quietly once its reply is over: no notification, and an unread reply stays unread.
+- The context meter counts up to the limit, so 100% is where the chat compacts.
+- Agents and scripts can set the limits too: the Paseo tools and the paseo command take them.
+
 ## Y 28 (2026-12-30, Paseo 0.19.2)
 
 - Copying a message that went to a model which cannot hear gives the words of its recording once, not twice. (Y 27 was never handed out; its changes come with this one.)
