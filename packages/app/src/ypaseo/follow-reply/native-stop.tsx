@@ -74,6 +74,18 @@ export function useNativeReplyStop(input: NativeReplyStopInput) {
   return { replyStop, stopAtReply };
 }
 
+/**
+ * Where the list opens. A place the reader left counts from the list's top, which the pane header
+ * covers; a reply's first line belongs below the header.
+ */
+export function nativeStartPlace(
+  port: Pick<ReadingPlacePort, "startAt" | "isReplyStart"> | undefined,
+  topOverlayInset: number,
+): RowPlace | null {
+  const place = port?.startAt ?? null;
+  return place && port?.isReplyStart ? { ...place, offset: place.offset - topOverlayInset } : place;
+}
+
 /** Whether the list opened at a reply that was not seen, and not where the reader left it. */
 export const opensAtReply = (startAt: RowPlace | null, port: ReadingPlacePort | undefined) =>
   startAt !== null && port?.isReplyStart === true;

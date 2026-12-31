@@ -69,6 +69,7 @@ import {
 import { useNativePromptJump } from "@/ypaseo/prompt-pill/use-native-prompt-jump";
 import { createEndCheck, didContentGrowBelow } from "@/ypaseo/end-check/end-check";
 import {
+  nativeStartPlace,
   opensAtReply,
   ReplyStopContext,
   ReplyStopMark,
@@ -230,10 +231,11 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     newRowEstimates.noteRows(nextRows);
     return nextRows;
   }, [newRowEstimates, historyRows, liveRows]);
+  const topOverlayInset = useStreamTopOverlayInset();
   // YPaseo fork: see YPASEO.md ("Reading place"). LegendList places its rows once, at the row the
   // reader left, or at the end.
   const [startAt] = useState(() => {
-    const place = readingPlace?.startAt;
+    const place = nativeStartPlace(readingPlace, topOverlayInset);
     return place && rows.some((row) => row.id === place.rowId) ? { ...place, agentId } : null;
   });
   const startIndex = startAt ? rows.findIndex((row) => row.id === startAt.rowId) : -1;
@@ -521,7 +523,6 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     ),
     [followReply, pinsEnd],
   );
-  const topOverlayInset = useStreamTopOverlayInset();
   // YPaseo fork: see YPASEO.md ("Prompt pill"). A far prompt jump places its target hidden.
   const [isPromptJumpHidden, setPromptJumpHidden] = useState(false);
   const promptJump = useNativePromptJump({
