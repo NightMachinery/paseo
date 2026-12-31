@@ -74,6 +74,7 @@ export const DEFAULT_KEYS = `
   "SPC i i" :insert  "SPC i f" :attach  "SPC i v" :dictation-toggle  "SPC i V" :voice-toggle
   "SPC i m" :mode-cycle  "SPC i M" :model-picker  "SPC i e" :effort-cycle  "SPC i s" :send
   "SPC i a" :insert-agent-id  "SPC i d" :insert-agent-id-from-desk
+  "SPC i r" :recent-dictations
   "M-'" :dictation-toggle
 
   ; SPC l: hearing the focused chat's lines and word cards. s says, S at natural speed, and . is

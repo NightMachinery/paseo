@@ -9,6 +9,7 @@ const { theme } = vi.hoisted(() => ({
     spacing: { 2: 8, 3: 12, 4: 16, 6: 24 },
     fontSize: { sm: 13, base: 15, xs: 11 },
     fontWeight: { medium: 500 },
+    fontFamily: { mono: "monospace" },
     borderRadius: { md: 6, lg: 8, xl: 12 },
     borderWidth: { 1: 1 },
     opacity: { 50: 0.5 },

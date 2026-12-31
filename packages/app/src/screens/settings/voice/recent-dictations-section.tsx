@@ -65,32 +65,37 @@ function formatDuration(ms: number): string {
  */
 export function RecentDictationsSection({ serverId }: { serverId: string }) {
   const { t } = useTranslation();
-  const { recordings, error } = useDictationRecordings();
-
-  let body: React.ReactNode;
-  if (error) {
-    body = <SettingsRow label={t("settings.voice.recordings.loadError")} error={error} />;
-  } else if (recordings && recordings.length === 0) {
-    body = (
-      <View style={styles.emptyCard}>
-        <Text style={styles.emptyText}>{t("settings.voice.recordings.empty")}</Text>
-      </View>
-    );
-  } else {
-    body = (recordings ?? []).map((recording) => (
-      <RecordingRow key={recording.id} serverId={serverId} recording={recording} />
-    ));
-  }
-
   return (
     <SettingsSection
       title={t("settings.voice.recordings.title")}
       info={t("settings.voice.recordings.info")}
       testID="voice-recent-dictations"
     >
-      <SettingsCard>{body}</SettingsCard>
+      <SettingsCard>
+        <RecentDictationsList serverId={serverId} />
+      </SettingsCard>
     </SettingsSection>
   );
+}
+
+// YPaseo fork: see YPASEO.md. Apart from its section, for the sheet of ypaseo/recent-dictations.tsx.
+export function RecentDictationsList({ serverId }: { serverId: string }) {
+  const { t } = useTranslation();
+  const { recordings, error } = useDictationRecordings();
+
+  if (error) {
+    return <SettingsRow label={t("settings.voice.recordings.loadError")} error={error} />;
+  }
+  if (recordings && recordings.length === 0) {
+    return (
+      <View style={styles.emptyCard}>
+        <Text style={styles.emptyText}>{t("settings.voice.recordings.empty")}</Text>
+      </View>
+    );
+  }
+  return (recordings ?? []).map((recording) => (
+    <RecordingRow key={recording.id} serverId={serverId} recording={recording} />
+  ));
 }
 
 function RecordingRow({

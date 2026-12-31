@@ -31,6 +31,17 @@ test.describe("Recent dictations", () => {
       await expect(page.getByText(EMPTY_REASON, { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Cancel dictation", exact: true }).click();
 
+      // YPaseo fork: see YPASEO.md. M-x shows them over the chat.
+      await page.keyboard.press("Alt+x");
+      await page.keyboard.type("recent dictations");
+      await page.keyboard.press("Enter");
+      const sheet = page.getByTestId("recent-dictations");
+      await expect(sheet.getByText(EMPTY_REASON, { exact: true })).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Copy audio" })).toBeVisible();
+      await page.screenshot({ path: test.info().outputPath("sheet.png"), animations: "disabled" });
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+
       await openVoiceSettings(page);
       const section = page.getByTestId("voice-recent-dictations");
       await expect(section.getByText(EMPTY_REASON, { exact: true })).toBeVisible();

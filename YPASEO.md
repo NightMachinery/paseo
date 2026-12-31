@@ -479,7 +479,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   save shows a notice and is retried, and the list stays visible while the host is
   offline. Upstream PR #8329, waiting on a maintainer decision about retention
   (overlaps issue #9036); drop when merged. Upstream's version is ported to #8355's
-  empty reasons (`no-audio`, `no-transcript`); the fork keeps the older three.
+  empty reasons (`no-audio`, `no-transcript`); the fork keeps the older three. The command
+  "Recent dictations" (M-x, `SPC i r`, the command center) shows the list over the chat
+  (`src/ypaseo/recent-dictations.tsx`), to copy a recording and paste it there. Fork only.
 - **A failed dictation stays in the message.** It leaves the mark `[voice KEY 0:12, failed]` where its
   words would have gone, and under the text a pill with the reason, "Try again" (the words take the
   mark's place) and a button to remove it. The mark is part of the draft, so it survives a restart;

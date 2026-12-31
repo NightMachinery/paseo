@@ -500,6 +500,12 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
 
   // The composer.
   composer("dictation-toggle", "Dictation", "dictation-toggle"),
+  {
+    id: "recent-dictations",
+    label: "Recent dictations",
+    aliases: ["voice", "recording", "copy audio"],
+    run: () => runContribution("recent-dictations:recent-dictations"),
+  },
   composer("voice-toggle", "Voice mode", "voice-toggle"),
   composer("voice-mute-toggle", "Mute or unmute voice mode", "voice-mute-toggle"),
   composer("mode-cycle", "Next agent mode", "mode-cycle"),
