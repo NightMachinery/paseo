@@ -5,6 +5,15 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 31 (2026-12-31, Paseo 0.19.2)
+
+- A recording for a model that hears goes out the moment you stop recording. Its text is written meanwhile and appears on the voice pill when it is ready, also after the message was sent, and on your other devices.
+- You can start the next recording while the last one is still being transcribed.
+- Recent dictations can be opened from the command palettes, and with SPC i r.
+- Sent recordings no longer disappear from a chat after the app was reloaded, and an unsent message with a recording survives a reload.
+- With modal keys, f puts letters on the words of a word card too, on their parts, on the meaning of the whole word and on an opened translation. The last letter with Shift keeps the letters for the next word. F leaves words out, and y f copies a word alone.
+- If a word on a card has no pronunciation, your next message names it, so that the agent can supply it. The cards on the screen fill in when its turn ends.
+
 ## Y 30 (2026-12-31, Paseo 0.19.2)
 
 - The recorder appears the moment you start dictation. It is gray until it hears something, and green from the first sound on; it used to take a second longer to notice.
