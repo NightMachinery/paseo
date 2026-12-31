@@ -5,6 +5,14 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 32 (2026-12-31, Paseo 0.19.2)
+
+- A chat can stop at the first line of a new reply instead of moving on to its end, so you read from the top while the rest arrives below. Set it per chat under "Follow replies" in its menu, or with , f. A chat opened later stands at the first reply you have not seen.
+- When a permission request or a question waits below what you see, the round button that goes to the end gets an amber dot.
+- Long voice chats in Codex stay fast: before Codex reaches its limit of about 23 minutes of recordings, the older ones become their text, many at once, and the newest 7 minutes stay sound. Your last message always stays sound. Choose the minutes in the Compaction sheet of an agent or a workspace.
+- The green frame of the modal keys stays on its row when the list moves, and no longer covers open menus.
+- With modal keys, F does what holding does on a phone: it marks a word, a play link or the grammar of a sentence for your next message, and opens the menu of anything else. With Shift on the last letter you can mark several.
+
 ## Y 31 (2026-12-31, Paseo 0.19.2)
 
 - A recording for a model that hears goes out the moment you stop recording. Its text is written meanwhile and appears on the voice pill when it is ready, also after the message was sent, and on your other devices.
