@@ -2,20 +2,24 @@
 import { Buffer } from "buffer";
 import { act, renderHook } from "@testing-library/react";
 import type { SessionOutboundMessage } from "@getpaseo/protocol/messages";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DictationAudioSourceConfig } from "./use-dictation-audio-source.types";
 import { useDictation, type UseDictationOptions } from "./use-dictation";
 
 const audioSource = vi.hoisted(() => ({
   config: null as DictationAudioSourceConfig | null,
+  start: async (): Promise<void> => undefined,
+  stops: 0,
 }));
 
 vi.mock("@/hooks/use-dictation-audio-source", () => ({
   useDictationAudioSource: (config: DictationAudioSourceConfig) => {
     audioSource.config = config;
     return {
-      start: async () => undefined,
-      stop: async () => undefined,
+      start: () => audioSource.start(),
+      stop: async () => {
+        audioSource.stops += 1;
+      },
       volume: 0,
       isPaused: false,
     };
@@ -101,12 +105,13 @@ class FakeDictationClient {
   }
 }
 
-function renderDictation(client: FakeDictationClient) {
+function renderDictation(client: FakeDictationClient, options: Partial<UseDictationOptions> = {}) {
   const onTranscript = vi.fn();
   const view = renderHook(() =>
     useDictation({
       client: client as unknown as UseDictationOptions["client"],
       onTranscript,
+      ...options,
     }),
   );
   return { view, onTranscript };
@@ -229,5 +234,70 @@ describe("useDictation saved recordings", () => {
     });
 
     expect(await savedRecordings()).toEqual([]);
+  });
+});
+
+describe("useDictation for a model that hears", () => {
+  const audible = pcm16Base64([0, 9000, -9000]);
+
+  it("hands over a recording without words", async () => {
+    const { view, onTranscript } = renderDictation(new FakeDictationClient(), {
+      takesRecording: true,
+    });
+
+    await record(view, [audible]);
+
+    expect(view.result.current.status).toBe("idle");
+    expect(onTranscript).toHaveBeenCalledWith("", {
+      requestId: expect.any(String),
+      segments: [audible],
+    });
+  });
+
+  it("keeps back a silent one", async () => {
+    const { view, onTranscript } = renderDictation(new FakeDictationClient(), {
+      takesRecording: true,
+    });
+
+    await record(view, [pcm16Base64([0, 40, -60])]);
+
+    expect(view.result.current.emptyReason).toBe("silent-audio");
+    expect(onTranscript).not.toHaveBeenCalled();
+  });
+});
+
+describe("useDictation while the microphone opens", () => {
+  let opened: () => void;
+  beforeEach(() => {
+    audioSource.stops = 0;
+    audioSource.start = () => new Promise<void>((resolve) => (opened = resolve));
+  });
+  afterEach(() => {
+    audioSource.start = async () => undefined;
+  });
+
+  it("shows the recorder at once, and the first sound before its segment is full", async () => {
+    const { view } = renderDictation(new FakeDictationClient());
+    await act(async () => void view.result.current.startDictation());
+    expect(view.result.current).toMatchObject({
+      status: "recording",
+      isRecording: false,
+      isHearingSilence: true,
+    });
+
+    await act(async () => opened());
+    await act(async () => audioSource.config?.onPeak?.(9000));
+    expect(view.result.current).toMatchObject({ isRecording: true, isHearingSilence: false });
+  });
+
+  it("can be canceled", async () => {
+    const { view } = renderDictation(new FakeDictationClient());
+    await act(async () => void view.result.current.startDictation());
+    await act(async () => view.result.current.cancelDictation());
+    expect(view.result.current.status).toBe("idle");
+
+    await act(async () => opened());
+    expect(view.result.current).toMatchObject({ status: "idle", isRecording: false });
+    expect(audioSource.stops).toBe(1);
   });
 });

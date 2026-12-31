@@ -34,6 +34,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     onError,
     onPermanentFailure,
     onFailedRecording,
+    takesRecording = false,
     canStart,
     canConfirm,
     enableDuration = false,
@@ -88,6 +89,11 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     onFailedRecordingRef.current = onFailedRecording;
   }, [onFailedRecording]);
 
+  const takesRecordingRef = useRef(takesRecording);
+  useEffect(() => {
+    takesRecordingRef.current = takesRecording;
+  }, [takesRecording]);
+
   const isRecordingRef = useRef(isRecording);
   useEffect(() => {
     isRecordingRef.current = isRecording;
@@ -108,6 +114,9 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     confirming: false,
     cancelling: false,
   });
+
+  // YPaseo fork: see YPASEO.md. Canceled before the microphone was open.
+  const startCanceledRef = useRef(false);
 
   const senderRef = useRef<DictationStreamSender | null>(null);
   if (!senderRef.current) {
@@ -282,12 +291,16 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
           segmentCount: senderRef.current?.getSegmentCount() ?? 0,
           peak: recordingPeakRef.current,
         });
-        setStatus("empty");
-        setEmptyReason(reason);
         recordOutcome({ kind: "empty", reason });
-        return;
+        // YPaseo fork: see YPASEO.md (voice messages). A model that hears judges for itself.
+        if (reason !== "no-speech" || !takesRecordingRef.current) {
+          setStatus("empty");
+          setEmptyReason(reason);
+          return;
+        }
+      } else {
+        recordOutcome({ kind: "transcribed", text: transcriptText });
       }
-      recordOutcome({ kind: "transcribed", text: transcriptText });
       const segments = senderRef.current?.getSegments() ?? []; // YPaseo fork: see YPASEO.md
       clearStreamingState();
       onTranscriptRef.current?.(transcriptText, { requestId, segments });
@@ -320,13 +333,16 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     [handOverFailedRecording, recordOutcome, reportError, saveRecording, stopDurationTracking],
   );
 
+  const observePeak = (peak: number) => {
+    recordingPeakRef.current = Math.max(recordingPeakRef.current, peak);
+    silenceMonitorRef.current?.observePeak(peak);
+  };
   const audio = useDictationAudioSource({
     onPcmSegment: (audioData) => {
-      const peak = pcm16PeakFromBase64(audioData);
-      recordingPeakRef.current = Math.max(recordingPeakRef.current, peak);
-      silenceMonitorRef.current?.observePeak(peak);
+      observePeak(pcm16PeakFromBase64(audioData));
       senderRef.current?.enqueueSegment(audioData);
     },
+    onPeak: observePeak,
     onError: (err) => {
       onErrorRef.current?.(err);
     },
@@ -361,6 +377,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     }
 
     actionGateRef.current.starting = true;
+    startCanceledRef.current = false;
     setError(null);
     setStartError(null);
     setPartialTranscript("");
@@ -374,6 +391,11 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     try {
       await audio.start();
       captureStarted = true;
+      if (startCanceledRef.current) {
+        await audio.stop();
+        clearStreamingState();
+        return;
+      }
       isRecordingRef.current = true;
       setIsRecording(true);
       if (enableDuration) {
@@ -416,6 +438,10 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
       return;
     }
     if (!isRecordingRef.current && !isProcessingRef.current) {
+      if (actionGateRef.current.starting) {
+        startCanceledRef.current = true;
+        setStatus("idle");
+      }
       return;
     }
     actionGateRef.current.cancelling = true;
@@ -582,7 +608,8 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     clearStartError,
     status: effectiveStatus,
     emptyReason,
-    isHearingSilence: isRecording && effectiveStatus === "recording" && isHearingSilence,
+    // From the start on: the recorder shows at once, and changes color when it hears something.
+    isHearingSilence: effectiveStatus === "recording" && isHearingSilence,
     startDictation,
     cancelDictation,
     confirmDictation,

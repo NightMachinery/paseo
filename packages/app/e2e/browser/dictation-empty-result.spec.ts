@@ -39,28 +39,37 @@ test.describe("Dictation empty result", () => {
     }
   });
 
-  test("says when the microphone only delivered silence", async ({ page }) => {
-    const agent = await seedMockAgentWorkspace({
-      repoPrefix: "dictation-silent-",
-      title: "Silent dictation",
+  for (const width of [1280, 390]) {
+    test(`says when the microphone only delivered silence, ${width} px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const agent = await seedMockAgentWorkspace({
+        repoPrefix: "dictation-silent-",
+        title: "Silent dictation",
+      });
+      await installSyntheticMicrophone(page, { silent: true });
+      const harness = await installDictationTranscriptHarness(page, [""]);
+      try {
+        await openAgentRoute(page, agent);
+        await expectComposerVisible(page);
+
+        await page.getByRole("button", { name: "Start dictation" }).click();
+        await harness.waitForAudio();
+        await page.getByRole("button", { name: "Insert transcription", exact: true }).click();
+
+        await expect(
+          page.getByText("Only silence was recorded. Check your microphone.", { exact: true }),
+        ).toBeVisible();
+        // The whole notice is inside the bar.
+        const notice = await page.getByTestId("dictation-notice").boundingBox();
+        const bar = await page.getByTestId("dictation-overlay").boundingBox();
+        expect(notice!.y).toBeGreaterThanOrEqual(bar!.y + 4);
+        expect(notice!.y + notice!.height).toBeLessThanOrEqual(bar!.y + bar!.height - 4);
+        await page.screenshot({ path: test.info().outputPath("notice.png") });
+        await page.getByRole("button", { name: "Cancel dictation", exact: true }).click();
+        await expect(composerLocator(page)).toBeEditable();
+      } finally {
+        await agent.cleanup();
+      }
     });
-    await installSyntheticMicrophone(page, { silent: true });
-    const harness = await installDictationTranscriptHarness(page, [""]);
-    try {
-      await openAgentRoute(page, agent);
-      await expectComposerVisible(page);
-
-      await page.getByRole("button", { name: "Start dictation" }).click();
-      await harness.waitForAudio();
-      await page.getByRole("button", { name: "Insert transcription", exact: true }).click();
-
-      await expect(
-        page.getByText("Only silence was recorded. Check your microphone.", { exact: true }),
-      ).toBeVisible();
-      await page.getByRole("button", { name: "Cancel dictation", exact: true }).click();
-      await expect(composerLocator(page)).toBeEditable();
-    } finally {
-      await agent.cleanup();
-    }
-  });
+  }
 });

@@ -32,14 +32,17 @@ const EMPTY_REASON_MESSAGE_KEYS = {
   "no-speech": "message.dictation.empty.noSpeech",
 } as const satisfies Record<DictationEmptyReason, string>;
 
-// The line under the meter once an attempt has finished without text.
-function resolveResultText(input: {
+// In place of the meter and the time, which say nothing then: there is no room for both.
+function resolveNotice(input: {
   t: TFunction;
   status: DictationStatus;
   errorText?: string;
   emptyReason?: DictationEmptyReason | null;
 }): string | null {
   const { t, status, errorText, emptyReason } = input;
+  if (status === "paused") {
+    return t("message.dictation.paused");
+  }
   if (status === "empty") {
     return t(EMPTY_REASON_MESSAGE_KEYS[emptyReason ?? "no-speech"]);
   }
@@ -192,10 +195,11 @@ export function DictationOverlay({
   // An empty result is a finished attempt the user has to acknowledge, like a failure.
   const isFailed = status === "failed" || isEmpty;
   const canRetry = !isEmpty || emptyReason !== "no-audio";
-  const showActiveState = isRecording || isProcessing || isFailed;
+  // "recording" comes before isRecording: the microphone is still opening.
+  const showActiveState = isRecording || isProcessing || isFailed || status === "recording";
   const actionsDisabled = isProcessing;
   const handleCancel = isFailed && onDiscard ? onDiscard : onCancel;
-  const resultText = resolveResultText({ t, status, errorText, emptyReason });
+  const notice = resolveNotice({ t, status, errorText, emptyReason });
   // Gray while the microphone delivers only silence, so a muted or misrouted input is
   // visible before the user stops talking.
   const surface = isHearingSilence ? theme.colors.surface3 : theme.colors.accent;
@@ -243,26 +247,22 @@ export function DictationOverlay({
       </Pressable>
 
       <View style={overlayStyles.centerContainer}>
-        <View style={overlayStyles.meterRow}>
-          <VolumeMeter
-            volume={volume}
-            isMuted={isHearingSilence}
-            isSpeaking={false}
-            orientation="horizontal"
-            color={onSurface}
-          />
-          <Text style={overlayTimerTextStyle}>{formatDuration(duration)}</Text>
-        </View>
-        {status === "paused" ? (
-          <Text numberOfLines={2} style={overlayTranscriptTextStyle}>
-            {t("message.dictation.paused")}
+        {notice ? (
+          <Text numberOfLines={3} style={overlayTranscriptTextStyle} testID="dictation-notice">
+            {notice}
           </Text>
-        ) : null}
-        {resultText ? (
-          <Text numberOfLines={2} style={overlayTranscriptTextStyle}>
-            {resultText}
-          </Text>
-        ) : null}
+        ) : (
+          <View style={overlayStyles.meterRow}>
+            <VolumeMeter
+              volume={volume}
+              isMuted={isHearingSilence}
+              isSpeaking={false}
+              orientation="horizontal"
+              color={onSurface}
+            />
+            <Text style={overlayTimerTextStyle}>{formatDuration(duration)}</Text>
+          </View>
+        )}
       </View>
 
       <View style={overlayStyles.actionButtonsContainer}>
@@ -385,7 +385,7 @@ const overlayStyles = StyleSheet.create((theme) => ({
     justifyContent: "space-between",
     paddingHorizontal: theme.spacing[4],
     paddingVertical: OVERLAY_VERTICAL_PADDING,
-    height: FOOTER_HEIGHT,
+    minHeight: FOOTER_HEIGHT,
   },
   cancelButton: {
     width: OVERLAY_BUTTON_SIZE,

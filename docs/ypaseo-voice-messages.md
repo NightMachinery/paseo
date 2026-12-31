@@ -12,8 +12,10 @@ transcript would mislead a model that can listen for itself.
 - A tap on a voice pill, in the text box or in a sent message, opens its text with **Play**, **Copy
   text** and **Copy audio**. In the text box there is also **Send as text instead**, which puts the
   text into the message as a dictation would and takes the recording out, and **Remove**.
-- A recording that could not be transcribed is attached all the same. One that does not reach the
-  host falls back to its text, or to the mark of a failed dictation.
+- A recording that could not be transcribed, or in which the speech service found no words, is
+  attached or sent all the same. Only a silent one stays back, with a notice. One that does not
+  reach the host falls back to its text, or to the mark of a failed dictation; one without words is
+  in Recent dictations then.
 - Copied audio can be pasted into another chat whose model hears: **+**, **Paste audio**. The app
   on a Mac also puts the recording on the clipboard as a file, so Cmd+V works there, in the Finder
   and in other apps. The file stays for a week. **Copy audio** is also in Settings, Voice, Recent

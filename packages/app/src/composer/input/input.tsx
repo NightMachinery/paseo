@@ -1165,6 +1165,7 @@ function computeShouldShowDictationOverlay(
   return (
     isDictating ||
     isDictationProcessing ||
+    dictationStatus === "recording" || // YPaseo fork: while the microphone opens, too
     dictationStatus === "failed" ||
     dictationStatus === "empty"
   );
@@ -1723,7 +1724,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           ? { text: valueRef.current, forceSend: (isAgentRunning && !waits) || undefined }
           : null;
         void onVoice({ segments, transcript: text }, send).then((taken) => {
-          if (!taken) insertTranscript(text, autoSend);
+          if (!taken && text) insertTranscript(text, autoSend);
           return undefined;
         });
       },
@@ -1795,6 +1796,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       onTranscript: handleDictationTranscript,
       onError: handleDictationError,
       onFailedRecording: handleFailedRecording,
+      takesRecording: Boolean(onVoice),
       canStart: canStartDictation,
       canConfirm: canConfirmDictation,
       enableDuration: true,

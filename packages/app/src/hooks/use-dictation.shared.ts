@@ -15,6 +15,11 @@ export interface UseDictationOptions {
   client: import("@getpaseo/client/internal/daemon-client").DaemonClient | null;
   /** YPaseo fork: see YPASEO.md (voice messages). `segments` is the recording itself. */
   onTranscript: (text: string, meta: { requestId: string; segments?: string[] }) => void;
+  /**
+   * YPaseo fork: see YPASEO.md (voice messages). The recording is wanted, words or not: one that
+   * is not silent goes to `onTranscript` with an empty text.
+   */
+  takesRecording?: boolean;
   onPartialTranscript?: (text: string, meta: { requestId: string }) => void;
   onError?: (error: Error) => void;
   onPermanentFailure?: (error: Error, context: { requestId: string }) => void;

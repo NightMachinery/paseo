@@ -165,7 +165,7 @@ test("a dictation reaches a model that hears as a recording, with its text for t
 });
 
 test("a recording nobody could transcribe goes out all the same", async ({ page }) => {
-  const { workspace, dictate } = await open(page, [{ error: "The speech service is off" }]);
+  const { workspace, dictate } = await open(page, [{ error: "The speech service is off" }, ""]);
   try {
     await dictate();
     await expect(pill(page)).toContainText(/Voice 0:0[12]/);
@@ -176,6 +176,12 @@ test("a recording nobody could transcribe goes out all the same", async ({ page 
     await composerLocator(page).click();
     await composerLocator(page).press("Enter");
     await expect(reply(page)).toHaveText("Heard audio: .wav", { timeout: 30_000 });
+
+    // The speech service answered, but found no words in it.
+    await dictate("Insert transcription and send");
+    await expect(page.getByTestId("user-message")).toHaveCount(2, { timeout: 30_000 });
+    await expect(sent(page).getByTestId("voice-pill")).toContainText(/Voice 0:0[12]/);
+    await expect(page.getByText("Heard audio: .wav", { exact: true })).toHaveCount(2);
   } finally {
     await workspace.cleanup();
   }

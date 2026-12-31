@@ -134,6 +134,31 @@ async function finalizeRecorderStoppedPromise(input: {
   }
 }
 
+// YPaseo fork: see YPASEO.md. A recording plays nothing. A context with an output waits for that
+// device to start, and a Bluetooth headset is just changing over to its microphone then.
+const WITHOUT_OUTPUT = { sinkId: { type: "none" } } as AudioContextOptions;
+
+function openCaptureContext(AudioContextCtor: typeof AudioContext): AudioContext {
+  try {
+    return new AudioContextCtor(WITHOUT_OUTPUT);
+  } catch {
+    return new AudioContextCtor();
+  }
+}
+
+/** The context starts first, so that it runs when the microphone's first sound arrives. */
+async function openCapture(AudioContextCtor: typeof AudioContext) {
+  const context = openCaptureContext(AudioContextCtor);
+  try {
+    const stream = await requestMicrophone();
+    if (context.state === "suspended") void context.resume().catch(() => undefined);
+    return { context, stream };
+  } catch (error) {
+    void context.close().catch(() => undefined);
+    throw error;
+  }
+}
+
 async function requestMicrophone(): Promise<MediaStream> {
   try {
     return await navigator.mediaDevices.getUserMedia({
@@ -164,12 +189,14 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
   const [volume, setVolume] = useState(0);
 
   const onPcmSegmentRef = useRef(config.onPcmSegment);
+  const onPeakRef = useRef(config.onPeak);
   const onErrorRef = useRef(config.onError);
 
   useEffect(() => {
     onPcmSegmentRef.current = config.onPcmSegment;
+    onPeakRef.current = config.onPeak;
     onErrorRef.current = config.onError;
-  }, [config.onPcmSegment, config.onError]);
+  }, [config.onPcmSegment, config.onPeak, config.onError]);
 
   const refs = useRef<{
     stream: MediaStream | null;
@@ -239,8 +266,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
       throw new AudioCaptureStartError("unsupported", "Browser audio capture is unavailable.");
     }
 
-    const stream = await requestMicrophone();
-    const context = new AudioContextCtor();
+    const { context, stream } = await openCapture(AudioContextCtor);
 
     try {
       const source = context.createMediaStreamSource(stream);
@@ -261,10 +287,13 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
         const input = event.inputBuffer.getChannelData(0);
 
         let sumSquares = 0;
+        let peak = 0;
         for (let i = 0; i < input.length; i++) {
           const sample = input[i];
           sumSquares += sample * sample;
+          peak = Math.max(peak, Math.abs(sample));
         }
+        onPeakRef.current?.(Math.round(peak * 32767));
         const rms = Math.sqrt(sumSquares / Math.max(1, input.length));
         const normalized = Math.min(1, Math.max(0, rms * 2));
         setVolume(normalized);

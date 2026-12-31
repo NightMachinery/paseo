@@ -463,7 +463,16 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   carried into #8355 (issue #8339) with a reworded notice; drop when #8355 merges.
 - **Dictation recorder grays out on silence.** `packages/app/src/dictation/pcm-level.ts`,
   `silence-monitor.ts` (the hold timer, behind an injected clock) and the recorder UI.
+  The recorder shows as soon as dictation is started and stays gray until the first sound, which
+  the web source reports as it comes (`onPeak`), not once its segment of a second is full.
   Upstream PR #8328; drop when merged.
+- **Web and desktop recordings open the microphone faster.** `hooks/use-dictation-audio-source.web.ts`:
+  the audio context has no output device (`sinkId: none`) and starts before the microphone. With an
+  output it waited for a Bluetooth headset, which was just changing over to its microphone. That
+  change itself (about 0.4 s on macOS) remains. Fork only; drop when upstream captures without an
+  output.
+- **The recorder's notice replaces its meter and time.** `components/dictation-controls.tsx`: both
+  did not fit, and the notice was cut off. Fork only; drop when upstream's bar fits them.
 - **Recent dictations kept for retry.** `packages/app/src/dictation/recordings/`,
   Settings > Voice. Loads are validated, audio and metadata are saved together (an
   interrupted save is removed on the next open), operations run one at a time, a failed
