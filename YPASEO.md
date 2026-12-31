@@ -233,7 +233,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `agent-stream/view.tsx`. A program registered in `$PASEO_HOME/ipa-checks` corrects the
   pronunciations and fills in missing ones (`packages/server/src/ypaseo/ipa-check.ts`,
   `speech/checked-ipa.ts`, `speech.check_ipa`, feature `ipaCheck`); it shares
-  `registration-folder.ts` with the workspace starters. Messages with something to hear stay visible in a collapsed turn
+  `registration-folder.ts` with the workspace starters. The next message names the words that stay
+  without one (`speech/missing-ipa.ts`). Messages with something to hear stay visible in a collapsed turn
   (`agent-stream/turn-collapse/model.ts`). `packages/app/src/audio/file-playback.ts` pauses a player before letting it go:
   `remove()` in `expo-audio` does not stop the sound on Android. That part is an upstream bug too
   (plugin audio), not reported yet. Fork only; upstream not asked.

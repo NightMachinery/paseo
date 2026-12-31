@@ -1,5 +1,6 @@
 // YPaseo fork: see YPASEO.md. The composer's submit, with what the word cards add to a message: the
-// answers to exercises, the words marked to be asked about, then the cards that were opened.
+// answers to exercises, the words marked to be asked about, the cards that were opened, then the
+// words without a pronunciation.
 import { UploadedFileAttachmentSchema } from "@getpaseo/protocol/messages";
 import {
   submitAgentInput as submitAsGiven,
@@ -22,8 +23,8 @@ const audioFiles = (attachments: readonly unknown[]) =>
       UploadedFileAttachmentSchema.safeParse(other.attachment).data?.role === "audio",
   ).length;
 
-type CardLines = Pick<OpenedReport, "line" | "answers">;
-const NO_CARDS: CardLines = { line: null, answers: [] };
+type CardLines = Pick<OpenedReport, "lines" | "answers">;
+const NO_CARDS: CardLines = { lines: [], answers: [] };
 
 /**
  * The message as sent: its marks become lines of text and leave the attachments. The answers are the
@@ -34,10 +35,9 @@ const NO_CARDS: CardLines = { line: null, answers: [] };
  */
 function withLines<T extends { message: string; attachments: unknown[] }>(
   sent: T,
-  { line: opened, answers }: CardLines,
+  { lines: told, answers }: CardLines,
 ): T {
-  const lines = sent.attachments.filter(isWordQuestion).map(wordQuestionLine);
-  if (opened) lines.push(opened);
+  const lines = [...sent.attachments.filter(isWordQuestion).map(wordQuestionLine), ...told];
   if (lines.length === 0 && answers.length === 0) return sent;
   const attachments = sent.attachments.filter((attachment) => !isCardMark(attachment));
   let recordings = audioFiles(attachments);

@@ -345,6 +345,10 @@ none comes. If its pronunciation is missing, the line for it stays free meanwhil
 the answers until it is closed. A copy has the corrected pronunciation. Apps and hosts from Y 6 on
 do this; an older host is not asked, because it does not report the `ipaCheck` feature.
 
+If a word stays without a pronunciation, [the next message says so](#words-without-a-pronunciation).
+The card then asks again when it comes back into view and when the agent's turn ends (from Y 31 on),
+because the agent may have taught the program the word.
+
 ### When the reader asks about a word
 
 The reader can hold a complete word or a `say:` link to mark it. The draft shows the word alone,
@@ -375,7 +379,7 @@ mark.
 
 From Y 15 on, when the reply contains `hidden` or `quiz` cards, the next message ends with a line
 like one of these, after any questions about marked words. Without such questions the `---` stands
-above this line.
+above this line. Only [words without a pronunciation](#words-without-a-pronunciation) come after it.
 
 ```text
 Opened: nothing
@@ -405,6 +409,26 @@ Closing a card again does not take it back. The reply is everything the agent wr
 reader's last message. It is told once, so a second message without a new reply has no such line.
 A message that starts with `/` is a command and stays as it is; the next message tells it. This
 wording is fixed too. Only cards opened on the device sending the message count.
+
+### Words without a pronunciation
+
+From Y 31 on, if the chat's host has a [program for pronunciations](#pronunciations-from-a-program),
+the next message also names the words that the reader saw without one, because the reply gave none
+and the program knows none. This is always its last line:
+
+```text
+Opened: „Treppe“
+No IPA: „Sara“, „Anna Petersen“
+```
+
+- Put the pronunciation [behind such words](#pronunciations-of-some-words) from then on, and behind
+  others of their kind, such as names.
+- If the program can learn words, teach it these. The cards on screen fill in when your turn ends.
+- A name is what one box of the card holds, without the punctuation around it. With two words in the
+  box, only one of them may be unknown.
+- A word that is still covered, on a listening card or an exercise, is not named.
+- Each reply is told once, and a message has at most 20 names. The app has to have shown the card
+  since it was opened, because it does not ask the program about others.
 
 ## Listening
 
@@ -484,7 +508,7 @@ press.
   `exercise-room-view.tsx` keeps the exercise above a phone's keyboard. `submit.ts` puts all of this into the
   message as text. `checked-ipa.ts` asks the host's
   program for the pronunciations, which `packages/server/src/ypaseo/ipa-check.ts` runs
-  (`speech.check_ipa`).
+  (`speech.check_ipa`), and `missing-ipa.ts` tells the agent which words stay without one.
 - `packages/server/src/ypaseo/speech.ts`: reads a text into a sound file with `say`, or through
   `siri-voice.ts` when the best voice is a Siri voice, which `say` cannot use. That one works like
   the desktop's helper and has the same traps, so it has a `siri-voice.local.test.ts` too. The text goes

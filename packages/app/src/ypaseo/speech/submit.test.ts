@@ -1,9 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { queryClient } from "@/data/query-client";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useSessionStore } from "@/stores/session-store";
 import type { StreamItem } from "@/types/stream";
 import { CLOSED, uncover } from "./card-state";
 import { parseGloss, type GlossMode } from "@getpaseo/protocol/ypaseo/gloss/gloss";
+import { answerKey, questionOf } from "./missing-ipa";
 import { cardKey, openedSchema, useOpenedCards } from "./opened-cards";
 import { submitAgentInput, withCardLines } from "./submit";
 import { wordQuestionLine } from "./word-question";
@@ -34,7 +36,7 @@ it("sends the marks as lines after the message, by every way out, and keeps the 
     queueMessage,
     outbox: { record },
   } as unknown as Submission;
-  const wrapped = withCardLines(input, { line: "Opened: nothing", answers: [] });
+  const wrapped = withCardLines(input, { lines: ["Opened: nothing"], answers: [] });
   const sent = { message: "Next.", attachments } as never;
   void wrapped.submitMessage(sent);
   wrapped.queueMessage(sent);
@@ -50,7 +52,7 @@ it("sends the marks as lines after the message, by every way out, and keeps the 
 
 it("sends marks without a message of their own", () => {
   const submitMessage = vi.fn();
-  const wrapped = withCardLines({ submitMessage } as never, { line: null, answers: [] });
+  const wrapped = withCardLines({ submitMessage } as never, { lines: [], answers: [] });
   void wrapped.submitMessage({ message: "", attachments: [link] } as never);
   expect(submitMessage).toHaveBeenCalledWith({ message: wordQuestionLine(link), attachments: [] });
 });
@@ -83,7 +85,7 @@ it("takes what was said along as files, numbered after those the reader added", 
     answer("Drei.", "", "three"),
   ];
   const submitMessage = vi.fn();
-  const wrapped = withCardLines({ submitMessage } as never, { line: null, answers });
+  const wrapped = withCardLines({ submitMessage } as never, { lines: [], answers });
   void wrapped.submitMessage({ message: "", attachments: [...answers, own, picture] } as never);
   expect(submitMessage).toHaveBeenCalledWith({
     message: "„Eins.“ → (spoken, recording 2)\n„Two.“ → Zwei\n„Drei.“ → (spoken, recording 3)",
@@ -142,12 +144,15 @@ function practice(mode: GlossMode, source: string, ...steps: Step[]) {
 }
 
 /** Sends a message and returns it as the host gets it. */
-async function send(message: string, { fails = false, to = chat as typeof chat | null } = {}) {
+async function send(
+  message: string,
+  { fails = false, to = chat as typeof chat | null, attachments = [] as unknown[] } = {},
+) {
   let sent = "";
   await submitAgentInput({
     chat: to,
     message,
-    attachments: [] as unknown[],
+    attachments,
     isAgentRunning: false,
     canSubmit: true,
     queueMessage: async () => {},
@@ -168,6 +173,7 @@ async function send(message: string, { fails = false, to = chat as typeof chat |
 const line = async () => (await send("Next.")).replace(/^Next\.(\n\n---\n)?/, "");
 
 beforeEach(() => {
+  queryClient.clear();
   useOpenedCards.setState({ cards: {}, told: {} });
   show(row("user_message", "u1", "Go"), row("assistant_message", "a1", TEXT));
 });
@@ -306,4 +312,45 @@ it("tells it with the next message when this one fails or is a command", async (
   expect(await send("/compact")).toBe("/compact");
   show(...rows, row("user_message", "u2", "/compact"));
   expect(await line()).toBe("Opened: nothing");
+});
+
+const NAME = "Ich | heiße | Sara.";
+/** The host's program was asked about a card on the screen, and knows no names. */
+function asked(...sources: string[]) {
+  for (const source of sources) {
+    const question = questionOf(parseGloss(source, "de"), "de");
+    const ipa = question.words.map((cell) => (cell.includes("Sara") ? "" : "ɪ"));
+    queryClient.setQueryData(answerKey(chat.serverId, question), { ipa });
+  }
+}
+
+// docs/ypaseo-speech.md promises this wording too.
+it("names the words that had no pronunciation, each of them once", async () => {
+  const [given, unseen] = ["Das | ist | Sara /ˈzaːʁa/.", "Wo | ist | Sara | Petersen?"];
+  reply(...[NAME, "Sara! | –", given].map((words) => card("", words)), card("-open", unseen));
+  asked(NAME, "Sara! | –", given);
+  expect(await line()).toBe("No IPA: „Sara“");
+  expect(await line()).toBe("");
+});
+
+it("names no word that is still covered", async () => {
+  asked(NAME);
+  reply(card("-hidden", NAME));
+  practice("hidden", NAME, 0);
+  expect(await line()).toBe("Opened: only the text of „Ich“");
+  useOpenedCards.setState({ told: {} });
+  practice("hidden", NAME, 2);
+  const both = "Opened: only the text of „Ich“, „Sara“\nNo IPA: „Sara“";
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await send("Next.", { fails: true });
+  expect(await line()).toBe(both);
+
+  reply(card("-write", NAME));
+  useOpenedCards.setState({ told: {} });
+  expect(await line()).toBe("");
+  const key = cardKey(buildDraftStoreKey(chat), "a1", "write", "Ich heiße Sara.");
+  const answer = { kind: "exercise_answer", card: key, prompt: "My name.", answers: ["Ich bin."] };
+  expect(await send("", { attachments: [answer] })).toBe(
+    "„My name.“ → Ich bin.\n\n---\nOpened: nothing\nNo IPA: „Sara“",
+  );
 });

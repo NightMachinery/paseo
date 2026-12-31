@@ -1,13 +1,15 @@
 // YPaseo fork: see YPASEO.md. The chat's host may have a program that corrects the pronunciations a
 // model wrote and fills in those it left out (packages/server/src/ypaseo/ipa-check.ts). Until it
 // answers, or when it does not, the card shows what the model wrote.
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAssistantFileLinkEnvironment } from "@/assistant-file-links/provider";
 import { MarkdownStreamingContext } from "@/components/markdown/streaming-context";
 import { useFetchQuery } from "@/data/query";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { useSessionStore } from "@/stores/session-store";
 import { withIpa, type Gloss } from "@getpaseo/protocol/ypaseo/gloss/gloss";
+import { answerKey, gapsIn, questionOf } from "./missing-ipa";
 
 /** A card of a reply still being written is finished once it stays the same for this long. */
 const SETTLED_MS = 400;
@@ -25,10 +27,17 @@ function useIsSettled(gloss: Gloss): boolean {
   return !streaming || settled === gloss;
 }
 
-/** What each word is cut into, if any is. */
-function partsOf({ words }: Gloss): string[][] | undefined {
-  if (words.every(({ pieces }) => pieces.length < 2)) return undefined;
-  return words.map(({ pieces }) => (pieces.length > 1 ? pieces : []));
+/** During its turn, the agent may teach the program a word that a card lacks. */
+function useAfterTurn(isWaiting: boolean, askAgain: () => unknown) {
+  const { serverId = "", agentId = "" } = useAssistantFileLinkEnvironment();
+  const isRunning = useSessionStore(
+    ({ sessions }) => sessions[serverId]?.agents?.get(agentId)?.status === "running",
+  );
+  const wasRunning = useRef(isRunning);
+  useEffect(() => {
+    if (wasRunning.current && !isRunning && isWaiting) void askAgain();
+    wasRunning.current = isRunning;
+  }, [isRunning, isWaiting, askAgain]);
 }
 
 /** The card as the host's program has it, and whether its pronunciation is still to come. */
@@ -53,22 +62,23 @@ export function useCheckedIpa(
     retry: false,
   });
   const settled = useIsSettled(gloss);
-  // As written: the program then knows which pronunciations stand at their word.
-  const cells = useMemo(() => gloss.words.map((word) => word.written ?? word), [gloss]);
-  const words = useMemo(() => cells.map(({ word }) => word), [cells]);
-  const ipa = useMemo(() => cells.map((cell) => cell.ipa), [cells]);
-  const pieces = useMemo(() => partsOf(gloss), [gloss]);
-  const { data, isError } = useFetchQuery({
-    // By content, so that a card is asked about once, wherever and however often it is shown.
-    queryKey: ["ypaseo", "checked-ipa", serverId, language, words, ipa, pieces],
-    queryFn: () => client!.checkIpa({ language, words, ipa, pieces }),
+  const question = useMemo(() => questionOf(gloss, language), [gloss, language]);
+  const { data, isError, refetch } = useFetchQuery({
+    queryKey: answerKey(serverId, question),
+    queryFn: () => client!.checkIpa(question),
     enabled: canAsk && known === true && settled,
     dataShape: "value",
-    immutableWhen: (answer) => answer.ipa !== null,
+    // One that lacks a word is asked about again when it comes back into view.
+    immutableWhen: (answer) => answer.ipa !== null && gapsIn(gloss, answer).length === 0,
     gcTime: Infinity,
     refetchOnWindowFocus: false,
     retry: false,
   });
+  const lacksWord = useMemo(
+    () => data !== undefined && gapsIn(gloss, data).length > 0,
+    [data, gloss],
+  );
+  useAfterTurn(canAsk && lacksWord, refetch);
   const checked = useMemo(
     () => (data?.ipa ? withIpa(gloss, data.ipa, data.pieces) : gloss),
     [data, gloss],

@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md. Which `hidden` and `quiz` cards the reader opened, on this device. A
 // chat row unmounts when it scrolls away, so the cards keep it here. The next message says what was
-// opened, so that the agent can tell a line the reader understood from one they looked up.
+// opened, so that the agent can tell a line the reader understood from one they looked up. It also
+// says which words had no pronunciation (missing-ipa.ts).
 import { useCallback, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { z } from "zod";
@@ -23,6 +24,7 @@ import {
 } from "@getpaseo/protocol/ypaseo/gloss/gloss";
 import { CLOSED, cardSchema, type CardState } from "./card-state";
 import { isExercise, parseExercises } from "@getpaseo/protocol/ypaseo/gloss/exercise";
+import { missingIpaLine } from "./missing-ipa";
 import type { ExerciseAnswer } from "./word-question-schema";
 import { spokenText, spokenWord } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 
@@ -117,7 +119,7 @@ export function useOpenedCard(mode: GlossMode, sentence: string) {
   return { card: card ?? CLOSED, setCard, key };
 }
 
-interface TestCard {
+interface ReplyCard {
   /** Of an exercise. */
   prompt?: string;
   reply: string;
@@ -140,9 +142,8 @@ function unansweredReplies(items: readonly StreamItem[]): AssistantMessageItem[]
   return replies;
 }
 
-/** The cards of a reply that keep something back. */
-function testCards(reply: AssistantMessageItem): TestCard[] {
-  return splitMermaidFences(reply.text).flatMap(({ kind, fence, source }): TestCard[] => {
+function cardsOf(reply: AssistantMessageItem): ReplyCard[] {
+  return splitMermaidFences(reply.text).flatMap(({ kind, fence, source }): ReplyCard[] => {
     const card: GlossFence | null = kind === "gloss" ? parseGlossFence(fence) : null;
     if (!card) return [];
     const { mode, language } = card;
@@ -156,16 +157,15 @@ function testCards(reply: AssistantMessageItem): TestCard[] {
         reply: id,
       }));
     }
-    if (mode !== "hidden" && mode !== "quiz") return [];
     const gloss = parseGloss(source, language, mode);
     return gloss.sentence ? [{ ...card, gloss, reply: id }] : [];
   });
 }
 
-const keyOf = (chat: string, { reply, mode, gloss, prompt }: TestCard) =>
+const keyOf = (chat: string, { reply, mode, gloss, prompt }: ReplyCard) =>
   cardKey(chat, reply, mode, gloss.sentence || prompt || "");
 
-function shortened({ gloss, language }: TestCard): string {
+function shortened({ gloss, language }: ReplyCard): string {
   const words = gloss.words.map(({ word }) => word).filter(Boolean);
   if (words.length <= MAX_WORDS) return spokenText(gloss.sentence);
   return `${spokenText(joinWords(words.slice(0, KEPT_WORDS), language))} …`;
@@ -183,7 +183,7 @@ function partNames({ word, pieces, pieceMeanings = [] }: GlossWord, opened: read
 }
 
 /** The help that the reader took on exercises they had not sent yet. */
-function helpUsed(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
+function helpUsed(cards: readonly ReplyCard[], chat: string, states: OpenedCards["cards"]) {
   const spoken = namesOfHelp(
     cards.filter(({ mode }) => mode === "speak"),
     chat,
@@ -199,7 +199,7 @@ function helpUsed(cards: readonly TestCard[], chat: string, states: OpenedCards[
     .join("; ");
 }
 
-function namesOfHelp(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
+function namesOfHelp(cards: readonly ReplyCard[], chat: string, states: OpenedCards["cards"]) {
   const names = new Set<string>();
   for (const card of cards) {
     const state = states[keyOf(chat, card)];
@@ -216,7 +216,7 @@ function namesOfHelp(cards: readonly TestCard[], chat: string, states: OpenedCar
 }
 
 /** The agent's guide may quote this wording (docs/ypaseo-speech.md), so keep both the same. */
-function openedLine(cards: readonly TestCard[], chat: string, states: OpenedCards["cards"]) {
+function openedLine(cards: readonly ReplyCard[], chat: string, states: OpenedCards["cards"]) {
   if (cards.length === 0) return "";
   const entries = cards.map((card) => ({ ...card, state: states[keyOf(chat, card)] ?? CLOSED }));
   const all = entries.every(({ state, gloss }) => gloss.translation && state.everTranslation);
@@ -248,7 +248,7 @@ function openedLine(cards: readonly TestCard[], chat: string, states: OpenedCard
 }
 
 export interface OpenedReport {
-  line: string | null;
+  lines: string[];
   /** The answers in the order of their cards. */
   answers: ExerciseAnswer[];
   /** The message was not sent, so the next one tells it. */
@@ -256,9 +256,10 @@ export interface OpenedReport {
 }
 
 /**
- * What the reader opened of the cards that the message about to be sent answers, unless an earlier
- * message told it, and the exercises it answers, which from then on count as sent. A command has no
- * room for either (submit.ts leaves both to the next message).
+ * What the reader opened of the cards that the message about to be sent answers, and which of their
+ * words had no pronunciation, unless an earlier message told it. Also the exercises it answers, which
+ * from then on count as sent. A command has no room for any of it (submit.ts leaves it to the next
+ * message).
  */
 export function takeOpenedReport(
   { serverId, agentId }: { serverId: string; agentId: string },
@@ -280,9 +281,9 @@ export function takeOpenedReport(
     const reply = getAssistantReply(item);
     if (!reply || (!unanswered.has(reply) && !answered.size)) return [];
     const fresh = unanswered.has(reply) && !before.includes(replyIdOf(reply));
-    return testCards(reply).filter((card) => fresh || answered.has(keyOf(chat, card)));
+    return cardsOf(reply).filter((card) => fresh || answered.has(keyOf(chat, card)));
   });
-  const cards = all.filter(({ prompt }) => prompt === undefined);
+  const cards = all.filter(({ mode }) => mode === "hidden" || mode === "quiz");
   const exercises = all.filter(({ prompt }) => prompt !== undefined);
   const places = new Map(exercises.map((card, index) => [keyOf(chat, card), index]));
   const answers = [...written].sort(
@@ -310,8 +311,13 @@ export function takeOpenedReport(
     sent: boxes,
     said: recording && { id: recording.id, seconds: recording.seconds },
   }));
+  const { cards: sent } = useOpenedCards.getState();
+  const lines = [
+    opened || isAsked ? `Opened: ${opened || "nothing"}` : null,
+    missingIpaLine(all, serverId, (card) => sent[keyOf(chat, card)] ?? CLOSED),
+  ];
   return {
-    line: opened || isAsked ? `Opened: ${opened || "nothing"}` : null,
+    lines: lines.filter((line) => line !== null),
     answers,
     takeBack: () => {
       setTold((useOpenedCards.getState().told[chat] ?? []).filter((id) => !now.has(id)));

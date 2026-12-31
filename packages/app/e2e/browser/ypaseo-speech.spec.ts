@@ -792,6 +792,45 @@ test("a program on the host corrects and fills in the pronunciation", async ({ p
   }
 });
 
+test("the next message names a word without a pronunciation, and its card fills in later", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
+  const taught = join(folder, "taught.txt");
+  await mkdir(folder, { recursive: true });
+  const program = `require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+    const name = require("fs").existsSync(process.argv[1]) ? "ˈzaːʁa" : "";
+    const known = { Ich: "ɪç", "heiße": "ˈhaɪ̯sə", "Sara.": name };
+    console.log(JSON.stringify({ ipa: JSON.parse(line).words.map((word) => known[word]) }));
+  });`;
+  await writeFile(
+    join(folder, "check.json"),
+    JSON.stringify({ languages: ["de"], command: [process.execPath, "-e", program, taught] }),
+  );
+  const reply = `${FENCE}gloss-de\nIch | heiße | Sara.\nI | am called | Sara\n= My name is Sara.\n${FENCE}\n\nThat is all.`;
+  const agent = await openLesson(page, { reply, cardCount: 1 });
+  try {
+    const card = cards(page).first();
+    await expect(card).toContainText("[ɪç ˈhaɪ̯sə]");
+    await composer(page).click();
+    // A turn that writes no other card, during which the program learns the name.
+    await page.keyboard.type("Hold a running shell tool call for 2000ms");
+    await press(page, "Enter");
+    await expect(page.getByTestId("user-message").last()).toContainText(
+      "2000ms\n\n---\nNo IPA: „Sara“",
+      { useInnerText: true },
+    );
+    await shot(page, "ipa-missing");
+    await writeFile(taught, "");
+    await expect(card).toContainText("[ɪç ˈhaɪ̯sə ˈzaːʁa]");
+    await shot(page, "ipa-taught");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+    await agent.cleanup();
+  }
+});
+
 test("a cut word is a box of segments, each with its own pronunciation", async ({ page }) => {
   test.setTimeout(120_000);
   const folder = join(process.env.E2E_PASEO_HOME!, "ipa-checks");
