@@ -5,6 +5,14 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 30 (2026-12-31, Paseo 0.19.2)
+
+- The recorder appears the moment you start dictation. It is gray until it hears something, and green from the first sound on; it used to take a second longer to notice.
+- Recording no longer waits for the output side of a Bluetooth headset.
+- A recording in which no words were recognized goes to a model that can hear, unless it is silent.
+- The notice in the recorder, such as "Only silence was recorded", is no longer cut off.
+- On Android, setting a compaction limit puts the keyboard away. In Y 29 it stayed over the second number, and what you typed next landed in the message box.
+
 ## Y 29 (2026-12-31, Paseo 0.19.2)
 
 - Compaction limits: choose how large a chat may grow before it compacts, for one agent, for a workspace (also per program), or in a saved profile. Open "Compaction" from the menu of an agent tab or a workspace, on the desktop and the phone.
