@@ -22,7 +22,7 @@ const starter: WorkspaceStarter = {
       usedAt: new Date().toISOString(),
       agent: {},
     },
-    { title: "Soup", cwd: "/soup", agent: { chatDisplay: "full" } },
+    { title: "Soup", cwd: "/soup", agent: { chatDisplay: "full", followReply: "start" } },
   ],
 };
 const form: AgentForm = {
@@ -63,13 +63,16 @@ describe("withStarterAgent", () => {
   });
 });
 
-it("gives the new agent the starter's chat display", () => {
+it("gives the new agent the starter's choices for the chat", () => {
   const [bread, soup] = starter.items;
   expect(starterChoices({ serverId: "a", starter, item: soup! })).toEqual({
     forkChatDisplay: "full",
+    forkFollowReply: "start",
   });
   expect(starterChoices({ serverId: "a", starter, item: bread! })).toEqual({});
   expect(starterChoices(null)).toEqual({});
+  const unknown = { ...soup!, agent: { followReply: "middle" } };
+  expect(starterChoices({ serverId: "a", starter, item: unknown })).toEqual({});
 });
 
 it("reads both spellings of an icon", () => {

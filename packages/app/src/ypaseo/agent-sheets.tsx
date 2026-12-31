@@ -2,11 +2,13 @@
 import { type AgentSheetKind, closeAgentSheet, useAgentSheetTarget } from "./agent-sheet-target";
 import { ChatDisplaySheet } from "./chat-display";
 import { CompactionSheet } from "./compaction/agent-sheet";
+import { FollowReplySheet } from "./follow-reply/sheet";
 import { DeliverySheet } from "./message-delivery";
 
 const SHEETS = {
   "message-delivery": DeliverySheet,
   "chat-display": ChatDisplaySheet,
+  "follow-reply": FollowReplySheet,
   compaction: CompactionSheet,
 } satisfies Record<AgentSheetKind, unknown>;
 

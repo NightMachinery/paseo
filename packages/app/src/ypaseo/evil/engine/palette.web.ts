@@ -69,6 +69,7 @@ export const WORKSPACE_CONTRIBUTION_COMMANDS: Readonly<Record<string, string>> =
   "workspace:tab:copy-id": "yank-id",
   "workspace:tab:message-delivery": "message-delivery",
   "workspace:tab:chat-display": "chat-display",
+  "workspace:tab:follow-reply": "follow-reply",
   "workspace:tab:compaction": "compaction",
   "workspace:tab:reload-current": "tab-reload",
   "workspace:tab:copy-resume-command": "yank-resume",

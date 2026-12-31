@@ -6,6 +6,8 @@ import { PromptPill } from "@/ypaseo/prompt-pill/prompt-pill"; // YPaseo fork: s
 import * as WsSwitcher from "@/ypaseo/ws-switcher/workspace-switcher"; // YPaseo fork: see YPASEO.md
 // YPaseo fork: see YPASEO.md ("Reading place").
 import { useReadingPlace, useReadingPlacePort } from "@/ypaseo/reading-place/use-reading-place";
+import { useFollowReply } from "@/ypaseo/follow-reply/use-follow-reply";
+import { RequestBelowDot, scrollToBottomLabel } from "@/ypaseo/follow-reply/request-below";
 import { usePromptOutlineEnabled } from "@/ypaseo/prompt-pill/use-outline-enabled";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
@@ -321,11 +323,13 @@ const scrollIndicatorFadeOut = shouldDisableEntryExitAnimations ? undefined : Fa
 function ScrollToBottomButton({
   nearBottom,
   isTimelineDetached,
+  requestBelow,
   bottomOffset,
   onPress,
 }: {
   nearBottom: NearBottom;
   isTimelineDetached: boolean;
+  requestBelow: boolean;
   bottomOffset: number;
   onPress: () => void;
 }) {
@@ -343,10 +347,11 @@ function ScrollToBottomButton({
           style={stylesheet.scrollToBottomButton}
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={t("agentStream.scrollToBottom")}
+          accessibilityLabel={scrollToBottomLabel(t("agentStream.scrollToBottom"), requestBelow)}
           testID="scroll-to-bottom-button"
         >
           <ChevronDown size={24} color={stylesheet.scrollToBottomIcon.color} />
+          {requestBelow ? <RequestBelowDot /> : null}
         </Pressable>
       </Animated.View>
     </View>
@@ -569,13 +574,18 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       ],
     );
     // YPaseo fork: see YPASEO.md ("Reading place"). Only a chat's own pane enters by a route.
-    const readingPlaceInput = {
+    const chatPlaceInput = {
       serverId: resolvedServerId,
       agentId,
       enabled: routeBottomAnchorRequest !== null,
       tail: presentation.tail,
       head: presentation.head,
+    };
+    const followReply = useFollowReply({ ...chatPlaceInput, isActive });
+    const readingPlaceInput = {
+      ...chatPlaceInput,
       replacements: presentation.readingRowReplacements,
+      followReply,
     };
     const readingPlaceVisit = useReadingPlace(readingPlaceInput);
     const {
@@ -1324,6 +1334,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
                     contentMaxWidth,
                     outlineInset,
                     readingPlace, // YPaseo fork: see YPASEO.md
+                    followReply, // YPaseo fork: see YPASEO.md
                   })}
                 </UserMessageExpansionContext.Provider>
               </ToolCallExpansionContext.Provider>
@@ -1338,6 +1349,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             <ScrollToBottomButton
               nearBottom={nearBottom}
               isTimelineDetached={isTimelineDetached}
+              requestBelow={pendingPermissionItems.length > 0}
               bottomOffset={scrollToBottomOffset}
               onPress={scrollToBottom}
             />

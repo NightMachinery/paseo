@@ -291,8 +291,8 @@ letters mean the same thing everywhere: `m` menu, `r` rename or reload, `o` open
 stop, and a capital `D` for the destructive action, behind its usual confirmation.
 
 - An agent tab: `, s` stop the agent, `, r` reload, `, R` rename, `, t` the transcript, `, b` to
-  the bottom, `, d` how messages reach it, `, v` how much of its work the chat shows, `, m` the
-  tab's menu.
+  the bottom, `, d` how messages reach it, `, v` how much of its work the chat shows, `, f`
+  how far the chat moves along with a reply, `, m` the tab's menu.
 - A permission request: `, y` allow once, `, a` always allow, `, n` deny.
 - A question from the agent: `, 1` to `, 9` pick an option, `, o` write an answer.
 - A terminal tab: `, R` rename, `, /` find, `, y` copy its id, `, m` the tab's menu, `, D` close.

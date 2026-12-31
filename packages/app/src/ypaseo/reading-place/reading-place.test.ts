@@ -1,11 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { beforeEach, expect, it, vi } from "vitest";
 import { findPlace, isPlaceAbove } from "./find-row";
+import { MAX_READING_PLACES } from "./place-store";
 import {
   forgetReadingPlace,
   getReadingPlace,
   loadReadingPlaces,
-  MAX_READING_PLACES,
   READING_PLACES_STORAGE_KEY,
   resetReadingPlacesForTest,
   setReadingPlace,

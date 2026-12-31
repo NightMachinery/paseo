@@ -42,6 +42,7 @@ import {
 import { useChatFindSelectedMessageId } from "@/agent-stream/chat-find";
 import { CHAT_COLUMN_BASE_GUTTER, resolveChatColumnGutters } from "@/chat-rail/gutters";
 import { useScrollToMessage } from "./use-scroll-to-message.web";
+import { replyStopOffset } from "@/ypaseo/follow-reply/web-stop"; // YPaseo fork: see YPASEO.md
 
 interface CreateWebStreamStrategyInput {
   isMobileBreakpoint: boolean;
@@ -442,6 +443,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     outlineInset = 0,
     isMobileBreakpoint,
     readingPlace, // YPaseo fork: see YPASEO.md ("Reading place")
+    followReply, // YPaseo fork: see YPASEO.md ("Follow a reply")
   } = props;
   const historyVirtualized = useRevisedHistoryRows(
     inputSegments.historyVirtualized,
@@ -849,6 +851,50 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     isActive,
   ]);
 
+  // YPaseo fork: see YPASEO.md ("Follow a reply"). Lets go of the end where the reply's first line
+  // reaches its place, instead of going to the end; the reading anchor holds it there.
+  const stopAtReply = useStableEvent((container: HTMLElement): boolean => {
+    const {
+      historyVirtualized: virtualized,
+      historyMounted: mounted,
+      liveHead,
+    } = segmentsRef.current;
+    const place = followReply?.stopAt([virtualized, mounted, liveHead]);
+    if (!place) return false;
+    const row = container.querySelector<HTMLElement>(
+      `[data-history-row-id="${CSS.escape(place.rowId)}"]`,
+    );
+    const index = row ? -1 : virtualized.findIndex((item) => item.id === place.rowId);
+    const rowTop = row
+      ? container.scrollTop +
+        row.getBoundingClientRect().top -
+        container.getBoundingClientRect().top
+      : rowVirtualizer.measurementsCache[index]?.start;
+    const offset = replyStopOffset({ container, place, rowTop });
+    if (offset === null) return false;
+    if (!row) {
+      scrollToPlace(place);
+      return true;
+    }
+    cancelPendingStickToBottom();
+    setFollowOutput(false);
+    container.scrollTop = offset;
+    lastKnownScrollTopRef.current = container.scrollTop;
+    lastClampedBaselineScrollTopRef.current = container.scrollTop;
+    readingAnchor.scroll(container.scrollTop);
+    updateScrollMetrics();
+    evaluateHistoryStart();
+    return true;
+  });
+  const markReplySeen = useStableEvent(() => {
+    const {
+      historyVirtualized: virtualized,
+      historyMounted: mounted,
+      liveHead,
+    } = segmentsRef.current;
+    followReply?.markSeen([virtualized, mounted, liveHead]);
+  });
+
   const scrollMessagesToBottom = useCallback(
     (behavior: ScrollBehaviorLike = "auto") => {
       const scrollContainer = scrollContainerRef.current;
@@ -862,13 +908,14 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
       if (isScrollContainerOverscrolledPastBottom(scrollContainer)) {
         return;
       }
+      if (stopAtReply(scrollContainer)) return; // YPaseo fork: see YPASEO.md
       scrollElementToBottom(scrollContainer, behavior);
       lastKnownScrollTopRef.current = scrollContainer.scrollTop;
       lastClampedBaselineScrollTopRef.current = scrollContainer.scrollTop;
       syncNearBottom(scrollContainer, onNearBottomChange);
       evaluateHistoryStart();
     },
-    [evaluateHistoryStart, onNearBottomChange],
+    [evaluateHistoryStart, onNearBottomChange, stopAtReply],
   );
 
   const scheduleStickToBottom = useCallback(() => {
@@ -1186,6 +1233,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     const userScrolledUp = scrolledUp && hasUpwardInputEvidence();
 
     if (!followOutputRef.current && isAtBottom && scrolledDown && !isJumpSettling()) {
+      markReplySeen(); // YPaseo fork: see YPASEO.md
       setFollowOutput(true);
     } else if (followOutputRef.current && userScrolledUp) {
       stopFollowingOutputFromUserIntent();
@@ -1206,6 +1254,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     evaluateHistoryStart,
     hasUpwardInputEvidence,
     isJumpSettling,
+    markReplySeen,
     readingAnchor,
     rearmHistoryStartFromUserIntent,
     stopFollowingOutputFromUserIntent,
@@ -1564,6 +1613,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     const handle: StreamViewportHandle = {
       focus: () => scrollContainerRef.current?.focus({ preventScroll: true }),
       scrollToBottom: () => {
+        markReplySeen(); // YPaseo fork: see YPASEO.md
         setFollowOutput(true);
         cancelPendingStickToBottom();
         forceStickToBottom();
@@ -1599,6 +1649,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
   }, [
     cancelPendingStickToBottom,
     forceStickToBottom,
+    markReplySeen,
     measureRows,
     readingAnchor,
     scheduleStickToBottom,

@@ -104,6 +104,9 @@ export function normalizeWorkspaceDraftTabSetup(
     ...(typeof record.forkChatDisplay === "string"
       ? { forkChatDisplay: record.forkChatDisplay }
       : {}),
+    ...(typeof record.forkFollowReply === "string"
+      ? { forkFollowReply: record.forkFollowReply }
+      : {}),
     ...readDraftCompaction(record.compaction),
     ...(systemPrompt ? { systemPrompt } : {}),
   };
@@ -186,6 +189,7 @@ function workspaceDraftTabSetupsEqual(
   }
   return (
     left.forkChatDisplay === right.forkChatDisplay && // YPaseo fork: see YPASEO.md (chat display).
+    left.forkFollowReply === right.forkFollowReply && // YPaseo fork: see YPASEO.md (follow a reply).
     left.forkSendBehavior === right.forkSendBehavior && // YPaseo fork: see YPASEO.md (message delivery).
     recordsShallowEqual(left.compaction ?? {}, right.compaction ?? {}) &&
     left.provider === right.provider &&

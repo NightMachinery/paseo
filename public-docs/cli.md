@@ -360,6 +360,17 @@ paseo agent update <id> --chat-display default
 
 `full` shows everything, `collapseToolCalls` groups the tool calls between messages, `collapseTurns` shows only the last message of each finished turn (and any message with [something to hear](../docs/ypaseo-speech.md)), and `default` follows the app's setting. The flag also works on `paseo run`, and `paseo inspect <id>` shows the value. An agent can set it for itself with the MCP tool `update_agent` and its field `chatDisplay`. Children do not inherit it. Forks and rewinds keep it.
 
+### Follow replies
+
+A chat that stands at its end normally moves with a reply, so the newest line stays in view and you scroll back up to read. It can stop at the reply's first line instead:
+
+```bash
+paseo agent update <id> --follow-reply start
+paseo agent update <id> --follow-reply end
+```
+
+`start` stands still once the first line is at the top, while the rest arrives below. `start-below-mine` keeps the last line of your own message above it. `end` is the default. Also in the agent's tab menu under **Follow replies**, on a phone or a desktop, with `paseo run`, and for agents with the field `followReply` of the MCP tools `create_agent` and `update_agent`. Children do not inherit it. Forks and rewinds keep it. [What it does exactly](../docs/ypaseo-follow-reply.md).
+
 ### Compaction limits
 
 A Claude or Codex chat compacts (sums itself up and goes on from the summary) when it runs full. When that happens is normally one setting per program, in `settings.json` or `config.toml`. YPaseo can set it for a workspace, a saved profile or a single agent instead. There are two numbers, both in tokens:

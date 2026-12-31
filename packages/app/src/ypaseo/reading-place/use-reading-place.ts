@@ -5,10 +5,12 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ReadingRowReplacements } from "@/agent-stream/reading-anchor";
 import type { StreamViewportHandle } from "@/agent-stream/strategy";
+import { isWeb } from "@/constants/platform";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelinePromptJump } from "@/timeline/timeline-sync-plan";
 import type { StreamItem, TimelinePosition } from "@/types/stream";
+import type { FollowReplyPort } from "../follow-reply/use-follow-reply";
 import { findPlace, isPlaceAbove } from "./find-row";
 import {
   areReadingPlacesLoaded,
@@ -25,6 +27,8 @@ void loadReadingPlaces();
 export interface ReadingPlacePort {
   /** Where the viewport starts instead of at the end. */
   startAt: RowPlace | null;
+  /** It starts at a reply that was not seen: a short one leaves the chat at its end. */
+  isReplyStart: boolean;
   /** The reader's place now; null while the chat follows its end. */
   report: (place: RowPlace | null) => void;
 }
@@ -32,6 +36,7 @@ export interface ReadingPlacePort {
 interface Visit {
   key: string | null;
   startAt: RowPlace | null;
+  isReplyStart: boolean;
   /** Still to be brought on screen. */
   pending: ReadingPlace | null;
 }
@@ -43,6 +48,7 @@ export interface UseReadingPlaceInput {
   tail: readonly StreamItem[];
   head: readonly StreamItem[];
   replacements: ReadingRowReplacements;
+  followReply: FollowReplyPort | undefined;
 }
 
 export function useReadingPlace(input: UseReadingPlaceInput) {
@@ -50,12 +56,21 @@ export function useReadingPlace(input: UseReadingPlaceInput) {
   const key = enabled ? readingPlaceKey(serverId, agentId) : null;
   const [visit, setVisit] = useState<Visit>(() => {
     const place = key ? getReadingPlace(key) : null;
-    const startAt = place && findPlace(place, [...tail, ...head], replacements);
-    return { key, startAt, pending: startAt ? null : place };
+    if (!place) {
+      const startAt = (key && input.followReply?.stopAt([tail, head])) || null;
+      return { key, startAt, isReplyStart: startAt !== null, pending: null };
+    }
+    const startAt = findPlace(place, [...tail, ...head], replacements);
+    return { key, startAt, isReplyStart: false, pending: startAt ? null : place };
   });
   // Another chat in the same view: its viewport is mounted already, so its place comes after.
   if (visit.key !== key) {
-    setVisit({ key, startAt: null, pending: key ? getReadingPlace(key) : null });
+    setVisit({
+      key,
+      startAt: null,
+      isReplyStart: false,
+      pending: key ? getReadingPlace(key) : null,
+    });
   }
 
   useEffect(() => {
@@ -75,6 +90,7 @@ export function useReadingPlace(input: UseReadingPlaceInput) {
 
   return {
     startAt: visit.key === key ? visit.startAt : null,
+    isReplyStart: visit.isReplyStart,
     pending: visit.key === key ? visit.pending : null,
     settle: useStableEvent(() => {
       setVisit((now) => (now.pending ? { ...now, pending: null } : now));
@@ -98,7 +114,9 @@ export interface UseReadingPlacePortInput extends UseReadingPlaceInput {
 /** The viewport's side, and the late way to a place whose row was not there at mount. */
 export function useReadingPlacePort(input: UseReadingPlacePortInput): ReadingPlacePort | undefined {
   const { visit, viewportRef, isReady, isActive, tail, head, replacements } = input;
-  const { key, startAt, pending, settle } = visit;
+  const { key, isReplyStart, pending, settle } = visit;
+  // On web a chat that follows its end finds the reply's start in its first layout.
+  const startAt = isWeb && isReplyStart ? null : visit.startAt;
   const fetchedRef = useRef<ReadingPlace | null>(null);
   const [fetchDone, setFetchDone] = useState<ReadingPlace | null>(null);
 
@@ -149,5 +167,8 @@ export function useReadingPlacePort(input: UseReadingPlacePortInput): ReadingPla
       seq: position?.anchorSeq ?? null,
     });
   });
-  return useMemo(() => (key ? { startAt, report } : undefined), [key, startAt, report]);
+  return useMemo(
+    () => (key ? { startAt, isReplyStart, report } : undefined),
+    [key, startAt, isReplyStart, report],
+  );
 }

@@ -2,8 +2,11 @@
 import {
   AGENT_SEND_BEHAVIOR_LABEL,
   CHAT_DISPLAY_LABEL,
+  FOLLOW_REPLY_LABEL,
   getAgentSendBehavior,
   getChatDisplay,
+  getFollowReply,
+  readFollowReply,
   type AgentLabelSource,
 } from "@getpaseo/protocol/agent-labels";
 import { agentCompaction, compactionLabels } from "@getpaseo/protocol/ypaseo/compaction";
@@ -12,7 +15,7 @@ import type { WorkspaceDraftTabSetup } from "@/workspace-tabs/model";
 /** The source agent's own choices that its fork keeps. */
 export type ForkChoices = Pick<
   WorkspaceDraftTabSetup,
-  "forkSendBehavior" | "forkChatDisplay" | "compaction"
+  "forkSendBehavior" | "forkChatDisplay" | "forkFollowReply" | "compaction"
 >;
 
 export function forkChoices(labels: AgentLabelSource["labels"]): ForkChoices {
@@ -20,6 +23,7 @@ export function forkChoices(labels: AgentLabelSource["labels"]): ForkChoices {
   return {
     forkSendBehavior: getAgentSendBehavior(labels),
     forkChatDisplay: getChatDisplay(labels),
+    forkFollowReply: getFollowReply(labels),
     ...(Object.keys(compaction).length > 0 ? { compaction } : {}),
   };
 }
@@ -28,13 +32,12 @@ export function forkChoices(labels: AgentLabelSource["labels"]): ForkChoices {
 export function forkDeliveryLabels(setup?: ForkChoices | null) {
   const behavior = getAgentSendBehavior({ [AGENT_SEND_BEHAVIOR_LABEL]: setup?.forkSendBehavior });
   const display = getChatDisplay({ [CHAT_DISPLAY_LABEL]: setup?.forkChatDisplay });
-  const compaction = compactionLabels(agentCompaction(setup?.compaction));
-  if (!behavior && !display && Object.keys(compaction).length === 0) return {};
-  return {
-    labels: {
-      ...compaction,
-      ...(behavior ? { [AGENT_SEND_BEHAVIOR_LABEL]: behavior } : {}),
-      ...(display ? { [CHAT_DISPLAY_LABEL]: display } : {}),
-    },
+  const follow = readFollowReply(setup?.forkFollowReply);
+  const labels = {
+    ...compactionLabels(agentCompaction(setup?.compaction)),
+    ...(behavior ? { [AGENT_SEND_BEHAVIOR_LABEL]: behavior } : {}),
+    ...(display ? { [CHAT_DISPLAY_LABEL]: display } : {}),
+    ...(follow ? { [FOLLOW_REPLY_LABEL]: follow } : {}),
   };
+  return Object.keys(labels).length > 0 ? { labels } : {};
 }

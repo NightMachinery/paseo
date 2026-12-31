@@ -8,6 +8,7 @@ import { queueSourceLabel } from "./queue.js";
 import {
   getAgentSendBehavior,
   getChatDisplay,
+  getFollowReply,
   instantDeliveryValue,
   PARENT_AGENT_ID_LABEL,
 } from "@getpaseo/protocol/agent-labels";
@@ -34,6 +35,7 @@ interface AgentInspect {
   // YPaseo fork: see YPASEO.md (message delivery).
   AgentSendBehavior: string;
   ChatDisplay: string;
+  FollowReply: string;
   InstantDelivery?: string;
   // YPaseo fork: see YPASEO.md (compaction limits). The agent's own numbers; Now is what is in force.
   CompactAt: string;
@@ -149,6 +151,7 @@ function toInspectData(snapshot: AgentSnapshotPayload, hears: boolean | null): A
     // YPaseo fork: see YPASEO.md (message delivery).
     AgentSendBehavior: getAgentSendBehavior(snapshot.labels) ?? "default",
     ChatDisplay: getChatDisplay(snapshot.labels) ?? "default",
+    FollowReply: getFollowReply(snapshot.labels) ?? "end",
     ...compactionFacts(snapshot),
     ...(snapshot.provider === "codex"
       ? { InstantDelivery: instantDeliveryValue(snapshot.options?.instant_delivery) }
@@ -186,6 +189,7 @@ function toInspectRows(agent: AgentInspect): InspectRow[] {
     // YPaseo fork: see YPASEO.md (message delivery).
     { key: "Messages from agents", value: agent.AgentSendBehavior },
     { key: "Chat display", value: agent.ChatDisplay },
+    { key: "Follow reply", value: agent.FollowReply },
     { key: "Compact at", value: agent.CompactAt },
     { key: "Compact after a reply", value: agent.CompactAfterReply },
     ...(agent.CompactsNowAt === null

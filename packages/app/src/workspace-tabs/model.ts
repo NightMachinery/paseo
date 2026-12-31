@@ -10,6 +10,7 @@ export interface WorkspaceDraftTabSetup {
   thinkingOptionId: string | null;
   providerOptions: Record<string, unknown>;
   forkChatDisplay?: string; // YPaseo fork: see YPASEO.md (chat display).
+  forkFollowReply?: string; // YPaseo fork: see YPASEO.md (follow a reply).
   forkSendBehavior?: string; // YPaseo fork: see YPASEO.md (message delivery).
   systemPrompt?: string | null;
   /** Labels with the numbers of the profile or of the forked agent. */

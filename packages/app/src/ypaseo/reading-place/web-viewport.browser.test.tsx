@@ -78,7 +78,7 @@ function visit(place: RowPlace | null, { virtualized = 100, isMobileBreakpoint =
     baseListContentContainerStyle: null,
     forwardListContentContainerStyle: null,
     contentMaxWidth: 800,
-    readingPlace: { startAt: place, report: (next) => reported.push(next) },
+    readingPlace: { startAt: place, isReplyStart: false, report: (next) => reported.push(next) },
   };
   act(() => root!.render(strategy.render(input)));
   const chat = host.querySelector<HTMLElement>('[data-testid="agent-chat-scroll"]')!;

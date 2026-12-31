@@ -68,6 +68,12 @@ import {
 // YPaseo fork: see YPASEO.md ("Prompt pill").
 import { useNativePromptJump } from "@/ypaseo/prompt-pill/use-native-prompt-jump";
 import { createEndCheck, didContentGrowBelow } from "@/ypaseo/end-check/end-check";
+import {
+  opensAtReply,
+  ReplyStopContext,
+  ReplyStopMark,
+  useNativeReplyStop,
+} from "@/ypaseo/follow-reply/native-stop";
 import { ExerciseRoom } from "@/ypaseo/speech/exercise-room-view";
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
@@ -165,6 +171,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     baseListContentContainerStyle,
     strategy,
     readingPlace, // YPaseo fork: see YPASEO.md ("Reading place")
+    followReply, // YPaseo fork: see YPASEO.md ("Follow a reply")
   } = props;
   const isActive = useRetainedPanelActive();
   // Keep a screenful in reserve for a fling that starts before the full buffer mounts.
@@ -306,10 +313,14 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     }
   }, []);
 
+  // YPaseo fork: see YPASEO.md ("Follow a reply"). Set below, once the prompt jump exists.
+  const stopAtReplyRef = useRef<((settled: boolean) => boolean) | null>(null);
+
   const getBottomAnchorTransportBehavior = useCallback(() => BOTTOM_ANCHOR_TRANSPORT_BEHAVIOR, []);
 
   const scrollToBottom = useCallback(
     (animated: boolean) => {
+      if (stopAtReplyRef.current?.(true)) return; // YPaseo fork: see YPASEO.md
       programmaticScrollEventBudgetRef.current = 3;
       const metrics = streamViewportMetricsRef.current;
       // The native scroll view finds its end from the content it has mounted, and the end pin holds
@@ -360,6 +371,9 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     scrollToBottom,
   });
 
+  // YPaseo fork: see YPASEO.md ("Follow a reply").
+  const markReplySeen = useStableEvent(() => followReply?.markSeen([rows]));
+
   const [rowLayoutSyncRegistry] = useState<RowLayoutSyncRegistry>(() => new Map());
   const isAtEnd = useStableEvent(
     () => distanceFromEnd(streamViewportMetricsRef.current) <= AT_END_OFFSET_PX,
@@ -383,10 +397,21 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   );
   // YPaseo fork: see YPASEO.md ("A chat that follows its end is at its end").
   const goToMissedEnd = useStableEvent(() => {
+    followShortReply();
     if (bottomAnchorController.mode !== "sticky-bottom" || !isListPlacedRef.current) return;
     if (isUserScrollActiveRef.current || isAtEnd()) return;
     if (streamViewportMetricsRef.current.viewportHeight <= 0) return;
     scrollToBottom(false);
+  });
+  // YPaseo fork: see YPASEO.md ("Follow a reply"). The list opened at a reply's start, detached. A
+  // reply that fits leaves it at its end, where the chat goes on following.
+  const isShortReplyRef = useRef(opensAtReply(startAt, readingPlace));
+  const followShortReply = useStableEvent(() => {
+    if (!isShortReplyRef.current || !isListPlacedRef.current || !isAtEnd()) return;
+    if (streamViewportMetricsRef.current.viewportHeight <= 0) return;
+    isShortReplyRef.current = false;
+    promptJump.releaseJumpHold();
+    bottomAnchorController.requestLocalAnchor({ agentId, reason: "jump-to-bottom" });
   });
   const [endCheck] = useState(() =>
     createEndCheck({
@@ -487,8 +512,14 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
   );
   // A new identity re-renders LegendList's scroll component, which is how the pin follows the mode.
   const renderScrollComponent = useCallback(
-    (scrollProps: ScrollViewProps) => <EndPinnedScrollView {...scrollProps} pinEnd={pinsEnd} />,
-    [pinsEnd],
+    (scrollProps: ScrollViewProps) => (
+      <EndPinnedScrollView
+        {...scrollProps}
+        pinEnd={pinsEnd}
+        stopsAtReply={followReply !== undefined}
+      />
+    ),
+    [followReply, pinsEnd],
   );
   const topOverlayInset = useStreamTopOverlayInset();
   // YPaseo fork: see YPASEO.md ("Prompt pill"). A far prompt jump places its target hidden.
@@ -507,6 +538,20 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     onReadingPositionChange,
     onHiddenChange: setPromptJumpHidden,
   });
+  // YPaseo fork: see YPASEO.md ("Follow a reply").
+  const { replyStop, stopAtReply } = useNativeReplyStop({
+    followReply,
+    rows,
+    topOverlayInset,
+    isFollowing: () =>
+      bottomAnchorController.mode === "sticky-bottom" &&
+      isListPlacedRef.current &&
+      !isUserScrollActiveRef.current,
+    distanceFromEnd: () => distanceFromEnd(streamViewportMetricsRef.current),
+    detach: () => bottomAnchorController.detachByUser(),
+    jump: promptJump,
+  });
+  stopAtReplyRef.current = stopAtReply;
   // YPaseo fork: see YPASEO.md ("Reading place"). Call after scrolls and layout changes.
   const reportPlace = useStableEvent(() => {
     if (!readingPlace || !isActive || !isListPlacedRef.current) return;
@@ -546,6 +591,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     const handle: StreamViewportHandle = {
       scrollToBottom: (reason = "jump-to-bottom") => {
         releasePromptJumpHold(); // YPaseo fork: see YPASEO.md
+        markReplySeen(); // YPaseo fork: see YPASEO.md
         bottomAnchorController.requestLocalAnchor({
           agentId,
           reason,
@@ -568,6 +614,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     agentId,
     bottomAnchorController,
     holdRow,
+    markReplySeen,
     promptJump.releaseJumpHold,
     promptJump.scrollToMessage,
     promptJump.scrollToPlace,
@@ -641,6 +688,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       contentMeasuredForKey: "native-virtualized",
     };
 
+    stopAtReply(false); // YPaseo fork: see YPASEO.md
     const nearBottom = isScrollEventNearBottom(event);
     publishNearBottom();
     promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
@@ -673,9 +721,18 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     }
   });
 
+  // YPaseo fork: see YPASEO.md ("Follow a reply"). Who comes back to the end has seen what is there.
+  const wasDragFromEndRef = useRef(false);
+  const endUserScroll = useStableEvent((atEnd: boolean) => {
+    if (atEnd && !wasDragFromEndRef.current) markReplySeen();
+    bottomAnchorController.endUserScroll({ isAtEnd: atEnd });
+  });
+
   const handleScrollBeginDrag = useStableEvent((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     finishInitialFill();
     clearPendingUserScrollEnd();
+    isShortReplyRef.current = false; // YPaseo fork: see YPASEO.md
+    wasDragFromEndRef.current = isAtEnd(); // YPaseo fork: see YPASEO.md
     isUserScrollActiveRef.current = true;
     promptJump.releaseJumpHold(); // YPaseo fork: see YPASEO.md
     scrollKeyboardDismiss.onScrollBeginDrag(event);
@@ -707,9 +764,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     userScrollEndFrameIdRef.current = requestAnimationFrame(() => {
       userScrollEndFrameIdRef.current = null;
       isUserScrollActiveRef.current = false;
-      bottomAnchorController.endUserScroll({
-        isAtEnd: isReleasedAtEndRef.current || isAtEnd(),
-      });
+      endUserScroll(isReleasedAtEndRef.current || isAtEnd());
       drawDistanceExpansion.resumeAfterScroll();
     });
   });
@@ -727,9 +782,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
       }
       clearPendingUserScrollEnd();
       isUserScrollActiveRef.current = false;
-      bottomAnchorController.endUserScroll({
-        isAtEnd: isReleasedAtEndRef.current || isScrollEventAtEnd(event),
-      });
+      endUserScroll(isReleasedAtEndRef.current || isScrollEventAtEnd(event));
       drawDistanceExpansion.resumeAfterScroll();
     },
   );
@@ -765,6 +818,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     };
     endHold?.distance.noteContentSize(streamViewportMetricsRef.current);
     bottomAnchorController.handleContentSizeChange();
+    stopAtReply(false); // YPaseo fork: see YPASEO.md
     endCheck.request(); // YPaseo fork: see YPASEO.md
     promptJump.reportReadingPosition(); // YPaseo fork: see YPASEO.md
     reportPlace(); // YPaseo fork: see YPASEO.md
@@ -822,6 +876,7 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
         {liveRowIds.has(item.id)
           ? renderLiveHeadRow(item, index - historyRows.length, segments.liveHead)
           : renderHistoryMountedRow(item, index, historyItems)}
+        <ReplyStopMark rowId={item.id} />
       </RowLayoutSync>
     ),
   );
@@ -869,54 +924,56 @@ function NativeStreamViewport(props: StreamRenderInput & { strategy: StreamStrat
     historyStartPaginationState.visible;
   return (
     // YPaseo fork: see YPASEO.md (exercise-room-view.tsx).
-    <ExerciseRoom listRef={listRef} header={topOverlayInset}>
-      <LegendList<StreamItem>
-        ref={listRef}
-        data={rows}
-        renderItem={renderItem}
-        extraData={renderHistoryMountedRow}
-        keyExtractor={keyExtractor}
-        testID="agent-chat-scroll"
-        nativeID="agent-chat-scroll-native-virtualized"
-        ListHeaderComponent={historyStartContent}
-        ListFooterComponent={liveAuxiliaryContent ?? undefined}
-        contentContainerStyle={listContentContainerStyle}
-        automaticallyAdjustContentInsets={false}
-        automaticallyAdjustsScrollIndicatorInsets={false}
-        contentInsetAdjustmentBehavior="never"
-        style={[
-          listStyle,
-          // YPaseo fork: see YPASEO.md (isPromptJumpHidden).
-          { opacity: historyStartPaginationState.visible && !isPromptJumpHidden ? 1 : 0 },
-        ]}
-        onLayout={handleListLayout}
-        onScroll={handleScroll}
-        onScrollBeginDrag={handleScrollBeginDrag}
-        onScrollEndDrag={handleScrollEndDrag}
-        onMomentumScrollBegin={handleMomentumScrollBegin}
-        onMomentumScrollEnd={handleMomentumScrollEnd}
-        scrollEventThrottle={16}
-        keyboardDismissMode={scrollKeyboardDismiss.keyboardDismissMode}
-        keyboardShouldPersistTaps={scrollKeyboardDismiss.keyboardShouldPersistTaps}
-        onContentSizeChange={handleContentSizeChange}
-        onItemSizeChanged={handleItemSizeChanged}
-        onReady={handleListPlaced}
-        maintainVisibleContentPosition={maintainVisibleContentPosition}
-        renderScrollComponent={renderScrollComponent}
-        recycleItems={false}
-        alignItemsAtEnd
-        // YPaseo fork: see YPASEO.md ("Reading place").
-        initialScrollAtEnd={!initialScroll}
-        initialScrollIndex={initialScroll}
-        drawDistance={drawDistance}
-        getEstimatedItemSize={getEstimatedItemSize}
-        scrollEnabled={scrollEnabled}
-        showsVerticalScrollIndicator
-      />
-      {canExpandDrawDistance ? (
-        <InitialDrawDistanceExpansion schedule={drawDistanceExpansion.schedule} />
-      ) : null}
-    </ExerciseRoom>
+    <ReplyStopContext.Provider value={replyStop}>
+      <ExerciseRoom listRef={listRef} header={topOverlayInset}>
+        <LegendList<StreamItem>
+          ref={listRef}
+          data={rows}
+          renderItem={renderItem}
+          extraData={renderHistoryMountedRow}
+          keyExtractor={keyExtractor}
+          testID="agent-chat-scroll"
+          nativeID="agent-chat-scroll-native-virtualized"
+          ListHeaderComponent={historyStartContent}
+          ListFooterComponent={liveAuxiliaryContent ?? undefined}
+          contentContainerStyle={listContentContainerStyle}
+          automaticallyAdjustContentInsets={false}
+          automaticallyAdjustsScrollIndicatorInsets={false}
+          contentInsetAdjustmentBehavior="never"
+          style={[
+            listStyle,
+            // YPaseo fork: see YPASEO.md (isPromptJumpHidden).
+            { opacity: historyStartPaginationState.visible && !isPromptJumpHidden ? 1 : 0 },
+          ]}
+          onLayout={handleListLayout}
+          onScroll={handleScroll}
+          onScrollBeginDrag={handleScrollBeginDrag}
+          onScrollEndDrag={handleScrollEndDrag}
+          onMomentumScrollBegin={handleMomentumScrollBegin}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
+          scrollEventThrottle={16}
+          keyboardDismissMode={scrollKeyboardDismiss.keyboardDismissMode}
+          keyboardShouldPersistTaps={scrollKeyboardDismiss.keyboardShouldPersistTaps}
+          onContentSizeChange={handleContentSizeChange}
+          onItemSizeChanged={handleItemSizeChanged}
+          onReady={handleListPlaced}
+          maintainVisibleContentPosition={maintainVisibleContentPosition}
+          renderScrollComponent={renderScrollComponent}
+          recycleItems={false}
+          alignItemsAtEnd
+          // YPaseo fork: see YPASEO.md ("Reading place").
+          initialScrollAtEnd={!initialScroll}
+          initialScrollIndex={initialScroll}
+          drawDistance={drawDistance}
+          getEstimatedItemSize={getEstimatedItemSize}
+          scrollEnabled={scrollEnabled}
+          showsVerticalScrollIndicator
+        />
+        {canExpandDrawDistance ? (
+          <InitialDrawDistanceExpansion schedule={drawDistanceExpansion.schedule} />
+        ) : null}
+      </ExerciseRoom>
+    </ReplyStopContext.Provider>
   );
 }
 

@@ -6501,7 +6501,7 @@ describe("update_agent MCP tool", () => {
     expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledTimes(2);
   });
 
-  // YPaseo fork: see YPASEO.md (chat display).
+  // YPaseo fork: see YPASEO.md (chat display, follow a reply).
   it("sets how much of an agent's work its chat shows, and nothing unknown", async () => {
     const { agentManager, agentStorage, spies } = createTestDeps();
     const server = await createAgentMcpServer({
@@ -6520,6 +6520,15 @@ describe("update_agent MCP tool", () => {
     }
     await expect(
       invokeToolWithParsedInput(tool, { agentId: "agent-1", chatDisplay: "never" }),
+    ).rejects.toThrow();
+    for (const followReply of ["end", "start", "start-below-mine"]) {
+      await invokeToolWithParsedInput(tool, { agentId: "agent-1", followReply });
+      expect(spies.agentManager.updateAgentMetadata).toHaveBeenLastCalledWith("agent-1", {
+        labels: { "ypaseo.follow-reply": followReply },
+      });
+    }
+    await expect(
+      invokeToolWithParsedInput(tool, { agentId: "agent-1", followReply: "middle" }),
     ).rejects.toThrow();
   });
 

@@ -54,8 +54,9 @@ Each item:
 | `prompt`      | The first message.                                                                                                   |
 | `agent`       | This item's own settings. Each field wins over the starter's.                                                        |
 
-`agent` can hold `provider`, `model`, `thinkingOptionId`, `modeId` and `chatDisplay` (how the chat
-folds finished work: `full`, `collapseToolCalls` or `collapseTurns`). `paseo provider ls` and
+`agent` can hold `provider`, `model`, `thinkingOptionId`, `modeId`, `chatDisplay` (how the chat
+folds finished work: `full`, `collapseToolCalls` or `collapseTurns`) and `followReply` (whether the
+chat [stops at a reply's first line](ypaseo-follow-reply.md): `end`, `start` or `start-below-mine`). `paseo provider ls` and
 `paseo provider models` list the values for the provider and model. What neither the item nor the starter sets stays as the New workspace form has it.
 
 ## Items from a command

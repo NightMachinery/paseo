@@ -4,6 +4,7 @@ import {
   checkDelivery,
   behaviorOption,
   chatDisplayOption,
+  followReplyOption,
   choiceLabels,
   instantOption,
 } from "../../ypaseo/message-delivery.js";
@@ -63,6 +64,7 @@ export function addRunOptions(cmd: Command): Command {
       )
       .addOption(behaviorOption())
       .addOption(chatDisplayOption())
+      .addOption(followReplyOption())
       .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
       .addOption(compactAtOption())
       .addOption(compactAfterReplyOption())

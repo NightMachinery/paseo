@@ -975,7 +975,7 @@ export class MockLoadTestAgentSession implements AgentSession {
         this.scheduleHeldToolCallTurn(turn, heldToolCallMs);
       } else if (steeringReplayShape) {
         this.scheduleSteeringReplayTurn(turn, steeringReplayShape);
-      } else if (this.streamingAssistantResponse !== null) {
+      } else if (this.streamingAssistantResponse !== null && !questionPrompt) {
         this.scheduleStreamingAssistantTurn(turn, this.streamingAssistantResponse);
       } else if (this.assistantResponses.length > 0 || this.assistantResponse !== null) {
         this.scheduleSettledAssistantTurn(

@@ -8,6 +8,8 @@ export const starterAgentSchema = z.object({
   modeId: z.string().optional(),
   /** A name from CHAT_DISPLAY_CHOICES; a host may know more of them than an app. */
   chatDisplay: z.string().optional(),
+  /** A name from FOLLOW_REPLY_CHOICES. */
+  followReply: z.string().optional(),
 });
 
 export const starterItemSchema = z.object({

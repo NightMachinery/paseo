@@ -5,7 +5,11 @@ import type {
   StarterItem,
   WorkspaceStarter,
 } from "@getpaseo/protocol/ypaseo/workspace-starters";
-import { CHAT_DISPLAY_LABEL, getChatDisplay } from "@getpaseo/protocol/agent-labels";
+import {
+  CHAT_DISPLAY_LABEL,
+  getChatDisplay,
+  readFollowReply,
+} from "@getpaseo/protocol/agent-labels";
 import type { ComboboxOption } from "@/components/ui/combobox";
 import type { ForkChoices } from "@/ypaseo/fork-delivery";
 import { formatTimeAgo } from "@/utils/time";
@@ -84,10 +88,14 @@ export function withStarterAgent(form: AgentForm, agent: StarterAgent): AgentFor
   };
 }
 
-/** The starter's chat display, as a fork's: a choice the new agent begins with. */
+/** The starter's own choices for the chat, as a fork's: the new agent begins with them. */
 export function starterChoices(choice: StarterChoice | null): ForkChoices {
   const display = getChatDisplay({ [CHAT_DISPLAY_LABEL]: choice?.item.agent.chatDisplay });
-  return display ? { forkChatDisplay: display } : {};
+  const follow = readFollowReply(choice?.item.agent.followReply);
+  return {
+    ...(display ? { forkChatDisplay: display } : {}),
+    ...(follow ? { forkFollowReply: follow } : {}),
+  };
 }
 
 /** `book-open` and `BookOpen` name the same icon. */

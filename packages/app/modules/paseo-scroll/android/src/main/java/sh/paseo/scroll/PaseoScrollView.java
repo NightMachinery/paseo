@@ -20,6 +20,10 @@ import com.facebook.react.views.scroll.ReactScrollViewHelper;
 final class PaseoScrollView extends ReactScrollView {
   // The chat timeline's end pin, packages/app/src/agent-stream/native-end-pin.tsx.
   private static final String END_PIN_NATIVE_ID = "paseo-end-pin";
+  // YPaseo fork: see YPASEO.md ("Follow a reply").
+  private static final String STOPPING_PIN_TEST_ID = "ypaseo-stopping-pin";
+  private static final String REPLY_STOP_NATIVE_ID = "ypaseo-reply-stop";
+  private static final int REPLY_STOP_MAX_DEPTH = 5;
 
   private final ViewTreeObserver.OnPreDrawListener clampBeforeDraw =
       () -> {
@@ -57,8 +61,12 @@ final class PaseoScrollView extends ReactScrollView {
   // MaintainVisibleScrollPositionHelper is the only caller: it moves the offset by its anchor's move.
   @Override
   public void scrollToPreservingMomentum(int x, int y) {
-    if (isUserDragging && isEndPinTheAnchor()) return;
-    super.scrollToPreservingMomentum(x, y);
+    if (!isEndPinTheAnchor()) {
+      super.scrollToPreservingMomentum(x, y);
+      return;
+    }
+    if (isUserDragging) return;
+    super.scrollToPreservingMomentum(x, stopAtReply(y));
   }
 
   // Chat text is selectable (enriched-markdown's text views and <Text selectable>), and selectable
@@ -128,6 +136,32 @@ final class PaseoScrollView extends ReactScrollView {
     return handled;
   }
 
+  // YPaseo fork: see YPASEO.md ("Follow a reply"). A chat may follow its end only until a reply's
+  // first line is at the top. The reply's first row holds an empty view at the offset to stop at,
+  // packages/app/src/ypaseo/follow-reply/native-stop.tsx, and the pin does not scroll past it. A
+  // timeline that is past it already goes on to the end.
+  private int stopAtReply(int endY) {
+    ViewGroup content = (ViewGroup) getChildAt(0);
+    if (!STOPPING_PIN_TEST_ID.equals(content.getChildAt(0).getTag(R.id.react_test_id))) return endY;
+    View mark = findReplyStop(content, REPLY_STOP_MAX_DEPTH);
+    if (mark == null) return endY;
+    float markY = 0;
+    for (View view = mark; view != content; view = (View) view.getParent()) markY += view.getY();
+    int stopY = Math.max(0, Math.round(markY));
+    return stopY < getScrollY() - 1 ? endY : Math.min(endY, stopY);
+  }
+
+  private static @Nullable View findReplyStop(ViewGroup parent, int depth) {
+    for (int i = parent.getChildCount() - 1; i >= 0; i--) {
+      View child = parent.getChildAt(i);
+      if (REPLY_STOP_NATIVE_ID.equals(child.getTag(R.id.view_tag_native_id))) return child;
+      if (depth == 0 || !(child instanceof ViewGroup)) continue;
+      View found = findReplyStop((ViewGroup) child, depth - 1);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
   // The helper anchors on the first content child from minIndexForVisible that reaches into the
   // viewport. The pin is the first child and sits at the bottom of the content, so it always does.
   private boolean isEndPinTheAnchor() {
@@ -193,7 +227,8 @@ final class PaseoScrollView extends ReactScrollView {
     cancelPendingEndRestore();
     View content = getChildAt(0);
     if (content == null || isUserDragging || !isEndPinTheAnchor()) return;
-    int maxScrollY = content.getHeight() - (getHeight() - getPaddingTop() - getPaddingBottom());
+    int endY = content.getHeight() - (getHeight() - getPaddingTop() - getPaddingBottom());
+    int maxScrollY = stopAtReply(endY); // YPaseo fork: see YPASEO.md ("Follow a reply").
     if (maxScrollY > getScrollY()) scrollTo(getScrollX(), maxScrollY);
   }
 

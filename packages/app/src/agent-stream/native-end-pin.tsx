@@ -31,13 +31,21 @@ const END_ANCHOR_STYLE: ViewStyle = {
 };
 const END_ANCHOR_POSITION = { minIndexForVisible: 0 };
 
+// YPaseo fork: see YPASEO.md ("Follow a reply"). Tells PaseoScrollView.java to look for a mark the
+// pin may not move the content past (ypaseo/follow-reply/native-stop.tsx).
+const STOPPING_PIN_TEST_ID = "ypaseo-stopping-pin";
+
 interface EndPinnedScrollViewProps extends ScrollViewProps {
   pinEnd: boolean;
+  stopsAtReply?: boolean; // YPaseo fork: see YPASEO.md
   children?: ReactNode;
 }
 
 export const EndPinnedScrollView = forwardRef<ScrollView, EndPinnedScrollViewProps>(
-  function EndPinnedScrollView({ pinEnd, children, maintainVisibleContentPosition, ...rest }, ref) {
+  function EndPinnedScrollView(
+    { pinEnd, stopsAtReply, children, maintainVisibleContentPosition, ...rest },
+    ref,
+  ) {
     return (
       <Animated.ScrollView
         {...rest}
@@ -50,6 +58,7 @@ export const EndPinnedScrollView = forwardRef<ScrollView, EndPinnedScrollViewPro
           <View
             collapsable={false}
             nativeID={END_PIN_NATIVE_ID}
+            testID={stopsAtReply ? STOPPING_PIN_TEST_ID : undefined}
             pointerEvents="none"
             style={END_ANCHOR_STYLE}
           />

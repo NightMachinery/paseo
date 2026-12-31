@@ -221,6 +221,11 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     aliases: ["collapse", "fold", "full", "tool calls"],
   },
   {
+    ...agentSheetCommand("follow-reply", "Follow replies", "a focused agent"),
+    description: "How far this chat scrolls along with a reply: to its end, or to its first line.",
+    aliases: ["scroll", "stop", "first line", "top"],
+  },
+  {
     ...agentSheetCommand(
       "compaction",
       "Compaction",

@@ -80,6 +80,18 @@ export function getChatDisplay(labels: AgentLabelSource["labels"]) {
     : undefined;
 }
 
+// YPaseo fork: see YPASEO.md (follow a reply). How far a chat that stands at its end moves with a
+// reply: to the end, or until the reply's first line is at the top. Without the label, to the end.
+export const FOLLOW_REPLY_LABEL = "ypaseo.follow-reply";
+export const FOLLOW_REPLY_CHOICES = ["end", "start", "start-below-mine"] as const;
+export type FollowReply = (typeof FOLLOW_REPLY_CHOICES)[number];
+
+export function readFollowReply(value: unknown): FollowReply | undefined {
+  return FOLLOW_REPLY_CHOICES.find((choice) => choice === value);
+}
+export const getFollowReply = (labels: AgentLabelSource["labels"]) =>
+  readFollowReply(labels?.[FOLLOW_REPLY_LABEL]);
+
 export function instantDeliveryValue(value: unknown) {
   if (typeof value !== "boolean") return "default";
   return value ? "on" : "off";

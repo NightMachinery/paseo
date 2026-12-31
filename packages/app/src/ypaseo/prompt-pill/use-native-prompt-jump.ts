@@ -58,6 +58,8 @@ export interface NativePromptJump {
   scrollToPlace: (place: RowPlace) => void;
   /** Keeps a row the list started at in place while the rows around it measure. */
   guardPlace: (place: RowPlace) => void;
+  /** How far a row is below a place, from the top of the viewport; undefined before it is placed. */
+  placeError: (place: RowPlace) => number | undefined;
   /** Where the running jump puts its row; null when none is on its way. */
   landingPlace: () => RowPlace | null;
 }
@@ -150,7 +152,8 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
   });
 
   /** How far the row's top sits from where a jump lands it; undefined before it is placed. */
-  const landingError = (rowId: string): number | undefined => {
+  const landingError = (rowId: string) => distanceBelow(rowId, landingInset());
+  const distanceBelow = (rowId: string, inset: number): number | undefined => {
     const list = listRef.current;
     const anchor = list?.anchorVisibleContent({ hold: false });
     if (!list || !anchor) return undefined;
@@ -159,7 +162,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     const rowTop: number | undefined = state.positionByKey(rowId);
     if (anchorTop === undefined || rowTop === undefined) return undefined;
     const viewportTop = anchorTop + anchor.offset;
-    return rowTop - (viewportTop + landingInset());
+    return rowTop - (viewportTop + inset);
   };
 
   const afterFrames = (frames: number, run: () => void) => {
@@ -440,6 +443,8 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     guardLanding(rowId);
   });
 
+  const placeError = useStableEvent(({ rowId, offset }: RowPlace) => distanceBelow(rowId, -offset));
+
   const landingPlace = useStableEvent((): RowPlace | null => {
     const rowId = jumpHoldRowIdRef.current;
     const isLanding = isLandingRef.current || placement.isActive() || landingGuard.rowId() !== null;
@@ -452,6 +457,7 @@ export function useNativePromptJump(input: NativePromptJumpInput): NativePromptJ
     releaseJumpHold,
     scrollToPlace,
     guardPlace,
+    placeError,
     landingPlace,
   };
 }

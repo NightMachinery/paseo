@@ -3,6 +3,7 @@ import type { StyleProp, ViewStyle } from "react-native";
 import { getAssistantReply, type StreamItem } from "@/types/stream";
 import type { ReadingRowReplacements } from "./reading-anchor";
 import { continuesResponse } from "./turn-membership";
+import type { FollowReplyPort } from "@/ypaseo/follow-reply/use-follow-reply"; // YPaseo fork: see YPASEO.md
 import type { ReadingPlacePort } from "@/ypaseo/reading-place/use-reading-place"; // YPaseo fork: see YPASEO.md
 import type { RowPlace } from "@/ypaseo/reading-place/store"; // YPaseo fork: see YPASEO.md
 import type { StreamHistoryBoundary, StreamRenderSegments } from "./model";
@@ -117,6 +118,8 @@ export interface StreamRenderInput {
   outlineInset?: number;
   // YPaseo fork: see YPASEO.md ("Reading place"). Absent where a chat always opens at its end.
   readingPlace?: ReadingPlacePort;
+  // YPaseo fork: see YPASEO.md ("Follow a reply"). Absent where a chat follows replies to the end.
+  followReply?: FollowReplyPort;
 }
 
 export interface ResolveStreamRenderStrategyInput {

@@ -768,6 +768,15 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/app/src/ypaseo/agent-sheet-target.ts`. Upstream specs that seed `collapseTurns` rely on
   the migration marker set in `e2e/support/fixtures.ts`. See [the CLI guide](public-docs/cli.md#chat-display).
   Fork only. Drop when upstream has a display setting per chat.
+- **Follow a reply.** A chat that stands at its end can stop moving once a reply's first line is at the
+  top. The agent's label `ypaseo.follow-reply` holds `end` (as upstream, the default), `start` or
+  `start-below-mine`; `docs/ypaseo-follow-reply.md` has the rule, the ways to set it and how it works.
+  The code is in `packages/app/src/ypaseo/follow-reply/`. Seams: `stopAtReply` and `markReplySeen` in
+  both `agent-stream/strategy-*.tsx`, `useFollowReply` in `view.tsx`, `isReplyStart` in the reading
+  place, `stopsAtReply` in `native-end-pin.tsx` with `stopAtReply` in `PaseoScrollView.java` (Android
+  only; iOS corrects from JS). The last row seen in each chat is kept on the device, by the same
+  `place-store.ts` as reading places. A request that waits below puts a dot on the round button
+  (`request-below.tsx`). Fork only. Drop when upstream has such a setting.
 - **Compaction limits per agent, profile and workspace.** Two numbers, `compactAt` (the program compacts
   there at the latest) and the optional `compactAfterReply` (the daemon sends `/compact` once a reply
   has rested for a minute). `packages/protocol/src/ypaseo/compaction.ts` holds where they are kept and

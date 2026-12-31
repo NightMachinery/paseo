@@ -1,4 +1,4 @@
-// YPaseo fork: see YPASEO.md (message delivery, chat display). The choices kept with one agent, as
+// YPaseo fork: see YPASEO.md (message delivery, chat display, follow a reply). The choices kept with one agent, as
 // the MCP tools take them.
 import { z } from "zod";
 import {
@@ -6,6 +6,9 @@ import {
   AGENT_SEND_BEHAVIORS,
   CHAT_DISPLAY_CHOICES,
   CHAT_DISPLAY_LABEL,
+  FOLLOW_REPLY_CHOICES,
+  FOLLOW_REPLY_LABEL,
+  type FollowReply,
   INSTANT_DELIVERY_CHOICES,
 } from "@getpaseo/protocol/agent-labels";
 import {
@@ -113,18 +116,26 @@ export const deliveryFields = {
     .describe(
       "How much of this agent's work its chat shows the user: everything (full), tool calls grouped (collapseToolCalls), or only the last message of each turn (collapseTurns). default follows the user's app setting.",
     ),
+  followReply: z
+    .enum(FOLLOW_REPLY_CHOICES)
+    .optional()
+    .describe(
+      "How far this agent's chat scrolls along with a new reply: to its end (end, the default), or only until its first line is at the top (start), or below the last line of the user's own message (start-below-mine).",
+    ),
 };
 
 interface LabelChoices {
   agentSendBehavior?: (typeof AGENT_SEND_BEHAVIORS)[number];
   chatDisplay?: (typeof CHAT_DISPLAY_CHOICES)[number];
+  followReply?: FollowReply;
 }
 
 /** The choices that are kept as labels. */
-export function choiceLabels({ agentSendBehavior, chatDisplay }: LabelChoices) {
+export function choiceLabels({ agentSendBehavior, chatDisplay, followReply }: LabelChoices) {
   return {
     ...(agentSendBehavior ? { [AGENT_SEND_BEHAVIOR_LABEL]: agentSendBehavior } : {}),
     ...(chatDisplay ? { [CHAT_DISPLAY_LABEL]: chatDisplay } : {}),
+    ...(followReply ? { [FOLLOW_REPLY_LABEL]: followReply } : {}),
   };
 }
 

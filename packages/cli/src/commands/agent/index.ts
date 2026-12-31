@@ -1,6 +1,11 @@
 // YPaseo fork: see YPASEO.md (message delivery).
 import { compactAfterReplyOption, compactAtOption } from "../../ypaseo/compaction.js";
-import { behaviorOption, chatDisplayOption, instantOption } from "../../ypaseo/message-delivery.js";
+import {
+  behaviorOption,
+  chatDisplayOption,
+  followReplyOption,
+  instantOption,
+} from "../../ypaseo/message-delivery.js";
 import { Command } from "commander";
 // YPaseo fork: see YPASEO.md
 import { undoRewind } from "../../ypaseo/undo-rewind.js";
@@ -126,6 +131,7 @@ export function createAgentCommand(): Command {
       .option("--name <name>", "Update the agent's display name")
       .addOption(behaviorOption())
       .addOption(chatDisplayOption())
+      .addOption(followReplyOption())
       .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
       .addOption(compactAtOption())
       .addOption(compactAfterReplyOption())

@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { useSessionStore } from "@/stores/session-store";
 import { useCompactionSupported } from "./compaction/workspace-target";
 
-export type AgentSheetKind = "message-delivery" | "chat-display" | "compaction";
+export type AgentSheetKind = "message-delivery" | "chat-display" | "follow-reply" | "compaction";
 export interface AgentSheetTarget {
   kind: AgentSheetKind;
   serverId: string;
@@ -44,6 +44,7 @@ export function useAgentSheets(serverId: string | null): readonly AgentSheetEntr
         ? [entry("message-delivery", "Message delivery", ["messages", "instant", "steer"])]
         : []),
       entry("chat-display", "Chat display", ["collapse", "fold", "turns", "tool calls", "full"]),
+      entry("follow-reply", "Follow replies", ["scroll", "stop", "first line", "top", "end"]),
       ...(hasCompaction
         ? [entry("compaction", "Compaction", ["compact", "context", "limit", "tokens"])]
         : []),
