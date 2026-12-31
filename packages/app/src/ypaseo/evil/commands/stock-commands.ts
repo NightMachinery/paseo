@@ -221,6 +221,25 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     aliases: ["collapse", "fold", "full", "tool calls"],
   },
   {
+    ...agentSheetCommand(
+      "compaction",
+      "Compaction",
+      "a focused agent on a host with compaction limits",
+    ),
+    description: "How full this agent's chat may get before it compacts.",
+    aliases: ["compact", "context limit"],
+  },
+  {
+    ...contribution(
+      "workspace-compaction",
+      "Workspace compaction",
+      "workspace:workspace:compaction",
+    ),
+    need: "an open workspace on a host with compaction limits",
+    description: "How full the chats of this workspace may get before they compact.",
+    aliases: ["compact", "context limit"],
+  },
+  {
     id: "undo-rewind",
     label: "Undo rewind",
     need: "a focused agent on a host with rewind undo",

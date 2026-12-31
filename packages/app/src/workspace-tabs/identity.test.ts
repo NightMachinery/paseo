@@ -213,6 +213,7 @@ it("keeps delivery settings in a fork draft, separate from ordinary drafts", () 
       providerOptions: { instant_delivery: false },
       forkSendBehavior: "steer",
       forkChatDisplay: "collapseTurns",
+      compaction: { "ypaseo.compact-at": "250000", "paseo.parent": "x" },
     },
   });
   if (target?.kind !== "draft") throw Error("Missing draft");
@@ -221,6 +222,7 @@ it("keeps delivery settings in a fork draft, separate from ordinary drafts", () 
     labels: {
       "ypaseo.agent-send-behavior": "steer",
       "ypaseo.chat-display": "collapseTurns",
+      "ypaseo.compact-at": "250000",
     },
   });
   expect(forkDeliveryLabels()).toEqual({});

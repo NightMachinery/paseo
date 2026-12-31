@@ -7,6 +7,7 @@ import type {
   ProviderSnapshotEntry,
 } from "@getpaseo/protocol/agent-types";
 import type { AgentProfile } from "@getpaseo/protocol/messages";
+import { profileNumber, profileNumberText } from "@/ypaseo/compaction/profile-numbers"; // YPaseo fork: see YPASEO.md (compaction limits).
 import { withoutLostControls } from "@/agent-controls/lost-controls";
 import { formatAgentModeLabel, formatThinkingOptionLabel } from "@/agent-controls/labels";
 import { filterSelectableModels } from "@/provider-selection/model-catalog";
@@ -100,6 +101,9 @@ export interface AgentProfileFormState {
   color: string;
   systemPrompt: string;
   notes: string;
+  /** As typed: tokens, "off", or nothing. */
+  compactAt: string; // YPaseo fork: see YPASEO.md (compaction limits).
+  compactAfterReply: string;
   provider: string;
   modelId: string;
   modeId: string;
@@ -160,6 +164,8 @@ export interface AgentProfileFormModel {
   setAppearance: (value: { icon: string; color: string }) => void;
   setSystemPrompt: (value: string) => void;
   setNotes: (value: string) => void;
+  setCompactAt: (value: string) => void; // YPaseo fork: see YPASEO.md (compaction limits).
+  setCompactAfterReply: (value: string) => void;
   setProvider: (providerId: string, display: AgentProfileFormDisplay) => void;
   setProviderModel: (
     providerId: string,
@@ -475,6 +481,8 @@ function formDraftFingerprint(state: AgentProfileFormState): string {
     state.thinkingOptionId,
     state.systemPrompt.trim(),
     state.notes.trim(),
+    state.compactAt.trim(),
+    state.compactAfterReply.trim(),
     stableOptionsKey(ownOptionsOf(state)),
   ]);
 }
@@ -483,7 +491,9 @@ function buildSubmitValue(state: AgentProfileFormState): AgentProfileValue | nul
   const name = state.name.trim();
   const systemPrompt = state.systemPrompt.trim();
   const notes = state.notes.trim();
-  if (!name || !state.provider) {
+  const compactAt = profileNumber("compactAt", state.compactAt);
+  const compactAfterReply = profileNumber("afterReply", state.compactAfterReply);
+  if (!name || !state.provider || compactAt.problem || compactAfterReply.problem) {
     return null;
   }
   return {
@@ -502,6 +512,10 @@ function buildSubmitValue(state: AgentProfileFormState): AgentProfileValue | nul
     // an older app and preserves the stored prompt; `""` explicitly clears it.
     systemPrompt,
     ...(notes ? { notes } : {}),
+    ...(compactAt.value === undefined ? {} : { compactAt: compactAt.value }),
+    ...(compactAfterReply.value === undefined
+      ? {}
+      : { compactAfterReply: compactAfterReply.value }),
   };
 }
 
@@ -539,6 +553,8 @@ function buildInitialState(snapshot: AgentProfileFormSnapshot): AgentProfileForm
     color: profile.color ?? "",
     systemPrompt: profile.systemPrompt ?? "",
     notes: profile.notes ?? "",
+    compactAt: profileNumberText(profile.compactAt),
+    compactAfterReply: profileNumberText(profile.compactAfterReply),
     provider,
     modelId,
     modeId: profile.modeId ?? "",
@@ -767,6 +783,8 @@ export function openAgentProfileForm(snapshot: AgentProfileFormSnapshot): AgentP
     const canSubmit =
       withOptions.name.trim().length > 0 &&
       withOptions.provider.length > 0 &&
+      !profileNumber("compactAt", withOptions.compactAt).problem &&
+      !profileNumber("afterReply", withOptions.compactAfterReply).problem &&
       !withOptions.isSubmitting;
     const resolved: AgentProfileFormState = { ...withOptions, disclosure, canSubmit };
     const submitValue = canSubmit ? buildSubmitValue(resolved) : null;
@@ -866,6 +884,10 @@ export function openAgentProfileForm(snapshot: AgentProfileFormSnapshot): AgentP
     setSystemPrompt: (value) =>
       publish((current) => ({ ...current, systemPrompt: value }), { userEdit: true }),
     setNotes: (value) => publish((current) => ({ ...current, notes: value }), { userEdit: true }),
+    setCompactAt: (value) =>
+      publish((current) => ({ ...current, compactAt: value }), { userEdit: true }),
+    setCompactAfterReply: (value) =>
+      publish((current) => ({ ...current, compactAfterReply: value }), { userEdit: true }),
     setProvider: (providerId, display) =>
       publish(
         (current) => {

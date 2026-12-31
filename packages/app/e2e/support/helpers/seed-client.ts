@@ -193,7 +193,12 @@ export interface SeedDaemonClient {
   archiveAgent(agentId: string): Promise<{ archivedAt: string }>;
   refreshAgent(agentId: string): Promise<unknown>;
   fetchAgent(options: { agentId: string }): Promise<{
-    agent: { id: string; archivedAt?: string | null; pendingPermissions: Array<{ id: string }> };
+    agent: {
+      id: string;
+      archivedAt?: string | null;
+      pendingPermissions: Array<{ id: string }>;
+      labels: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
+    };
   } | null>;
   getLastServerInfoMessage(): {
     features?: {

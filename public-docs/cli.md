@@ -360,6 +360,26 @@ paseo agent update <id> --chat-display default
 
 `full` shows everything, `collapseToolCalls` groups the tool calls between messages, `collapseTurns` shows only the last message of each finished turn (and any message with [something to hear](../docs/ypaseo-speech.md)), and `default` follows the app's setting. The flag also works on `paseo run`, and `paseo inspect <id>` shows the value. An agent can set it for itself with the MCP tool `update_agent` and its field `chatDisplay`. Children do not inherit it. Forks and rewinds keep it.
 
+### Compaction limits
+
+A Claude or Codex chat compacts (sums itself up and goes on from the summary) when it runs full. When that happens is normally one setting per program, in `settings.json` or `config.toml`. YPaseo can set it for a workspace, a saved profile or a single agent instead. There are two numbers, both in tokens:
+
+- **Compact at:** the chat compacts here at the latest, even in the middle of a turn.
+- **After a reply, compact above:** optional. A minute after a reply ends, a chat above this number compacts, unless messages are queued or background work still runs. It costs you no wait in the middle of a task, and nobody is told that it finished.
+
+Open **Compaction** in an agent's tab menu, or in a workspace's menu in the sidebar, on a phone or a desktop. The closest number wins: the agent's own, then the workspace's for that program, then the workspace's for all programs. Where none is set, the program's own settings decide. A saved profile gives its numbers to each agent it starts. A child agent follows its workspace, not its parent.
+
+```bash
+paseo agent update <id> --compact-at 250k --compact-after-reply 150k
+paseo agent update <id> --compact-at default --compact-after-reply off
+paseo workspace update <id> --compact-at 300k
+paseo workspace update <id> --program codex --compact-at 400k
+```
+
+`default` removes a number, so the next wider level counts. `off` (or `none`) means no number here, whatever the wider level says. `--compact-at` and `--compact-after-reply` also work on `paseo run`. Agents set the same with `compactAt` and `compactAfterReply` in the MCP tools `create_agent`, `update_agent` and `update_workspace` (there with `compactProgram`), and read them back with `get_agent_status`.
+
+A running chat takes a new limit with its next message; if its background work is still running, with the first message after that. Claude Code cannot compact below 67,000 tokens. The context meter counts up to the limit, so 100% is where the chat compacts.
+
 ### Default send behavior
 
 To change the default for recipients without an override, set `agents.defaultSendBehavior` in the daemon’s `config.json` to `queue`, `steer` or `interrupt`, for example `paseo daemon config set agents.defaultSendBehavior steer --home ~/.paseo`, which saves and reloads the running daemon (after editing the file by hand, run `paseo daemon reload`). The setting covers agent sends through the CLI and MCP `send_agent_prompt`. An explicit `--behavior`, `$PASEO_SEND_BEHAVIOR` or MCP `activeTurnBehavior` still wins, and a person's sends are unchanged. Finish notifications follow the setting too, while change-request updates always wait for the recipient's turn to end. Any other value logs a warning on the daemon and queues.

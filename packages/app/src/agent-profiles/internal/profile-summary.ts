@@ -1,5 +1,6 @@
 import type { ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
 import type { AgentProfile } from "@getpaseo/protocol/messages";
+import { profileCompactionTags } from "@/ypaseo/compaction/profile-numbers";
 import { formatAgentModeLabel, formatThinkingOptionLabel } from "@/agent-controls/labels";
 
 export interface AgentProfileTag {
@@ -118,5 +119,6 @@ export function buildAgentProfileTags(input: {
     tags.push({ id: "systemPrompt", label: input.systemPromptLabel });
   }
 
+  tags.push(...profileCompactionTags(input.profile)); // YPaseo fork: see YPASEO.md (compaction limits).
   return tags;
 }

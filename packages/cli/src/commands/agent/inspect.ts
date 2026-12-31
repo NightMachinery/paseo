@@ -1,3 +1,5 @@
+import { formatTokens } from "@getpaseo/protocol/ypaseo/compaction";
+import { compactionFacts } from "../../ypaseo/compaction.js";
 import { hearsAudio } from "../../ypaseo/hears-audio.js"; // YPaseo fork: see YPASEO.md (voice messages)
 import { stripVTControlCharacters } from "node:util";
 import type { Command } from "commander";
@@ -33,6 +35,10 @@ interface AgentInspect {
   AgentSendBehavior: string;
   ChatDisplay: string;
   InstantDelivery?: string;
+  // YPaseo fork: see YPASEO.md (compaction limits). The agent's own numbers; Now is what is in force.
+  CompactAt: string;
+  CompactAfterReply: string;
+  CompactsNowAt: number | null;
   Status: string;
   Archived: boolean;
   ArchivedAt: string | null;
@@ -143,6 +149,7 @@ function toInspectData(snapshot: AgentSnapshotPayload, hears: boolean | null): A
     // YPaseo fork: see YPASEO.md (message delivery).
     AgentSendBehavior: getAgentSendBehavior(snapshot.labels) ?? "default",
     ChatDisplay: getChatDisplay(snapshot.labels) ?? "default",
+    ...compactionFacts(snapshot),
     ...(snapshot.provider === "codex"
       ? { InstantDelivery: instantDeliveryValue(snapshot.options?.instant_delivery) }
       : {}),
@@ -179,6 +186,11 @@ function toInspectRows(agent: AgentInspect): InspectRow[] {
     // YPaseo fork: see YPASEO.md (message delivery).
     { key: "Messages from agents", value: agent.AgentSendBehavior },
     { key: "Chat display", value: agent.ChatDisplay },
+    { key: "Compact at", value: agent.CompactAt },
+    { key: "Compact after a reply", value: agent.CompactAfterReply },
+    ...(agent.CompactsNowAt === null
+      ? []
+      : [{ key: "Compacts now at", value: formatTokens(agent.CompactsNowAt) }]),
     ...(agent.InstantDelivery ? [{ key: "Instant delivery", value: agent.InstantDelivery }] : []),
     { key: "Status", value: agent.Status },
     { key: "Archived", value: String(agent.Archived) },

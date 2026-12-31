@@ -1,3 +1,4 @@
+import type { SessionCompaction } from "../../../ypaseo/compaction/session.js"; // YPaseo fork: see YPASEO.md
 import { keepTranscript, withKeptTranscripts } from "../../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { resolveCodexNativeTranscript } from "../native-transcript-source.js";
 import type { NativeTranscriptAgent } from "../agent-sdk-types.js";
@@ -4274,6 +4275,10 @@ export class CodexAppServerAgentSession implements AgentSession {
       );
       const config = toObjectRecord(response?.config);
       this.resolvedWorkspaceWrite = readSandboxWorkspaceWrite(config?.sandbox_workspace_write);
+      this.compaction.own = firstPositiveFiniteNumber(
+        config?.model_auto_compact_token_limit,
+        undefined,
+      ); // YPaseo fork: see YPASEO.md (compaction limits).
       this.configuredDeveloperInstructions =
         typeof config?.developer_instructions === "string"
           ? config.developer_instructions
@@ -5585,6 +5590,26 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
   }
 
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  private wantedCompactAt: number | undefined;
+  readonly compaction: SessionCompaction & { limit?: number; own?: number } = {
+    program: "codex",
+    limit: undefined,
+    own: undefined,
+    setLimit: async (tokens) => {
+      while (this.deliveryChange) await this.deliveryChange;
+      this.wantedCompactAt = tokens;
+      if (this.closed || tokens === this.compaction.limit) return true;
+      this.deliveryChange = this.applyDeliveryChange();
+      try {
+        await this.deliveryChange;
+      } finally {
+        this.deliveryChange = undefined;
+      }
+      return this.compaction.limit === tokens;
+    },
+  };
+
   private async deliveryHasBackgroundWork(client: CodexAppServerClientLike, threadId: string) {
     const terminals = z
       .object({ data: z.array(z.unknown()), nextCursor: z.string().nullable() })
@@ -5596,33 +5621,55 @@ export class CodexAppServerAgentSession implements AgentSession {
     );
   }
 
+  /** What keeps the thread from being reopened now, if anything. */
+  private async reopenBlocker(client: CodexAppServerClientLike, threadId: string) {
+    // A command may have outlived its turn before the inventory event reached us.
+    if (await this.deliveryHasBackgroundWork(client, threadId)) {
+      this.background.changed(threadId);
+      return "background" as const;
+    }
+    return this.currentTurnId || this.activeForegroundTurnId ? ("turn" as const) : undefined;
+  }
+
+  private async restoreSubscription() {
+    try {
+      await this.ensureThreadLoaded(true);
+    } catch (restoreError) {
+      this.logger.warn({ err: restoreError }, "Could not restore Codex subscription");
+      // The thread stays loaded but unsubscribed, so its events would never arrive. A new
+      // process resumes it.
+      await this.disposeClient();
+    }
+  }
+
   private async applyDeliveryChange() {
     const next = this.providerOptions.instant_delivery;
     const previous = this.activeInstantDelivery;
+    // A thread takes either setting only while it is being resumed.
+    const compactAt = this.wantedCompactAt;
+    const previousCompactAt = this.compaction.limit;
+    const deliveryChanges = next !== previous;
     const client = this.client;
     const threadId = this.currentThreadId;
     let unsubscribed = false;
     try {
       this.deliveryStatus = undefined;
-      if (next === previous) return;
+      if (!deliveryChanges && compactAt === previousCompactAt) return;
       if (!client || !threadId) {
         this.activeInstantDelivery = next;
+        this.compaction.limit = compactAt;
         return;
       }
-      // A command may have outlived its turn before the inventory event reached us.
-      if (await this.deliveryHasBackgroundWork(client, threadId)) {
-        this.deliveryStatus = "background";
-        this.background.changed(threadId);
-        return;
-      }
+      const blocker = await this.reopenBlocker(client, threadId);
       if (this.closed || this.client !== client) return;
-      if (this.currentTurnId || this.activeForegroundTurnId) {
-        this.deliveryStatus = "turn";
+      if (blocker) {
+        if (deliveryChanges) this.deliveryStatus = blocker;
         return;
       }
       await client.request("thread/unsubscribe", { threadId });
       unsubscribed = true;
       this.activeInstantDelivery = next;
+      this.compaction.limit = compactAt;
       // A new empty thread has no rollout to resume until its first turn.
       if (!this.savedCurrentThreadId()) {
         this.currentThreadId = null;
@@ -5634,18 +5681,11 @@ export class CodexAppServerAgentSession implements AgentSession {
       }
     } catch (error) {
       this.activeInstantDelivery = previous;
-      this.deliveryStatus = "failed";
-      this.logger.warn({ err: error }, "Could not change Codex instant delivery");
-      if (unsubscribed && !this.closed && this.client === client && this.savedCurrentThreadId()) {
-        try {
-          await this.ensureThreadLoaded(true);
-        } catch (restoreError) {
-          this.logger.warn({ err: restoreError }, "Could not restore Codex subscription");
-          // The thread stays loaded but unsubscribed, so its events would never arrive. A new
-          // process resumes it.
-          await this.disposeClient();
-        }
-      }
+      this.compaction.limit = previousCompactAt;
+      if (deliveryChanges) this.deliveryStatus = "failed";
+      this.logger.warn({ err: error }, "Could not reopen the Codex thread with its new settings");
+      if (unsubscribed && !this.closed && this.client === client && this.savedCurrentThreadId())
+        await this.restoreSubscription();
     } finally {
       this.cachedRuntimeInfo = null;
       if (!this.closed && client && this.currentThreadId) await this.announceDeliveryStatus();
@@ -6658,6 +6698,9 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (this.deps.customCodexConfig) {
       Object.assign(innerConfig, this.deps.customCodexConfig);
     }
+    // YPaseo fork: see YPASEO.md (compaction limits).
+    if (this.compaction.limit !== undefined)
+      innerConfig.model_auto_compact_token_limit = this.compaction.limit;
     const mcpEntries = Object.entries(this.config.mcpServers ?? {});
     if (mcpEntries.length > 0) {
       // Emit per-server dotted overrides (`mcp_servers.<name>`) instead of a

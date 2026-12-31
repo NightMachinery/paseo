@@ -1,4 +1,4 @@
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import { withOutput } from "../../output/index.js";
 import { addJsonAndDaemonHostOptions } from "../../utils/command-options.js";
 import { runArchiveCommand } from "./archive.js";
@@ -6,6 +6,10 @@ import { runCreateCommand } from "./create.js";
 import { runLsCommand } from "./ls.js";
 import { runRenameCommand } from "./rename.js";
 import { runSetupCommand } from "./setup.js";
+// YPaseo fork: see YPASEO.md (compaction limits).
+import { COMPACTION_PROGRAMS } from "@getpaseo/protocol/ypaseo/compaction";
+import { compactAfterReplyOption, compactAtOption } from "../../ypaseo/compaction.js";
+import { runWorkspaceUpdateCommand } from "./update.js";
 
 export function createWorkspaceCommand(): Command {
   const workspace = new Command("workspace").description("Manage workspaces");
@@ -65,6 +69,21 @@ export function createWorkspaceCommand(): Command {
       .argument("<workspace-id>", "Workspace id")
       .option("--force", "Remove the worktree even if it has uncommitted changes"),
   ).action(withOutput(runArchiveCommand));
+
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  addJsonAndDaemonHostOptions(
+    workspace
+      .command("update")
+      .description("Show or change when the chats of a workspace compact")
+      .argument("<workspace-id>", "Workspace id")
+      .addOption(compactAtOption())
+      .addOption(compactAfterReplyOption())
+      .addOption(
+        new Option("--program <program>", "Give the numbers only to this program's chats").choices([
+          ...COMPACTION_PROGRAMS,
+        ]),
+      ),
+  ).action(withOutput(runWorkspaceUpdateCommand));
 
   return workspace;
 }

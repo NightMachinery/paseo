@@ -1,3 +1,4 @@
+import { AgentCompaction } from "../../ypaseo/compaction/agents.js"; // YPaseo fork: see YPASEO.md
 import { AgentRunState, ForegroundPromptStart } from "./agent-run-state.js";
 import {
   createFinishSubscriptions,
@@ -301,6 +302,8 @@ function buildAgentManagerSpies() {
     getPendingPermissions: vi.fn(),
     getRegisteredProviderIds: vi.fn().mockReturnValue(["claude"]),
     listDraftControls: vi.fn(),
+    // YPaseo fork: see YPASEO.md (compaction limits).
+    compaction: new AgentCompaction({ baseProvider: () => null, logger: createTestLogger }),
   };
 }
 
@@ -6464,6 +6467,40 @@ describe("update_agent MCP tool", () => {
     await expect(tool.handler(input)).rejects.toThrow("Instant delivery requires a Codex agent.");
   });
 
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  it("gives an agent its own compaction limits and refuses what its program cannot do", async () => {
+    const { agentManager, agentStorage, spies } = createTestDeps();
+    const server = await createAgentMcpServer({
+      agentManager,
+      agentStorage,
+      providerSnapshotManager: createOpenCodeManager().manager,
+      logger,
+    });
+    const tool = registeredTool(server, "update_agent");
+    spies.agentManager.getAgent.mockReturnValue({ provider: "claude" } as ManagedAgent);
+    await invokeToolWithParsedInput(tool, {
+      agentId: "agent-1",
+      compactAt: 250_000,
+      compactAfterReply: "none",
+    });
+    expect(spies.agentManager.updateAgentMetadata).toHaveBeenLastCalledWith("agent-1", {
+      labels: { "ypaseo.compact-at": "250000", "ypaseo.compact-after-reply": "none" },
+    });
+    await expect(tool.handler({ agentId: "agent-1", compactAt: 60_000 })).rejects.toThrow(
+      "Claude cannot compact below 67k tokens.",
+    );
+    spies.agentManager.getAgent.mockReturnValue({ provider: "codex" } as ManagedAgent);
+    await invokeToolWithParsedInput(tool, { agentId: "agent-1", compactAt: 60_000 });
+    expect(spies.agentManager.updateAgentMetadata).toHaveBeenLastCalledWith("agent-1", {
+      labels: { "ypaseo.compact-at": "60000" },
+    });
+    spies.agentManager.getAgent.mockReturnValue({ provider: "opencode" } as ManagedAgent);
+    await expect(tool.handler({ agentId: "agent-1", compactAt: 250_000 })).rejects.toThrow(
+      "opencode takes none",
+    );
+    expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledTimes(2);
+  });
+
   // YPaseo fork: see YPASEO.md (chat display).
   it("sets how much of an agent's work its chat shows, and nothing unknown", async () => {
     const { agentManager, agentStorage, spies } = createTestDeps();
@@ -6940,7 +6977,7 @@ describe("update_workspace MCP tool", () => {
     );
 
     await expect(invokeToolWithParsedInput(tool, { workspaceId: "wks_active" })).rejects.toThrow(
-      "Specify at least one field to update: title or metadata",
+      "Specify at least one field to update: title, metadata, compactAt or compactAfterReply",
     );
 
     await expect(
@@ -8283,6 +8320,7 @@ describe("agent snapshot MCP serialization", () => {
 
       expect(status.structuredContent).toEqual({
         status: "idle",
+        compaction: { compactAt: {}, compactAfterReply: {} }, // YPaseo fork: see YPASEO.md
         snapshot: expect.objectContaining({ status: "idle", backgroundWork: { count: 1 } }),
         // YPaseo fork: see YPASEO.md (queue-cli-view).
         queue: { held: false, items: [] },
@@ -8316,6 +8354,7 @@ describe("agent snapshot MCP serialization", () => {
 
     expect(response.structuredContent).toEqual({
       status: "closed",
+      compaction: { compactAt: {}, compactAfterReply: {} },
       snapshot: expect.objectContaining({
         id: "archived-agent",
         archivedAt: "2026-04-12T00:00:00.000Z",

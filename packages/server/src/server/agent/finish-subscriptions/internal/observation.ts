@@ -9,6 +9,8 @@ import type { AgentStreamEvent } from "../../agent-sdk-types.js";
 import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import type { FinishMessages, FinishObservation, PendingWork } from "../index.js";
 
+type BackgroundWorkItems = Extract<AgentStreamEvent, { type: "background_work" }>["items"];
+
 export function createFinishObservation(input: {
   agentManager: AgentManager;
   agentStorage: AgentStorage;
@@ -69,18 +71,29 @@ export function createFinishObservation(input: {
             .catch(onError);
         };
         signal.throwIfAborted();
+        /** Its work may have settled without another turn of its own. */
+        const publishWork = (items: BackgroundWorkItems) => {
+          const current = agentManager.getAgent(agentId);
+          if (current)
+            publish(toAgentPayload(current, { title: stored?.title }), {
+              type: "background_work",
+              provider: current.provider,
+              items,
+            });
+        };
         const unsubscribe = agentManager.subscribe(
           (event) => {
-            if (event.type === "agent_state" && event.agent.lifecycle !== "idle")
+            // YPaseo fork: see YPASEO.md (compaction limits). It says nothing about the work.
+            if (
+              event.type === "agent_stream" &&
+              agentManager.compaction.isQuietTurn(agentId, event.event)
+            ) {
+              if (event.event.type !== "turn_started")
+                publishWork(agentManager.listAgentBackgroundWork(agentId));
+            } else if (event.type === "agent_state" && event.agent.lifecycle !== "idle")
               publish(toAgentPayload(event.agent, { title: stored?.title }));
             else if (event.type === "background_work") {
-              const current = agentManager.getAgent(agentId);
-              if (current)
-                publish(toAgentPayload(current, { title: stored?.title }), {
-                  type: "background_work",
-                  provider: current.provider,
-                  items: event.items,
-                });
+              publishWork(event.items);
             } else if (
               event.type === "agent_stream" &&
               event.event.type === "timeline" &&

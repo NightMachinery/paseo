@@ -23,6 +23,7 @@ export interface PendingWorkspaceDraftSubmission {
   thinkingOptionId?: string;
   providerOptions?: Record<string, unknown>;
   systemPrompt?: string;
+  compaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
   allowEmptyText?: boolean;
 }
 

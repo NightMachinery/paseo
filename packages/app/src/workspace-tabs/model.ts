@@ -12,6 +12,8 @@ export interface WorkspaceDraftTabSetup {
   forkChatDisplay?: string; // YPaseo fork: see YPASEO.md (chat display).
   forkSendBehavior?: string; // YPaseo fork: see YPASEO.md (message delivery).
   systemPrompt?: string | null;
+  /** Labels with the numbers of the profile or of the forked agent. */
+  compaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
 }
 
 export interface WorkspaceWorkingDiffTabTarget {

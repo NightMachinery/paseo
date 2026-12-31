@@ -4651,6 +4651,9 @@ export const ServerInfoStatusPayloadSchema = z
         messageDelivery: z
           .object({ defaultBehavior: z.enum(["queue", "steer", "interrupt"]) })
           .optional(),
+        // YPaseo fork: see YPASEO.md (compaction limits). The program behind each provider that
+        // takes them; a string, so a program a newer host adds does not break this client.
+        compactionLimits: z.object({ programs: z.record(z.string(), z.string()) }).optional(),
         // COMPAT(daemonDiagnostics): added in v0.1.100, remove gate after 2026-12-25 once daemon floor >= v0.1.100.
         daemonDiagnostics: z.boolean().optional(),
         // COMPAT(clientLogsUpload): added in v0.17.0, remove gate once the daemon floor supports client log uploads.

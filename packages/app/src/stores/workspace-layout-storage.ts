@@ -22,6 +22,7 @@ const WorkspaceDraftTabSetupStorageSchema = z.preprocess(
     forkChatDisplay: z.string().optional(), // YPaseo fork: see YPASEO.md (chat display).
     forkSendBehavior: z.string().optional(), // YPaseo fork: see YPASEO.md (message delivery).
     systemPrompt: z.string().nullable().optional(),
+    compaction: z.record(z.string(), z.string()).optional(), // YPaseo fork: see YPASEO.md (compaction limits).
   }),
 );
 const WorkspaceTabTargetStorageSchema = z.discriminatedUnion("kind", [

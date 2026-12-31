@@ -338,6 +338,7 @@ interface WorkspaceDraftSubmissionConfig {
   thinkingOptionId: string | null;
   providerOptions: Record<string, unknown> | undefined;
   systemPrompt: string | null;
+  compaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
   target: WorkspaceTabTarget;
 }
 
@@ -462,6 +463,9 @@ function buildWorkspaceDraftSetupFromComposer(input: {
     ...(input.composerState.selectedSystemPrompt
       ? { systemPrompt: input.composerState.selectedSystemPrompt }
       : {}),
+    ...(input.composerState.selectedCompaction
+      ? { compaction: input.composerState.selectedCompaction }
+      : {}),
   };
 }
 
@@ -479,6 +483,7 @@ function buildWorkspaceDraftSetupForCreatedWorkspace(input: {
     forkChoices: {
       forkSendBehavior: input.forkDraftSetup.setup.forkSendBehavior,
       forkChatDisplay: input.forkDraftSetup.setup.forkChatDisplay,
+      compaction: input.forkDraftSetup.setup.compaction,
     },
     cwd: remapDraftCwdToWorkspace({
       cwd: input.forkDraftSetup.setup.cwd,
@@ -551,7 +556,12 @@ async function createWorkspaceChatAgent(input: CreateChatAgentInput): Promise<Su
   let navigated = false;
   const delivery: { outcome: SubmitOutcome } = { outcome: "background" };
   const initialAgent: NonNullable<CreateWorkspaceRequestOptions["agent"]> = {
-    ...forkDeliveryLabels({ ...input.forkDraftSetup?.setup, ...input.starterChoices }), // YPaseo fork: see YPASEO.md (message delivery, workspace starters).
+    // YPaseo fork: see YPASEO.md (message delivery, workspace starters, compaction limits).
+    ...forkDeliveryLabels({
+      ...input.forkDraftSetup?.setup,
+      ...input.starterChoices,
+      compaction: composerState.selectedCompaction ?? input.forkDraftSetup?.setup.compaction,
+    }),
     config: {
       provider,
       cwd,
@@ -674,6 +684,7 @@ function resolveWorkspaceDraftSubmissionConfig(input: {
       thinkingOptionId: initialSetup.thinkingOptionId,
       providerOptions: initialSetup.providerOptions,
       systemPrompt: initialSetup.systemPrompt ?? null,
+      compaction: initialSetup.compaction,
       target: { kind: "draft", draftId, setup: initialSetup },
     };
   }
@@ -685,6 +696,7 @@ function resolveWorkspaceDraftSubmissionConfig(input: {
     thinkingOptionId: composerState.effectiveThinkingOptionId || null,
     providerOptions: composerState.providerOptions,
     systemPrompt: composerState.selectedSystemPrompt || null,
+    compaction: composerState.selectedCompaction,
     target: { kind: "draft", draftId },
   };
 }
@@ -744,6 +756,7 @@ function submitWorkspaceDraft(input: SubmitDraftInput): SubmitOutcome {
     ...(submission.thinkingOptionId ? { thinkingOptionId: submission.thinkingOptionId } : {}),
     ...(submission.providerOptions ? { providerOptions: submission.providerOptions } : {}),
     ...(submission.systemPrompt ? { systemPrompt: submission.systemPrompt } : {}),
+    ...(submission.compaction ? { compaction: submission.compaction } : {}),
     allowEmptyText: true,
     agentCreation: input.agentCreation,
   });

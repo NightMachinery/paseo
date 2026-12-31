@@ -1,9 +1,10 @@
-// YPaseo fork: see YPASEO.md (message delivery, chat display). Which agent's sheet is open.
+// YPaseo fork: see YPASEO.md (message delivery, chat display, compaction limits). Which agent's sheet is open.
 import { useMemo } from "react";
 import { create } from "zustand";
 import { useSessionStore } from "@/stores/session-store";
+import { useCompactionSupported } from "./compaction/workspace-target";
 
-export type AgentSheetKind = "message-delivery" | "chat-display";
+export type AgentSheetKind = "message-delivery" | "chat-display" | "compaction";
 export interface AgentSheetTarget {
   kind: AgentSheetKind;
   serverId: string;
@@ -29,6 +30,7 @@ export function useAgentSheets(serverId: string | null): readonly AgentSheetEntr
   const hasDelivery = useSessionStore(
     (s) => !!serverId && !!s.sessions[serverId]?.serverInfo?.features?.messageDelivery,
   );
+  const hasCompaction = useCompactionSupported(serverId);
   return useMemo(() => {
     if (!serverId) return NONE;
     const entry = (kind: AgentSheetKind, label: string, keywords: string[]): AgentSheetEntry => ({
@@ -42,6 +44,9 @@ export function useAgentSheets(serverId: string | null): readonly AgentSheetEntr
         ? [entry("message-delivery", "Message delivery", ["messages", "instant", "steer"])]
         : []),
       entry("chat-display", "Chat display", ["collapse", "fold", "turns", "tool calls", "full"]),
+      ...(hasCompaction
+        ? [entry("compaction", "Compaction", ["compact", "context", "limit", "tokens"])]
+        : []),
     ];
-  }, [hasDelivery, serverId]);
+  }, [hasCompaction, hasDelivery, serverId]);
 }

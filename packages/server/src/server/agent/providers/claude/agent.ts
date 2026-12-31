@@ -1,3 +1,9 @@
+// YPaseo fork: see YPASEO.md (compaction limits).
+import {
+  readClaudeAutoCompactWindows,
+  resolveClaudeAutoCompactWindow,
+} from "../../../../ypaseo/compaction/claude-window.js";
+import { ClaudeCompaction } from "../../../../ypaseo/compaction/session.js";
 import {
   assertClaudeOptions,
   noToolsOptions,
@@ -2789,6 +2795,22 @@ class ClaudeAgentSession implements AgentSession {
   private compacting = false;
   private compactionMarkerOpen = false;
   private queryRestartNeeded = false;
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  readonly compaction = new ClaudeCompaction({
+    ownWindow: async () =>
+      resolveClaudeAutoCompactWindow(
+        await readClaudeAutoCompactWindows({
+          configDir: claudeConfigDir(this.harnessEnvironment),
+          cwd: this.config.cwd,
+          env: this.harnessEnvironment,
+          logger: this.logger,
+        }),
+        this.lastRuntimeModel ?? this.config.model,
+      ),
+    restart: () => {
+      this.queryRestartNeeded = true;
+    },
+  });
   /** True from the moment a query's launch options are copied until the query exists. */
   private queryStarting = false;
   /** The launch in flight, shared by every caller that asks for a query meanwhile. */
@@ -4393,7 +4415,8 @@ class ClaudeAgentSession implements AgentSession {
     } = this.config.providerOptions;
     const providerOptions = applyClaudeToolPolicy(sdkProviderOptions, this.config.toolPolicy);
     const settingsOptions = await this.buildSettingsOptions(providerOptions);
-    const sdkEnv = this.harnessEnvironment;
+    // YPaseo fork: see YPASEO.md (compaction limits).
+    const sdkEnv = this.compaction.environment(this.harnessEnvironment);
 
     const claudeBinary = await this.resolveBinary();
     this.logger.debug(
@@ -4492,13 +4515,20 @@ class ClaudeAgentSession implements AgentSession {
   ): Promise<Pick<ClaudeOptions, "settings" | "extraArgs"> | Record<string, never>> {
     const fastMode = this.resolveFastModeSetting();
     const ultracode = this.resolveUltracodeSetting();
+    const compaction = this.compaction.settings(); // YPaseo fork: see YPASEO.md (compaction limits).
     // Internal agents do daemon work such as naming a branch, so the user's and
     // project's hooks must not run for them.
     const disableAllHooks = this.config.internal === true;
-    if (fastMode === null && ultracode === undefined && !disableAllHooks) {
+    if (
+      fastMode === null &&
+      ultracode === undefined &&
+      !disableAllHooks &&
+      compaction.autoCompactWindow === undefined
+    ) {
       return {};
     }
     const updates = {
+      ...compaction,
       ...(fastMode === null ? {} : { fastMode }),
       ...(ultracode === undefined ? {} : { ultracode }),
       ...(disableAllHooks ? { disableAllHooks: true } : {}),

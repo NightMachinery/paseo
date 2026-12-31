@@ -210,6 +210,34 @@ describe("openAgentProfileForm", () => {
     expect(model.getState().submitValue?.systemPrompt).toBe("Focus on layout and tokens.");
   });
 
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  it("keeps a profile's compaction limits, and refuses text that is no number", () => {
+    const model = openAgentProfileForm({
+      mode: "edit",
+      profile: {
+        id: "p1",
+        name: "Reviewer",
+        provider: "claude",
+        model: "claude-opus-5",
+        compactAt: 250_000,
+        compactAfterReply: "none",
+      },
+    });
+    expect(model.getState()).toMatchObject({ compactAt: "250k", compactAfterReply: "off" });
+    model.setNotes("Reviews");
+    expect(model.getState().submitValue).toMatchObject({
+      compactAt: 250_000,
+      compactAfterReply: "none",
+    });
+    model.setCompactAt("lots");
+    expect(model.getState()).toMatchObject({ canSubmit: false, submitValue: null });
+    model.setCompactAt("");
+    model.setCompactAfterReply("150k");
+    const value = model.getState().submitValue;
+    expect(value?.compactAfterReply).toBe(150_000);
+    expect(value).not.toHaveProperty("compactAt");
+  });
+
   it("seeds edit mode from the stored profile before the catalog lands", () => {
     const model = openAgentProfileForm({
       mode: "edit",

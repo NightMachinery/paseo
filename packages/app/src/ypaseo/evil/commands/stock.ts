@@ -173,6 +173,7 @@ export type StaticContributionId =
   | "workspace:workspace:pin"
   | "workspace:workspace:rename"
   | "workspace:workspace:copy-path"
+  | "workspace:workspace:compaction"
   | "workspace:workspace:copy-branch-name"
   | "workspace:workspace:show-setup"
   | "workspace:workspace:toggle-explorer-sidebar"
@@ -196,6 +197,7 @@ export const STATIC_CONTRIBUTION_COMMANDS: Record<StaticContributionId, StockMap
   "workspace:workspace:pin": to("workspace-pin"),
   "workspace:workspace:rename": to("workspace-rename"),
   "workspace:workspace:copy-path": to("yank-path"),
+  "workspace:workspace:compaction": to("workspace-compaction"),
   "workspace:workspace:copy-branch-name": to("yank-branch"),
   "workspace:workspace:show-setup": to("workspace-setup"),
   "workspace:workspace:toggle-explorer-sidebar": to("explorer-toggle"),

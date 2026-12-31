@@ -50,6 +50,15 @@ describe("materializeAgentProfile", () => {
     });
   });
 
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  it("turns the profile's compaction limits into the new agent's own labels", () => {
+    const limited = { id: "p", name: "P", provider: "claude", compactAt: 250_000 };
+    expect(materializeAgentProfile(limited).compaction).toEqual({ "ypaseo.compact-at": "250000" });
+    expect(materializeAgentProfile({ id: "p", name: "P", provider: "claude" })).not.toHaveProperty(
+      "compaction",
+    );
+  });
+
   it("trims stored ids", () => {
     expect(materializeAgentProfile(profile({ model: " claude-opus-5 " })).modelId).toBe(
       "claude-opus-5",

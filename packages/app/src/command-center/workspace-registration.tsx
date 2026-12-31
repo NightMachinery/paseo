@@ -1,5 +1,9 @@
 // YPaseo fork: see YPASEO.md (message delivery).
 import { useAgentSheets } from "@/ypaseo/agent-sheet-target";
+import {
+  openWorkspaceCompaction,
+  useCompactionSupported,
+} from "@/ypaseo/compaction/workspace-target";
 import { usesDesktopBindings } from "@/keyboard";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
@@ -186,6 +190,22 @@ function useFocusedAgentSheets(
   );
 }
 
+// YPaseo fork: see YPASEO.md (compaction limits).
+function useOpenWorkspaceCompaction(serverId: string | null, fields: { id: string } | null) {
+  const workspaceId = fields?.id;
+  const supported = useCompactionSupported(serverId);
+  return useMemo(
+    () =>
+      supported && serverId && workspaceId
+        ? () => {
+            clearCommandCenterFocusRestoreElement();
+            openWorkspaceCompaction({ serverId, workspaceId });
+          }
+        : undefined,
+    [serverId, supported, workspaceId],
+  );
+}
+
 export function useWorkspaceCommandCenterActions(): void {
   const keyboardActionDispatcher = useKeyboardActionDispatcher();
   const { t } = useTranslation();
@@ -257,6 +277,7 @@ export function useWorkspaceCommandCenterActions(): void {
   }, [clipboard, fields]);
 
   const { labelCatalog, toggleLabel } = useWorkspaceLabelCatalog(serverId, fields);
+  const openCompaction = useOpenWorkspaceCompaction(serverId, fields); // YPaseo fork: see YPASEO.md (compaction limits).
 
   const actions = useMemo(
     () =>
@@ -336,6 +357,7 @@ export function useWorkspaceCommandCenterActions(): void {
         archiveWorkspace,
         copyPath,
         copyBranchName,
+        openCompaction,
         toggleLabel,
       }),
     [
@@ -352,6 +374,7 @@ export function useWorkspaceCommandCenterActions(): void {
       focusedTabs.length,
       gitActions,
       isCompact,
+      openCompaction,
       isGit,
       isPinned,
       keyboardActionDispatcher,

@@ -1,3 +1,4 @@
+import type { SessionCompaction } from "../../ypaseo/compaction/session.js"; // YPaseo fork: see YPASEO.md
 import type {
   AgentMetric,
   AgentOptionControl,
@@ -870,6 +871,7 @@ export interface AgentSession {
   readonly provider: AgentProvider;
   readonly id: string | null;
   readonly capabilities: AgentCapabilityFlags;
+  readonly compaction?: SessionCompaction; // YPaseo fork: see YPASEO.md (compaction limits).
   /** Composer controls over top-level option keys. Values come from the agent's effective options. */
   readonly controls?: AgentOptionControl[];
   /**

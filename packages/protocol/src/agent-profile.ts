@@ -26,6 +26,11 @@ export const AgentProfileSchema = z
     options: z.record(z.string(), z.unknown()).optional(),
     /** Creation-only system prompt applied when starting a new agent from this profile. */
     systemPrompt: z.string().optional(),
+    // YPaseo fork: see YPASEO.md (compaction limits). Given to each agent the profile starts.
+    /** Compact the chat at this many tokens at the latest, or "none" for the program's own limit. */
+    compactAt: z.union([z.number(), z.literal("none")]).optional(),
+    /** Compact once a reply is over and the chat is past this many tokens; "none" for never. */
+    compactAfterReply: z.union([z.number(), z.literal("none")]).optional(),
     /** Free text, surfaced to orchestrating agents by the `list_profiles` MCP tool. */
     notes: z.string().optional(),
   })

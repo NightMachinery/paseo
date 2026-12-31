@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import type { AgentMetric } from "@getpaseo/protocol/agent-types";
 import { AgentUsage } from "@/usage";
+import { CompactionLine } from "@/ypaseo/compaction/compaction-line"; // YPaseo fork: see YPASEO.md
 import { formatTokenCount } from "./context-window-meter.utils";
 import { MetricsList } from "./metrics-list";
 
@@ -55,6 +56,7 @@ export function ContextWindowDetails({
                 max: formatTokenCount(context.maxTokens),
               })}
             </Text>
+            <CompactionLine serverId={serverId} agentId={agentId} maxTokens={context.maxTokens} />
           </>
         ) : (
           <Text style={styles.detail}>{t("contextWindow.noData")}</Text>

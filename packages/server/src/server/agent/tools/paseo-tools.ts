@@ -1,6 +1,17 @@
 import { rejectCommands, toolNotice } from "../../../ypaseo/no-tools/schedule.js"; // YPaseo fork: see YPASEO.md
 // YPaseo fork: see YPASEO.md (message delivery).
-import { choiceLabels, creationDelivery, deliveryFields } from "../../ypaseo/message-delivery.js";
+import {
+  agentCompactionFields,
+  agentCompactionLabels,
+  compactionChoices,
+  creationDelivery,
+  deliveryFields,
+  namesCompaction,
+  withChoiceLabels,
+  workspaceCompactionFields,
+} from "../../ypaseo/message-delivery.js";
+import { workspaceCompactionPatch } from "@getpaseo/protocol/ypaseo/compaction";
+import { compactionReportSchema, reportCompaction } from "../../../ypaseo/compaction/report.js";
 // YPaseo fork: see YPASEO.md (message delivery).
 import { instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
 import type { ChangeRequestWatches } from "../change-request-watches/index.js";
@@ -1337,6 +1348,7 @@ function createToolCatalog(
   // YPaseo fork: see YPASEO.md (message delivery).
   const commonCreateAgentFields = {
     ...deliveryFields,
+    ...agentCompactionFields, // YPaseo fork: see YPASEO.md (compaction limits).
     title: z
       .string()
       .trim()
@@ -1829,6 +1841,12 @@ function createToolCatalog(
       const selectedProvider = resolveRequiredProviderModel(parsedArgs.provider).provider;
       // YPaseo fork: see YPASEO.md (message delivery).
       const delivery = creationDelivery(selectedProvider, parsedArgs);
+      // YPaseo fork: see YPASEO.md (compaction limits).
+      const compactionLabels = agentCompactionLabels(
+        parsedArgs,
+        selectedProvider,
+        agentManager.compaction.programOf(selectedProvider),
+      );
       const createConfig = resolveCreateAgentConfig(
         selectedProvider,
         parsedArgs.settings?.systemPrompt,
@@ -1862,6 +1880,7 @@ function createToolCatalog(
           labels: {
             ...parsedArgs.labels,
             ...delivery.labels,
+            ...compactionLabels,
             ...(callerAgentId && !resolvedArgs.detached && options.serverId
               ? { "paseo.parent-server-id": options.serverId }
               : {}),
@@ -2358,6 +2377,7 @@ function createToolCatalog(
         snapshot: AgentSnapshotPayloadSchema,
         queue: AgentQueueSummarySchema.optional(),
         queueWarning: z.string().optional(),
+        compaction: compactionReportSchema.optional(), // YPaseo fork: see YPASEO.md.
       },
     },
     async ({ agentId }) => {
@@ -2369,6 +2389,7 @@ function createToolCatalog(
           structuredContent: ensureValidJson({
             status: snapshot.lifecycle,
             snapshot: structuredSnapshot,
+            compaction: await reportCompaction(agentManager.compaction, snapshot), // YPaseo fork: see YPASEO.md.
             ...(options.agentMessages
               ? { queue: await readAgentQueueSummary(agentMessages(), agentId) }
               : {}),
@@ -2387,6 +2408,7 @@ function createToolCatalog(
         structuredContent: ensureValidJson({
           status: structuredSnapshot.status,
           snapshot: structuredSnapshot,
+          compaction: await reportCompaction(agentManager.compaction, record), // YPaseo fork: see YPASEO.md.
           ...(structuredSnapshot.archivedAt == null && options.agentMessages
             ? { queue: await readAgentQueueSummary(agentMessages(), agentId) }
             : {}),
@@ -2614,6 +2636,7 @@ function createToolCatalog(
       description: "Update an agent name, labels, and/or runtime settings.",
       inputSchema: {
         ...deliveryFields, // YPaseo fork: see YPASEO.md (message delivery).
+        ...agentCompactionFields,
         agentId: z.string(),
         name: z.string().optional(),
         labels: z.record(z.string(), z.string()).optional().describe("Labels to set on the agent"),
@@ -2627,11 +2650,18 @@ function createToolCatalog(
     },
     // YPaseo fork: see YPASEO.md (message delivery).
     async ({ agentId, name, labels, settings, instantDelivery, ...choices }) => {
-      if (
-        instantDelivery &&
-        (agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))?.provider !== "codex"
-      )
+      // YPaseo fork: see YPASEO.md (message delivery, compaction limits).
+      const provider =
+        instantDelivery || namesCompaction(choices)
+          ? ((agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))?.provider ?? "")
+          : "";
+      if (instantDelivery && provider !== "codex")
         throw new PaseoToolInputError("Instant delivery requires a Codex agent.");
+      const compactionLabels = agentCompactionLabels(
+        choices,
+        provider,
+        agentManager.compaction.programOf(provider),
+      );
       if (settings?.modeId !== undefined) {
         await agentManager.setAgentMode(agentId, settings.modeId);
       }
@@ -2653,10 +2683,7 @@ function createToolCatalog(
         {
           agentId,
           name,
-          labels:
-            choices.agentSendBehavior || choices.chatDisplay
-              ? { ...labels, ...choiceLabels(choices) }
-              : labels,
+          labels: withChoiceLabels(labels, choices, compactionLabels),
         },
       );
 
@@ -2755,12 +2782,20 @@ function createToolCatalog(
           .describe(
             "Structured metadata patch (top-level keys replace; null removes a key). Common keys include issues (array of issue URLs or refs) and body/summary/notes; any JSON-serializable custom keys are allowed.",
           ),
+        ...workspaceCompactionFields, // YPaseo fork: see YPASEO.md (compaction limits).
       },
       outputSchema: WorkspaceAutomationSummarySchema.shape,
     },
-    async ({ workspaceId: requestedWorkspaceId, title, metadata }) => {
-      if (title === undefined && metadata === undefined) {
-        throw new PaseoToolInputError("Specify at least one field to update: title or metadata");
+    async ({ workspaceId: requestedWorkspaceId, title, metadata, compactProgram, ...compact }) => {
+      // YPaseo fork: see YPASEO.md (compaction limits).
+      const compaction = compactionChoices(compact, compactProgram);
+      const changesCompaction = Object.keys(compaction).length > 0;
+      if (compactProgram && !changesCompaction)
+        throw new PaseoToolInputError("compactProgram needs compactAt or compactAfterReply");
+      if (title === undefined && metadata === undefined && !changesCompaction) {
+        throw new PaseoToolInputError(
+          "Specify at least one field to update: title, metadata, compactAt or compactAfterReply",
+        );
       }
       if (!options.workspaceRegistry) {
         throw new Error("Workspace registry is required to update workspaces");
@@ -2779,8 +2814,16 @@ function createToolCatalog(
         return {
           ...existing,
           ...(title !== undefined ? { title } : {}),
-          ...(validatedPatch !== undefined
-            ? { metadata: applyRecordPatch<JsonValue>(existing.metadata, validatedPatch) }
+          ...(validatedPatch !== undefined || changesCompaction
+            ? {
+                metadata: applyRecordPatch<JsonValue>(existing.metadata, {
+                  ...validatedPatch,
+                  // YPaseo fork: see YPASEO.md (compaction limits).
+                  ...(changesCompaction
+                    ? workspaceCompactionPatch(existing.metadata, compaction, compactProgram)
+                    : {}),
+                }),
+              }
             : {}),
           updatedAt: new Date().toISOString(),
         };
@@ -3612,7 +3655,8 @@ function createToolCatalog(
         "List agent profiles: named provider/model/mode bundles a human configured for specific " +
         "kinds of work. Read each profile's `notes` to pick the one that fits the task you're " +
         "delegating, then copy its `provider`, `model`, `modeId`, `thinkingOptionId`, " +
-        "`systemPrompt` (as `settings.systemPrompt`), and `options` (as `settings.features`) " +
+        "`systemPrompt` (as `settings.systemPrompt`), `options` (as `settings.features`), " +
+        "`compactAt` and `compactAfterReply` " +
         "into create_agent (there is no `profile` parameter). " +
         "Returns an empty list if none are configured.",
       inputSchema: {},

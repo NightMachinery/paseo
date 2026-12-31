@@ -1,12 +1,19 @@
-// YPaseo fork: see YPASEO.md (message delivery, chat display).
-import { closeAgentSheet, useAgentSheetTarget } from "./agent-sheet-target";
+// YPaseo fork: see YPASEO.md (message delivery, chat display, compaction limits).
+import { type AgentSheetKind, closeAgentSheet, useAgentSheetTarget } from "./agent-sheet-target";
 import { ChatDisplaySheet } from "./chat-display";
+import { CompactionSheet } from "./compaction/agent-sheet";
 import { DeliverySheet } from "./message-delivery";
+
+const SHEETS = {
+  "message-delivery": DeliverySheet,
+  "chat-display": ChatDisplaySheet,
+  compaction: CompactionSheet,
+} satisfies Record<AgentSheetKind, unknown>;
 
 export function AgentSheets({ serverId, focused }: { serverId: string; focused: boolean }) {
   const target = useAgentSheetTarget((s) => s.target);
   if (!focused || !target || target.serverId !== serverId) return null;
-  const Sheet = target.kind === "chat-display" ? ChatDisplaySheet : DeliverySheet;
+  const Sheet = SHEETS[target.kind];
   return (
     <Sheet
       serverId={serverId}

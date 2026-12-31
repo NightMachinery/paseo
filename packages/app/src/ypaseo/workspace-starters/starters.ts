@@ -63,12 +63,15 @@ export interface AgentForm {
   modeId: string;
   thinkingOptionId: string;
   systemPrompt: string;
+  /** The numbers of the profile the form had, as labels. */
+  compaction?: Record<string, string>;
 }
 
 /** The starter's settings laid over the form's. Another provider's settings do not carry over. */
 export function withStarterAgent(form: AgentForm, agent: StarterAgent): AgentForm {
   const provider = agent.provider ?? form.provider;
-  const kept = provider === form.provider ? form : { modelId: "", modeId: "", systemPrompt: "" };
+  const kept: Partial<AgentForm> & Pick<AgentForm, "modelId" | "modeId" | "systemPrompt"> =
+    provider === form.provider ? form : { modelId: "", modeId: "", systemPrompt: "" };
   const modelId = agent.model ?? kept.modelId;
   const sameModel = provider === form.provider && modelId === form.modelId;
   return {
@@ -77,6 +80,7 @@ export function withStarterAgent(form: AgentForm, agent: StarterAgent): AgentFor
     modeId: agent.modeId ?? kept.modeId,
     thinkingOptionId: agent.thinkingOptionId ?? (sameModel ? form.thinkingOptionId : ""),
     systemPrompt: kept.systemPrompt,
+    ...(kept.compaction ? { compaction: kept.compaction } : {}),
   };
 }
 

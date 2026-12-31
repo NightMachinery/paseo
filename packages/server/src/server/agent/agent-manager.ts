@@ -1,3 +1,4 @@
+import { AgentCompaction, COMPACT_PROMPT } from "../../ypaseo/compaction/agents.js"; // YPaseo fork: see YPASEO.md
 import { retainDirectMedia } from "../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
 import { placeVoice, writeOutVoice } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { projectedMessageIds } from "./agent-messages/envelope.js"; // YPaseo fork: see YPASEO.md
@@ -1319,6 +1320,11 @@ export class AgentManager {
   private readonly replacementMutationTails = new Map<string, Promise<void>>();
   private readonly runs = new AgentRunState();
   private readonly rewindGates = new RewindGates(); // YPaseo fork: see YPASEO.md
+  /** YPaseo fork: see YPASEO.md (compaction limits). */
+  readonly compaction = new AgentCompaction({
+    baseProvider: (provider) => this.providerDefinitions.get(provider)?.derivedFromProviderId,
+    logger: () => this.logger,
+  });
   private readonly sessionsWithFailedModeRestore = new WeakSet<AgentSession>();
   private readonly subscribers = new Set<SubscriptionRecord>();
   private readonly stopListeners = new Set<(agentId: string) => void>();
@@ -5084,6 +5090,16 @@ export class AgentManager {
     });
   }
 
+  // YPaseo fork: see YPASEO.md (compaction limits). Reopening a chat ends its background work.
+  private async prepareCompaction(agent: ActiveManagedAgent): Promise<void> {
+    await this.compaction.prepareTurn(
+      agent,
+      () =>
+        this.backgroundWork.list(agent.id).length > 0 ||
+        (agent.session.hasPendingWakeup?.() ?? false),
+    );
+  }
+
   /** A foreground start the provider canceled before its turn began. */
   private async settleCanceledStart(params: {
     agent: ActiveManagedAgent;
@@ -5142,6 +5158,7 @@ export class AgentManager {
       // YPaseo fork: see YPASEO.md
       await this.settleOpenRewind(agent, { judge: false, replayId: options?.clientMessageId });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
+      await this.prepareCompaction(agent); // YPaseo fork: see YPASEO.md (compaction limits).
       if (this.sessionsWithFailedModeRestore.has(agent.session)) {
         throw new Error(
           "Session mode could not be restored. Set the session mode before sending another prompt.",
@@ -5362,6 +5379,7 @@ export class AgentManager {
     const agent = existingAgent;
     agent.lastError = undefined;
     agent.historySaveError = undefined;
+    if (prompt !== COMPACT_PROMPT) this.compaction.endQuiet(agentId); // YPaseo fork: see YPASEO.md
 
     const pendingRun = this.runs.createPendingRun(agentId);
     if (promptStart?.mode) pendingRun.modeStart = "preparing";
@@ -5400,7 +5418,7 @@ export class AgentManager {
       this.runs.settleForegroundStart(pendingRun, { status: "started", turnId });
       agent.activeForegroundTurnId = turnId;
       this.openActiveTurn(agent, turnId, turnStartedAt);
-      agent.attention = { requiresAttention: false };
+      this.compaction.promptAccepted(agent); // YPaseo fork: see YPASEO.md (compaction limits).
       agent.lifecycle = "running";
       this.captureRunningAgentAtShutdown(agent);
       this.touchUpdatedAt(agent);
@@ -5593,6 +5611,7 @@ export class AgentManager {
   }
 
   private openActiveTurn(agent: ActiveManagedAgent, turnId: string, startedAt: Date): void {
+    this.compaction.turnStarted(agent); // YPaseo fork: see YPASEO.md (compaction limits).
     agent.activeTurnId = turnId;
     agent.activeTurnModeId = agent.currentModeId;
     agent.activeTurnStartedAt = startedAt;
@@ -5912,6 +5931,7 @@ export class AgentManager {
     providerMessageId: string | undefined,
     uploadedImages?: readonly UploadedImage[],
   ): Promise<void> {
+    this.compaction.endQuiet(agent.id); // YPaseo fork: see YPASEO.md (compaction limits).
     if (!clientMessageId) {
       return;
     }
@@ -6253,6 +6273,23 @@ export class AgentManager {
   private peekPendingPermission(agent: ManagedAgent): AgentPermissionRequest | null {
     const iterator = agent.pendingPermissions.values().next();
     return iterator.done ? null : iterator.value;
+  }
+
+  /** YPaseo fork: see YPASEO.md (compaction limits). The providers whose chats take a limit. */
+  compactionPrograms() {
+    return this.compaction.programs(this.providerDefinitions.keys());
+  }
+
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  /** Run a compaction of Paseo's: nobody is told that it finished. */
+  async runQuietly<T>(agentId: string, start: () => Promise<T>): Promise<T> {
+    this.compaction.startQuietly(agentId);
+    try {
+      return await start();
+    } catch (error) {
+      this.compaction.endQuiet(agentId);
+      throw error;
+    }
   }
 
   // YPaseo fork: see YPASEO.md
@@ -7416,6 +7453,7 @@ export class AgentManager {
 
   /** What a previous session of the agent left in this process; its saved history stays. */
   private discardRuntimeState(agentId: string): void {
+    this.compaction.forget(agentId); // YPaseo fork: see YPASEO.md (compaction limits).
     this.paseoToolPolicies.delete(agentId);
     this.detachPluginTools(agentId);
     this.clearProviderBackgroundWork(agentId);
@@ -7685,7 +7723,7 @@ export class AgentManager {
         newInfo.thinkingOptionId !== agent.runtimeInfo?.thinkingOptionId ||
         newInfo.sessionId !== agent.runtimeInfo?.sessionId ||
         newInfo.modeId !== agent.runtimeInfo?.modeId;
-      agent.runtimeInfo = newInfo;
+      agent.runtimeInfo = this.compaction.describe(agent, newInfo); // YPaseo fork: see YPASEO.md
       if (!agent.persistence && newInfo.sessionId) {
         agent.persistence = normalizePersistenceForConfig(
           { provider: agent.provider, sessionId: newInfo.sessionId },
@@ -7731,6 +7769,7 @@ export class AgentManager {
     options?: HandleStreamEventOptions,
   ): Promise<boolean> {
     event = limitAgentStreamEventContent(event);
+    event = this.compaction.measured(agent, event); // YPaseo fork: see YPASEO.md (compaction limits).
     const identified = attachManagedTurnIdentity(agent, event, options?.fromHistory === true);
     event = identified.event;
     const eventTurnId = identified.turnId;
@@ -7946,7 +7985,7 @@ export class AgentManager {
         this.emitState(agent);
         return undefined;
       case "model_changed":
-        agent.runtimeInfo = event.runtimeInfo;
+        agent.runtimeInfo = this.compaction.describe(agent, event.runtimeInfo); // YPaseo fork: see YPASEO.md
         if (!agent.persistence && event.runtimeInfo.sessionId) {
           agent.persistence = normalizePersistenceForConfig(
             { provider: agent.provider, sessionId: event.runtimeInfo.sessionId },
@@ -8033,6 +8072,8 @@ export class AgentManager {
     flags.shouldDispatchEvent = false;
     flags.shouldNotifyWaiters = false;
     for (const item of projectAgentMessages(event.item)) {
+      // YPaseo fork: see YPASEO.md (compaction limits).
+      if (!options?.fromHistory && this.compaction.isOwnPrompt(agent.id, item)) continue;
       if (
         item.type === "user_message" &&
         item.clientMessageId &&
@@ -8666,6 +8707,11 @@ export class AgentManager {
 
     // Track the new status
     this.previousStatuses.set(agent.id, currentStatus);
+    // YPaseo fork: see YPASEO.md (compaction limits).
+    const quiet =
+      previousStatus === "running" &&
+      currentStatus !== "running" &&
+      this.compaction.finishQuiet(agent.id);
 
     if (!raisesAttention(agent)) {
       return;
@@ -8677,6 +8723,7 @@ export class AgentManager {
     }
 
     const finished = previousStatus === "running" && currentStatus === "idle";
+    if (finished && quiet) return;
     if (agent.attention.requiresAttention) {
       // The unread finish stays the same; the notifier knows whether the user was told about it.
       if (finished && agent.attention.attentionReason === "finished") {

@@ -50,7 +50,7 @@ Choose `baseBranch` explicitly: `origin/main` selects the remote-tracking branch
 
 **`list_workspaces`** — list active workspaces (including `metadata`), excluding background workspaces unless `includeBackground: true`.
 
-**`update_workspace`** — `{ workspaceId?, title?, metadata? }`. Update a workspace's user-visible title (`null` clears it back to the derived name) and/or patch its structured metadata. Omit `workspaceId` to update your current workspace on the calling daemon (pass `workspaceId` when targeting a remote `serverId`). `metadata` is a top-level JSON patch: keys replace their values, and `null` removes a key. Common keys include `issues` (array of issue URLs or refs) and `body`/`summary`/`notes`, alongside any custom JSON keys.
+**`update_workspace`** — `{ workspaceId?, title?, metadata?, compactAt?, compactAfterReply?, compactProgram? }`. Update a workspace's user-visible title (`null` clears it back to the derived name) and/or patch its structured metadata. Omit `workspaceId` to update your current workspace on the calling daemon (pass `workspaceId` when targeting a remote `serverId`). `metadata` is a top-level JSON patch: keys replace their values, and `null` removes a key. Common keys include `issues` (array of issue URLs or refs) and `body`/`summary`/`notes`, alongside any custom JSON keys.
 
 **`archive_workspace`** — `{ workspaceId }`. Archives the workspace, its agents, and its terminals. Local directories remain; Paseo removes an owned worktree only after its final active workspace reference is archived.
 
@@ -86,7 +86,7 @@ Detach is an explicit user action in the subagents track, not an agent tool. A c
 
 Agent-scoped `create_agent` defaults `notifyOnFinish` to true. Set it to `false` when you want explicit reporting or no completion callback.
 
-**`update_agent`** — `{ agentId, name?, labels?, settings?, agentSendBehavior?, instantDelivery?, chatDisplay? }`. Use `settings` for runtime changes on an existing agent: `modeId`, `model`, `thinkingOptionId`, and provider-specific `features`. For Codex fast mode, pass `settings: { features: { "fast_mode": true } }`.
+**`update_agent`** — `{ agentId, name?, labels?, settings?, agentSendBehavior?, instantDelivery?, chatDisplay?, compactAt?, compactAfterReply? }`. Use `settings` for runtime changes on an existing agent: `modeId`, `model`, `thinkingOptionId`, and provider-specific `features`. For Codex fast mode, pass `settings: { features: { "fast_mode": true } }`.
 
 **`list_agents`** — filter by `cwd`, `statuses`, `sinceHours`, `includeArchived`; set `includeBackground: true` to include agents in background workspaces.
 
@@ -156,6 +156,8 @@ paseo inspect <id>
 ```
 
 They also accept `chatDisplay`: how much of that agent's work its chat shows the user. `full` shows everything, `collapseToolCalls` groups tool calls, `collapseTurns` shows only the last message of each finished turn, `default` follows the user's app setting. To set it for yourself, call `update_agent` with your own ID (`$PASEO_AGENT_ID`).
+
+They also accept two compaction limits for Claude and Codex agents, in tokens: `compactAt` (the chat compacts there at the latest, even in the middle of a turn; Claude takes 67000 or more) and `compactAfterReply` (a chat above it compacts a minute after a reply ends, unless messages wait or background work runs). `"default"` follows the workspace and `"none"` sets no number. `update_workspace` takes the same two for every chat in the workspace, or for one program's with `compactProgram`. A child you create follows its workspace's numbers, not yours. A running chat takes a new `compactAt` with its next prompt; `get_agent_status` shows under `compaction` what counts, where it comes from and what is in force. From a shell: `paseo agent update <id> --compact-at 250k --compact-after-reply 150k`, `paseo workspace update <id> --compact-at 300k --program codex`.
 
 Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `fast_mode` and pass `settings: { features: { "fast_mode": true } }` to `create_agent` or `update_agent`.
 

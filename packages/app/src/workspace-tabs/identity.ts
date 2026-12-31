@@ -1,3 +1,4 @@
+import { agentCompaction, compactionLabels } from "@getpaseo/protocol/ypaseo/compaction"; // YPaseo fork: see YPASEO.md (compaction limits).
 import { normalizeWorkspaceFileLocation, workspaceFileLocationsEqual } from "@/workspace/file-open";
 import type { WorkspaceDraftTabSetup, WorkspaceTabTarget } from "@/workspace-tabs/model";
 
@@ -103,6 +104,7 @@ export function normalizeWorkspaceDraftTabSetup(
     ...(typeof record.forkChatDisplay === "string"
       ? { forkChatDisplay: record.forkChatDisplay }
       : {}),
+    ...readDraftCompaction(record.compaction),
     ...(systemPrompt ? { systemPrompt } : {}),
   };
 }
@@ -169,6 +171,12 @@ function secondaryWorkspaceTabTargetsEqual(
   return false;
 }
 
+// YPaseo fork: see YPASEO.md (compaction limits).
+function readDraftCompaction(value: unknown): Pick<WorkspaceDraftTabSetup, "compaction"> {
+  const compaction = isPlainRecord(value) ? compactionLabels(agentCompaction(value)) : {};
+  return Object.keys(compaction).length > 0 ? { compaction } : {};
+}
+
 function workspaceDraftTabSetupsEqual(
   left: WorkspaceDraftTabSetup | undefined,
   right: WorkspaceDraftTabSetup | undefined,
@@ -179,6 +187,7 @@ function workspaceDraftTabSetupsEqual(
   return (
     left.forkChatDisplay === right.forkChatDisplay && // YPaseo fork: see YPASEO.md (chat display).
     left.forkSendBehavior === right.forkSendBehavior && // YPaseo fork: see YPASEO.md (message delivery).
+    recordsShallowEqual(left.compaction ?? {}, right.compaction ?? {}) &&
     left.provider === right.provider &&
     left.cwd === right.cwd &&
     left.modeId === right.modeId &&

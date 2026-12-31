@@ -142,6 +142,7 @@ export interface WorkspaceCommandCenterSource {
   archiveWorkspace: (() => void) | null;
   copyPath(): void;
   copyBranchName(): void;
+  openCompaction?: () => void; // YPaseo fork: see YPASEO.md (compaction limits).
   toggleLabel(name: string, assigned: boolean): void | Promise<void>;
 }
 
@@ -676,6 +677,21 @@ export function buildWorkspaceCommandCenterContributions(
       visibility: "query",
     }),
   );
+
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  if (source.openCompaction) {
+    contributions.push(
+      buildWorkspaceCallback({
+        source,
+        id: "workspace:compaction",
+        rank: 22,
+        title: "Workspace compaction",
+        keywords: ["compact", "compaction", "context", "limit", "tokens"],
+        run: source.openCompaction,
+        visibility: "query",
+      }),
+    );
+  }
 
   // Omitted rather than present-and-failing: a non-git workspace has nothing to copy.
   if (source.currentBranch) {

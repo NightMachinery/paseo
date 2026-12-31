@@ -61,6 +61,7 @@ export interface UseAgentFormStateResult {
   selectedThinkingOptionId: string;
   setThinkingOptionFromUser: (thinkingOptionId: string, retainedOptions?: ProviderOptions) => void;
   selectedSystemPrompt: string;
+  selectedCompaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
   workingDir: string;
   providerDefinitions: AgentProviderDefinition[];
   providerDefinitionMap: Map<AgentProvider, AgentProviderDefinition>;
@@ -352,6 +353,7 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
         modeId: profile.modeId,
         thinkingOptionId: profile.thinkingOptionId,
         systemPrompt: profile.systemPrompt,
+        compaction: profile.compaction,
         providerDef,
         providerModels,
         providerPrefs,
@@ -517,6 +519,7 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
       selectedThinkingOptionId: formState.thinkingOptionId,
       setThinkingOptionFromUser,
       selectedSystemPrompt: formState.systemPrompt,
+      selectedCompaction: formState.compaction,
       workingDir,
       providerDefinitions,
       providerDefinitionMap,
@@ -548,6 +551,7 @@ export function useAgentFormState(options: UseAgentFormStateOptions): UseAgentFo
       formState.model,
       formState.thinkingOptionId,
       formState.systemPrompt,
+      formState.compaction,
       workingDir,
       setModeFromUser,
       setModelFromUser,

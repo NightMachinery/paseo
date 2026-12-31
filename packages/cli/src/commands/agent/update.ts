@@ -4,6 +4,12 @@ import {
   checkDelivery,
   choiceLabels,
 } from "../../ypaseo/message-delivery.js";
+import {
+  agentCompactionLabels,
+  compactionChoices,
+  type CompactionOptions,
+} from "../../ypaseo/compaction.js";
+import { compactionLabels } from "@getpaseo/protocol/ypaseo/compaction";
 import { instantDeliveryPatch } from "@getpaseo/protocol/agent-labels";
 import type { Command } from "commander";
 import type { AgentProviderNotice } from "@getpaseo/protocol/agent-types";
@@ -38,7 +44,7 @@ export const updateSchema: OutputSchema<AgentUpdateResult> = {
   ],
 };
 
-export interface AgentUpdateOptions extends CommandOptions, DeliveryOptions {
+export interface AgentUpdateOptions extends CommandOptions, DeliveryOptions, CompactionOptions {
   // YPaseo fork: see YPASEO.md (message delivery).
   name?: string;
   label?: string[];
@@ -169,7 +175,7 @@ function parseAgentChanges(options: AgentUpdateOptions): AgentChanges {
 
   const labels = parseLabelOptions(options.label);
   // YPaseo fork: see YPASEO.md (message delivery).
-  Object.assign(labels, choiceLabels(options));
+  Object.assign(labels, choiceLabels(options), compactionLabels(compactionChoices(options)));
   const thinkingOptionId = options.thinking?.trim();
   if (options.thinking !== undefined && !thinkingOptionId) {
     throw {
@@ -239,6 +245,8 @@ export async function runUpdateCommand(
     }
     const agentId = fetchResult.agent.id;
 
+    // YPaseo fork: see YPASEO.md (compaction limits). Refuses what this agent or host cannot take.
+    agentCompactionLabels(options, fetchResult.agent.provider, client);
     // YPaseo fork: see YPASEO.md (message delivery).
     if (options.instantDelivery || options.agentSendBehavior) {
       checkDelivery(

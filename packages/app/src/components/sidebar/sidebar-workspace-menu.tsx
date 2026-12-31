@@ -1,4 +1,10 @@
-import { useMemo, type ComponentProps, type PropsWithChildren, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  type ComponentProps,
+  type PropsWithChildren,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { GestureResponderEvent, PressableStateCallbackType } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
@@ -8,12 +14,17 @@ import {
   Circle,
   CircleCheck,
   Copy,
+  FoldVertical,
   MoreVertical,
   Pencil,
   Pin,
   PinOff,
   Tag,
 } from "lucide-react-native";
+import {
+  openWorkspaceCompaction,
+  useCompactionSupported,
+} from "@/ypaseo/compaction/workspace-target";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { isWeb } from "@/constants/platform";
 import { getForgePresentation, normalizeForge } from "@/git/forge";
@@ -60,6 +71,7 @@ const ThemedArchive = withUnistyles(Archive);
 const ThemedCheckSquare = withUnistyles(CheckSquare);
 const ThemedCircle = withUnistyles(Circle);
 const ThemedPencil = withUnistyles(Pencil);
+const ThemedCompaction = withUnistyles(FoldVertical); // YPaseo fork: see YPASEO.md (compaction limits).
 const ThemedCircleCheck = withUnistyles(CircleCheck);
 const ThemedPin = withUnistyles(Pin);
 const ThemedPinOff = withUnistyles(PinOff);
@@ -67,6 +79,7 @@ const ThemedTag = withUnistyles(Tag);
 
 const copyLeadingIcon = <ThemedCopy size={14} uniProps={foregroundMutedColorMapping} />;
 const renameLeadingIcon = <ThemedPencil size={14} uniProps={foregroundMutedColorMapping} />;
+const compactionLeadingIcon = <ThemedCompaction size={14} uniProps={foregroundMutedColorMapping} />;
 const markAsReadLeadingIcon = (
   <ThemedCircleCheck size={14} uniProps={foregroundMutedColorMapping} />
 );
@@ -166,6 +179,35 @@ function WorkspaceMenuItem({
   return <DropdownMenuItem {...props}>{children}</DropdownMenuItem>;
 }
 
+// YPaseo fork: see YPASEO.md (compaction limits).
+function CompactionMenuItem({
+  surface,
+  serverId,
+  workspaceId,
+  testID,
+}: {
+  surface: MenuSurface;
+  serverId: string | undefined;
+  workspaceId: string | undefined;
+  testID: string;
+}) {
+  const supported = useCompactionSupported(serverId);
+  const open = useCallback(() => {
+    if (serverId && workspaceId) openWorkspaceCompaction({ serverId, workspaceId });
+  }, [serverId, workspaceId]);
+  if (!supported || !workspaceId) return null;
+  return (
+    <WorkspaceMenuItem
+      surface={surface}
+      testID={testID}
+      leading={compactionLeadingIcon}
+      onSelect={open}
+    >
+      Compaction
+    </WorkspaceMenuItem>
+  );
+}
+
 function SidebarWorkspaceMenuItems({
   surface,
   workspaceKey,
@@ -228,6 +270,12 @@ function SidebarWorkspaceMenuItems({
           {t("sidebar.workspace.actions.rename")}
         </WorkspaceMenuItem>
       ) : null}
+      <CompactionMenuItem
+        surface={surface}
+        serverId={serverId}
+        workspaceId={workspaceId}
+        testID={`sidebar-workspace-menu-compaction-${workspaceKey}`}
+      />
       {onMarkAsRead ? (
         <WorkspaceMenuItem
           surface={surface}

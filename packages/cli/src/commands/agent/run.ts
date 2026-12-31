@@ -7,6 +7,12 @@ import {
   choiceLabels,
   instantOption,
 } from "../../ypaseo/message-delivery.js";
+import {
+  agentCompactionLabels,
+  compactAfterReplyOption,
+  compactAtOption,
+  type CompactionOptions,
+} from "../../ypaseo/compaction.js";
 import { Command, Option } from "commander";
 import {
   getStructuredAgentResponse,
@@ -58,6 +64,8 @@ export function addRunOptions(cmd: Command): Command {
       .addOption(behaviorOption())
       .addOption(chatDisplayOption())
       .addOption(instantOption()) // YPaseo fork: see YPASEO.md (message delivery).
+      .addOption(compactAtOption())
+      .addOption(compactAfterReplyOption())
       .option("--thinking <id>", "Thinking option ID to use for this run")
       .option("--mode <mode>", "Provider-specific mode (e.g., plan, default, bypass)")
       .option("--new-workspace <local|worktree>", "Create a separate local or worktree workspace")
@@ -644,12 +652,12 @@ export interface RunAgentInput {
 
 // YPaseo fork: see YPASEO.md (message delivery).
 function runDelivery(
-  options: DeliveryOptions,
+  options: DeliveryOptions & CompactionOptions,
   provider: string,
   client: RunDaemonClient,
   labels: Record<string, string>,
 ) {
-  Object.assign(labels, choiceLabels(options));
+  Object.assign(labels, choiceLabels(options), agentCompactionLabels(options, provider, client));
   if (!options.instantDelivery && !options.agentSendBehavior) return {};
   checkDelivery(options, provider, client.getLastServerInfoMessage()?.features?.messageDelivery);
   return options.instantDelivery && options.instantDelivery !== "default"

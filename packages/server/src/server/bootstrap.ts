@@ -1,3 +1,4 @@
+import { connectCompactionLimits } from "../ypaseo/compaction/connect.js"; // YPaseo fork: see YPASEO.md
 import { configureSpawnCommandResolution } from "../utils/resolve-spawn-command.js";
 import { lookForAppleTools } from "../ypaseo/apple-tool-stubs.js"; // YPaseo fork: see YPASEO.md
 import { prepareSoundsOfCards } from "../ypaseo/speech.js"; // YPaseo fork: see YPASEO.md
@@ -1681,6 +1682,15 @@ async function assemblePaseoDaemon({
     agentMessages.onWithdrawn(({ id }) => finishSubscriptions.withdraw(id));
   }
 
+  // YPaseo fork: see YPASEO.md (compaction limits).
+  const disconnectCompactionLimits = connectCompactionLimits({
+    agents: agentManager,
+    storage: agentStorage,
+    workspaces: workspaceRegistry,
+    hasMessages: (agentId) => wsServer?.agentMessages.hasPending(agentId) ?? false,
+    logger,
+  });
+
   const idleRuntimeCleanup = createIdleRuntimeCleanup({
     enabled: daemonConfigStore.get().idleRuntimeCleanup !== false,
     runtimes: () => agentManager.getRuntimeCleanupCandidates(),
@@ -2224,6 +2234,7 @@ async function assemblePaseoDaemon({
       await hubRelationships.stop();
       workspaceReconciliation.dispose();
       scriptHealthMonitor.stop();
+      disconnectCompactionLimits();
       unsubscribeIdleRuntimeCleanup();
       await idleRuntimeCleanup.close();
       // Freeze both ingress and registration before taking the agent closure snapshot.

@@ -1,3 +1,4 @@
+import { compactionLabels } from "@getpaseo/protocol/ypaseo/compaction"; // YPaseo fork: see YPASEO.md (compaction limits).
 import type { AgentConfigApply, AgentProfile } from "@getpaseo/protocol/messages";
 
 /**
@@ -15,6 +16,8 @@ export interface MaterializedAgentProfile {
   options: Record<string, unknown>;
   /** Creation-only; empty when unset. Ignored when applying to a running agent. */
   systemPrompt: string;
+  /** Creation-only: the new agent's own labels, from the profile's numbers. */
+  compaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
 }
 
 function trimmed(value: string | undefined): string {
@@ -22,6 +25,10 @@ function trimmed(value: string | undefined): string {
 }
 
 export function materializeAgentProfile(profile: AgentProfile): MaterializedAgentProfile {
+  const compaction = compactionLabels({
+    compactAt: profile.compactAt,
+    afterReply: profile.compactAfterReply,
+  });
   return {
     provider: trimmed(profile.provider),
     modelId: trimmed(profile.model),
@@ -29,6 +36,7 @@ export function materializeAgentProfile(profile: AgentProfile): MaterializedAgen
     thinkingOptionId: trimmed(profile.thinkingOptionId),
     options: profile.options ?? {},
     systemPrompt: trimmed(profile.systemPrompt),
+    ...(Object.keys(compaction).length > 0 ? { compaction } : {}),
   };
 }
 
@@ -48,7 +56,8 @@ export function reconcileMaterializedProfileMode(
 /**
  * The payload for a running agent. Omitted fields are left alone by the daemon,
  * so a profile that names no mode does not reset the agent's mode. Provider and
- * systemPrompt are absent because a running agent cannot change either.
+ * systemPrompt are absent because a running agent cannot change either, and its compaction
+ * limits because it may have been given its own since.
  */
 export function toAgentConfigApply(profile: MaterializedAgentProfile): AgentConfigApply {
   return {

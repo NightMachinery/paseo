@@ -133,6 +133,7 @@ function buildCreateAgentOptions({
     effectiveModelId: string | null;
     effectiveThinkingOptionId: string | null;
     selectedSystemPrompt: string;
+    selectedCompaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
   };
   text: string;
   images?: CreateAgentRequestOptions["images"];
@@ -153,6 +154,7 @@ function buildCreateAgentOptions({
     ...(composerState.selectedSystemPrompt
       ? { systemPrompt: composerState.selectedSystemPrompt }
       : {}),
+    ...(composerState.selectedCompaction ? { labels: composerState.selectedCompaction } : {}),
     ...(text.trim() ? { initialPrompt: text.trim() } : {}),
     ...(images && images.length > 0 ? { images } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),

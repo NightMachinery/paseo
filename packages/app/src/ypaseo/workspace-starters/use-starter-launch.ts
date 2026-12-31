@@ -40,6 +40,7 @@ function formOf({ composerState }: Draft): AgentForm {
     modeId: composerState?.selectedMode ?? "",
     thinkingOptionId: composerState?.selectedThinkingOptionId ?? "",
     systemPrompt: composerState?.selectedSystemPrompt ?? "",
+    compaction: composerState?.selectedCompaction,
   };
 }
 

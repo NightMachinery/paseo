@@ -1131,10 +1131,12 @@ describe("resolveAgentForm", () => {
         modeId: "auto",
         thinkingOptionId: "xhigh",
         systemPrompt: "Always write tests first.",
+        compaction: { "ypaseo.compact-at": "250000" },
         providerDef: TEST_CODEX_DEFINITION,
         providerModels: CODEX_MODELS,
       });
       expect(state.form.systemPrompt).toBe("Always write tests first.");
+      expect(state.form.compaction).toEqual({ "ypaseo.compact-at": "250000" });
 
       state = resolveAgentForm(state, { type: "SET_MODE_FROM_USER", modeId: "full-access" });
       state = resolveAgentForm(state, {
@@ -1149,6 +1151,7 @@ describe("resolveAgentForm", () => {
         availableModels: CODEX_MODELS,
         providerPrefs: undefined,
       });
+      expect(afterModelPick.form.compaction).toBeUndefined();
       expect(afterModelPick.form.systemPrompt).toBe("");
 
       const afterProviderModelPick = resolveAgentForm(state, {

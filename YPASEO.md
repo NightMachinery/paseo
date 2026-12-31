@@ -755,6 +755,25 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `packages/app/src/ypaseo/agent-sheet-target.ts`. Upstream specs that seed `collapseTurns` rely on
   the migration marker set in `e2e/support/fixtures.ts`. See [the CLI guide](public-docs/cli.md#chat-display).
   Fork only. Drop when upstream has a display setting per chat.
+- **Compaction limits per agent, profile and workspace.** Two numbers, `compactAt` (the program compacts
+  there at the latest) and the optional `compactAfterReply` (the daemon sends `/compact` once a reply
+  has rested for a minute). `packages/protocol/src/ypaseo/compaction.ts` holds where they are kept and
+  which one wins: agent labels `ypaseo.compact-at` and `ypaseo.compact-after-reply`, then workspace
+  metadata `ypaseo.compaction` (per program, then for all). A profile's `compactAt` and
+  `compactAfterReply` become the new agent's labels. The daemon side is `packages/server/src/ypaseo/compaction/`:
+  `agents.ts` resolves the number at the start of each turn, `session.ts` hands it to the program,
+  `after-reply.ts` decides when to compact after a reply, and `connect.ts` wires them in `bootstrap.ts`.
+  Claude Code reads the number (`settings.autoCompactWindow`, 33,000 above where it compacts) only when its
+  process starts, so a change replaces the process before the next turn; Codex reads
+  `model_auto_compact_token_limit` only when a thread is resumed, so a change goes through
+  `applyDeliveryChange` with message delivery. Both wait for background work. A compaction Paseo starts is
+  quiet (`runQuietly`): no notification, no finish notice, no change to what is unread. The context meter
+  is measured against the limit. `claude-window.ts`, which reads Claude Code's own window, comes from
+  upstream PR #9685 by KronixDev. The app's sheets are in `packages/app/src/ypaseo/compaction/`, opened from
+  the tab menu, the workspace menu, the command centre and M-x `compaction` (`, c`) and
+  `workspace-compaction` (`SPC d c`). Gate: `server_info.features.compactionLimits`. After a Claude Code or
+  Codex update, check that both still read the number then. See [the CLI guide](public-docs/cli.md#compaction-limits).
+  Fork only: upstream closed the request (#12933). Drop when upstream sets both per chat.
 - **An agent's default send behaviour is a daemon setting.** `agents.defaultSendBehavior` in
   `$PASEO_HOME/config.json` (`queue`, the default, `steer` or `interrupt`) decides what an agent's
   send does when neither side specifies it. `packages/server/src/server/ypaseo/send-default.ts` reads and

@@ -8,7 +8,93 @@ import {
   CHAT_DISPLAY_LABEL,
   INSTANT_DELIVERY_CHOICES,
 } from "@getpaseo/protocol/agent-labels";
+import {
+  type CompactionChoice,
+  COMPACTION_FIELDS,
+  COMPACTION_PROGRAMS,
+  compactionLabels,
+  compactionProblem,
+  type CompactionProgram,
+} from "@getpaseo/protocol/ypaseo/compaction";
 import { PaseoToolInputError } from "../agent/tools/types.js";
+
+const compactionChoice = z.union([z.enum(["none", "default"]), z.number().int().positive()]);
+const HARD = "Compact this chat at this many tokens at the latest, even in the middle of a reply.";
+const SOFT =
+  "Compact once a reply is over and the chat is past this many tokens (Claude and Codex).";
+
+// YPaseo fork: see YPASEO.md (compaction limits).
+export const agentCompactionFields = {
+  compactAt: compactionChoice
+    .optional()
+    .describe(
+      `${HARD} Claude and Codex agents; Claude takes 67000 or more. default follows the workspace's number, none leaves it to the program's own setting. A running chat takes a new number with its next prompt.`,
+    ),
+  compactAfterReply: compactionChoice
+    .optional()
+    .describe(`${SOFT} default follows the workspace's number, none turns it off.`),
+};
+export const workspaceCompactionFields = {
+  compactAt: compactionChoice
+    .optional()
+    .describe(
+      `${HARD} For every Claude and Codex chat in the workspace without a number of its own. default removes the number, none leaves it to the program's own setting.`,
+    ),
+  compactAfterReply: compactionChoice
+    .optional()
+    .describe(`${SOFT} default removes the number, none turns it off.`),
+  compactProgram: z
+    .enum(COMPACTION_PROGRAMS)
+    .optional()
+    .describe("Give compactAt and compactAfterReply only to this program's chats here."),
+};
+
+export interface CompactionInput {
+  compactAt?: CompactionChoice;
+  compactAfterReply?: CompactionChoice;
+}
+
+export function namesCompaction(input: CompactionInput): boolean {
+  return input.compactAt !== undefined || input.compactAfterReply !== undefined;
+}
+
+/** The choices by the names they are kept under. Refuses a number the program does not take. */
+export function compactionChoices(input: CompactionInput, program?: CompactionProgram) {
+  const choices = {
+    ...(input.compactAt === undefined ? {} : { compactAt: input.compactAt }),
+    ...(input.compactAfterReply === undefined ? {} : { afterReply: input.compactAfterReply }),
+  };
+  for (const field of COMPACTION_FIELDS) {
+    const choice = choices[field];
+    const problem = typeof choice === "number" && compactionProblem(field, choice, program);
+    if (problem) throw new PaseoToolInputError(problem);
+  }
+  return choices;
+}
+
+/** The labels that give an agent its own numbers. */
+export function agentCompactionLabels(
+  input: CompactionInput,
+  provider: string,
+  program: CompactionProgram | undefined,
+): Record<string, string> {
+  const choices = compactionChoices(input, program);
+  if (Object.keys(choices).length > 0 && !program)
+    throw new PaseoToolInputError(
+      `Compaction limits need a Claude or Codex agent; ${provider} takes none.`,
+    );
+  return compactionLabels(choices);
+}
+
+/** Labels to write, or what was asked for when no choice adds any. */
+export function withChoiceLabels(
+  labels: Record<string, string> | undefined,
+  choices: Parameters<typeof choiceLabels>[0],
+  compaction: Record<string, string>,
+) {
+  const added = { ...choiceLabels(choices), ...compaction };
+  return Object.keys(added).length > 0 ? { ...labels, ...added } : labels;
+}
 
 export const deliveryFields = {
   agentSendBehavior: z

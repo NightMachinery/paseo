@@ -30,6 +30,7 @@ import type { EditingTextInputHandle } from "@/components/ui/text-input";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { buildSelectableProviderSelectorProviders } from "@/provider-selection/provider-selection";
 import { ICON_SIZE } from "@/styles/theme";
+import { ProfileCompactionFields } from "@/ypaseo/compaction/profile-fields"; // YPaseo fork: see YPASEO.md (compaction limits).
 import { AgentProfileGlyph } from "../internal/agent-profile-glyph";
 import type {
   AgentProfileFormModel,
@@ -190,6 +191,7 @@ function AgentProfileControlRow({
 }
 
 function AgentProfileAdvancedFields({
+  serverId,
   model,
   state,
   controlSize,
@@ -197,6 +199,7 @@ function AgentProfileAdvancedFields({
   onThinkingSelectChange,
   onThinkingSegmentChange,
 }: {
+  serverId: string;
   model: AgentProfileFormModel;
   state: AgentProfileFormState;
   controlSize: ControlSize;
@@ -283,6 +286,13 @@ function AgentProfileAdvancedFields({
           testID="agent-profile-notes-input"
         />
       </Field>
+
+      <ProfileCompactionFields
+        serverId={serverId}
+        model={model}
+        state={state}
+        controlSize={controlSize}
+      />
 
       {state.disclosure.showControlsField ? (
         <Field
@@ -454,6 +464,9 @@ export function AgentProfileFormFields({
           : t("settings.host.agentProfiles.featureCount", { count: state.controls.length }),
       );
     }
+    if (state.compactAt.trim() || state.compactAfterReply.trim()) {
+      parts.push("Compaction");
+    }
     if (state.systemPrompt.trim()) {
       parts.push(t("settings.host.agentProfiles.systemPromptLabel"));
     }
@@ -463,6 +476,8 @@ export function AgentProfileFormFields({
     return parts.join(" · ");
   }, [
     hasRuntimeDefaults,
+    state.compactAt,
+    state.compactAfterReply,
     state.controls.length,
     state.modeDisplay?.label,
     state.notes,
@@ -475,6 +490,7 @@ export function AgentProfileFormFields({
 
   const advancedFields = (
     <AgentProfileAdvancedFields
+      serverId={serverId}
       model={model}
       state={state}
       controlSize={controlSize}

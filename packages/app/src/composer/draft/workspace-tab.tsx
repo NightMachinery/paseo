@@ -57,6 +57,7 @@ interface AutoSubmitConfig {
   thinkingOptionId: string | null;
   providerOptions: Record<string, unknown>;
   systemPrompt: string | null;
+  compaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
 }
 
 function resolveAutoSubmitConfig(
@@ -67,6 +68,7 @@ function resolveAutoSubmitConfig(
     thinkingOptionId?: string | null;
     providerOptions?: Record<string, unknown>;
     systemPrompt?: string | null;
+    compaction?: Record<string, string>;
   } | null,
 ): AutoSubmitConfig | null {
   if (!pending) return null;
@@ -77,6 +79,7 @@ function resolveAutoSubmitConfig(
     thinkingOptionId: pending.thinkingOptionId ?? null,
     providerOptions: pending.providerOptions ?? {},
     systemPrompt: pending.systemPrompt ?? null,
+    compaction: pending.compaction,
   };
 }
 
@@ -156,6 +159,7 @@ async function submitDraftCreateRequest(input: {
     effectiveModelId: string | null;
     effectiveThinkingOptionId: string | null;
     selectedSystemPrompt: string;
+    selectedCompaction?: Record<string, string>;
     providerOptions: Record<string, unknown> | undefined;
     metadata: Record<string, JsonValue>;
   };
@@ -196,7 +200,12 @@ async function submitDraftCreateRequest(input: {
   const imagePayload = await prepareImageAttachmentsForSend({ client, images });
   const mergedAttachments = [...attachmentsArray, ...(imagePayload.attachments ?? [])];
   const request = {
-    ...forkDeliveryLabels(input.setup), // YPaseo fork: see YPASEO.md (message delivery).
+    // YPaseo fork: see YPASEO.md (message delivery, compaction limits).
+    ...forkDeliveryLabels({
+      ...input.setup,
+      compaction:
+        autoSubmitConfig?.compaction ?? composerState.selectedCompaction ?? input.setup?.compaction,
+    }),
     config,
     workspaceId,
     initialPrompt: text,

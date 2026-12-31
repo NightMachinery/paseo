@@ -55,10 +55,17 @@ export class AppleStubGuard {
   private missing = false;
   private lookedAt = 0;
 
+  private readonly areInstalled: () => Promise<boolean>;
+  private readonly now: () => number;
+
+  // No parameter properties: Node strips the types of this file when a test runs the terminal worker.
   constructor(
-    private readonly areInstalled: () => Promise<boolean> = areToolsInstalled,
-    private readonly now: () => number = Date.now,
-  ) {}
+    areInstalled: () => Promise<boolean> = areToolsInstalled,
+    now: () => number = Date.now,
+  ) {
+    this.areInstalled = areInstalled;
+    this.now = now;
+  }
 
   /** Until this has run, every command counts as installed. */
   async look(): Promise<void> {

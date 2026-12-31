@@ -25,6 +25,8 @@ export interface FormState {
   model: string;
   thinkingOptionId: string;
   systemPrompt: string;
+  /** Labels with the numbers of the chosen profile. */
+  compaction?: Record<string, string>; // YPaseo fork: see YPASEO.md (compaction limits).
 }
 
 export interface UserModifiedFields {
@@ -107,6 +109,7 @@ export type AgentFormAction =
       modeId: string;
       thinkingOptionId: string;
       systemPrompt: string;
+      compaction?: Record<string, string>;
       providerDef: AgentProviderDefinition | undefined;
       providerModels: AgentModelDefinition[] | null;
       providerPrefs?: ProviderPrefs | undefined;
@@ -248,7 +251,8 @@ export function hasFormStateChanged(prev: FormState, next: FormState): boolean {
     prev.modeId !== next.modeId ||
     prev.model !== next.model ||
     prev.thinkingOptionId !== next.thinkingOptionId ||
-    prev.systemPrompt !== next.systemPrompt
+    prev.systemPrompt !== next.systemPrompt ||
+    prev.compaction !== next.compaction
   );
 }
 
@@ -597,6 +601,7 @@ function applyProfile(state: AgentFormReducerState, action: ApplyProfileAction) 
       modeId: nextModeId,
       thinkingOptionId: nextThinkingOptionId,
       systemPrompt: action.systemPrompt,
+      compaction: action.compaction,
     },
     userModified: {
       ...state.userModified,
@@ -686,6 +691,7 @@ export function resolveAgentForm(
           modeId: nextModeId,
           thinkingOptionId: nextThinkingOptionId,
           systemPrompt: "",
+          compaction: undefined,
         },
         userModified: { ...state.userModified, provider: true, model: true, systemPrompt: true },
       };
@@ -720,6 +726,7 @@ export function resolveAgentForm(
           model: nextModelId,
           thinkingOptionId: nextThinkingOptionId,
           systemPrompt: "",
+          compaction: undefined,
         },
         userModified: { ...state.userModified, model: true, systemPrompt: true },
       };
@@ -735,6 +742,7 @@ export function resolveAgentForm(
           modeId: "",
           thinkingOptionId: "",
           systemPrompt: "",
+          compaction: undefined,
         },
         userModified: {
           ...state.userModified,
