@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 37 (2027-01-01, Paseo 0.19.2)
+
+- A recording sent while a Codex chat is replying, and for which the chat has no room before the reply ends, waits for that end instead of being refused.
+- The line that says older recordings became text no longer lengthens the "Worked for" time of the reply before it, and no longer speaks of "0 minutes".
+
 ## Y 36 (2027-01-01, Paseo 0.19.2)
 
 - The context meter of a Codex chat shows how much sound the chat holds and how much is left, as an inner ring and in its details.
