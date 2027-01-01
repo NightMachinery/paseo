@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 36 (2027-01-01, Paseo 0.19.2)
+
+- The context meter of a Codex chat shows how much sound the chat holds and how much is left, as an inner ring and in its details.
+- A chat's older recordings now become text only half a minute before the limit of Codex (23 min 18 s), and the chat says so when it happens. A recording that would cross the limit while the model is still replying waits for the reply to end.
+
 ## Y 35 (2027-01-01, Paseo 0.19.2)
 
 - On the web and the desktop, the microphone can stay open between recordings, so that the next one starts at once, also with a Bluetooth headset. Turn it on in Settings, Voice, and choose for how long (10 minutes at first). Three commands open it for that time, release it, and switch the setting. A dot on the microphone button shows that it is open.
