@@ -5,6 +5,11 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 38 (2027-01-01, Paseo 0.19.2)
+
+- Comment on an open image: press a spot to put a numbered mark there and say something about it, or comment on the whole image with the button in the corner. The comments go with that image in your next message. It works for images in the chat and for ones you attached, by typing or dictating. The host needs Y 38 too.
+- With modal keys, the key hints show above an open image.
+
 ## Y 37 (2027-01-01, Paseo 0.19.2)
 
 - A recording sent while a Codex chat is replying, and for which the chat has no room before the reply ends, waits for that end instead of being refused.
