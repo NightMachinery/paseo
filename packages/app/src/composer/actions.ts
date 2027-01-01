@@ -392,12 +392,13 @@ function separateUploadedImages(attachments: AgentAttachment[]) {
     }
   }
   const images = toDaemonUploadedImageAttachments(
-    uploads.map(({ id, fileName, mimeType, size, path }) => ({
+    uploads.map(({ id, fileName, mimeType, size, path, comments }) => ({
       id,
       fileName,
       mimeType,
       size,
       path,
+      comments, // YPaseo fork: see YPASEO.md
     })),
   );
   return { images: images ?? [], attachments: rest };
@@ -421,6 +422,7 @@ function buildOptimisticQueueItem(input: {
         size: 0,
         path: "",
         role: "image",
+        ...(image.comments ? { comments: image.comments } : {}), // YPaseo fork: see YPASEO.md
       }),
     ),
   ];

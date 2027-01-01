@@ -26,7 +26,7 @@ export interface HintTraits {
 const danger = [
   /^(?:rewind-menu-(?:trigger|conversation|files|both)|confirm-rewind|outbox-discard|agent-action-archive|workspace-header-archive-workspace|workspace-selection-archive|workspace-label-manager-delete|provider-remove|host-page-remove-host-button|remove-(?:host|connection)-confirm)$/,
   /^(?:subagents-track-archive|sidebar-workspace-archive-button|sidebar-project-menu-remove|sidebar-workspace-menu-archive|voice-model-delete|workspace-scripts-(?:tunnel-)?stop|schedule-menu-delete|review-comment-delete|agent-profile-remove|terminal-profile-remove|settings-browser-profile-remove)-/,
-  /^(?:agent-profile-drawer-remove|agent-profile-modal-remove-button|workspace-script-.+-stop|script-action-.+-remove)$/,
+  /^(?:agent-profile-drawer-remove|agent-profile-modal-remove-button|image-comment-remove|workspace-script-.+-stop|script-action-.+-remove)$/,
 ];
 const close = [
   /^workspace-(?:agent|terminal|draft|browser|setup|provider-subagent|commit-diff|working-diff|plugin|new-tab|file)-close-/,
@@ -40,7 +40,7 @@ const ordinary: readonly [RegExp, HintFamily][] = [
     "menu",
   ],
   [
-    /^(?:dictation-microphone|voice-voice-mode|audio-play|audio-pause|video-play|video-pause)$/,
+    /^(?:dictation-microphone|image-comment-dictate|voice-voice-mode|audio-play|audio-pause|video-play|video-pause)$/,
     "media",
   ],
   [

@@ -5,7 +5,9 @@ import {
   fitContentSize,
   isActivePinchUpdate,
   isPointInsideTransformedContent,
+  keepInView,
   panContent,
+  pressOnContent,
   zoomContentAtPoint,
 } from "./geometry";
 
@@ -104,5 +106,38 @@ describe("zoomable viewport geometry", () => {
         maxScale: 8,
       }),
     ).toEqual({ scale: 0.25, x: 0, y: 0 });
+  });
+
+  // YPaseo fork: see YPASEO.md (comments on images).
+  it("says where in the content a press lies, also when it is enlarged and moved", () => {
+    expect(
+      pressOnContent({
+        point: { x: 200, y: 200 },
+        transform: FIT_TRANSFORM,
+        fittedContent,
+        viewport,
+      }),
+    ).toEqual({ x: 0.25, y: 0.25, width: 800, height: 400 });
+    const enlarged = pressOnContent({
+      point: { x: 500, y: 300 },
+      transform: { scale: 2, x: 100, y: 50 },
+      fittedContent,
+      viewport,
+    });
+    expect(enlarged).toEqual({ x: 0.5, y: 0.4375, width: 1600, height: 800 });
+  });
+
+  it("keeps an enlarged place in view when the viewport shrinks", () => {
+    const shrunk = { width: 800, height: 200 };
+    const fitted = { width: 400, height: 200 };
+    const limits = { minScale: 1, maxScale: 8 };
+    const input = { width: 1600, fittedContent: fitted, viewport: shrunk, limits };
+    expect(keepInView({ ...input, place: { x: 0.5, y: 0.75 } })).toEqual({
+      scale: 4,
+      x: 0,
+      y: -200,
+    });
+    // At the edge the content still fills the viewport.
+    expect(keepInView({ ...input, place: { x: 0, y: 1 } })).toEqual({ scale: 4, x: 400, y: -300 });
   });
 });

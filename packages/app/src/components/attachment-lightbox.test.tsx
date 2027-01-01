@@ -94,6 +94,11 @@ vi.mock("lucide-react-native", () => {
   };
 });
 
+// YPaseo fork: see YPASEO.md (comments on images). Covered by ypaseo-image-comments.spec.ts.
+vi.mock("@/ypaseo/image-comments/commentable-image", () => ({ CommentableImage: () => null }));
+vi.mock("@/ypaseo/image-comments/mark", () => ({ Marks: () => null }));
+vi.mock("@/ypaseo/image-comments/panel", () => ({ CommentCaption: () => null }));
+
 vi.mock("@/components/zoomable-viewport/image", () => ({
   ZoomableImage: (props: Record<string, unknown>) => {
     const actions = props.actions as Array<{

@@ -1,14 +1,10 @@
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AttachmentLabel,
-  AttachmentPill,
-  AttachmentThumbnail,
-  AttachmentThumbnailPlaceholder,
-} from "@/components/attachment-pill";
+import { AttachmentLabel, AttachmentPill } from "@/components/attachment-pill";
 import { getAgentAttachmentPillContent } from "@/attachments/attachment-pill-content";
 import type { ComposerAttachment } from "@/attachments/types";
 import { useDaemonUploadedImage } from "@/attachments/use-daemon-uploaded-image";
+import { CommentedThumbnail } from "@/ypaseo/image-comments/thumbnail"; // YPaseo fork: see YPASEO.md.
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
 
@@ -59,8 +55,11 @@ function RestoredImagePill({
   );
   const metadata = useDaemonUploadedImage({ image, client, serverId });
   const handleOpen = useCallback(() => {
-    if (metadata) onOpen({ kind: "image", metadata });
-  }, [metadata, onOpen]);
+    // YPaseo fork: see YPASEO.md (comments on images).
+    if (metadata) {
+      onOpen({ kind: "image", metadata: { ...metadata, comments: upload.comments } });
+    }
+  }, [metadata, onOpen, upload.comments]);
   const handleRemove = useCallback(() => onRemove(index), [onRemove, index]);
   return (
     <AttachmentPill
@@ -71,7 +70,7 @@ function RestoredImagePill({
       removeAccessibilityLabel={removeImageLabel}
       disabled={disabled}
     >
-      {metadata ? <AttachmentThumbnail metadata={metadata} /> : <AttachmentThumbnailPlaceholder />}
+      <CommentedThumbnail metadata={metadata} comments={upload.comments} />
     </AttachmentPill>
   );
 }

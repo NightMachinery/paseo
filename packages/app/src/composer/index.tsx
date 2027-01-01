@@ -182,6 +182,9 @@ import { composerWorkspaceAttachment } from "@/composer/attachments/workspace";
 import { forgeItemKey } from "@/composer/attachments/forge-item-key";
 import { RestoredAttachmentPill } from "@/composer/attachments/restored-pill";
 import { answersPlaceholder } from "@/ypaseo/speech/exercise-answer"; // YPaseo fork: see YPASEO.md.
+// YPaseo fork: see YPASEO.md (comments on images).
+import { useMessageCommentTarget } from "@/ypaseo/image-comments/target";
+import { CommentedThumbnail } from "@/ypaseo/image-comments/thumbnail";
 import { WordQuestionPill } from "@/ypaseo/speech/word-question-pill"; // YPaseo fork: see YPASEO.md.
 import { isExerciseAnswer } from "@/ypaseo/speech/word-question-schema"; // YPaseo fork: see YPASEO.md.
 import type { RestoredQueuedMessage } from "@/composer/queue/actions";
@@ -202,12 +205,7 @@ import {
   useVoiceUpload,
   type SendVoice,
 } from "@/ypaseo/voice-message/use-voice-upload";
-import {
-  AttachmentFrame,
-  AttachmentLabel,
-  AttachmentPill,
-  AttachmentThumbnail,
-} from "@/components/attachment-pill";
+import { AttachmentFrame, AttachmentLabel, AttachmentPill } from "@/components/attachment-pill";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { useIsDictationReady } from "@/hooks/use-is-dictation-ready";
@@ -802,7 +800,7 @@ function ImageAttachmentPill({
       removeAccessibilityLabel={removeLabel}
       disabled={disabled}
     >
-      <AttachmentThumbnail metadata={attachment.metadata} />
+      <CommentedThumbnail metadata={attachment.metadata} />
     </AttachmentPill>
   );
 }
@@ -2713,6 +2711,13 @@ function ComposerContentImpl({
   const handleLightboxClose = useCallback(() => {
     setLightboxMetadata(null);
   }, []);
+  // YPaseo fork: see YPASEO.md (comments on images).
+  const commentTarget = useMessageCommentTarget({
+    serverId,
+    attachments,
+    change: setSelectedAttachments,
+    focus: focusMessageInputForKeyboardAction,
+  });
   const lightboxSource = useMemo<ImageLightboxSource | null>(
     () => (lightboxMetadata ? { type: "attachment", metadata: lightboxMetadata } : null),
     [lightboxMetadata],
@@ -2998,7 +3003,11 @@ function ComposerContentImpl({
           isFullscreen ? animatedStaticStyles.fullscreenContainer : animatedStaticStyles.container
         }
       >
-        <AttachmentLightbox source={lightboxSource} onClose={handleLightboxClose} />
+        <AttachmentLightbox
+          source={lightboxSource}
+          onClose={handleLightboxClose}
+          commentTarget={commentTarget}
+        />
         {/* Input area */}
         <View
           style={inputAreaContainerStyle}

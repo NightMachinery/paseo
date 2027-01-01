@@ -1,5 +1,11 @@
 import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md
 import { withLateWords } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
+// YPaseo fork: see YPASEO.md (comments on images).
+import {
+  commentsBlock,
+  withComments,
+  type CommentedImage,
+} from "../../ypaseo/image-comments/index.js";
 import { getForgeDefinitionOrNeutral } from "@getpaseo/protocol/forge-manifest";
 import type {
   AgentAttachment,
@@ -65,7 +71,7 @@ export function refuseAudioBlock(): never {
 
 export function buildAgentPrompt(
   text: string,
-  images?: Array<{ data: string; mimeType: string }>,
+  images?: CommentedImage[],
   attachments?: AgentAttachment[],
   audio?: PromptAudio[],
 ): AgentPromptInput {
@@ -97,6 +103,7 @@ export function buildAgentPrompt(
       data: image.data,
       mimeType: image.mimeType,
     });
+    if (image.comments) blocks.push(commentsBlock(image.comments)); // YPaseo fork: see YPASEO.md
   }
   for (const clip of audio ?? []) {
     blocks.push({
@@ -189,6 +196,7 @@ export async function resolveAgentPrompt(input: {
         mimeType: attachment.mimeType,
         size: attachment.size,
         path: attachment.path,
+        ...(attachment.comments ? { comments: attachment.comments } : {}), // YPaseo fork: see YPASEO.md
       };
       const file = await readUploadedImageFile({
         paseoHome: input.paseoHome,
@@ -227,8 +235,14 @@ export async function resolveAgentPrompt(input: {
       ? ((await preprocessImages({ images: combinedImages, logger: input.logger })) ?? [])
       : [];
 
+  // YPaseo fork: see YPASEO.md (comments on images).
+  const shownImages = await withComments(
+    processedImages,
+    (index) => uploadedImages[index - inlineImages.length]?.comments,
+  );
+
   return {
-    prompt: buildAgentPrompt(input.text, processedImages, remainingAttachments, audio),
+    prompt: buildAgentPrompt(input.text, shownImages, remainingAttachments, audio),
     uploadedImages: [...uploadedImages, ...uploadedAudio],
   };
 }

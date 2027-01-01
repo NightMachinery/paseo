@@ -99,6 +99,7 @@ export const Puzzle = StubIcon;
 export const QrCode = StubIcon;
 export const RefreshCcw = StubIcon;
 export const RefreshCw = StubIcon;
+export const RotateCcw = StubIcon; // YPaseo fork: see YPASEO.md (comments on images)
 export const RotateCw = StubIcon;
 export const Scan = StubIcon;
 export const Search = StubIcon;

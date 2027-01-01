@@ -10,12 +10,11 @@ import type { AttachmentMetadata } from "@/attachments/types";
 import { useDaemonUploadedImage } from "@/attachments/use-daemon-uploaded-image";
 import { AssistantForkMenu, type AssistantForkTarget } from "@/components/assistant-fork-menu";
 import { TurnMetricsButton } from "@/components/turn-metrics";
+// YPaseo fork: see YPASEO.md (comments on images).
+import { useChatCommentTarget } from "@/ypaseo/image-comments/target";
+import { CommentedThumbnail } from "@/ypaseo/image-comments/thumbnail";
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
-import {
-  AttachmentFrame,
-  AttachmentLabel,
-  AttachmentThumbnail,
-} from "@/components/attachment-pill";
+import { AttachmentFrame, AttachmentLabel } from "@/components/attachment-pill";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
 import {
   isRewindableMessage,
@@ -372,7 +371,7 @@ function LocalUserMessageImagePill({
   }, [onOpen, image]);
   return (
     <AttachmentFrame onPress={handlePress} accessibilityLabel={accessibilityLabel}>
-      <AttachmentThumbnail metadata={image} />
+      <CommentedThumbnail metadata={image} />
     </AttachmentFrame>
   );
 }
@@ -395,19 +394,24 @@ function DaemonUserMessageImagePill({
   const resolved = useDaemonUploadedImage({ image, client, serverId });
   const handlePress = useCallback(() => {
     if (resolved) {
-      onOpen(resolved);
+      onOpen({ ...resolved, comments: image.comments }); // YPaseo fork: see YPASEO.md (comments on images)
     }
-  }, [onOpen, resolved]);
+  }, [image.comments, onOpen, resolved]);
   if (!resolved) {
     return (
       <AttachmentFrame accessibilityLabel={accessibilityLabel}>
-        <View style={userMessageStylesheet.daemonImagePlaceholder} />
+        {/* YPaseo fork: see YPASEO.md (comments on images). */}
+        {image.comments ? (
+          <CommentedThumbnail metadata={null} comments={image.comments} />
+        ) : (
+          <View style={userMessageStylesheet.daemonImagePlaceholder} />
+        )}
       </AttachmentFrame>
     );
   }
   return (
     <AttachmentFrame onPress={handlePress} accessibilityLabel={accessibilityLabel}>
-      <AttachmentThumbnail metadata={resolved} />
+      <CommentedThumbnail metadata={resolved} comments={image.comments} />
     </AttachmentFrame>
   );
 }
@@ -469,6 +473,7 @@ export const UserMessage = memo(function UserMessage({
   disableOuterSpacing,
 }: UserMessageProps) {
   const attachments = useWithWords(client, sentAttachments); // YPaseo fork: see YPASEO.md (voice messages)
+  const commentTarget = useChatCommentTarget(serverId, agentId); // YPaseo fork: see YPASEO.md (comments on images)
   const isCompact = useIsCompactFormFactor();
   const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
@@ -623,7 +628,11 @@ export const UserMessage = memo(function UserMessage({
           </View>
         ) : null}
       </View>
-      <AttachmentLightbox source={lightboxSource} onClose={handleLightboxClose} />
+      <AttachmentLightbox
+        source={lightboxSource}
+        onClose={handleLightboxClose}
+        commentTarget={commentTarget}
+      />
     </View>
   );
 });

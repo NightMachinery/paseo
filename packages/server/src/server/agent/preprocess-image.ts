@@ -118,7 +118,7 @@ function withCorrectedMimeType(
 let photonLoad: Promise<Photon> | undefined;
 
 // Pure-WASM codec (Electron builds with npmRebuild: false); lazy-loaded on first resize.
-function loadPhoton(): Promise<Photon> {
+export function loadPhoton(): Promise<Photon> {
   photonLoad ??= import("@silvia-odwyer/photon-node").then(
     (mod) => (mod as { default?: Photon }).default ?? mod,
   );
@@ -141,7 +141,7 @@ interface Clamped extends Encoded {
 
 type EncodeAttempt = { fits: true; encoded: Encoded } | { fits: false; smallest: Encoded };
 
-function encodeWithinBudget(image: PhotonImage, maxBytes: number): EncodeAttempt {
+export function encodeWithinBudget(image: PhotonImage, maxBytes: number): EncodeAttempt {
   const png = image.get_bytes();
   if (base64Length(png.byteLength) <= maxBytes) {
     return { fits: true, encoded: { bytes: png, mimeType: "image/png" } };

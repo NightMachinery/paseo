@@ -4,6 +4,7 @@ import type {
   UploadedFileAttachment,
 } from "@getpaseo/protocol/messages";
 import type { PluginResourceComposerAttachment } from "@/plugins/attachments";
+import type { ImageComments } from "@getpaseo/protocol/ypaseo/image-comments"; // YPaseo fork: see YPASEO.md.
 import type { ExerciseAnswer, WordQuestion } from "@/ypaseo/speech/word-question-schema";
 
 export type AttachmentStorageType = "web-indexeddb" | "desktop-file" | "native-file";
@@ -21,6 +22,8 @@ export interface AttachmentMetadata {
   fileName?: string | null;
   byteSize?: number | null;
   createdAt: number;
+  /** YPaseo fork: see YPASEO.md (comments on images). Goes out with the image. */
+  comments?: ImageComments;
 }
 
 export interface BrowserElementAttachment {

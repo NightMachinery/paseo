@@ -10,6 +10,7 @@ import {
 } from "../agent-prompt.js";
 import { randomUUID } from "node:crypto";
 import type { UploadedImage } from "@getpaseo/protocol/agent-types";
+import { isCommentsBlock } from "../../../ypaseo/image-comments/index.js"; // YPaseo fork: see YPASEO.md
 import type {
   AgentAttachment,
   QueuedProviderSwitch,
@@ -525,6 +526,7 @@ function toUploadedImageAttachments(
     mimeType: image.mimeType,
     size: image.size,
     path: image.path,
+    comments: image.comments, // YPaseo fork: see YPASEO.md
   }));
 }
 
@@ -549,6 +551,7 @@ function directQueueContent(direct: DirectPrompt): {
   const textParts: string[] = [];
   const otherAttachments: AgentAttachment[] = [];
   for (const block of direct.prompt) {
+    if (isCommentsBlock(block)) continue; // YPaseo fork: its image keeps the comments.
     if (isPlainTextBlock(block)) {
       textParts.push(block.text);
     } else if (block.type !== "image" && block.type !== "audio") {

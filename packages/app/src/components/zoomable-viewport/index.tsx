@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -8,11 +8,14 @@ import {
   fitContentSize,
   isActivePinchUpdate,
   isPointInsideTransformedContent,
+  keepInView,
+  pressOnContent,
   zoomContentAtPoint,
   type ViewportSize,
 } from "./geometry";
 import { ViewportToolbar } from "./toolbar";
 import type { ZoomableViewportProps } from "./types";
+import { ContentScaleContext } from "./content-scale"; // YPaseo fork: see YPASEO.md.
 
 const DEFAULT_MAX_SCALE = 8;
 const DEFAULT_MIN_SCALE = 0.25;
@@ -26,6 +29,8 @@ export function ZoomableViewport({
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
   onPressOutsideContent,
+  onPressContent,
+  keptPlace = null,
   style,
   testID,
 }: ZoomableViewportProps) {
@@ -53,7 +58,21 @@ export function ZoomableViewport({
     setToolbarScale(FIT_TRANSFORM.scale);
   }, [scale, translateX, translateY]);
 
-  useEffect(() => reset(), [contentSize.height, contentSize.width, reset, viewport]);
+  // YPaseo fork: see YPASEO.md (comments on images).
+  const shownRef = useRef({ place: keptPlace, fittedContent });
+  shownRef.current.place = keptPlace;
+  useEffect(() => {
+    const { place, fittedContent: before } = shownRef.current;
+    shownRef.current.fittedContent = fittedContent;
+    if (!place || !before || !fittedContent || !viewport || scale.value <= 1) return reset();
+    const width = before.width * scale.value;
+    const limits = { minScale, maxScale };
+    const next = keepInView({ place, width, fittedContent, viewport, limits });
+    scale.value = next.scale;
+    translateX.value = next.x;
+    translateY.value = next.y;
+    setToolbarScale(next.scale);
+  }, [fittedContent, maxScale, minScale, reset, scale, translateX, translateY, viewport]);
 
   const panGesture = useMemo(
     () =>
@@ -147,20 +166,26 @@ export function ZoomableViewport({
       Gesture.Tap()
         .numberOfTaps(1)
         .onEnd((event, success) => {
-          if (!success || !fittedContent || !viewport || !onPressOutsideContent) return;
-          const isInside = isPointInsideTransformedContent({
+          if (!success || !fittedContent || !viewport) return;
+          const press = {
             point: { x: event.x, y: event.y },
             transform: { scale: scale.value, x: translateX.value, y: translateY.value },
             fittedContent,
             viewport,
-          });
-          if (!isInside) runOnJS(onPressOutsideContent)();
+          };
+          if (isPointInsideTransformedContent(press)) {
+            if (onPressContent) runOnJS(onPressContent)(pressOnContent(press));
+          } else if (onPressOutsideContent) {
+            runOnJS(onPressOutsideContent)();
+          }
         }),
-    [fittedContent, onPressOutsideContent, scale, translateX, translateY, viewport],
+    [fittedContent, onPressContent, onPressOutsideContent, scale, translateX, translateY, viewport],
   );
   const tapGesture = useMemo(
-    () => Gesture.Exclusive(doubleTapGesture, backdropTapGesture),
-    [backdropTapGesture, doubleTapGesture],
+    () =>
+      // YPaseo fork: see YPASEO.md (comments on images). No wait for a second tap.
+      onPressContent ? backdropTapGesture : Gesture.Exclusive(doubleTapGesture, backdropTapGesture),
+    [backdropTapGesture, doubleTapGesture, onPressContent],
   );
   const transformGesture = useMemo(
     () => Gesture.Simultaneous(panGesture, pinchGesture),
@@ -220,7 +245,11 @@ export function ZoomableViewport({
         >
           {fittedContent ? (
             <Animated.View style={frameStyle}>
-              <Animated.View style={[styles.content, scaleStyle]}>{children}</Animated.View>
+              <Animated.View style={[styles.content, scaleStyle]}>
+                <ContentScaleContext.Provider value={scale}>
+                  {children}
+                </ContentScaleContext.Provider>
+              </Animated.View>
             </Animated.View>
           ) : null}
         </View>

@@ -1,6 +1,7 @@
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { Modal } from "@/components/ui/modal";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { isNative } from "@/constants/platform";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,19 +19,37 @@ import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import type { ViewportSize } from "@/components/zoomable-viewport/geometry";
 import { useGlobalOverlayLayer } from "@/lib/overlay-root";
 import { WindowSafeArea } from "@/window-layout";
+// YPaseo fork: see YPASEO.md (comments on images).
+import { CommentableImage } from "@/ypaseo/image-comments/commentable-image";
+import { Marks } from "@/ypaseo/image-comments/mark";
+import { CommentCaption } from "@/ypaseo/image-comments/panel";
+import type { CommentTarget } from "@/ypaseo/image-comments/target";
 
 export type ImageLightboxSource =
   | { type: "attachment"; metadata: AttachmentMetadata }
-  | { type: "uri"; uri: string; contentSize?: ViewportSize };
+  | {
+      type: "uri";
+      uri: string;
+      contentSize?: ViewportSize;
+      /** YPaseo fork: see YPASEO.md (comments on images). */
+      stored?: AttachmentMetadata;
+      from?: string;
+    };
 
 interface AttachmentLightboxProps {
   source: ImageLightboxSource | null;
   onClose: () => void;
+  /** YPaseo fork: see YPASEO.md (comments on images). Without one the image is only shown. */
+  commentTarget?: CommentTarget | null;
 }
 
 const LIGHTBOX_FIT = { padding: SPACING[4], maxWidth: 960, maxHeight: 640 };
 
-export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps) {
+export function AttachmentLightbox({
+  source,
+  onClose,
+  commentTarget = null,
+}: AttachmentLightboxProps) {
   const { t } = useTranslation();
   const metadata = source?.type === "attachment" ? source.metadata : null;
   const attachmentPreview = useAttachmentPreviewUrl(metadata);
@@ -55,15 +74,28 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
     if (source !== null && !panelActive) onClose();
   }, [onClose, panelActive, source]);
 
+  // YPaseo fork: see YPASEO.md (comments on images). First leaves the comment that is open.
+  const leaveCommentRef = useRef<(() => boolean) | null>(null);
+  const stepBack = useCallback(() => {
+    if (!leaveCommentRef.current?.()) onClose();
+  }, [onClose]);
+  // The modal hears the same Escape again when the key is released.
+  const escapeWasTakenRef = useRef(false);
+  const handleModalClose = useCallback(() => {
+    if (isNative) return stepBack();
+    if (!escapeWasTakenRef.current) onClose();
+    escapeWasTakenRef.current = false;
+  }, [onClose, stepBack]);
   const handleOverlayKeyDown = useCallback(
     (event: KeyboardInputEvent) => {
       if (event.key !== "Escape") return false;
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      escapeWasTakenRef.current = true;
+      stepBack();
       return true;
     },
-    [onClose],
+    [stepBack],
   );
   const setOverlayScope = useOverlayRegistration({
     keys: ["Escape"],
@@ -85,13 +117,36 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
   );
 
   const handleImageError = useCallback(() => setErrored(true), []);
+  const shownImage = useMemo(
+    () =>
+      url === null
+        ? null
+        : {
+            accessibilityLabel: t("composer.attachments.openImage"),
+            actions,
+            contentSize,
+            fit: LIGHTBOX_FIT,
+            onError: handleImageError,
+            onPressOutsideContent: stepBack,
+            style: styles.imageViewport,
+            testID: "attachment-lightbox",
+            uri: url,
+          },
+    [actions, contentSize, handleImageError, stepBack, t, url],
+  );
 
   if (!open) {
     return null;
   }
 
   return (
-    <Modal transparent animationType="fade" statusBarTranslucent visible onRequestClose={onClose}>
+    <Modal
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      visible
+      onRequestClose={handleModalClose}
+    >
       <View style={styles.root}>
         {/* The modal draws over the whole window: its insets are the window's, not the ones left
             where the image was opened (inside a sheet tab, the bottom one is already spent). */}
@@ -102,24 +157,20 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
                 testID="attachment-lightbox-backdrop"
                 accessibilityRole="button"
                 accessibilityLabel={t("message.attachments.dismissImage")}
-                onPress={onClose}
+                onPress={stepBack}
                 style={styles.backdrop}
               />
               <LightboxImageArea>
                 {failed ? (
                   <Text style={styles.errorText}>{t("message.attachments.imageLoadFailed")}</Text>
                 ) : null}
-                {!failed && url ? (
-                  <ZoomableImage
-                    accessibilityLabel={t("composer.attachments.openImage")}
-                    actions={actions}
-                    contentSize={contentSize}
-                    fit={LIGHTBOX_FIT}
-                    onError={handleImageError}
-                    onPressOutsideContent={onClose}
-                    style={styles.imageViewport}
-                    testID="attachment-lightbox"
-                    uri={url}
+                {!failed && shownImage ? (
+                  <ShownImage
+                    image={shownImage}
+                    source={source}
+                    target={commentTarget}
+                    onClose={onClose}
+                    leaveRef={leaveCommentRef}
                   />
                 ) : null}
               </LightboxImageArea>
@@ -128,6 +179,41 @@ export function AttachmentLightbox({ source, onClose }: AttachmentLightboxProps)
         </WindowSafeArea>
       </View>
     </Modal>
+  );
+}
+
+/** YPaseo fork: see YPASEO.md (comments on images). */
+function ShownImage({
+  image,
+  source,
+  target,
+  onClose,
+  leaveRef,
+}: Pick<Parameters<typeof CommentableImage>[0], "image" | "onClose" | "leaveRef"> & {
+  source: ImageLightboxSource;
+  target: CommentTarget | null;
+}) {
+  const stored = (source.type === "uri" ? source.stored : source.metadata) ?? null;
+  const comments = stored?.comments;
+  const overlay = useMemo(() => <Marks marks={comments?.marks ?? []} open={null} />, [comments]);
+  if (target) {
+    return (
+      <CommentableImage
+        key={stored?.id ?? image.uri}
+        target={target}
+        stored={stored}
+        from={source.type === "uri" ? source.from : undefined}
+        onClose={onClose}
+        leaveRef={leaveRef}
+        image={image}
+      />
+    );
+  }
+  return (
+    <>
+      <ZoomableImage {...image} overlay={overlay} />
+      <CommentCaption written={null} sent={comments} canComment={false} />
+    </>
   );
 }
 

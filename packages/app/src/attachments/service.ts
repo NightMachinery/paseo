@@ -1,3 +1,4 @@
+import { refuseLostComments } from "@/ypaseo/image-comments/refuse-lost-comments"; // YPaseo fork: see YPASEO.md
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
 import {
   collectRetainedAttachmentIds,
@@ -177,7 +178,9 @@ export interface ImageUploadClient {
 }
 
 export interface ImageSendClient extends ImageUploadClient {
-  getLastServerInfoMessage: () => { features?: { uploadedImageAttachments?: boolean } } | null;
+  getLastServerInfoMessage: () => {
+    features?: { uploadedImageAttachments?: boolean; imageComments?: boolean };
+  } | null;
 }
 
 export interface PreparedImagePayload {
@@ -223,6 +226,7 @@ export async function uploadImageAttachments(input: {
       uploaded.push({
         ...response.file,
         role: "image",
+        ...(attachment.comments ? { comments: attachment.comments } : {}), // YPaseo fork: see YPASEO.md
       });
     }
 
@@ -244,6 +248,8 @@ export async function prepareImageAttachmentsForSend(input: {
   if (!input.images || input.images.length === 0) {
     return {};
   }
+
+  refuseLostComments(input); // YPaseo fork: see YPASEO.md (comments on images)
 
   // COMPAT(uploadedImageAttachments): added in v0.18.2, remove gate after 2027-06-01.
   if (input.client.getLastServerInfoMessage()?.features?.uploadedImageAttachments === true) {

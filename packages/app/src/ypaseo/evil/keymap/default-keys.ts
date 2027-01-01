@@ -211,6 +211,8 @@ export const DEFAULT_KEYS = `
            :update-agent-models
            ; Paseo's own command center; SPC SPC (find) is evil's way in.
            :stock-command-center
+           ; Rare: the microphone stays open by itself when that setting is on.
+           :microphone-hold :microphone-release :microphone-hold-after-recording-toggle
            ; For a report on misplaced hints: copies what hints considered, as JSON.
            :hints-diagnose]}
 `;

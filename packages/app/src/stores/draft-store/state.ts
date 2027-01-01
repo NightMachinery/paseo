@@ -1,3 +1,4 @@
+import { ImageCommentsSchema } from "@getpaseo/protocol/ypaseo/image-comments"; // YPaseo fork: see YPASEO.md
 import {
   NEW_WORKSPACE_PICKER_ATTACHMENT_OWNER,
   type AttachmentMetadata,
@@ -66,6 +67,7 @@ export const AttachmentMetadataSchema = z.strictObject({
   fileName: z.string().nullable().optional(),
   byteSize: z.number().nullable().optional(),
   createdAt: z.number(),
+  comments: ImageCommentsSchema.optional(), // YPaseo fork: see YPASEO.md (comments on images)
 }) satisfies z.ZodType<AttachmentMetadata>;
 export const LegacyDraftImageSchema: z.ZodType<LegacyDraftImage> = z.strictObject({
   uri: z.string(),
@@ -83,6 +85,7 @@ const UploadedFileSchema = z.strictObject({
   transcript: z.string().optional(),
   durationMs: z.number().optional(),
   wordsLater: z.boolean().optional(),
+  comments: ImageCommentsSchema.optional(),
 });
 const ForgeItemFields = {
   forge: z.string().optional(),
@@ -171,6 +174,7 @@ export function normalizeAttachmentMetadata(image: AttachmentMetadata): Attachme
     ...(typeof image.byteSize === "number" || image.byteSize === null
       ? { byteSize: image.byteSize }
       : {}),
+    ...(image.comments ? { comments: image.comments } : {}), // YPaseo fork: see YPASEO.md
   };
 }
 

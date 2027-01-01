@@ -2620,6 +2620,7 @@ export class VoiceAssistantWebSocketServer {
         noToolsSchedules: true, // YPaseo fork: see YPASEO.md
         audioTranscripts: true, // YPaseo fork: see YPASEO.md (voice messages)
         voiceWordsLater: true, // YPaseo fork: see YPASEO.md (voice messages)
+        imageComments: true, // YPaseo fork: see YPASEO.md (comments on images)
       },
     };
   }

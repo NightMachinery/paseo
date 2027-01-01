@@ -809,6 +809,20 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `writeOutOldRecordings` in `agent-manager.ts` and `codex-app-server-agent.ts`. After a Codex update,
   check the limit in its source and that `thread/inject_items` still takes `input_audio`. Fork only. Drop
   when Codex keeps the text of what it drops and trims in larger steps.
+- **Comments on images.** On an open image of a chat or of the message box, a press on a spot puts a
+  numbered mark there, and a panel takes what is said about it, typed or dictated; a button in the
+  corner comments on the whole image. Each change goes into the message box at once
+  (`useChatCommentTarget`, `useMessageCommentTarget`): an image of the chat joins the next message with
+  its first comment and leaves with its last. `comments` travels on the attachment
+  (`packages/protocol/src/ypaseo/image-comments.ts`, `UploadedImageSchema`, `UploadedFileAttachmentSchema`),
+  so it survives drafts and the queue. Before the image reaches the model,
+  `packages/server/src/ypaseo/image-comments/` draws the numbered rings on a copy, and a text block right
+  after that image says what belongs to which number (`prompt-attachments.ts`). The app's part is
+  `packages/app/src/ypaseo/image-comments/`, opened from `attachment-lightbox.tsx`;
+  `zoomable-viewport/` got presses on the content, an overlay, and places that keep their size
+  (`unscaled*.tsx`). Gate: `server_info.features.imageComments`; without it the image only opens, and a
+  message with comments is refused, not sent without them. Not for images in file panels. Fork only.
+  Drop when upstream has comments on images.
 - **Compaction limits per agent, profile and workspace.** Two numbers, `compactAt` (the program compacts
   there at the latest) and the optional `compactAfterReply` (the daemon sends `/compact` once a reply
   has rested for a minute). `packages/protocol/src/ypaseo/compaction.ts` holds where they are kept and

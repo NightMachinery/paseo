@@ -12,6 +12,7 @@ import { useForgeShorthand } from "@/git/forge-shorthand";
 import { pluginOverviewUrl } from "@getpaseo/protocol/plugin-overview";
 import { isHttpUrl } from "@/utils/http-url";
 import { openExternalUrl } from "@/utils/open-external-url";
+import { useChatCommentTarget } from "@/ypaseo/image-comments/target"; // YPaseo fork: see YPASEO.md.
 import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attachment-lightbox";
 import type { Theme } from "@/styles/theme";
 import { isWeb } from "@/constants/platform";
@@ -204,16 +205,17 @@ const MarkdownPart = memo(function MarkdownPart({
     if (!streaming || preStabilized) return text;
     return (stabilizerRef.current ??= createStreamingMarkdownStabilizer()).stabilize(text);
   }, [streaming, preStabilized, text]);
-  const { markdown, imageSources, shown, linkRecognition, linkSource } = useMarkdownSource(
-    stabilizedText,
-    resolveHostImageContext(destinations, imageContext, environment),
-    {
-      commandNames: commandHints?.names,
-      forgeReferencePattern: activeForgeShorthand?.pattern,
-      destinations,
-    },
-    imageOccurrence,
-  );
+  const { markdown, imageSources, storedImages, shown, linkRecognition, linkSource } =
+    useMarkdownSource(
+      stabilizedText,
+      resolveHostImageContext(destinations, imageContext, environment),
+      {
+        commandNames: commandHints?.names,
+        forgeReferencePattern: activeForgeShorthand?.pattern,
+        destinations,
+      },
+      imageOccurrence,
+    );
   const [image, setImage] = useState<ImageLightboxSource | null>(null);
   // What a link is, for pressing it and for its menu alike.
   const readLink = useStableEvent(({ url, sourceType }: LinkPressEvent): ReadMarkdownLink => {
@@ -262,8 +264,11 @@ const MarkdownPart = memo(function MarkdownPart({
     return { kind: "path", source: link.source, inspection, workspace };
   });
   const pressImage = useStableEvent(({ url }: { url: string }) => {
-    if (url !== PENDING_MARKDOWN_IMAGE) setImage({ type: "uri", uri: url });
+    if (url === PENDING_MARKDOWN_IMAGE) return;
+    // YPaseo fork: see YPASEO.md (comments on images).
+    setImage({ type: "uri", uri: url, stored: storedImages.get(url), from: imageSources[url] });
   });
+  const commentTarget = useChatCommentTarget(environment.serverId, environment.agentId);
   const closeImage = useStableEvent(() => setImage(null));
   const segments = useMemo<Segment[]>(
     () =>
@@ -305,7 +310,9 @@ const MarkdownPart = memo(function MarkdownPart({
           })}
         </MarkdownBlockStack>
       </LinkMenu>
-      {image ? <AttachmentLightbox source={image} onClose={closeImage} /> : null}
+      {image ? (
+        <AttachmentLightbox source={image} onClose={closeImage} commentTarget={commentTarget} />
+      ) : null}
     </MarkdownStreamingContext.Provider>
   );
   return (

@@ -174,6 +174,7 @@ export function EvilHints() {
         <HintTag key={mark.label} mark={mark} spot={spot} typed={typed} rtl={rtl} />
       ))}
     </div>,
-    document.getElementById("overlay-root") ?? document.body,
+    // Not in the overlay root, which an open image covers.
+    document.body,
   );
 }

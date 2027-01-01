@@ -11,6 +11,7 @@ import { PressHighlight } from "@/components/ui/press-highlight";
 import { useToast } from "@/contexts/toast-api-context";
 import { useDictationAudioSource } from "@/hooks/use-dictation-audio-source";
 import type { Theme } from "@/styles/theme";
+import { clock } from "./clock";
 import { styles as cardStyles } from "./card-parts";
 import { speechPlayer } from "./player";
 import { forgetSaid } from "./said-store";
@@ -31,9 +32,6 @@ const RECORDING = { ...speechDataSet.control, ypaseoRecording: "true" } as const
 const MAX_SECONDS = 60;
 /** The microphone may still hand over its last samples while the card goes away. */
 const LAST_SAMPLES_MS = 300;
-
-export const clock = (seconds: number) =>
-  `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
 
 export function SayIt({
   card,

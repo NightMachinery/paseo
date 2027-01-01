@@ -6,6 +6,7 @@ import {
   WorkspaceTabLayoutStateSchema,
 } from "./workspace-tab-layout.js";
 import { AgentMessageSchema } from "./agent-message.js";
+import { ImageCommentsSchema } from "./ypaseo/image-comments.js"; // YPaseo fork: see YPASEO.md
 import { AgentQueueCollection } from "./sync/resources.js";
 // YPaseo fork: see YPASEO.md (queue-batch-ui).
 import {
@@ -876,6 +877,7 @@ export const UploadedImageSchema = z.object({
   mimeType: z.string(),
   size: z.number().int().nonnegative(),
   path: z.string(),
+  comments: ImageCommentsSchema.optional(), // YPaseo fork: see YPASEO.md (comments on images)
 });
 
 /** An audio file the user uploaded and the model heard, in the shape of an uploaded image. */
@@ -1474,6 +1476,8 @@ export const UploadedFileAttachmentSchema = z.object({
   durationMs: z.number().nonnegative().optional(),
   /** Sent before it was transcribed. Needs a host advertising `features.voiceWordsLater`. */
   wordsLater: z.boolean().optional(),
+  // YPaseo fork: see YPASEO.md (comments on images). Needs `features.imageComments`.
+  comments: ImageCommentsSchema.optional(),
 });
 
 export const AgentAttachmentSchema = z.discriminatedUnion("type", [
@@ -4812,6 +4816,7 @@ export const ServerInfoStatusPayloadSchema = z
         noToolsSchedules: z.boolean().optional(), // YPaseo fork: see YPASEO.md
         audioTranscripts: z.boolean().optional(), // YPaseo fork: see YPASEO.md (voice messages)
         voiceWordsLater: z.boolean().optional(), // YPaseo fork: see YPASEO.md (voice messages)
+        imageComments: z.boolean().optional(), // YPaseo fork: see YPASEO.md (comments on images)
       })
       .optional(),
   })

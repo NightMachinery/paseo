@@ -5,7 +5,9 @@ import {
   FIT_TRANSFORM,
   fitContentSize,
   isPointInsideTransformedContent,
+  keepInView,
   panContent,
+  pressOnContent,
   zoomContentAtPoint,
   type ViewportPoint,
   type ViewportSize,
@@ -13,6 +15,7 @@ import {
 } from "./geometry";
 import { ViewportToolbar } from "./toolbar";
 import type { ZoomableViewportProps } from "./types";
+import { ContentScaleContext } from "./content-scale"; // YPaseo fork: see YPASEO.md.
 
 const DEFAULT_MAX_SCALE = 8;
 const DEFAULT_MIN_SCALE = 0.25;
@@ -52,6 +55,8 @@ export function ZoomableViewport({
   maxScale = DEFAULT_MAX_SCALE,
   minScale = DEFAULT_MIN_SCALE,
   onPressOutsideContent,
+  onPressContent,
+  keptPlace = null,
   style,
   testID,
   wheelActivation = "modifier",
@@ -90,7 +95,17 @@ export function ZoomableViewport({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => reset(), [contentSize.height, contentSize.width, reset, viewport]);
+  // YPaseo fork: see YPASEO.md (comments on images).
+  const shownRef = useRef({ place: keptPlace, fittedContent });
+  shownRef.current.place = keptPlace;
+  useEffect(() => {
+    const { place, fittedContent: before } = shownRef.current;
+    shownRef.current.fittedContent = fittedContent;
+    const { scale } = transformRef.current;
+    if (!place || !before || !fittedContent || !viewport || scale <= 1) return reset();
+    const width = before.width * scale;
+    commitTransform(keepInView({ place, width, fittedContent, viewport, limits }));
+  }, [commitTransform, fittedContent, limits, reset, viewport]);
 
   const zoomAt = useCallback(
     (scale: number, focalPoint: ViewportPoint) => {
@@ -246,17 +261,18 @@ export function ZoomableViewport({
         suppressClickRef.current = false;
         return;
       }
-      if (!fittedContent || !viewport || !onPressOutsideContent) return;
+      if (!fittedContent || !viewport) return;
       const bounds = event.currentTarget.getBoundingClientRect();
-      const isInside = isPointInsideTransformedContent({
+      const press = {
         point: { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
         transform: transformRef.current,
         fittedContent,
         viewport,
-      });
-      if (!isInside) onPressOutsideContent();
+      };
+      if (!isPointInsideTransformedContent(press)) onPressOutsideContent?.();
+      else if (event.detail <= 1) onPressContent?.(pressOnContent(press));
     },
-    [fittedContent, onPressOutsideContent, viewport],
+    [fittedContent, onPressContent, onPressOutsideContent, viewport],
   );
 
   const renderedCanvasStyle = useMemo<React.CSSProperties>(() => {
@@ -273,7 +289,9 @@ export function ZoomableViewport({
     }),
     [fittedContent, transform],
   );
-  const controlsVisible = isHovered || isFocusWithin || hasTouchInput;
+  // YPaseo fork: see YPASEO.md (comments on images). Writing beside the image takes the focus away.
+  const staysVisible = onPressContent !== undefined;
+  const controlsVisible = staysVisible || isHovered || isFocusWithin || hasTouchInput;
   const handleFocus = useCallback(() => setIsFocusWithin(true), []);
   const handleBlur = useCallback(() => setIsFocusWithin(false), []);
   const handleMouseEnter = useCallback(() => setIsHovered(true), []);
@@ -285,7 +303,7 @@ export function ZoomableViewport({
         aria-label={accessibilityLabel}
         data-testid={testID ? `${testID}-canvas` : undefined}
         onClick={handleCanvasClick}
-        onDoubleClick={reset}
+        onDoubleClick={onPressContent ? undefined : reset}
         onFocusCapture={handleFocus}
         onBlurCapture={handleBlur}
         onMouseEnter={handleMouseEnter}
@@ -298,7 +316,11 @@ export function ZoomableViewport({
         role={accessibilityLabel ? "img" : undefined}
         style={renderedCanvasStyle}
       >
-        <div style={renderedContentStyle}>{children}</div>
+        <div style={renderedContentStyle}>
+          <ContentScaleContext.Provider value={transform.scale}>
+            {children}
+          </ContentScaleContext.Provider>
+        </div>
       </div>
       <div
         onBlurCapture={handleBlur}

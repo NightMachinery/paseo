@@ -1,4 +1,5 @@
 import type { AgentMessage } from "./agent-message.js";
+import type { ImageComments } from "./ypaseo/image-comments.js"; // YPaseo fork: see YPASEO.md
 import type {
   AgentAttachment,
   AgentOptionChoiceSchema,
@@ -444,6 +445,8 @@ export interface UploadedImage {
   mimeType: string;
   size: number;
   path: string;
+  /** YPaseo fork: see YPASEO.md (comments on images). */
+  comments?: ImageComments;
 }
 
 /** An uploaded audio file the model heard, in the shape of an uploaded image. */

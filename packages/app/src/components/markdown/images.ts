@@ -119,8 +119,11 @@ export function useMarkdownSource(
     return () => releases.forEach((release) => release());
   }, [results, acquisitions]);
   const resolved = new Map<string, string>();
+  const storedImages = new Map<string, AttachmentMetadata>(); // YPaseo fork: see YPASEO.md (comments on images)
   results.forEach((result, index) => {
-    if (result.data) resolved.set(sources[index]!, result.data.uri);
+    if (!result.data) return;
+    resolved.set(sources[index]!, result.data.uri);
+    storedImages.set(result.data.uri, result.data.attachment);
   });
   const displayUrls = sources.map((source) => resolved.get(source) ?? remote.urlOf(source));
   const decoded = useFetchQueries(
@@ -172,6 +175,7 @@ export function useMarkdownSource(
     shown,
     linkRecognition: prepared.linkRecognition,
     linkSource: prepared.linkSource,
+    storedImages,
     imageSources: Object.fromEntries([...resolved].map(([source, url]) => [url, source])),
   };
 }

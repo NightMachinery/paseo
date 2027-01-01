@@ -72,6 +72,55 @@ export function fitContentSize(
   };
 }
 
+/** YPaseo fork: see YPASEO.md (comments on images). A press on the content, in parts of its size. */
+export interface ContentPress {
+  x: number;
+  y: number;
+  /** How large the content is on the screen. */
+  width: number;
+  height: number;
+}
+
+/** YPaseo fork: where in the content a point of the viewport lies. */
+export function pressOnContent(input: {
+  point: ViewportPoint;
+  transform: ViewportTransform;
+  fittedContent: ViewportSize;
+  viewport: ViewportSize;
+}): ContentPress {
+  "worklet";
+  const width = input.fittedContent.width * input.transform.scale;
+  const height = input.fittedContent.height * input.transform.scale;
+  const left = input.viewport.width / 2 + input.transform.x - width / 2;
+  const top = input.viewport.height / 2 + input.transform.y - height / 2;
+  return { x: (input.point.x - left) / width, y: (input.point.y - top) / height, width, height };
+}
+
+/**
+ * YPaseo fork: see YPASEO.md (comments on images). The viewport changed while the content was
+ * enlarged: the content keeps its size on the screen, and the place someone writes about is in
+ * the middle.
+ */
+export function keepInView(input: {
+  place: ViewportPoint;
+  width: number;
+  fittedContent: ViewportSize;
+  viewport: ViewportSize;
+  limits: ViewportScaleLimits;
+}): ViewportTransform {
+  const scale = clampScale(input.width / input.fittedContent.width, input.limits);
+  return clampTransform(
+    {
+      scale,
+      x: (0.5 - input.place.x) * input.fittedContent.width * scale,
+      y: (0.5 - input.place.y) * input.fittedContent.height * scale,
+    },
+    input.fittedContent,
+    input.viewport,
+    input.limits,
+  );
+}
+
 function clampScale(scale: number, limits: ViewportScaleLimits): number {
   return Math.min(limits.maxScale, Math.max(limits.minScale, scale));
 }
