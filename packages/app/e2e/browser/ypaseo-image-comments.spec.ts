@@ -153,6 +153,8 @@ test("marks on an image of the chat go with it in the next message", async ({
   await pressPicture(page, 0.25, 0.5);
   await expect(field(page)).toBeFocused();
   await expectPlace(page, 1, 0.25, 0.5);
+  // This host has no dictation.
+  await expect(page.getByTestId("image-comment-dictate")).toHaveCount(0);
   await page.keyboard.type("This line is too thin.");
   await pressPicture(page, 0.8, 0.2);
   await expect(mark(page, 2)).toBeVisible();

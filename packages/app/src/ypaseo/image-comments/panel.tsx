@@ -110,7 +110,9 @@ export function CommentPanel(props: CommentPanelProps) {
             {dictation.canRetry ? (
               <RoundButton icon={RotateCcw} label={COMMENT_TEXT.retry} onPress={dictation.retry} />
             ) : null}
-            <RoundButton icon={Mic} label={COMMENT_TEXT.dictate} onPress={dictate} />
+            {dictation.isAvailable ? (
+              <RoundButton icon={Mic} label={COMMENT_TEXT.dictate} onPress={dictate} />
+            ) : null}
             <RoundButton icon={Check} label={COMMENT_TEXT.done} onPress={onDone} isMain />
           </>
         )}

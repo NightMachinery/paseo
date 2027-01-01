@@ -115,7 +115,7 @@ export function CommentableImage({
       dictation.cancel();
     } else if (dictation.isRecordingActive()) {
       dictation.stop();
-    } else if (!dictation.isProcessing) {
+    } else if (dictation.isAvailable && !dictation.isProcessing) {
       const comment = edit.open ?? WHOLE;
       open(comment);
       dictation.start(comment);

@@ -2,7 +2,12 @@
 // go to the comment that was open when the recording began.
 import { useCallback, useRef, useState } from "react";
 import { useDictation } from "@/hooks/use-dictation";
-import { useHostRuntimeClient } from "@/runtime/host-runtime";
+import { useIsDictationReady } from "@/hooks/use-is-dictation-ready";
+import {
+  useHostRuntimeAgentDirectoryStatus,
+  useHostRuntimeClient,
+  useHostRuntimeIsConnected,
+} from "@/runtime/host-runtime";
 import { COMMENT_TEXT } from "./text";
 
 export function useCommentDictation(
@@ -10,6 +15,11 @@ export function useCommentDictation(
   onWords: (comment: string, words: string) => void,
 ) {
   const client = useHostRuntimeClient(serverId);
+  const isAvailable = useIsDictationReady({
+    serverId,
+    isConnected: useHostRuntimeIsConnected(serverId),
+    agentDirectoryStatus: useHostRuntimeAgentDirectoryStatus(serverId),
+  });
   const comment = useRef<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const isConnected = useCallback(() => {
@@ -58,6 +68,8 @@ export function useCommentDictation(
     void retryFailedDictation();
   }, [retryFailedDictation]);
   return {
+    /** False while the host cannot write speech down. */
+    isAvailable,
     isRecording,
     isRecordingActive,
     isProcessing,
