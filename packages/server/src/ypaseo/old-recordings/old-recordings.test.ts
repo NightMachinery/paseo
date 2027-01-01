@@ -198,6 +198,13 @@ describe("a chat that goes on in a new thread", () => {
     expect(writtenOutNotice({ swapped: 1, seconds: 65 })).toBe(
       "The oldest recording is text for the model now. It still hears the newest 1 minute.",
     );
+    expect(writtenOutNotice({ swapped: 3, seconds: 25.4 })).toBe(
+      "The 3 oldest recordings are text for the model now. It still hears the newest 25 seconds.",
+    );
+    expect(writtenOutNotice({ swapped: 3, seconds: 0.3 })).toContain("the newest 1 second.");
+    expect(writtenOutNotice({ swapped: 3, seconds: 0 })).toBe(
+      "The recordings so far are text for the model now. It still hears new ones.",
+    );
   });
 
   test("older recordings become words; the chat, its messages and rewind stay whole", async () => {

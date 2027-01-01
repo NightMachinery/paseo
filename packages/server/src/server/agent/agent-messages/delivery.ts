@@ -1713,8 +1713,10 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
   function enqueueDirect(input: {
     direct: DirectPrompt;
     insertBeforeId?: string;
+    /** For the running turn's end, whatever the sender asked for. */
+    waits?: boolean;
   }): Promise<AgentMessageReceipt> {
-    const { direct, insertBeforeId } = input;
+    const { direct, insertBeforeId, waits } = input;
     const { text, attachments } = directQueueContent(direct);
     return enqueueMessage(
       {
@@ -1727,7 +1729,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         providerSwitch: direct.providerSwitch,
         unarchive: direct.unarchive,
         clearPendingPermissions: direct.clearPendingPermissions,
-        activeTurnBehavior: direct.activeTurnBehavior ?? "interrupt",
+        activeTurnBehavior: waits ? "queue" : (direct.activeTurnBehavior ?? "interrupt"),
         fingerprint: direct.fingerprint,
         onDispatch: direct.onDispatch,
       },
@@ -1854,6 +1856,14 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
             }
             result = await send(prepareDirectPrompt(direct));
           } catch (error) {
+            // YPaseo fork: see YPASEO.md (old recordings). It waits for the turn to end.
+            if (error instanceof AgentSoundFullError) {
+              await enqueueDirect({ direct, waits: true }).then(
+                (receipt) => resolve({ disposition: "queued", receipt }),
+                reject,
+              );
+              return;
+            }
             reject(error);
             return;
           }

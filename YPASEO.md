@@ -800,7 +800,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   is kept as a rewind prefix with `whole: true`, so later rewinds and reads find the old turns. A chat
   that cannot be moved goes on as it is, with a warning in the log. A swap is only possible between turns,
   so a steer whose sound would cross the limit waits for the turn to end (`soundFits`, `AgentSoundFullError`).
-  The chat gets a `notification` item that says what became text, and the context meter shows the sound as
+  That holds for a person's own send too: `sendDirect` queues it and the app shows it as queued.
+  The chat gets a `notification` item, in a turn of its own, that says what became text, and the context meter shows the sound as
   an inner ring and two lines (`usage.audioSeconds`, `packages/app/src/ypaseo/sound-meter/`). How much stays sound is
   `ypaseo.hear-last`, an agent label or workspace metadata: minutes, or `all` for no change; 7 when
   unset (`packages/protocol/src/ypaseo/old-recordings.ts`). It is set in the compaction sheets, with

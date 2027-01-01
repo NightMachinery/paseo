@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { writeJsonFileAtomic } from "../atomic-file.js";
@@ -151,6 +151,10 @@ export class MessageReceipts {
     });
     if (outcome !== "queued") {
       await writeJsonFileAtomic(file, { ...receipt, state: "completed" });
+    } else if (pending) {
+      // YPaseo fork: see YPASEO.md (old recordings). It was about to go out, then had to wait.
+      await pending;
+      await rm(file, { force: true });
     }
   }
 }

@@ -131,7 +131,11 @@ export class OldRecordings {
 
 /** Said in the chat, before the message that was about to go out. */
 export function writtenOutNotice({ swapped, seconds }: WrittenOutRecordings): string {
+  if (seconds === 0)
+    return "The recordings so far are text for the model now. It still hears new ones.";
   const which = swapped === 1 ? "The oldest recording is" : `The ${swapped} oldest recordings are`;
-  const kept = formatMinutes(Math.round(seconds / 60));
+  const whole = Math.max(1, Math.round(seconds));
+  const short = `${whole} ${whole === 1 ? "second" : "seconds"}`;
+  const kept = whole < 60 ? short : formatMinutes(Math.round(seconds / 60));
   return `${which} text for the model now. It still hears the newest ${kept}.`;
 }

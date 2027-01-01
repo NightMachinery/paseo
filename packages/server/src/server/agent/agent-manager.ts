@@ -5128,11 +5128,13 @@ export class AgentManager {
       if (!written) return;
       this.refreshSessionPersistence(agent);
       this.emitState(agent);
-      await this.appendTimelineItem(agent.id, {
-        type: "notification",
-        level: "info",
-        message: writtenOutNotice(written),
-      });
+      // A turn of its own, or it would count as the end of the reply before it.
+      await this.recordAndDispatchTimelineItem(
+        agent.id,
+        { type: "notification", level: "info", message: writtenOutNotice(written) },
+        agent.provider,
+        `old-recordings:${randomUUID()}`,
+      );
     } catch (error) {
       this.logger.warn(
         { err: error, agentId: agent.id },
