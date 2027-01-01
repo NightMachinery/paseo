@@ -395,7 +395,7 @@ A running chat takes a new limit with its next message; if its background work i
 
 Codex keeps about 23 minutes of recordings in one chat, whatever their size. Past that it drops the oldest at nearly every message, leaves nothing in their place, and shows "Context compacted". Each time the start of the chat changes, so the model has to read all of it again before it answers.
 
-YPaseo steps in before that. Once a chat holds 18 minutes of recordings, it replaces the older ones with their text, all at once, and keeps the newest 7 minutes as sound. Your last message always stays sound, however long it is. The chat you see does not change, and Rewind still works.
+YPaseo steps in before that. When your next message would take a chat past 22 min 48 s of recordings, 30 seconds before Codex's own limit, it replaces the older ones with their text, all at once, and keeps the newest 7 minutes as sound. A line in the chat says so, and the context meter shows how much sound the chat holds. A recording sent while the model is still replying joins that reply, unless it would cross the limit: then it waits for the reply to end. While the agent has background work running, nothing is replaced. Your last message always stays sound, however long it is. The chat you see does not change, and Rewind still works.
 
 Choose how many minutes stay under **Recordings kept as sound** in the same sheets (in a workspace, under Codex), or with:
 

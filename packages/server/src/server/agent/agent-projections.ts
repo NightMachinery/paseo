@@ -623,6 +623,9 @@ function projectStoredContextUsage(
   ) {
     saved.contextWindowUsedTokens = usage.contextWindowUsedTokens;
   }
+  if (typeof usage?.audioSeconds === "number" && Number.isFinite(usage.audioSeconds)) {
+    saved.audioSeconds = usage.audioSeconds;
+  }
   return Object.keys(saved).length ? { lastUsage: saved } : {};
 }
 
@@ -661,6 +664,7 @@ function sanitizeUsage(value: unknown): AgentUsage | undefined {
     "totalCostUsd",
     "contextWindowMaxTokens",
     "contextWindowUsedTokens",
+    "audioSeconds",
   ];
   for (const field of fields) {
     if (!assignFiniteNumber(sanitized, result, field)) {

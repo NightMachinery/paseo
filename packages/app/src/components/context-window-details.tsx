@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AgentMetric } from "@getpaseo/protocol/agent-types";
 import { AgentUsage } from "@/usage";
 import { CompactionLine } from "@/ypaseo/compaction/compaction-line"; // YPaseo fork: see YPASEO.md
+import { SoundLines } from "@/ypaseo/sound-meter/sound-lines"; // YPaseo fork: see YPASEO.md
 import { formatTokenCount } from "./context-window-meter.utils";
 import { MetricsList } from "./metrics-list";
 
@@ -61,6 +62,7 @@ export function ContextWindowDetails({
         ) : (
           <Text style={styles.detail}>{t("contextWindow.noData")}</Text>
         )}
+        <SoundLines serverId={serverId} agentId={agentId} />
         {sessionCost && !providerReportsCost ? (
           <Text style={styles.detail}>{t("contextWindow.sessionCost", { cost: sessionCost })}</Text>
         ) : null}

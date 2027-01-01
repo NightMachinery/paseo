@@ -26,8 +26,6 @@ import {
   writeOutRecordings,
 } from "./items.js";
 
-/** Codex counts 64 MiB of 24 kHz sound, 23.3 minutes. This leaves room for a long message. */
-export const SWAP_ABOVE_SECONDS = 18 * 60;
 /** A chat at Codex's limit has records of 60 MB, and more once its recordings are compressed less. */
 const MAX_RECORD_BYTES = 256 * 1024 * 1024;
 
@@ -41,7 +39,7 @@ function withoutLeadingSetup(items: RawItem[]): RawItem[] {
   return first < 0 ? [] : items.slice(first);
 }
 
-function compactedItems(payload: RawItem): RawItem[] {
+export function compactedItems(payload: RawItem): RawItem[] {
   const { replacement_history: history, replacement_history_metadata: metadata } =
     Replacement.parse(payload);
   const summary = history.findLastIndex((item) => item.type === "compaction");

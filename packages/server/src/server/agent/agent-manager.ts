@@ -1,5 +1,6 @@
 import { AgentCompaction, COMPACT_PROMPT } from "../../ypaseo/compaction/agents.js"; // YPaseo fork: see YPASEO.md
 import { resolveHearLast } from "@getpaseo/protocol/ypaseo/old-recordings"; // YPaseo fork: see YPASEO.md
+import { writtenOutNotice } from "../../ypaseo/old-recordings/session.js"; // YPaseo fork: see YPASEO.md
 import { retainDirectMedia } from "../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
 import { placeVoice, rowsWithLateWords, writeOutVoice } from "../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { projectedMessageIds } from "./agent-messages/envelope.js"; // YPaseo fork: see YPASEO.md
@@ -12,7 +13,12 @@ import { LaunchWrapUnsupportedError, ProviderOptionsValidationError } from "./pr
 import type { AgentToolResult } from "@getpaseo/plugin/server";
 import type { RuntimeCleanupCandidate } from "./idle-runtime-cleanup/index.js";
 import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
-import { AgentTurnBusyError, AgentTurnChangedError, assertSteerMode } from "./agent-prompt.js";
+import {
+  AgentSoundFullError,
+  AgentTurnBusyError,
+  AgentTurnChangedError,
+  assertSteerMode,
+} from "./agent-prompt.js";
 import { MODE_APPLIES_NEXT_TURN_NOTICE } from "./provider-notices.js";
 import {
   RewindStoppedError,
@@ -5108,24 +5114,53 @@ export class AgentManager {
   }
 
   // YPaseo fork: see YPASEO.md (old recordings). A chat that cannot be moved goes on as it is.
-  private async writeOutOldRecordings(agent: ActiveManagedAgent): Promise<void> {
+  private async writeOutOldRecordings(
+    agent: ActiveManagedAgent,
+    prompt: AgentPromptInput,
+  ): Promise<void> {
     const { session } = agent;
     if (!session.writeOutOldRecordings || this.backgroundWork.list(agent.id).length > 0) return;
     if (session.hasPendingWakeup?.()) return;
     try {
-      const workspace = agent.workspaceId
-        ? await this.compaction.workspaceMetadata(agent.workspaceId)
-        : undefined;
-      const keep = resolveHearLast(agent.labels, workspace);
-      if (keep === "all" || !(await session.writeOutOldRecordings(keep * 60))) return;
+      const keep = await this.hearLast(agent);
+      if (keep === "all") return;
+      const written = await session.writeOutOldRecordings(keep * 60, prompt);
+      if (!written) return;
       this.refreshSessionPersistence(agent);
       this.emitState(agent);
+      await this.appendTimelineItem(agent.id, {
+        type: "notification",
+        level: "info",
+        message: writtenOutNotice(written),
+      });
     } catch (error) {
       this.logger.warn(
         { err: error, agentId: agent.id },
         "Could not write out a chat's old recordings",
       );
     }
+  }
+
+  /** YPaseo fork: see YPASEO.md (old recordings). Codex would drop old recordings in mid-turn. */
+  private async hasRoomForSound(
+    agent: ActiveManagedAgent,
+    prompt: AgentPromptInput,
+  ): Promise<boolean> {
+    if (!agent.session.soundFits || !promptHasAudio(prompt)) return true;
+    try {
+      if ((await this.hearLast(agent)) === "all") return true;
+      return await agent.session.soundFits(prompt);
+    } catch (error) {
+      this.logger.warn({ err: error, agentId: agent.id }, "Could not count a chat's recordings");
+      return true;
+    }
+  }
+
+  private async hearLast(agent: ActiveManagedAgent) {
+    const workspace = agent.workspaceId
+      ? await this.compaction.workspaceMetadata(agent.workspaceId)
+      : undefined;
+    return resolveHearLast(agent.labels, workspace);
   }
 
   /** A foreground start the provider canceled before its turn began. */
@@ -5187,7 +5222,7 @@ export class AgentManager {
       await this.settleOpenRewind(agent, { judge: false, replayId: options?.clientMessageId });
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
       await this.prepareCompaction(agent); // YPaseo fork: see YPASEO.md (compaction limits).
-      await this.writeOutOldRecordings(agent); // YPaseo fork: see YPASEO.md (old recordings).
+      await this.writeOutOldRecordings(agent, effectivePrompt); // YPaseo fork: see YPASEO.md (old recordings).
       if (this.sessionsWithFailedModeRestore.has(agent.session)) {
         throw new Error(
           "Session mode could not be restored. Set the session mode before sending another prompt.",
@@ -5683,6 +5718,7 @@ export class AgentManager {
     if (!expectedTurnId || !agent.session.steerActiveTurn) {
       return { status: "unavailable" };
     }
+    if (!(await this.hasRoomForSound(agent, prompt))) return { status: "unavailable" };
     const result = await this.runSteerAdmission(agent, expectedTurnId, async () => {
       const admission = await agent.session.steerActiveTurn!(prompt, {
         ...toProviderSteerOptions(options),
@@ -5729,6 +5765,8 @@ export class AgentManager {
     }
     const prompt = voiceFor(agent.session, submitted); // YPaseo fork: see YPASEO.md
     refuseUnacceptedAudio(agent.session, prompt);
+    if (!(await this.hasRoomForSound(agent, prompt)))
+      throw new AgentSoundFullError("The chat has no room for this recording before its turn ends");
 
     const result = agent.session.steerActiveTurn
       ? await this.runSteerAdmission(agent, expectedTurnId, async () => {

@@ -589,6 +589,7 @@ const AgentUsageSchema: z.ZodType<AgentUsage> = z.object({
   totalCostUsd: z.number().optional(),
   contextWindowMaxTokens: z.number().optional(),
   contextWindowUsedTokens: z.number().optional(),
+  audioSeconds: z.number().optional(), // YPaseo fork: see YPASEO.md (old recordings)
 });
 
 export const AgentMetricSchema: z.ZodType<AgentMetric> = z.object({

@@ -1,7 +1,11 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveHearLast } from "@getpaseo/protocol/ypaseo/old-recordings";
+import {
+  CODEX_SOUND_SECONDS,
+  resolveHearLast,
+  SWAP_ABOVE_SECONDS,
+} from "@getpaseo/protocol/ypaseo/old-recordings";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   CodexRewindPrefixes,
@@ -10,8 +14,14 @@ import {
 } from "../../server/agent/providers/codex/rewind-prefix.js";
 import { sourceOf } from "../../server/agent/providers/codex/rewind.js";
 import { readPaginatedHistory } from "../../server/agent/providers/codex/thread-history.js";
-import { audioSeconds, oldRecordings, type RawItem, writeOutRecordings } from "./items.js";
-import { OldRecordings } from "./session.js";
+import {
+  audioSeconds,
+  oldRecordings,
+  promptSeconds,
+  type RawItem,
+  writeOutRecordings,
+} from "./items.js";
+import { OldRecordings, writtenOutNotice } from "./session.js";
 import { readModelItems } from "./swap.js";
 import { answer, FakeCodex, reasoning, spoken, wav } from "./test-codex.js";
 
@@ -39,7 +49,7 @@ const swap = (
   threadId: string,
   messageIds: string[],
   prefixes: CodexRewindPrefix[] = [],
-  keep = 100,
+  newSeconds = 0,
 ) =>
   recordings.writeOut(
     {
@@ -47,7 +57,8 @@ const swap = (
       threadId,
       details: async () => ({ prefixes, messageIds, fork: { cwd: "/work" } }),
     },
-    keep,
+    100,
+    newSeconds,
   );
 const shown = async (threadId: string, prefixes: CodexRewindPrefix[]) => {
   const ids: unknown[] = [];
@@ -111,6 +122,82 @@ describe("a chat that goes on in a new thread", () => {
     await codex.turn("a", "t1", "m1", [await say("1", 200, "one"), answer("ok")]);
     expect(await swap(new OldRecordings(300), "a", ["m1"])).toBeNull();
     expect(codex.calls).not.toContain("thread/fork");
+  });
+
+  test("the message that is about to go out counts too", async () => {
+    await codex.create("a");
+    await codex.turn("a", "t1", "m1", [await say("1", 200, "one"), answer("ok 1")]);
+    await codex.turn("a", "t2", "m2", [await say("2", 60, "two"), answer("ok 2")]);
+    const recordings = new OldRecordings(300);
+    expect(await swap(recordings, "a", ["m1", "m2"], [], 40)).toBeNull();
+    expect(await swap(recordings, "a", ["m1", "m2"], [], 41)).toMatchObject({ swapped: 1 });
+    const data = wav(41).split("base64,")[1]!;
+    expect(
+      promptSeconds([
+        { type: "text", text: "listen" },
+        { type: "audio", mimeType: "audio/wav", data },
+      ]),
+    ).toBeCloseTo(41, 1);
+  });
+
+  test("a running turn takes a recording only while there is room for it", async () => {
+    await codex.create("a");
+    await codex.turn("a", "t1", "m1", [await say("1", 200, "one"), answer("ok 1")]);
+    const recordings = new OldRecordings(300);
+    // The message that starts the turn is not in the chat's file yet, and counts all the same.
+    expect(await swap(recordings, "a", ["m1"], [], 50)).toBeNull();
+    expect(await recordings.fits(codex, "a", 50)).toBe(true);
+    expect(await recordings.fits(codex, "a", 51)).toBe(false);
+    await recordings.took(codex, "a", 30);
+    expect(await recordings.fits(codex, "a", 20)).toBe(true);
+    expect(await recordings.fits(codex, "a", 21)).toBe(false);
+    // Once Codex wrote both down they are not counted twice.
+    await codex.turn("a", "t2", "m2", [await say("2", 50, "two"), await say("3", 30, "three")]);
+    expect(await recordings.fits(codex, "a", 20)).toBe(true);
+    expect(await recordings.fits(codex, "a", 21)).toBe(false);
+  });
+
+  test("less stays sound when the next message needs the room", async () => {
+    await codex.create("a");
+    for (const n of ["1", "2", "3", "4"])
+      await codex.turn("a", `t${n}`, `m${n}`, [await say(n, 45, n), answer("ok")]);
+    const swapped = await swap(new OldRecordings(300), "a", ["m1", "m2", "m3", "m4"], [], 250);
+    expect(swapped).toMatchObject({ swapped: 3 });
+    expect(swapped!.seconds).toBeCloseTo(45, 1);
+  });
+
+  test("the limit is Codex's own, less half a minute", () => {
+    expect(CODEX_SOUND_SECONDS).toBeCloseTo(1398.1, 1);
+    expect(SWAP_ABOVE_SECONDS).toBe(1368);
+  });
+
+  test("the sound is counted as it comes, also after Codex dropped some", async () => {
+    const recordings = new OldRecordings();
+    const count = async () => Math.round((await recordings.sound(codex, "a")) ?? -1);
+    await codex.create("a");
+    expect(await count()).toBe(0);
+    await codex.turn("a", "t1", "m1", [await say("1", 200, "one"), answer("ok 1")]);
+    expect(await count()).toBe(200);
+    expect(await count()).toBe(200);
+    await codex.turn("a", "t2", "m2", [await say("2", 100, "two"), answer("ok 2")]);
+    expect(await count()).toBe(300);
+    await codex.compact("a", [await say("2", 100, "two"), answer("ok 2")]);
+    expect(await count()).toBe(100);
+    const { path } = codex.threads.get("a")!;
+    const line = JSON.stringify({ type: "response_item", payload: await say("3", 50, "three") });
+    await appendFile(path, line.slice(0, 500));
+    expect(await count()).toBe(100);
+    await appendFile(path, `${line.slice(500)}\n`);
+    expect(await count()).toBe(150);
+  });
+
+  test("the chat says what happened", () => {
+    expect(writtenOutNotice({ swapped: 12, seconds: 410 })).toBe(
+      "The 12 oldest recordings are text for the model now. It still hears the newest 7 minutes.",
+    );
+    expect(writtenOutNotice({ swapped: 1, seconds: 65 })).toBe(
+      "The oldest recording is text for the model now. It still hears the newest 1 minute.",
+    );
   });
 
   test("older recordings become words; the chat, its messages and rewind stay whole", async () => {

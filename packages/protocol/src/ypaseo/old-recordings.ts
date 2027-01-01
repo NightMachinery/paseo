@@ -1,10 +1,19 @@
 // YPaseo fork: see YPASEO.md (old recordings). How much of a chat's recordings its model keeps as
-// sound. Codex allows about 23 minutes in one chat, then drops the oldest at nearly every message.
+// sound. Codex allows 23 min 18 s in one chat, then drops the oldest at nearly every message.
 // An agent keeps its choice as a label, a workspace as metadata.
 import type { JsonValue } from "../agent-types.js";
 
 export const HEAR_LAST_LABEL = "ypaseo.hear-last";
 export const WORKSPACE_HEAR_LAST_KEY = "ypaseo.hear-last";
+
+/** Codex counts 64 MiB of 24 kHz 16-bit sound: 1398.1 s (`core/src/compact_audio.rs`). */
+export const CODEX_SOUND_SECONDS = (64 * 1024 * 1024) / (24_000 * 2);
+/** A message that would take the chat past this has the older recordings written out first. */
+export const SWAP_ABOVE_SECONDS = Math.floor(CODEX_SOUND_SECONDS) - 30;
+
+/** How much sound a chat holds before something happens to it. */
+export const soundLimitSeconds = (keep: HearLast): number =>
+  keep === "all" ? CODEX_SOUND_SECONDS : SWAP_ABOVE_SECONDS;
 
 /** Minutes, or "all": leave the recordings to the program. */
 export type HearLast = number | "all";

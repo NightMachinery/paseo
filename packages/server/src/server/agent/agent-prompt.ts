@@ -31,6 +31,8 @@ export type AgentRunController = Pick<
 };
 
 export class AgentTurnBusyError extends Error {}
+/** YPaseo fork: see YPASEO.md (old recordings). The prompt has to wait for the turn to end. */
+export class AgentSoundFullError extends AgentTurnBusyError {}
 
 export class AgentSteerModeError extends Error {
   constructor(readonly sessionMode: string) {

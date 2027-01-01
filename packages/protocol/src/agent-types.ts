@@ -229,6 +229,8 @@ export interface AgentUsage {
   totalCostUsd?: number;
   contextWindowMaxTokens?: number;
   contextWindowUsedTokens?: number;
+  /** YPaseo fork: see YPASEO.md (old recordings). What the model still has as sound. */
+  audioSeconds?: number;
 }
 
 export type AgentMetricTone = "default" | "ok" | "warning" | "danger";

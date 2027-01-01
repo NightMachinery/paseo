@@ -91,6 +91,7 @@ const RAW_STORED_AGENT_SCHEMA = z.object({
     .object({
       contextWindowMaxTokens: z.number().optional(),
       contextWindowUsedTokens: z.number().optional(),
+      audioSeconds: z.number().optional(),
     })
     .optional(),
   lastError: z.string().nullable().optional(),

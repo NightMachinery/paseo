@@ -45,6 +45,7 @@ import {
 } from "./agent-messages/index.js";
 import { AUDIO_INPUT_NOT_ACCEPTED_MESSAGE } from "./prompt-attachments.js";
 import {
+  AgentSoundFullError,
   AgentTurnBusyError,
   sendPreparedPromptToAgent,
   sendPromptToAgent,
@@ -19045,6 +19046,58 @@ test.each([
     }
   },
 );
+
+// YPaseo fork: see YPASEO.md (old recordings).
+test("a recording the chat has no room for does not join the running turn", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-sound-full-"));
+  let fits = false;
+  class HearingSession extends SteeringTestSession {
+    acceptsAudioInput() {
+      return true;
+    }
+    async soundFits() {
+      return fits;
+    }
+  }
+  const session = new HearingSession({ provider: "codex", cwd: workdir });
+  const client = new (class extends TestAgentClient {
+    override async createSession(): Promise<AgentSession> {
+      return session;
+    }
+  })();
+  const storage = new AgentStorage(join(workdir, "agents"), logger);
+  const manager = new AgentManager({ clients: { codex: client }, registry: storage, logger });
+  const agent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+    workspaceId: undefined,
+  });
+  const recording = [
+    { type: "audio" as const, data: "UklGRg==", mimeType: "audio/wav", fileName: "a.wav" },
+  ];
+  try {
+    await startAgentRun(manager, agent.id, "initial turn", logger);
+    await manager.waitForAgentRunStart(agent.id);
+    await expect(manager.steerOrReplaceActiveTurn(agent.id, recording)).rejects.toBeInstanceOf(
+      AgentSoundFullError,
+    );
+    expect(session.startPrompts).toEqual(["initial turn"]);
+    await expect(manager.steerOrReplaceActiveTurn(agent.id, "only text")).resolves.toEqual({
+      status: "steered",
+    });
+    fits = true;
+    await expect(manager.steerOrReplaceActiveTurn(agent.id, recording)).resolves.toEqual({
+      status: "steered",
+    });
+    // Left to Codex, nothing waits.
+    fits = false;
+    await manager.setLabels(agent.id, { "ypaseo.hear-last": "all" });
+    await expect(manager.steerOrReplaceActiveTurn(agent.id, recording)).resolves.toEqual({
+      status: "steered",
+    });
+  } finally {
+    await manager.closeAgent(agent.id);
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});
 
 test("streamAgent throws AgentTurnBusyError and non-replacing steerOrReplaceActiveTurn returns busy without replacing an active turn", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-non-replacing-steer-"));

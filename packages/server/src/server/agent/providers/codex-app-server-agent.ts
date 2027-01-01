@@ -1,5 +1,7 @@
 import type { SessionCompaction } from "../../../ypaseo/compaction/session.js"; // YPaseo fork: see YPASEO.md
+import { promptSeconds } from "../../../ypaseo/old-recordings/items.js"; // YPaseo fork: see YPASEO.md
 import { OldRecordings } from "../../../ypaseo/old-recordings/session.js"; // YPaseo fork: see YPASEO.md
+import type { WrittenOutRecordings } from "../agent-sdk-types.js"; // YPaseo fork: see YPASEO.md
 import { keepTranscript, withKeptTranscripts } from "../../../ypaseo/voice-messages.js"; // YPaseo fork: see YPASEO.md
 import { resolveCodexNativeTranscript } from "../native-transcript-source.js";
 import type { NativeTranscriptAgent } from "../agent-sdk-types.js";
@@ -5325,7 +5327,14 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (!admission || !(await this.canSteerPrompt(prompt, admission))) {
       return { status: "unavailable" };
     }
-    return this.submitTurnSteer(prompt, options, admission);
+    const result = await this.submitTurnSteer(prompt, options, admission);
+    // YPaseo fork: see YPASEO.md (old recordings).
+    const seconds = result.status === "accepted" ? promptSeconds(prompt) : 0;
+    if (seconds)
+      await this.oldRecordings
+        .took(admission.client, admission.threadId, seconds)
+        .catch(() => undefined);
+    return result;
   }
 
   private matchesSteerAdmission(admission: {
@@ -5613,15 +5622,49 @@ export class CodexAppServerAgentSession implements AgentSession {
 
   // YPaseo fork: see YPASEO.md (old recordings).
   private readonly oldRecordings = new OldRecordings();
+  private audioSeconds: number | undefined;
 
-  /** Between turns only, and with no background work. True when the chat moved to a new thread. */
-  async writeOutOldRecordings(keepSeconds: number): Promise<boolean> {
-    if (!this.savedCurrentThreadId() || !this.acceptsAudioInput()) return false;
+  /** Counts beside the turn, and reports again only when there is more or less sound than before. */
+  private async countSound(): Promise<void> {
+    const client = this.client;
+    const threadId = this.savedCurrentThreadId();
+    if (!client || !threadId || !this.acceptsAudioInput()) return;
+    const seconds = await this.oldRecordings.sound(client, threadId).catch((error: unknown) => {
+      this.logger.debug({ err: error, threadId }, "Could not count a chat's recordings");
+      return null;
+    });
+    if (seconds === null || this.closed || this.currentThreadId !== threadId) return;
+    const audioSeconds = Math.round(seconds);
+    if (audioSeconds === (this.audioSeconds ?? 0)) return;
+    this.audioSeconds = audioSeconds;
+    if (!this.latestUsage) return;
+    this.latestUsage = { ...this.latestUsage, audioSeconds };
+    this.notifySubscribers({
+      type: "usage_updated",
+      provider: CODEX_PROVIDER,
+      usage: this.latestUsage,
+    });
+  }
+
+  async soundFits(prompt: AgentPromptInput): Promise<boolean> {
+    const seconds = promptSeconds(prompt);
+    const client = this.client;
+    const threadId = this.savedCurrentThreadId();
+    if (!seconds || !client || !threadId) return true;
+    return this.oldRecordings.fits(client, threadId, seconds);
+  }
+
+  /** Between turns only, and with no background work. Not null when the chat moved to a new thread. */
+  async writeOutOldRecordings(
+    keepSeconds: number,
+    prompt: AgentPromptInput,
+  ): Promise<WrittenOutRecordings | null> {
+    if (!this.savedCurrentThreadId() || !this.acceptsAudioInput()) return null;
     await this.connect();
     const client = this.client;
     const threadId = this.savedCurrentThreadId();
-    if (!client || !threadId) return false;
-    if (await this.reopenBlocker(client, threadId)) return false;
+    if (!client || !threadId) return null;
+    if (await this.reopenBlocker(client, threadId)) return null;
     const next = await this.oldRecordings.writeOut(
       {
         client,
@@ -5645,9 +5688,10 @@ export class CodexAppServerAgentSession implements AgentSession {
         },
       },
       keepSeconds,
+      promptSeconds(prompt),
     );
     if (!next || this.closed || this.client !== client || this.currentThreadId !== threadId)
-      return false;
+      return null;
     await this.continueInFork(client, next.threadId, next.prefixes);
     this.logger.info(
       { from: threadId, to: next.threadId, swapped: next.swapped, seconds: next.seconds },
@@ -5655,7 +5699,8 @@ export class CodexAppServerAgentSession implements AgentSession {
     );
     // The old thread keeps up to 60 MB of recordings in Codex's memory while it is loaded.
     await client.request("thread/unsubscribe", { threadId }).catch(() => undefined);
-    return true;
+    await this.countSound();
+    return { swapped: next.swapped, seconds: next.seconds };
   }
 
   private async continueInFork(
@@ -7919,6 +7964,9 @@ export class CodexAppServerAgentSession implements AgentSession {
   ): void {
     this.latestUsage = toAgentUsage(parsed.tokenUsage);
     if (this.latestUsage) {
+      // YPaseo fork: see YPASEO.md (old recordings).
+      if (this.audioSeconds !== undefined) this.latestUsage.audioSeconds = this.audioSeconds;
+      void this.countSound();
       this.notifySubscribers({
         type: "usage_updated",
         provider: CODEX_PROVIDER,

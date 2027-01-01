@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md (old recordings). The recordings among the items a Codex model reads,
 // and the same items with the older recordings written out.
 import { z } from "zod";
+import type { AgentPromptInput } from "../../server/agent/agent-sdk-types.js";
 
 export type RawItem = Record<string, unknown>;
 
@@ -29,20 +30,29 @@ export function isFromUser(item: RawItem): boolean {
   return !kinds || kinds.some((kind) => kind.startsWith("user."));
 }
 
-const base64Bytes = (data: string) => Math.floor((data.length * 3) / 4);
+const WAV_HEADER_BYTES = 44;
 
-/** The length of a recording. Estimated on the long side for what is not plain WAV. */
+/** The length of a recording: exact for plain WAV, as Codex counts it, and an estimate otherwise. */
 export function audioSeconds(url: string): number {
   const at = url.indexOf("base64,");
   if (at < 0) return 0;
   const start = at + "base64,".length;
-  const bytes = base64Bytes(url.slice(start));
+  const bytes = Buffer.byteLength(url.slice(start), "base64");
   const head = Buffer.from(url.slice(start, start + 64), "base64");
   if (head.length >= 32 && head.toString("latin1", 0, 4) === "RIFF") {
     const perSecond = head.readUInt32LE(28);
-    if (perSecond > 0) return bytes / perSecond;
+    if (perSecond > 0) return Math.max(0, bytes - WAV_HEADER_BYTES) / perSecond;
   }
   return bytes / 4000;
+}
+
+/** The recordings of a message that is about to go out. */
+export function promptSeconds(prompt: AgentPromptInput): number {
+  if (typeof prompt === "string") return 0;
+  return prompt.reduce(
+    (sum, block) => (block.type === "audio" ? sum + audioSeconds(`base64,${block.data}`) : sum),
+    0,
+  );
 }
 
 export interface Recording {

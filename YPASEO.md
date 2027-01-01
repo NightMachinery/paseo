@@ -791,14 +791,17 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   only; iOS corrects from JS). The last row seen in each chat is kept on the device, by the same
   `place-store.ts` as reading places. A request that waits below puts a dot on the round button
   (`request-below.tsx`). Fork only. Drop when upstream has such a setting.
-- **Old recordings become text.** Codex keeps 64 MiB of decoded sound per chat, about 23 minutes, then
+- **Old recordings become text.** Codex keeps 64 MiB of decoded sound per chat, 23 min 18 s, then
   drops the oldest recordings at nearly every message (`core/src/compact_audio.rs`) and leaves nothing in
-  their place. At the start of a turn, `packages/server/src/ypaseo/old-recordings/` looks at a chat whose
-  history grew enough. Above 18 minutes it moves the chat to a new thread in which all but the newest
+  their place. At the start of a turn, `packages/server/src/ypaseo/old-recordings/` counts the chat's sound
+  from its rollout file, with the message that is about to go out. Within 30 seconds of the limit it moves the chat to a new thread in which all but the newest
   recordings are their transcripts: `swap.ts` forks the thread the chat came from before its first turn
   and adds the rewritten items with `thread/inject_items`, as a rewind inside a turn does. The new thread
   is kept as a rewind prefix with `whole: true`, so later rewinds and reads find the old turns. A chat
-  that cannot be moved goes on as it is, with a warning in the log. How much stays sound is
+  that cannot be moved goes on as it is, with a warning in the log. A swap is only possible between turns,
+  so a steer whose sound would cross the limit waits for the turn to end (`soundFits`, `AgentSoundFullError`).
+  The chat gets a `notification` item that says what became text, and the context meter shows the sound as
+  an inner ring and two lines (`usage.audioSeconds`, `packages/app/src/ypaseo/sound-meter/`). How much stays sound is
   `ypaseo.hear-last`, an agent label or workspace metadata: minutes, or `all` for no change; 7 when
   unset (`packages/protocol/src/ypaseo/old-recordings.ts`). It is set in the compaction sheets, with
   `--hear-last` and `hearLast`. Gate: `server_info.features.compactionLimits.hearLast`. Seams:

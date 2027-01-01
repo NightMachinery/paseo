@@ -1,4 +1,9 @@
-import { AgentSteerModeError, AgentTurnBusyError, AgentTurnChangedError } from "../agent-prompt.js";
+import {
+  AgentSoundFullError,
+  AgentSteerModeError,
+  AgentTurnBusyError,
+  AgentTurnChangedError,
+} from "../agent-prompt.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -3777,6 +3782,52 @@ test("a non-steering provider keeps agent and finish steers queued until turn en
     { ids: ["finish-acp"], behavior: "steer", idleOnly: true, mode: undefined },
   ]);
   await recipient.delivery.close();
+});
+
+// YPaseo fork: see YPASEO.md (old recordings).
+test("a person's recording the running turn has no room for waits for its end", async () => {
+  const clock = createClock();
+  let running = true;
+  const listeners = new Set<(id: string) => void>();
+  const tries: boolean[] = [];
+  const delivery = createAgentMessageDelivery({
+    store: createMemoryAgentMessageQueueStore(),
+    schedule: clock.schedule,
+    isRunning: () => running,
+    canSteer: () => true,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    dispatch: async (request) => {
+      tries.push(request.idleOnly);
+      if (running) throw new AgentSoundFullError("no room");
+      if (!request.admit()) throw new Error("not admitted");
+      return "turn_started";
+    },
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const sent = await delivery.enqueue({
+    recipientId: "agent",
+    messageId: "voice",
+    source: null,
+    text: "(recording)",
+    activeTurnBehavior: "steer",
+  });
+  await vi.waitFor(async () => {
+    expect(await delivery.list("agent")).toMatchObject({
+      held: false,
+      items: [{ id: "voice", state: "queued", urgency: null }],
+    });
+  });
+  expect(tries).toEqual([false]);
+  running = false;
+  for (const listener of listeners) listener("agent");
+  await expect(sent.dispatched).resolves.toBe("turn_started");
+  expect(tries).toEqual([false, true]);
+  await delivery.close();
 });
 
 test("deliver preserves queued batches across AgentTurnBusyError on steer and transient AbortError / RPC errors", async () => {

@@ -263,6 +263,13 @@ export interface SteerActiveTurnOptions extends AgentSteerOptions {
   expectedTurnId: string;
 }
 
+/** YPaseo fork: see YPASEO.md (old recordings). */
+export interface WrittenOutRecordings {
+  swapped: number;
+  /** What the model still has as sound. */
+  seconds: number;
+}
+
 export interface AgentUsage {
   inputTokens?: number;
   cachedInputTokens?: number;
@@ -270,6 +277,7 @@ export interface AgentUsage {
   totalCostUsd?: number;
   contextWindowMaxTokens?: number;
   contextWindowUsedTokens?: number;
+  audioSeconds?: number; // YPaseo fork: see YPASEO.md (old recordings)
 }
 
 export const TOOL_CALL_ICON_NAMES = [
@@ -889,8 +897,13 @@ export interface AgentSession {
   steerActiveTurn?(prompt: AgentPromptInput, options: SteerActiveTurnOptions): Promise<SteerResult>;
   /** Whether the session's current model hears audio blocks. Without it, audio is refused. */
   acceptsAudioInput?(): boolean;
-  /** YPaseo fork: see YPASEO.md (old recordings). True when the chat went on in a new thread. */
-  writeOutOldRecordings?(keepSeconds: number): Promise<boolean>;
+  /** YPaseo fork: see YPASEO.md (old recordings). Not null when the chat went on in a new thread. */
+  /** Whether the running turn can take this prompt's sound. YPaseo fork: see YPASEO.md (old recordings). */
+  soundFits?(prompt: AgentPromptInput): Promise<boolean>;
+  writeOutOldRecordings?(
+    keepSeconds: number,
+    prompt: AgentPromptInput,
+  ): Promise<WrittenOutRecordings | null>;
   subscribe(callback: (event: AgentStreamEvent) => void): () => void;
   streamHistory(): AsyncGenerator<AgentStreamEvent>;
   getRuntimeInfo(): Promise<AgentRuntimeInfo>;

@@ -17,6 +17,7 @@ import type { AgentMetric } from "@getpaseo/protocol/agent-types";
 import { useHostReportsUsage } from "@/usage";
 import type { Theme } from "@/styles/theme";
 import { TOOLBAR_DISC_SIZE, type ToolbarRing } from "@/components/ui/control-geometry";
+import { useChatSound } from "@/ypaseo/sound-meter/use-chat-sound"; // YPaseo fork: see YPASEO.md
 import { ContextWindowDetails } from "./context-window-details";
 import { DetailsSheet } from "./details-sheet";
 import { formatContextPercentage } from "./context-window-meter.utils";
@@ -41,6 +42,7 @@ const COMPACT_SVG_SIZE = 12;
 const COMPACT_RADIUS = 5;
 const STROKE_WIDTH = 2;
 const COMPACT_STROKE_WIDTH = 1.75;
+const SOUND_GAP = 1;
 
 function isValidMaxTokens(value: number): boolean {
   return Number.isFinite(value) && value > 0;
@@ -100,33 +102,24 @@ function getMeterGeometry(showPercentage: boolean, ring?: ToolbarRing) {
   };
 }
 
-// Wrap the whole SVG: withUnistyles adds a div on web, which cannot sit inside an SVG.
-const ContextWindowRing = withUnistyles(function ContextWindowRing({
-  size,
+function Arc({
+  center,
   radius,
   strokeWidth,
   percentage,
   trackColor,
   progressColor,
 }: {
-  size: number;
+  center: number;
   radius: number;
   strokeWidth: number;
   percentage: number | null;
   trackColor: string;
   progressColor: string;
 }) {
-  const center = size / 2;
   const circumference = 2 * Math.PI * radius;
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      {...(isNative
-        ? { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" }
-        : { "aria-hidden": true })}
-    >
+    <>
       <Circle
         cx={center}
         cy={center}
@@ -150,6 +143,59 @@ const ContextWindowRing = withUnistyles(function ContextWindowRing({
           transform={`rotate(-90 ${center} ${center})`}
         />
       ) : null}
+    </>
+  );
+}
+
+// Wrap the whole SVG: withUnistyles adds a div on web, which cannot sit inside an SVG.
+const ContextWindowRing = withUnistyles(function ContextWindowRing({
+  size,
+  radius,
+  strokeWidth,
+  percentage,
+  soundPercentage,
+  trackColor,
+  progressColor,
+  soundColor,
+}: {
+  size: number;
+  radius: number;
+  strokeWidth: number;
+  percentage: number | null;
+  /** YPaseo fork: an inner ring for the recordings of a Codex chat. */
+  soundPercentage: number | null;
+  trackColor: string;
+  progressColor: string;
+  soundColor: string;
+}) {
+  const center = size / 2;
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      {...(isNative
+        ? { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" }
+        : { "aria-hidden": true })}
+    >
+      <Arc
+        center={center}
+        radius={radius}
+        strokeWidth={strokeWidth}
+        percentage={percentage}
+        trackColor={trackColor}
+        progressColor={progressColor}
+      />
+      {soundPercentage === null ? null : (
+        <Arc
+          center={center}
+          radius={radius - strokeWidth - SOUND_GAP}
+          strokeWidth={strokeWidth}
+          percentage={soundPercentage}
+          trackColor={trackColor}
+          progressColor={soundColor}
+        />
+      )}
     </Svg>
   );
 });
@@ -178,6 +224,8 @@ export function ContextWindowMeter({
   const closeSheet = useCallback(() => setIsSheetOpen(false), []);
   const percentage =
     maxTokens !== null && usedTokens !== null ? getUsagePercentage(maxTokens, usedTokens) : null;
+  const sound = useChatSound(serverId, agentId);
+  const soundPercentage = sound?.percentage ?? null;
   const geometry = getMeterGeometry(showPercentage, toolbarRing);
 
   const context = useMemo(
@@ -191,8 +239,10 @@ export function ContextWindowMeter({
     (theme: Theme) => ({
       progressColor: getProgressColor(percentage ?? 0, theme),
       trackColor: theme.colors.surface3,
+      soundColor:
+        (soundPercentage ?? 0) > 90 ? theme.colors.palette.amber[500] : theme.colors.accent,
     }),
-    [percentage],
+    [percentage, soundPercentage],
   );
   const formattedSessionCost =
     typeof totalCostUsd === "number" ? formatSessionCost(totalCostUsd) : null;
@@ -207,6 +257,7 @@ export function ContextWindowMeter({
       radius={geometry.radius}
       strokeWidth={geometry.strokeWidth}
       percentage={percentage}
+      soundPercentage={soundPercentage}
       uniProps={meterColors}
     />
   );
@@ -216,9 +267,10 @@ export function ContextWindowMeter({
         {formatContextPercentage(context.percentage, i18n.resolvedLanguage)}
       </Text>
     ) : null;
-  const accessibilityLabel = context
+  const contextLabel = context
     ? t("contextWindow.accessibility", { percentage: context.percentage })
     : t("contextWindow.accessibilityNoData");
+  const accessibilityLabel = sound ? `${contextLabel}. ${sound.amount}` : contextLabel;
 
   if (isCompact) {
     return (

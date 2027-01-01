@@ -527,6 +527,7 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
     revertBoth: inner.revertBoth?.bind(inner),
     tryHandleOutOfBand: inner.tryHandleOutOfBand?.bind(inner),
     acceptsAudioInput: inner.acceptsAudioInput?.bind(inner),
+    soundFits: inner.soundFits?.bind(inner), // YPaseo fork: see YPASEO.md
     writeOutOldRecordings: inner.writeOutOldRecordings?.bind(inner), // YPaseo fork: see YPASEO.md
   } satisfies ForwardedAgentSession;
 }

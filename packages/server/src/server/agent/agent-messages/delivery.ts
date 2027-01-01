@@ -1,6 +1,7 @@
 import { keptMessages, planCopies } from "../../../ypaseo/rewind-keep.js"; // YPaseo fork: see YPASEO.md
 import {
   AgentSteerModeError,
+  AgentSoundFullError,
   AgentTurnBusyError,
   AgentTurnChangedError,
   assertSteerMode,
@@ -944,7 +945,9 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       await handBack(recipientId, messages);
       // A non-replacing steer that found a busy/non-steering turn drops its urgency so it
       // waits for turn end rather than spinning immediately.
-      if (!request.idleOnly && !request.replaceRunning && request.activeTurnBehavior === "steer") {
+      // YPaseo fork: a recording the chat has no room for waits too, whoever sent it.
+      const waits = error instanceof AgentSoundFullError || !request.replaceRunning;
+      if (!request.idleOnly && waits && request.activeTurnBehavior === "steer") {
         await clearUrgency(recipientId, messages);
       }
       return "done";

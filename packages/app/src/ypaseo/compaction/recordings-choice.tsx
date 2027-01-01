@@ -43,9 +43,9 @@ export function RecordingsChoice({
     <View testID={testID}>
       <Text style={agentSheetStyles.heading}>Recordings kept as sound</Text>
       <Text style={agentSheetStyles.note}>
-        Codex keeps about 23 minutes of recordings per chat and then drops the oldest at nearly
-        every message, which is slow. Before that, YPaseo replaces the older ones with their text,
-        many at once. Your last message always stays sound.
+        Codex keeps 23 minutes of recordings per chat and then drops the oldest at nearly every
+        message, which is slow. Before that, YPaseo replaces the older ones with their text, many at
+        once. Your last message always stays sound.
       </Text>
       <AgentSheetChoice
         testID={`${testID}-default`}
