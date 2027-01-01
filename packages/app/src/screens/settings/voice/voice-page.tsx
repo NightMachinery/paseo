@@ -26,6 +26,7 @@ import { useToast } from "@/contexts/toast-api-context";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
+import { MicHoldSettings } from "@/ypaseo/mic-hold/settings-rows"; // YPaseo fork: see YPASEO.md
 import { AndroidDictationMicrophone } from "./android-dictation-microphone";
 import { RecentDictationsSection } from "./recent-dictations-section";
 import { SpeechProviderSheet } from "./speech-provider-sheet";
@@ -171,6 +172,7 @@ function HostSpeechSettings({ serverId }: { serverId: string }) {
       <SettingsSection title={t("settings.voice.dictation.title")} testID="voice-dictation">
         <SettingsCard>
           <AndroidDictationMicrophone />
+          <MicHoldSettings />
           <FeatureSwitchRow
             label={t("settings.voice.dictation.enabled")}
             hint={t("settings.voice.dictation.enabledHint")}

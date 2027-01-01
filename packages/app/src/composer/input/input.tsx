@@ -2,6 +2,7 @@ import type { VoiceRecording } from "@/ypaseo/voice-message/voice-file"; // YPas
 import type { TakeVoice } from "@/ypaseo/voice-message/use-voice-upload"; // YPaseo fork: see YPASEO.md (voice messages)
 import { hintData } from "@/ypaseo/evil/hint-data"; // YPaseo fork: see YPASEO.md
 import { draftCaretFor, useDraftCaret } from "@/ypaseo/draft-caret"; // YPaseo fork: see YPASEO.md
+import { MicHoldDot } from "@/ypaseo/mic-hold/dot"; // YPaseo fork: see YPASEO.md
 import { useKeyboardFocusSurface } from "@/keyboard";
 import type { SendShortcut } from "@/hooks/use-settings";
 import {
@@ -416,7 +417,12 @@ function VoiceButtonIcon({
   }
   const colorMapping = glyphColorMapping(glyph, hovered);
   const Icon = isMutedRealtime ? ThemedMicOff : ThemedMic;
-  return <Icon size={glyph.size} strokeWidth={glyph.strokeWidth} uniProps={colorMapping} />;
+  return (
+    <>
+      <Icon size={glyph.size} strokeWidth={glyph.strokeWidth} uniProps={colorMapping} />
+      <MicHoldDot />
+    </>
+  );
 }
 
 type ShortcutChord = NonNullable<React.ComponentProps<typeof Shortcut>["chord"]>;

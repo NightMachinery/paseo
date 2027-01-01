@@ -45,6 +45,7 @@ import { PluginCommandCenterActions } from "@/plugins/command-center/registratio
 import { AddProjectFlowHost } from "@/components/add-project-flow-host";
 // YPaseo fork: see YPASEO.md
 import { RecentDictationsHost } from "@/ypaseo/recent-dictations"; // YPaseo fork: see YPASEO.md
+import { MicHoldHost } from "@/ypaseo/mic-hold/host"; // YPaseo fork: see YPASEO.md
 import { ModelUpgradeHost } from "@/ypaseo/model-upgrade/host";
 import { WorktreeSetupCalloutSource } from "@/ypaseo/worktree-setup-callout-source";
 import { OpenTranscriptHost } from "@/ypaseo/open-transcript-host";
@@ -573,6 +574,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
         {/* YPaseo fork: see YPASEO.md */}
         <ModelUpgradeHost />
         <RecentDictationsHost />
+        <MicHoldHost />
         <WorktreeSetupCalloutSource />
         <CommandCenterRootActions />
         <CommandCenterWorkspaceActions />

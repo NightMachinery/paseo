@@ -234,6 +234,7 @@ describe("coverage: the command center", () => {
       "ypaseo/evil/host.web.tsx": "ypaseo-evil",
       "ypaseo/model-upgrade/host.tsx": "model-upgrade",
       "ypaseo/recent-dictations.tsx": "recent-dictations",
+      "ypaseo/mic-hold/host.tsx": "mic-hold",
       "ypaseo/open-transcript-host.tsx": "ypaseo-open-transcript",
     };
     const found = filesCalling("useCommandCenterActions({");

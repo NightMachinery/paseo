@@ -180,6 +180,9 @@ export type StaticContributionId =
   | "workspace:workspace:toggle-focus-mode"
   | "model-upgrade:update-agent-models"
   | "recent-dictations:recent-dictations"
+  | "mic-hold:hold"
+  | "mic-hold:release"
+  | "mic-hold:after-recording"
   | "ypaseo-open-transcript:ypaseo-open-transcript";
 
 export const STATIC_CONTRIBUTION_COMMANDS: Record<StaticContributionId, StockMapping> = {
@@ -205,6 +208,9 @@ export const STATIC_CONTRIBUTION_COMMANDS: Record<StaticContributionId, StockMap
   "workspace:workspace:toggle-focus-mode": to("focus-mode-toggle"),
   "model-upgrade:update-agent-models": to("update-agent-models"),
   "recent-dictations:recent-dictations": to("recent-dictations"),
+  "mic-hold:hold": to("microphone-hold"),
+  "mic-hold:release": to("microphone-release"),
+  "mic-hold:after-recording": to("microphone-hold-after-recording-toggle"),
   "ypaseo-open-transcript:ypaseo-open-transcript": to("transcript-open"),
 };
 

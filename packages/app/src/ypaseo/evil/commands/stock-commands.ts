@@ -182,6 +182,8 @@ function contribution(
   return { id, label, need, run: () => runContribution(contributionId) };
 }
 
+const MICROPHONE_WORDS = ["mic", "lock", "unlock", "dictation", "headset"];
+
 const WORKSPACE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 function undoRewindAction() {
@@ -510,6 +512,24 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     label: "Recent dictations",
     aliases: ["voice", "recording", "copy audio"],
     run: () => runContribution("recent-dictations:recent-dictations"),
+  },
+  {
+    id: "microphone-hold",
+    label: "Keep the microphone open for some minutes",
+    aliases: MICROPHONE_WORDS,
+    run: () => runContribution("mic-hold:hold"),
+  },
+  {
+    id: "microphone-release",
+    label: "Release the microphone",
+    aliases: MICROPHONE_WORDS,
+    run: () => runContribution("mic-hold:release"),
+  },
+  {
+    id: "microphone-hold-after-recording-toggle",
+    label: "Turn keeping the microphone open after recordings on or off",
+    aliases: MICROPHONE_WORDS,
+    run: () => runContribution("mic-hold:after-recording"),
   },
   composer("voice-toggle", "Voice mode", "voice-toggle"),
   composer("voice-mute-toggle", "Mute or unmute voice mode", "voice-mute-toggle"),

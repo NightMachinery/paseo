@@ -478,6 +478,14 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   output it waited for a Bluetooth headset, which was just changing over to its microphone. That
   change itself (about 0.4 s on macOS) remains. Fork only; drop when upstream captures without an
   output.
+- **The microphone can stay open between recordings.** `packages/app/src/ypaseo/mic-hold/`: `hold.ts`
+  decides, `microphone.web.ts` is the browser's side, and `hooks/use-dictation-audio-source.web.ts`
+  takes a copy of the held stream and hands one over before it closes its own. Opening a Bluetooth
+  headset's microphone means changing the headset over, which takes its time at every recording. Off by
+  default (Settings > Voice > Dictation); the commands `microphone-hold`, `microphone-release` and
+  `microphone-hold-after-recording-toggle` are in the command center and M-x. It ends by itself after
+  the chosen minutes (10), by the clock, so also after the computer slept, and moves to a headset that
+  connects. Web and desktop only: on a phone it would hold the audio focus. Fork only.
 - **The recorder's notice replaces its meter and time.** `components/dictation-controls.tsx`: both
   did not fit, and the notice was cut off. Fork only; drop when upstream's bar fits them.
 - **Recent dictations kept for retry.** `packages/app/src/dictation/recordings/`,

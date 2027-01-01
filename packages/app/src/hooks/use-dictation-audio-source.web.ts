@@ -3,6 +3,11 @@ import { resampleToPcm16 } from "@/audio/pcm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parsePcm16Wav } from "@/utils/pcm16-wav";
 import { isElectronRuntime } from "@/desktop/host";
+import {
+  keepMicrophoneAfterRecording,
+  microphoneForRecording,
+  setMicrophoneOpener,
+} from "@/ypaseo/mic-hold/microphone"; // YPaseo fork: see YPASEO.md
 
 import type {
   DictationAudioSource,
@@ -150,7 +155,7 @@ function openCaptureContext(AudioContextCtor: typeof AudioContext): AudioContext
 async function openCapture(AudioContextCtor: typeof AudioContext) {
   const context = openCaptureContext(AudioContextCtor);
   try {
-    const stream = await requestMicrophone();
+    const stream = await microphoneForRecording(requestMicrophone);
     if (context.state === "suspended") void context.resume().catch(() => undefined);
     return { context, stream };
   } catch (error) {
@@ -185,6 +190,8 @@ async function requestMicrophone(): Promise<MediaStream> {
   }
 }
 
+setMicrophoneOpener(requestMicrophone);
+
 export function useDictationAudioSource(config: DictationAudioSourceConfig): DictationAudioSource {
   const [volume, setVolume] = useState(0);
 
@@ -206,6 +213,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
     gain: GainNode | null;
     pending: Int16Array;
     started: boolean;
+    startedAt: number;
     mode: "pcm" | "recorder";
     recorder: RecorderRefs;
   }>({
@@ -216,6 +224,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
     gain: null,
     pending: new Int16Array(0),
     started: false,
+    startedAt: 0,
     mode: "pcm",
     recorder: {
       recorder: null,
@@ -266,6 +275,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
       throw new AudioCaptureStartError("unsupported", "Browser audio capture is unavailable.");
     }
 
+    refs.current.startedAt = Date.now();
     const { context, stream } = await openCapture(AudioContextCtor);
 
     try {
@@ -400,6 +410,8 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
 
     const { processor, source, gain, context, stream, pending, mode, recorder } = refs.current;
 
+    // YPaseo fork: see YPASEO.md (microphone hold). Before this recording closes its microphone.
+    if (stream) keepMicrophoneAfterRecording(stream, refs.current.startedAt);
     disconnectDictationAudioGraph({ processor, source, gain, stream });
 
     if (mode === "recorder") {
@@ -435,6 +447,7 @@ export function useDictationAudioSource(config: DictationAudioSourceConfig): Dic
       gain: null,
       pending: new Int16Array(0),
       started: false,
+      startedAt: 0,
       mode: "pcm",
       recorder: {
         recorder: null,
