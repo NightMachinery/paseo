@@ -5,6 +5,10 @@ the daemon, the CLI and the desktop, web and Android apps, and it goes up with e
 handed out: a greater number is newer. An app shows it in Settings, About, and
 `paseo apps` lists the version of each app that has connected to a host.
 
+## Y 35 (2027-01-01, Paseo 0.19.2)
+
+- On the web and the desktop, the microphone can stay open between recordings, so that the next one starts at once, also with a Bluetooth headset. Turn it on in Settings, Voice, and choose for how long (10 minutes at first). Three commands open it for that time, release it, and switch the setting. A dot on the microphone button shows that it is open.
+
 ## Y 34 (2026-12-31, Paseo 0.19.2)
 
 - On Android, a chat that opens at a reply you have not seen shows its first line below the header, not under it.
