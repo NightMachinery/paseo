@@ -2,12 +2,14 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToastApi } from "@/components/toast-host";
 import { ToastApiProvider } from "@/contexts/toast-api-context";
 import type { HostProjectListItem } from "@/projects/host-projects";
+import { HostRuntimeStoreProvider, type HostRuntimeStore } from "@/runtime/host-runtime";
 import { SCRATCH_WORKSPACE_OPTION_ID } from "./scratch-workspace";
+import { starterOptionId } from "./workspace-starters/starters";
 import {
   retargetMessagePayload,
   useYpaseoNewWorkspaceProjectPicker,
@@ -25,19 +27,16 @@ vi.mock("@/runtime/host-features", async (importOriginal) => ({
   useHostFeature: () => true,
 }));
 
+const hostRuntime = {
+  getClient: () => client,
+  acceptProjectSnapshot,
+  getSnapshot: () => ({ connectionStatus: "online", client }),
+  subscribe: () => () => {},
+} as unknown as HostRuntimeStore;
+
 vi.mock("@/runtime/host-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/runtime/host-runtime")>()),
-  getHostRuntimeStore: () => ({
-    getClient: () => client,
-    acceptProjectSnapshot,
-  }),
-  useHostRuntimeClient: () => client,
-  useHostRuntimeIsConnected: () => true,
-  useHostRuntimeConnectionStatus: () => 'online',
-  useHostRuntimeStore: () => ({
-    getClient: () => client,
-    getSnapshot: () => ({ connectionStatus: 'online' }),
-  }),
+  getHostRuntimeStore: () => hostRuntime,
 }));
 
 function project(projectId: string, projectName: string): HostProjectListItem {
@@ -83,18 +82,19 @@ const unroutedInput = pickerInput(null);
 const routedInput = pickerInput(beta);
 
 const toast = { error: vi.fn() } as unknown as ToastApi & { error: ReturnType<typeof vi.fn> };
-const queries = new QueryClient();
 function wrapper({ children }: { children: ReactNode }) {
+  const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return (
     <QueryClientProvider client={queries}>
-      <ToastApiProvider api={toast}>{children}</ToastApiProvider>
+      <HostRuntimeStoreProvider store={hostRuntime}>
+        <ToastApiProvider api={toast}>{children}</ToastApiProvider>
+      </HostRuntimeStoreProvider>
     </QueryClientProvider>
   );
 }
 
 beforeEach(() => void listWorkspaceStarters.mockResolvedValue([]));
 afterEach(() => {
-  queries.clear();
   vi.clearAllMocks();
 });
 
@@ -114,6 +114,19 @@ describe("useYpaseoNewWorkspaceProjectPicker", () => {
     expect(result.current.selectedProject).toBeNull();
     expect(result.current.selectedSourceDirectory).toBeNull();
     expect(result.current.ypaseoScratchWorkspace.selected).toBe(true);
+  });
+
+  it.each([false, true])("keeps Scratch as the generic default on empty Home (explicit No project: %s)", (requested) => {
+    const input = {
+      ...unroutedInput,
+      projects: [],
+      lastActiveProject: null,
+      noProject: { supported: true, requested, projectsLoaded: true, label: "No project" },
+    };
+    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(input), { wrapper });
+    expect(result.current.projectPickerOptions.some(({ label }) => label === "No project")).toBe(true);
+    expect(result.current.ypaseoScratchWorkspace.selected).toBe(!requested);
+    expect(result.current.choice.kind).toBe(requested ? "no-project" : "unset");
   });
 
   it("keeps the routed project when the screen was opened for one", () => {
@@ -244,7 +257,7 @@ describe("useYpaseoScratchWorkspaceSubmit", () => {
     act(() => result.current.picker.ypaseoStarters.onSearchProjects("bre"));
     const bread = result.current.picker.projectPickerOptions.find((o) => o.label === "Bread")!;
     act(() => result.current.picker.handleSelectProjectOption(bread.id));
-    expect(result.current.picker.selectedProjectOptionId).toBe(bread.id);
+    expect(result.current.picker.selectedProjectOptionId).toBe(starterOptionId("recipes"));
     expect(result.current.picker.selectedSourceDirectory).toBe("/recipes/bread");
 
     await submitAndWait(result.current.submit, "hi", () => expect(submitted).toHaveLength(1));

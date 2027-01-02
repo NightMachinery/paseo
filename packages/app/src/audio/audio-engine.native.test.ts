@@ -85,12 +85,13 @@ test("stopping capture during route setup cancels a late native start", async ()
     "Microphone capture was cancelled.",
   );
   await requested.promise;
-  await engine.stopCapture();
+  const stopping = engine.stopCapture();
   readiness.resolve(true);
   await starting;
+  await stopping;
 
-  expect(native.toggleRecording).toHaveBeenCalledTimes(2);
-  expect(native.toggleRecording).toHaveBeenLastCalledWith(false);
+  expect(native.stopRecording).toHaveBeenCalledTimes(2);
+  expect(native.stopRecording).toHaveBeenLastCalledWith({ signal: expect.any(AbortSignal) });
   emit("onMicrophoneData", { data: Uint8Array.of(1, 0) });
   expect(callbacks.onCaptureData).not.toHaveBeenCalled();
   await engine.destroy();

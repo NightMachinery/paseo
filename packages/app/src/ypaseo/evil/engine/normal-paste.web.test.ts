@@ -37,7 +37,11 @@ function composer(value: string): HTMLTextAreaElement {
   box.addEventListener("paste", (event) => {
     if (event.defaultPrevented) return;
     const text = (event as ClipboardEvent).clipboardData?.getData("text/plain");
-    if (text) box.setRangeText(text, box.selectionStart, box.selectionEnd, "end");
+    if (text) {
+      const start = box.selectionStart;
+      box.setRangeText(text, start, box.selectionEnd);
+      box.setSelectionRange(start + text.length, start + text.length);
+    }
     event.preventDefault();
   });
   root.append(box);

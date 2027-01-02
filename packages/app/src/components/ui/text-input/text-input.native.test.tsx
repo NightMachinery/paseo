@@ -175,6 +175,7 @@ describe("EditingTextInputNative", () => {
 
   // Android measures the input again only when this prop changes.
   it("renders a replacement text, which the input is measured by", () => {
+    platform.OS = "android";
     const handleRef = createRef<EditingTextInputHandle>();
     act(() =>
       root?.render(<EditingTextInput ref={handleRef} initialValue="one" onPasteImages={noop} />),

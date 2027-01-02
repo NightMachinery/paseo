@@ -216,7 +216,7 @@ export const EditingTextInput = forwardRef<EditingTextInputHandle, EditingTextIn
         return;
       }
       writeNativeText(input, nextText, selection);
-      if (Platform.OS === 'android') renderText();
+      if (Platform.OS === "android") renderText();
     }, []);
 
     const setReplacementFocus = useCallback((autoFocus: boolean) => {

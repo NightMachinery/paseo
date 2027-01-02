@@ -97,7 +97,7 @@ export function createNativeAudioEngine(
 ): AudioEngine {
   const { native } = deps;
   const lease = leaseFor(native);
-  let startingDictation: Promise<boolean> | null = null;
+  let startingDictation: { ready: Promise<boolean>; cancelled: boolean } | null = null;
 
   const refs: {
     initialized: boolean;
@@ -271,7 +271,7 @@ export function createNativeAudioEngine(
         playback.destroy();
         if (startingDictation) {
           await native.stopRecording({ signal: createAbortedSignal() });
-          await startingDictation.catch(() => undefined);
+          await startingDictation.ready.catch(() => undefined);
         }
         if (refs.capture.kind === "stopping") {
           refs.capture.abort.abort();
@@ -313,14 +313,23 @@ export function createNativeAudioEngine(
       }
       let isRecording: boolean;
       if (options?.captureMode === "dictation" && native.startDictationAsync && deps.readDeviceMicrophone) {
+        const nativeStart = native.startDictationAsync.bind(native);
+        const start: NonNullable<typeof startingDictation> = (startingDictation ??= {
+          ready: deps.readDeviceMicrophone().then((useDeviceMicrophone) =>
+            refs.destroyed || start.cancelled ? false : nativeStart(useDeviceMicrophone),
+          ),
+          cancelled: false,
+        });
         try {
-          const nativeStart = native.startDictationAsync.bind(native);
-          startingDictation ??= deps.readDeviceMicrophone().then((useDeviceMicrophone) =>
-            refs.destroyed ? false : nativeStart(useDeviceMicrophone),
-          );
-          isRecording = await startingDictation;
+          isRecording = await start.ready;
+          if (!refs.destroyed && start.cancelled) {
+            if (isRecording && startingDictation === start) {
+              await native.stopRecording({ signal: createAbortedSignal() });
+            }
+            throw new Error("Microphone capture was cancelled.");
+          }
         } finally {
-          startingDictation = null;
+          if (startingDictation === start) startingDictation = null;
         }
       } else {
         isRecording = await (options?.captureMode === "dictation"
@@ -340,9 +349,11 @@ export function createNativeAudioEngine(
 
     async stopCapture(stopOptions?: AudioCaptureStopOptions) {
       const discard = stopOptions?.discard ?? false;
-      if (startingDictation) {
+      const start = startingDictation;
+      if (start) {
+        start.cancelled = true;
         await native.stopRecording({ signal: createAbortedSignal() });
-        await startingDictation.catch(() => undefined);
+        await start.ready.catch(() => undefined);
       }
       if (refs.capture.kind === "stopping") {
         if (discard) {

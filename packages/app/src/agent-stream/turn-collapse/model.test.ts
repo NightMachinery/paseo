@@ -88,7 +88,7 @@ describe("collapseTurns", () => {
       "answer",
     ]);
     expect(result.disclosureKeyByFoldedMessageId.has("feedback")).toBe(false);
-    const expanded = collapse(items, { expandedHostIds: new Set(["prompt"]) });
+    const expanded = collapse(items, { expandedHostIds: new Set(["final"]) });
     expect([...expanded.nestedItemIds]).toEqual(["aside", "call"]);
   });
 
