@@ -466,9 +466,6 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   that uses the built-in microphone without taking playback focus.
   Upstream draft on branch `android-bt-dictation`. Drop the recovery and
   the picker as upstream ships equivalent behavior.
-- **Empty dictation results explain themselves and can be retried.**
-  `packages/app/src/hooks/use-dictation*`. Upstream PR #8327, which maintainers
-  carried into #8355 (issue #8339) with a reworded notice; drop when #8355 merges.
 - **Dictation recorder grays out on silence.** `packages/app/src/dictation/pcm-level.ts`,
   `silence-monitor.ts` (the hold timer, behind an injected clock) and the recorder UI.
   The recorder shows as soon as dictation is started and stays gray until the first sound, which
