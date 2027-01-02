@@ -675,11 +675,6 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   later edits from syncing: the app retries with backoff, resends opens and closes, and never
   resends a move. Proposed upstream in PR
   #10420 (Discussion #10419). Related work is in issue #5886 and PR #5887.
-- **Use zod-aot 0.21.8 for protocol validation.** Carries the generator cleanup
-  and loose session tags from upstream PR #10296. This release includes the
-  fixes for nested discriminated unions and both former local compiler patches.
-  Drop the fork's dependency update when upstream carries equivalent generation
-  and envelope handling. See [Protocol Validation](docs/protocol-validation.md).
 - **Queued messages get their own turns, and steers leave the queue alone (queue-own-turn).**
   On upstream's durable queue: `agent-messages/delivery.ts` (`releaseAlone`, `batchablePrefix`,
   `urgentWithPrefix`, the idle path of `advance`), `guidance.ts`, and a `batchable` flag on every
