@@ -379,11 +379,6 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `agent-manager.ts`. Tests: `agent/rewind/rewind-prompt-race.test.ts`.
   Upstream PR #14459. Drop when upstream makes prompts wait for a rewind.
 
-- **Rewind across a queued batch.** Keep every prompt and the reply when the
-  provider retains a batch. Recovery compares one provider ID per batch in
-  `timeline/internal/agent-timeline.ts`. Upstream PR #14461. Drop when
-  upstream handles batched prompts in rewind recovery and retirement.
-
 - **Rewind a steered Codex message.** Keep the earlier part of a turn when Codex
   can replay it and Paseo can verify the result, including across compaction.
   If only an exact cut was confirmed, refuse a wider cut and report the available
