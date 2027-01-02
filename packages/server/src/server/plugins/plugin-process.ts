@@ -539,6 +539,7 @@ export function createPluginWorker(options: {
         : undefined,
       launchWrap: provider.launchWrap,
       authentication: provider.authentication,
+      authorizationCodeLogin: provider.authorizationCodeLogin,
     };
   }
 

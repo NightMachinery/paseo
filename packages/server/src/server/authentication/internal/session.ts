@@ -9,6 +9,7 @@ export function isAuthenticationRequest(message: SessionInboundMessage): message
 export class AuthenticationSession {
   private readonly service: AuthenticationService | undefined;
   private readonly owner: string;
+  private readonly canManageProviderCredentials: () => boolean;
   private readonly delivery: SessionDelivery;
   private readonly emit: (message: SessionOutboundMessage) => void;
   private readonly isSourceLocalClient: (source?: object) => boolean;
@@ -18,15 +19,18 @@ export class AuthenticationSession {
     delivery,
     emit,
     isSourceLocalClient = () => false,
+    canManageProviderCredentials = () => false,
   }: {
     service: AuthenticationService | undefined;
     owner: string;
     delivery: SessionDelivery;
     emit: (message: SessionOutboundMessage) => void;
     isSourceLocalClient?: (source?: object) => boolean;
+    canManageProviderCredentials?: () => boolean;
   }) {
     this.service = service;
     this.owner = owner;
+    this.canManageProviderCredentials = canManageProviderCredentials;
     this.delivery = delivery;
     this.emit = emit;
     this.isSourceLocalClient = isSourceLocalClient;
@@ -34,6 +38,14 @@ export class AuthenticationSession {
   async handle(message: Request, source?: object): Promise<void> {
     const host = this.service;
     if (!host) throw new Error("Authentication unavailable");
+    if (message.type !== "authentication.list_sources.request" && !this.canManageProviderCredentials()) {
+      const sourceId = "sourceId" in message
+        ? message.sourceId
+        : host.get({ owner: this.owner, id: message.attemptId }).sourceId;
+      if (sourceId.startsWith("provider:")) {
+        throw new Error("Managing provider sign-in needs owner access to this host.");
+      }
+    }
     const requestId = message.requestId;
     switch (message.type) {
       case "authentication.list_sources.request": {
@@ -133,6 +145,7 @@ export function createAuthenticationSession(options: {
   delivery: SessionDelivery;
   emit(message: SessionOutboundMessage): void;
   isSourceLocalClient?: (source?: object) => boolean;
+  canManageProviderCredentials?: () => boolean;
 }): AuthenticationSession {
   return new AuthenticationSession({
     service: options.runtime?.authentication,
@@ -140,5 +153,6 @@ export function createAuthenticationSession(options: {
     delivery: options.delivery,
     emit: options.emit,
     isSourceLocalClient: options.isSourceLocalClient,
+    canManageProviderCredentials: options.canManageProviderCredentials,
   });
 }

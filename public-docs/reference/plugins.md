@@ -1311,6 +1311,14 @@ Expose safe failure messages from your source and keep local disconnect independ
 
 ### Provider linkage and trust
 
+For a CLI that prints a sign-in URL and reads a single authorization code from stdin, a provider
+can declare `authorizationCodeLogin` with `args` to append, the literal `prompt` after the URL,
+and `disconnectGuidance` for signing out on the host. Paseo creates a login-only source per
+enabled profile, using that profile’s launch environment. Use this only for CLIs without a
+status or logout command. For other flows, register a source and link it below.
+A provider CLI can save credentials before it exits. Canceling the attempt stops the process but
+cannot undo a write the CLI already made. Commit the verified sign-in result.
+
 Add optional metadata to a provider registration:
 
 ```ts

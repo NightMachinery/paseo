@@ -1,3 +1,8 @@
+import type {
+  AuthenticationService,
+  AuthenticationSourceRegistration,
+} from "../authentication/index.js";
+import { createCliLoginSource } from "./providers/cli-login.js";
 import { normalizeAgentModelCatalog, type ProviderOptions } from "@getpaseo/protocol/agent-types";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -83,7 +88,6 @@ import {
 import { FirstStatusHold } from "./first-status-hold.js";
 import { LatestReading } from "./latest-reading.js";
 import { ProviderInstallations } from "./provider-installation/provider-installations.js";
-import { ProviderLogins } from "./provider-login/provider-logins.js";
 import {
   ProviderRefreshSchedule,
   systemProviderRefreshTimers,
@@ -356,6 +360,37 @@ interface ProviderSnapshotTarget {
 }
 
 export class ProviderSnapshotManager {
+  private readonly loginSources = new Map<string, AuthenticationSourceRegistration>();
+  private authentication?: AuthenticationService;
+
+  private signedIn?: (provider: string) => void;
+  registerLoginSources(
+    authentication: AuthenticationService,
+    signedIn: (provider: string) => void,
+  ) {
+    this.signedIn = signedIn;
+    this.authentication = authentication;
+    this.syncLoginSources(this.generation.order);
+  }
+
+  private syncLoginSources(providers: Iterable<string>) {
+    if (!this.authentication) return;
+    for (const provider of providers) {
+      this.loginSources.get(provider)?.unregister();
+      this.loginSources.delete(provider);
+      const definition = this.generation.definitions[provider];
+      if (!definition?.cliLogin || !definition.authentication) continue;
+      const source = createCliLoginSource(
+        definition.authentication.sourceId,
+        definition.label,
+        definition.cliLogin,
+        () => this.resolveUsageLaunch(provider),
+        () => this.signedIn?.(provider),
+      );
+      this.loginSources.set(provider, this.authentication.registerSource(source));
+    }
+  }
+
   private readonly catalogs = new Map<string, Map<AgentProvider, ProviderCatalog>>();
   private readonly targets = new Map<string, Target>();
   private readonly statWorkspaceDirectory: (cwd: string) => Promise<unknown>;
@@ -403,8 +438,6 @@ export class ProviderSnapshotManager {
   private readonly pluginProviders: PluginAgentClientRegistry;
   /** Installation links and versions; separate from availability and discovery. */
   readonly installations: ProviderInstallations;
-  /** Provider logins run on the host for clients. */
-  readonly logins: ProviderLogins;
   private pluginProvidersSettled = false;
   private readonly catalogCache: ProviderCatalogCache | null;
   private readonly refreshSchedule: ProviderRefreshSchedule | null;
@@ -448,13 +481,6 @@ export class ProviderSnapshotManager {
         return definition ? this.ensureClient(provider, definition) : null;
       },
       refreshProvider: (provider) => this.refreshSettingsSnapshot({ providers: [provider] }),
-    });
-    this.logins = new ProviderLogins({
-      logger: options.logger.child({ module: "provider-logins" }),
-      resolveClient: (provider) => {
-        const definition = this.generation.definitions[provider];
-        return definition ? this.ensureClient(provider, definition) : null;
-      },
     });
     this.refreshSchedule = options.backgroundRefresh
       ? new ProviderRefreshSchedule({
@@ -1442,6 +1468,7 @@ export class ProviderSnapshotManager {
     }
     this.generation = generation;
     this.providerClients = clients;
+    this.syncLoginSources(changed);
     this.warnUnknownProviderOverrides();
     this.clearProviderSnapshots([...changed]);
     this.refreshSchedule?.setProviders(this.getBackgroundRefreshProviderIds());
@@ -1521,7 +1548,8 @@ export class ProviderSnapshotManager {
     }
     this.firstStatusHold.drop();
     this.installations.close();
-    this.logins.close();
+    for (const source of this.loginSources.values()) source.unregister();
+    this.loginSources.clear();
     for (const state of this.generation.providerStates.values()) state.discoveryLimit.clearQueue();
     this.stopped.abort(new Error("Provider snapshot manager stopped"));
   }

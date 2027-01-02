@@ -50,8 +50,6 @@ import type {
   ProviderUpdateResult,
 } from "@getpaseo/plugin/server/provider";
 import type { PaseoToolCatalog } from "./tools/types.js";
-import type { ProviderEnvSpec } from "./provider-launch-config.js";
-import type { ProviderLoginDefinition } from "./provider-login/login-definitions.js";
 
 export { AGENT_MODE_PERMISSION_TIERS, normalizeAgentModelDefinition };
 export type {
@@ -783,20 +781,6 @@ export interface AgentClientInstallationContext {
   signal: AbortSignal;
 }
 
-/** The provider's login command, resolved with the command and environment its agents launch with. */
-export interface AgentClientLoginCommand {
-  command: string;
-  /** Arguments the configuration puts before any subcommand. */
-  args: string[];
-  env: ProviderEnvSpec;
-  definition: ProviderLoginDefinition;
-}
-
-export interface AgentClientLogin {
-  /** Null when the provider's CLI is not installed. */
-  resolve(): Promise<AgentClientLoginCommand | null>;
-}
-
 export interface AgentClientInstallation {
   installUrl?: string;
   updateUrl?: string;
@@ -962,8 +946,6 @@ export interface AgentClient {
    * Never consulted by availability, discovery, or session creation.
    */
   readonly installation?: AgentClientInstallation;
-  /** Runs the provider CLI's own login on the host. Undefined when Paseo cannot drive it. */
-  readonly login?: AgentClientLogin;
   /**
    * Archive a durable native session (best-effort). Runtime release belongs to AgentSession.close().
    * Called when Paseo archives an agent so the provider's own UI reflects the same state.

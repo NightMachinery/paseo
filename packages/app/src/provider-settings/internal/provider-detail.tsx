@@ -1,8 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useIsMutating, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { Button } from "@/components/ui/button";
 import { ProviderAuthentication } from "@/authentication";
 import { ProviderInstallationSection } from "@/components/provider-installation-section";
 import { readAcpProviderInstallGuide } from "@/hooks/use-acp-provider-catalog";
@@ -10,8 +9,6 @@ import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeIsConnected } from "@/runtime/host-runtime";
-import { ProviderLoginSheet } from "@/provider-login/provider-login-sheet";
-import { providerCanLogIn } from "@/provider-login/can-log-in";
 import {
   readDetailPresence,
   readDetailSections,
@@ -243,15 +240,6 @@ function FoundProvider({
   const instances = useHostFeature(serverId, "providerInstances");
   const view = readProviderView({ detail, entry, instances });
   const sections = useShownSections({ serverId, detail, entry });
-  const { t } = useTranslation();
-  const supportsProviderLogin = useHostFeature(serverId, "providerLogin");
-  const canLogin = supportsProviderLogin && providerCanLogIn(
-    installation.state.status === "ready" ? installation.state.installation : null,
-  );
-  const [loginOpen, setLoginOpen] = useState(false);
-  const closeLogin = useCallback(() => setLoginOpen(false), []);
-
-
   return (
     <View testID="provider-detail">
       {instances && entry.instanceSettings ? (
@@ -264,21 +252,6 @@ function FoundProvider({
       ) : null}
       {instances && entry.signInCommand ? <SignInCommand command={entry.signInCommand} /> : null}
       <ProviderAuthentication serverId={serverId} entry={entry} />
-      {canLogin ? (
-        <>
-          <Button variant="outline" onPress={() => setLoginOpen(true)} testID="provider-login-open-sheet">
-            {t("providerLogin.logIn")}
-          </Button>
-          <ProviderLoginSheet
-            serverId={serverId}
-            provider={entry.provider}
-            label={detail.label}
-            visible={loginOpen}
-            onClose={closeLogin}
-          />
-        </>
-      ) : null}
-
       <ProviderInstallationSection
         state={sections.installation}
         updates={sections.updates}

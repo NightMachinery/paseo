@@ -1379,13 +1379,6 @@ async function assemblePaseoDaemon({
     },
     logger,
   });
-  // A login that succeeds fixes the agents whose last turn failed on that provider's login.
-  providerSnapshotManager.logins.onLoggedIn((provider) => {
-    void agentManager.clearProviderAuthErrors(provider).catch((error) => {
-      logger.warn({ err: error, provider }, "Failed to clear provider login errors");
-    });
-  });
-
   const agentProjector = new AgentProjector({
     agentManager,
     providerSnapshotManager,
@@ -1433,6 +1426,12 @@ async function assemblePaseoDaemon({
     }) ?? (() => {});
   const unsubscribePluginProviders =
     pluginRuntime.subscribeProviderRegistrations(syncPluginProviders);
+  if (pluginRuntime.authentication)
+    providerSnapshotManager.registerLoginSources(pluginRuntime.authentication, (provider) => {
+      void agentManager
+        .clearProviderAuthErrors(provider)
+        .catch((err) => logger.warn({ err, provider }, "Could not clear provider sign-in errors"));
+    });
   const unsubscribeObservedUsage = agentManager.onUsageObserved((agentId, observation) =>
     pluginRuntime.observeUsage(agentId, observation),
   );

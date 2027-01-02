@@ -252,7 +252,7 @@ import {
   resolveStoredAgentUpdatedAt,
   toAgentPersistenceHandle,
 } from "../persistence-hooks.js";
-import { isProviderAuthRequiredError } from "./provider-login/auth-error.js";
+import { isProviderAuthRequiredError } from "./providers/login-errors.js";
 
 const RELOAD_SESSION_CLOSE_TIMEOUT_MS = 3_000;
 const INTERRUPT_SESSION_TIMEOUT_MS = 30_000;
@@ -1570,6 +1570,13 @@ function resolveResumeConfigAndHandle(
   return { mergedConfig, resumeHandle };
 }
 
+// Opening history can start a session. It does not retry the failed turn or renew the login.
+function storedLoginError(record: StoredAgentRecord) {
+  return isProviderAuthRequiredError(record.lastError)
+    ? (record.lastError ?? undefined)
+    : undefined;
+}
+
 function toResumeOptionsFromStored(storedRecord: StoredAgentRecord) {
   return {
     createdAt: new Date(storedRecord.createdAt),
@@ -1600,6 +1607,7 @@ function reopenedRegistrationOptions(origin: {
     lastUserMessageAt,
     lastSettledTurnId,
     attention: extractAttention(origin.record),
+    lastError: storedLoginError(origin.record),
     restoring: true,
     publishWhenReady: origin.publishWhenReady,
   };
@@ -3564,6 +3572,7 @@ export class AgentManager {
         ? {
             metadata: record.metadata,
             attention: extractAttention(record),
+            lastError: storedLoginError(record),
             // Shown until the reopened session reports its own.
             sessionMetrics: record.sessionMetrics,
             storedRuntimeInfo: record.runtimeInfo,

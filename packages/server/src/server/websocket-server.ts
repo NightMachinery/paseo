@@ -3702,7 +3702,6 @@ export class VoiceAssistantWebSocketServer {
         // COMPAT(independentHostPassword): added in v0.23.0, remove gate after 2027-06-25.
         independentHostPassword: true,
         // COMPAT(providerLogin): added after v0.19.0-beta.1, remove gate after 2027-06-01.
-        providerLogin: true,
         ownedSubscriptions: true,
         providerOptionControls: true,
         entityMetadata: true,

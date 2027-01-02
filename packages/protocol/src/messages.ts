@@ -2471,30 +2471,6 @@ export const ProviderInstanceSecretsSetRequestMessageSchema = z.object({
   requestId: z.string(),
 });
 
-/** Runs the provider's login command on the host, as the provider's agents are launched. */
-export const ProviderLoginStartRequestMessageSchema = z.object({
-  type: z.literal("provider.login.start.request"),
-  provider: AgentProviderSchema,
-  requestId: z.string(),
-});
-
-/**
- * Finishes a started login: sends `code` to a paste-code login, or waits for a device-code login
- * to finish in the browser, then reads the provider's login status.
- */
-export const ProviderLoginCompleteRequestMessageSchema = z.object({
-  type: z.literal("provider.login.complete.request"),
-  loginId: z.string(),
-  code: z.string().optional(),
-  requestId: z.string(),
-});
-
-export const ProviderLoginCancelRequestMessageSchema = z.object({
-  type: z.literal("provider.login.cancel.request"),
-  loginId: z.string(),
-  requestId: z.string(),
-});
-
 export const ProviderUsageListRequestMessageSchema = z.object({
   type: z.literal("provider.usage.list.request"),
   requestId: z.string(),
@@ -4681,9 +4657,6 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   ProviderInstallationUpdateRequestMessageSchema,
   ProviderInstallationUpdateSubscribeRequestMessageSchema,
   ProviderInstanceSecretsSetRequestMessageSchema,
-  ProviderLoginStartRequestMessageSchema,
-  ProviderLoginCompleteRequestMessageSchema,
-  ProviderLoginCancelRequestMessageSchema,
   ProviderUsageListRequestMessageSchema,
   UsageListReportsRequestMessageSchema,
   ResumeAgentRequestMessageSchema,
@@ -5070,7 +5043,6 @@ export const ServerInfoStatusPayloadSchema = z
         // The host lists providers by their `order`. Older hosts ignore it.
         providerOrder: z.boolean().optional(),
         // COMPAT(providerLogin): added after v0.19.0-beta.1, remove gate after 2027-06-01.
-        providerLogin: z.boolean().optional(),
         // COMPAT(providersSnapshotCwd): added in v0.3.2, remove gate after 2027-02-10.
         providersSnapshotCwd: z.boolean().optional(),
         // COMPAT(directorySync): added in v0.3.x, remove gate after 2027-02-12.
@@ -8453,8 +8425,6 @@ export const ProviderInstallationSchema = z.object({
   inspection: ProviderInstallationInspectionSchema.optional(),
   /** True when the provider can run its own update through `provider.installation.update`. */
   canUpdate: z.boolean().optional(),
-  /** True when the host can run the provider's login through `provider.login.start`. */
-  canLogin: z.boolean().optional(),
 });
 
 export const ProviderInstallationInspectResponseMessageSchema = z.object({
@@ -8534,51 +8504,6 @@ export const ProviderInstallationUpdateResponseMessageSchema = z.object({
     /** The update this request started, or the one already running. */
     update: ProviderInstallationUpdateSchema.nullable(),
     error: z.string().nullable(),
-    requestId: z.string(),
-  }),
-});
-
-/**
- * A started login. `paste_code`: the user signs in at `url` and pastes the code the page shows.
- * `device_code`: the user signs in at `url` and enters `userCode` there; nothing is pasted back.
- */
-export const ProviderLoginSchema = z.object({
-  id: z.string(),
-  provider: AgentProviderSchema,
-  flow: z.string(),
-  url: z.string(),
-  userCode: z.string().optional(),
-  /** When the daemon stops the login if it has not finished. */
-  expiresAt: z.string(),
-});
-
-export const ProviderLoginStartResponseMessageSchema = z.object({
-  type: z.literal("provider.login.start.response"),
-  payload: z.object({
-    provider: AgentProviderSchema,
-    login: ProviderLoginSchema.nullable(),
-    error: z.string().nullable(),
-    requestId: z.string(),
-  }),
-});
-
-export const ProviderLoginCompleteResponseMessageSchema = z.object({
-  type: z.literal("provider.login.complete.response"),
-  payload: z.object({
-    loginId: z.string(),
-    /** True when the provider's status command reports a login after the command finished. */
-    loggedIn: z.boolean(),
-    error: z.string().nullable(),
-    requestId: z.string(),
-  }),
-});
-
-export const ProviderLoginCancelResponseMessageSchema = z.object({
-  type: z.literal("provider.login.cancel.response"),
-  payload: z.object({
-    loginId: z.string(),
-    /** False when no running login had this id. */
-    canceled: z.boolean(),
     requestId: z.string(),
   }),
 });
@@ -9694,9 +9619,6 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   ProviderInstanceSecretsSetResponseMessageSchema,
   ProviderInstallationUpdateProgressMessageSchema,
   ProviderInstallationUpdateClearedMessageSchema,
-  ProviderLoginStartResponseMessageSchema,
-  ProviderLoginCompleteResponseMessageSchema,
-  ProviderLoginCancelResponseMessageSchema,
   ProviderUsageListResponseMessageSchema,
   UsageListReportsUpdateMessageSchema,
   UsageListReportsResponseMessageSchema,
@@ -9910,16 +9832,6 @@ export type ProviderInstanceSecretsSetResponseMessage = z.infer<
 export type ProviderInstallationInspection = z.infer<typeof ProviderInstallationInspectionSchema>;
 export type ProviderInstallationInspectResponseMessage = z.infer<
   typeof ProviderInstallationInspectResponseMessageSchema
->;
-export type ProviderLogin = z.infer<typeof ProviderLoginSchema>;
-export type ProviderLoginStartResponseMessage = z.infer<
-  typeof ProviderLoginStartResponseMessageSchema
->;
-export type ProviderLoginCompleteResponseMessage = z.infer<
-  typeof ProviderLoginCompleteResponseMessageSchema
->;
-export type ProviderLoginCancelResponseMessage = z.infer<
-  typeof ProviderLoginCancelResponseMessageSchema
 >;
 export type ProviderInstallationUpdateCheck = z.infer<typeof ProviderInstallationUpdateCheckSchema>;
 export type ProviderInstallationCheckUpdatesResponseMessage = z.infer<

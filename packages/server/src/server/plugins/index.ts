@@ -1295,6 +1295,7 @@ export class PluginService {
       requiresConfiguration: provider.requiresConfiguration,
       catalogRefresh: provider.catalogRefresh,
       authentication: provider.authentication,
+      authorizationCodeLogin: provider.authorizationCodeLogin,
       status: provider.hasStatus
         ? (request) => {
             if (!this.runtime.getProviderStatus)

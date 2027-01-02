@@ -1,3 +1,6 @@
+import { useHostFeature } from "@/runtime/host-features";
+import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
+import { openProviderSettings } from "@/navigation/settings-navigation";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { useNativeSplashHold } from "@/native-splash";
 import {
@@ -122,7 +125,6 @@ import { type DraftConversation, useDraftTimeline } from "@/composer/draft/timel
 import { AgentTracks } from "@/panels/agent-tracks";
 import { OverlayDismissalScope } from "@/components/ui/overlay-dismissal";
 import { ParentAgentCallout, useParentAgentId } from "@/subagents/parent";
-import { ProviderLoginCallout } from "@/provider-login/provider-login-callout";
 import { useCreateFlowStore } from "@/stores/create-flow-store";
 import { buildDraftStoreKey, generateDraftId } from "@/stores/draft-keys";
 import {
@@ -1822,6 +1824,39 @@ function ChatSurface({
         </FileDropZone>
       </ChatColumnRailSurface>
     </OverlayDismissalScope>
+  );
+}
+
+function ProviderLoginCallout({ serverId, agentId }: { serverId: string; agentId: string }) {
+  const provider = useSessionStore((state) => {
+    const agent = resolveChatAgentFromSession(state, serverId, agentId);
+    return agent?.lastError && agent.lastErrorAuthRequired ? agent.provider : null;
+  });
+  const supported = useHostFeature(serverId, "pluginAuthentication");
+  return provider && supported ? (
+    <LinkedProviderLogin serverId={serverId} provider={provider} />
+  ) : null;
+}
+
+function LinkedProviderLogin({ serverId, provider }: { serverId: string; provider: string }) {
+  const { t } = useTranslation();
+  const { entries } = useProvidersSnapshot(serverId);
+  const entry = entries?.find((candidate) => candidate.provider === provider);
+  const signIn = useCallback(() => openProviderSettings(serverId, provider), [serverId, provider]);
+  if (!entry?.authentication || !entry.enabled) return null;
+  return (
+    <View style={styles.timelineSyncCalloutRail} dataSet={CHAT_COLUMN_RAIL_DATASET}>
+      <View style={styles.timelineSyncCalloutContent}>
+        <View style={styles.timelineSyncCallout} testID="provider-login-callout">
+          <Text style={styles.timelineSyncCalloutText}>
+            {entry.label} · {t("providerUsage.signInAgain")}
+          </Text>
+          <Button variant="secondary" onPress={signIn} testID="provider-login-callout-action">
+            {t("hostRefusal.actions.openSignIn")}
+          </Button>
+        </View>
+      </View>
+    </View>
   );
 }
 

@@ -180,6 +180,12 @@ export function createAntigravityProvider(): ProviderRegistration {
   });
   return {
     ...provider,
+    authorizationCodeLogin: {
+      args: ["--login"],
+      prompt: "then paste the authorization code",
+      disconnectGuidance:
+        "Antigravity has no CLI logout command. Sign out in Antigravity on the host.",
+    },
     docsUrl: "https://paseo.sh/docs/supported-providers/antigravity#troubleshooting",
     installation: createAntigravityInstallation(),
     async status({ launch }) {

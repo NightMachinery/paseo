@@ -137,7 +137,6 @@ export class ProviderInstallations {
     if (installation.installUrl) result.installUrl = installation.installUrl;
     if (installation.updateUrl) result.updateUrl = installation.updateUrl;
     if (installation.update) result.canUpdate = true;
-    if (client.login) result.canLogin = true;
     const inspection = await this.readInspection(provider, client, options);
     if (inspection) result.inspection = inspection;
     return result;

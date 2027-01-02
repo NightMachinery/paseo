@@ -217,6 +217,16 @@ describe("toStoredAgentRecord", () => {
 });
 
 describe("toAgentPayload", () => {
+  it.each([
+    "Failed to authenticate. Run claude auth login",
+    "refresh_token_reused",
+    "Your access token could not be refreshed. Please log out and sign in again.",
+    "Authentication required. Run 'agy acp --login' to log in, then retry.",
+    "Authentication required",
+  ])("recognizes %s on a custom provider", (lastError) => {
+    const agent = createManagedAgent({ provider: "work", lifecycle: "error", lastError });
+    expect(toAgentPayload(agent).lastErrorAuthRequired).toBe(true);
+  });
   it("serializes dates, clones arrays, and hides session", () => {
     const permissionA = createPermission({ id: "perm-a" });
     const permissionB = createPermission({
@@ -383,7 +393,7 @@ describe("toAgentPayload", () => {
     const agent = createManagedAgent({ lifecycle: "error", lastError });
 
     expect(toAgentPayload(agent).lastErrorAuthRequired).toBe(true);
-    const stored = buildStoredAgentPayload(toStoredAgentRecord(agent), ["claude"], ownOptionsOnly);
+    const stored = projectTestStoredAgent(toStoredAgentRecord(agent));
     expect(stored.lastError).toBe(lastError);
     expect(stored.lastErrorAuthRequired).toBe(true);
   });
@@ -398,11 +408,7 @@ describe("toAgentPayload", () => {
     });
 
     expect(toAgentPayload(agent).lastErrorAuthRequired).toBe(true);
-    const stored = buildStoredAgentPayload(
-      toStoredAgentRecord(agent),
-      ["work-codex"],
-      ownOptionsOnly,
-    );
+    const stored = projectTestStoredAgent(toStoredAgentRecord(agent));
     expect(stored.lastErrorAuthRequired).toBe(true);
   });
 
@@ -854,6 +860,10 @@ describe("AgentProjector", () => {
     });
 
     const available = projector.projectStored(record);
+    expect(
+      projector.projectStored({ ...record, lastError: "authentication_error" })
+        .lastErrorAuthRequired,
+    ).toBe(true);
     expect(available.capabilities.supportsRewindConversation).toBe(true);
     expect(available.capabilities.supportsRewindBoth).toBe(true);
     expect(available.availableModes).toEqual([{ id: "plan", label: "Plan" }]);

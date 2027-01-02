@@ -407,26 +407,18 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `src/ypaseo/model-upgrade` in the server and app, with protocol, client and CLI
   entry points. No upstream proposal yet. Drop when upstream supports family
   selection, saved profiles and schedules without waking closed agents.
-- **Provider login from Paseo.** When a provider's login on a host expires,
-  the daemon runs the provider's own login (`claude auth login`, `codex login
---device-auth`, `agy acp --login` for the built-in Antigravity plugin) with
-  the same command and environment its agents use, and the app (a Log in
-  callout and a Settings button) or `paseo provider login <provider>` relays
-  the sign-in link and the code. On macOS this is the way to log in remotely:
-  a login over SSH cannot reach the locked keychain and lands in a file the
-  daemon's agents never read. Server:
-  `packages/server/src/server/agent/provider-login/`; app:
-  `packages/app/src/provider-login/`; requests `provider.login.*` behind the
-  `providerLogin` feature, owner access only. Login errors are recognized by
-  their text (Claude, Codex refresh failures, agy), so custom providers that
-  extend one get the callout too. The callout shows only when the provider
-  reports a login (`canLogin` in its installation), so a custom ACP provider
-  that runs agy (such as `agy-acp`) shows its plain error: it has no login of
-  its own yet. Antigravity and Codex support came from fork PR #1. Upstream PR
-  #11807 (Discussion #11804) now does this on upstream's own sign-in system
-  (#13418), without the parts listed here. When `ypaseo` merges a tag that has
-  #13418, port that branch (`provider-login`) and drop this version. Merge conflicts are likely in `protocol/src/messages.ts`, the
-  i18n resource files, the `session.ts` dispatch and `provider-detail.tsx`.
+- **Provider sign-in on the host.** Claude, Codex and the bundled Antigravity
+  plugin register sign-in on upstream's authentication sources platform
+  (#13418). Sign in from the provider's Settings or with
+  `paseo auth login provider:<profile>`. It uses that profile's command and
+  environment, including the daemon's macOS keychain access. Missing or expired
+  login errors link the agent to Settings when the profile has a sign-in
+  source. Owner access is required to change credentials. The server source
+  and registry live in `agent/providers/cli-login.ts` and
+  `agent/provider-snapshot-manager.ts`, and the callout in
+  `packages/app/src/panels/agent-panel.tsx`. Replaced the fork's custom login
+  RPC and sheet in v0.23.0. Upstream PR #11807 (Discussion #11804). Drop when
+  upstream provides the CLI-backed sources and expiry callout.
 - **Desktop event subscriptions.** The preload shares one IPC listener per
   channel across mounted workspace subscribers and removes it when the last
   subscriber leaves. Drop when upstream bounds the same listener fan-out.

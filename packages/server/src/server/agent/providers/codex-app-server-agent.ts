@@ -45,7 +45,6 @@ import {
   type AgentRunResult,
   type AgentRuntimeInfo,
   type AgentClientInstallation,
-  type AgentClientLogin,
   type AgentSession,
   type AgentSessionConfig,
   type SteerActiveTurnOptions,
@@ -198,7 +197,6 @@ import {
   type LatestReleaseLookup,
 } from "./release-check.js";
 import { runUpdateCommand, updatedForNewAgents } from "./update-command.js";
-import { CODEX_LOGIN } from "../provider-login/login-definitions.js";
 import { appendOrReplaceGrowingAssistantMessage, runProviderTurn } from "./provider-runner.js";
 import {
   MODE_APPLIES_NEXT_TURN_NOTICE,
@@ -9757,18 +9755,6 @@ export class CodexAppServerAgentClient implements AgentClient {
         },
         context,
       );
-    },
-  };
-  readonly login: AgentClientLogin = {
-    resolve: async () => {
-      const installed = await this.resolveInstalledCommand();
-      if (!installed) return null;
-      return {
-        command: installed.command,
-        args: installed.args,
-        env: createProviderEnvSpec({ runtimeSettings: this.runtimeSettings }),
-        definition: CODEX_LOGIN,
-      };
     },
   };
   private goalsEnabledPromise: Promise<boolean> | null = null;

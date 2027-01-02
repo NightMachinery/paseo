@@ -1,3 +1,4 @@
+import { isProviderAuthRequiredError } from "./providers/login-errors.js";
 import { isSameOrDescendantPath } from "../path-utils.js";
 import type {
   AgentListItemPayload,
@@ -29,7 +30,6 @@ import {
   resolveStoredAgentUpdatedAt,
   toAgentPersistenceHandle,
 } from "../persistence-hooks.js";
-import { isProviderAuthRequiredError } from "./provider-login/auth-error.js";
 export type { ManagedAgent };
 
 export function resolveAgentTitle(

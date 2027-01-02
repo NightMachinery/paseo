@@ -65,7 +65,6 @@ const MEMBER_PHASE: { [K in keyof AgentClient]-?: MemberPhase<K> } = {
   checkAvailability: "runtime",
   resolveUsageLaunch: "runtime",
   resolveNativeTranscript: "runtime",
-  login: "negotiated",
   getDiagnostic: "runtime",
   getCatalogCacheKey: "runtime",
   getCatalogBinaryFingerprint: "runtime",
