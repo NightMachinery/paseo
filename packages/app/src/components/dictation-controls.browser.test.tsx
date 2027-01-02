@@ -146,10 +146,12 @@ function rect(element: Element) {
 }
 
 describe("DictationOverlay", () => {
-  it.each(CASES)("shows controls and the timer, and no text, while $label", (state) => {
+  it.each(CASES)("shows its controls, and the timer or why it waits, while $label", (state) => {
     const view = renderOverlay(state.kind, state.canSave);
 
-    expect(view.getByTestId("frame").textContent).toBe("01:05");
+    expect(view.getByTestId("frame").textContent).toBe(
+      state.kind === "paused" ? "Recording paused" : "01:05",
+    );
     expect(view.buttonNames()).toEqual(state.buttons);
     expect(view.queryByRole("progressbar") !== null).toBe(state.spinner);
   });
@@ -174,7 +176,8 @@ describe("DictationOverlay", () => {
     const view = renderOverlay("recording", false, frameStyle);
     const measure = () => ({
       bar: rect(view.getByTestId("frame")),
-      timer: rect(view.getByText("01:05")),
+      // YPaseo fork: a paused recording says so where the timer was.
+      timer: view.queryByTestId("dictation-notice") ? null : rect(view.getByText("01:05")),
       leading: rect(view.getAllByRole("button")[0]!),
     });
     const recording = measure();
@@ -185,7 +188,9 @@ describe("DictationOverlay", () => {
 
     for (const { label, kind, canSave } of CASES) {
       view.change(kind, canSave);
-      expect(measure(), label).toEqual(recording);
+      expect(measure(), label).toEqual(
+        kind === "paused" ? { ...recording, timer: null } : recording,
+      );
       if (kind !== "uploading") {
         expect(rect(view.getAllByRole("button").at(-1)!), `${label}: right action slot`).toEqual(
           rightActionSlot,

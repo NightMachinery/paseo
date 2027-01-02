@@ -30,7 +30,7 @@ test.describe("Dictation silence indicator", () => {
   test("turns the recorder gray while the microphone hears only silence", async ({ page }) => {
     const agent = await recordWithMicrophone(page, { silent: true });
     try {
-      await expect(page.getByTestId("dictation-overlay")).toHaveCSS(
+      await expect(page.getByTestId("dictation-bar")).toHaveCSS(
         "background-color",
         SILENT_BACKGROUND,
       );
@@ -43,7 +43,7 @@ test.describe("Dictation silence indicator", () => {
   test("keeps the accent color while sound is heard", async ({ page }) => {
     const agent = await recordWithMicrophone(page, { silent: false });
     try {
-      await expect(page.getByTestId("dictation-overlay")).toHaveCSS(
+      await expect(page.getByTestId("dictation-bar")).toHaveCSS(
         "background-color",
         HEARING_BACKGROUND,
       );

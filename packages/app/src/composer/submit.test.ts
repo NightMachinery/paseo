@@ -9,7 +9,12 @@ import {
 import { __setAttachmentStoreForTests } from "@/attachments/store";
 import { createTestAttachmentFileSystem } from "@/attachments/test-attachment-file-system";
 import type { UserComposerAttachment } from "@/attachments/types";
-import { appendComposerText, type AgentInputOutboxTicket, submitAgentInput, SubmitErrorShownByCaller } from "./submit";
+import {
+  appendComposerText,
+  type AgentInputOutboxTicket,
+  submitAgentInput,
+  SubmitErrorShownByCaller,
+} from "./submit";
 
 function createDeferredPromise<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;

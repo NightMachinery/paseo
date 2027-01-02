@@ -77,9 +77,10 @@ export function SidebarShowMoreLink({
   testID: string;
 }) {
   const { t } = useTranslation();
-  const label = progress ? 'Showing ' + progress.shown + ' of ' + progress.total + '…' : expanded
+  const link = expanded
     ? t("sidebar.workspace.actions.showLess")
     : t("sidebar.workspace.actions.showMoreCount", { count: hiddenCount });
+  const label = progress ? `Loading… ${progress.shown} of ${progress.total}` : link;
   return <SidebarGroupLink label={label} onPress={onPress} testID={testID} />;
 }
 

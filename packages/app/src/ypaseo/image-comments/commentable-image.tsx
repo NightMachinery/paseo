@@ -2,7 +2,7 @@
 // written goes into the chat's message box at once, so closing the image in any way keeps it.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { View } from "react-native";
-import { MessageSquarePlus } from "lucide-react-native";
+import MessageSquarePlus from "lucide-react-native/icons/message-square-plus";
 import { StyleSheet } from "react-native-unistyles";
 import type { ImageComments } from "@getpaseo/protocol/ypaseo/image-comments";
 import { retainAttachmentForGarbageCollection } from "@/attachments/gc-retention";

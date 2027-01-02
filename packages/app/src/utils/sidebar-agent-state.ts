@@ -14,7 +14,9 @@ export type SidebarStateBucket =
   | "disconnected";
 export type SidebarAttentionReason = AgentAttentionReason;
 
-export function deriveSidebarStateBucket(input: AgentStateBucketInput): ReturnType<typeof deriveAgentStateBucket> {
+export function deriveSidebarStateBucket(
+  input: AgentStateBucketInput,
+): ReturnType<typeof deriveAgentStateBucket> {
   return deriveAgentStateBucket(input);
 }
 

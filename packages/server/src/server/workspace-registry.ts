@@ -674,7 +674,10 @@ export function nextWorkspaceTabLayout(
 ): WorkspaceTabLayoutState {
   const syncSplits = input.syncSplits();
   const base = current ?? seedWorkspaceTabLayout(input.seed, syncSplits);
-  if (syncSplits && input.operations.some((op) => op.kind === "split" && !isValidWorkspaceSharedSplit(op.split))) {
+  if (
+    syncSplits &&
+    input.operations.some((op) => op.kind === "split" && !isValidWorkspaceSharedSplit(op.split))
+  ) {
     throw new Error("Invalid workspace split tree");
   }
   const next = applyWorkspaceTabLayoutOperations(base, input.operations, syncSplits);

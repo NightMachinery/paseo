@@ -1,4 +1,8 @@
-import { keepMicrophoneAfterRecording, microphoneForRecording, setMicrophoneOpener } from "@/ypaseo/mic-hold/microphone";
+import {
+  keepMicrophoneAfterRecording,
+  microphoneForRecording,
+  setMicrophoneOpener,
+} from "@/ypaseo/mic-hold/microphone";
 import { AudioCaptureStartError, type AudioCaptureStartFailure } from "@/audio";
 import { resampleToPcm16 } from "@/audio/pcm";
 import { isElectronRuntime } from "@/desktop/host";

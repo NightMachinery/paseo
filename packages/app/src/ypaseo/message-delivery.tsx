@@ -2,7 +2,7 @@
 import { useCallback, useMemo } from "react";
 import { Text, View } from "react-native";
 import { withUnistyles } from "react-native-unistyles";
-import { Mail } from "lucide-react-native";
+import Mail from "lucide-react-native/icons/mail";
 import {
   AGENT_SEND_BEHAVIOR_LABEL,
   AGENT_SEND_BEHAVIORS,

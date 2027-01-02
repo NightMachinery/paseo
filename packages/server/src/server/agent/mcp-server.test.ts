@@ -1127,7 +1127,9 @@ describe("bundled Paseo skill", () => {
         ["compactAt", "compactAt"],
         ["compactAfterReply", "compactAfterReply"],
       ];
-      const instructions = tool.description!.split("map it into create_agent")[1]!.split(/\.\s/)[0]!;
+      const instructions = tool
+        .description!.split("map it into create_agent")[1]!
+        .split(/\.\s/)[0]!;
       const mappingFields = (clause: string) =>
         [...clause.matchAll(/`([^`]+)`/g)]
           .map((match) => match[1]!.replace(/^create_agent\./, ""))
@@ -2402,7 +2404,11 @@ describe("create_agent MCP tool", () => {
       }),
       undefined,
       expect.objectContaining({
-        labels: expect.objectContaining({ source: "mcp", "ypaseo.agent-send-behavior": "queue", "ypaseo.chat-display": "full" }),
+        labels: expect.objectContaining({
+          source: "mcp",
+          "ypaseo.agent-send-behavior": "queue",
+          "ypaseo.chat-display": "full",
+        }),
         workspaceId: "workspace-created",
         background: false,
       }),
@@ -4971,8 +4977,7 @@ describe("send_agent_prompt MCP tool", () => {
       steering: "accepted",
       applied: "queue",
       outcome: "queued",
-      guidance:
-        'Do not send this message again. This queued message stays',
+      guidance: "Do not send this message again. This queued message stays",
     },
     {
       agentScoped: true,
@@ -4988,8 +4993,7 @@ describe("send_agent_prompt MCP tool", () => {
       steering: "accepted",
       applied: "queue",
       outcome: "queued",
-      guidance:
-        'Do not send this message again. This queued message stays',
+      guidance: "Do not send this message again. This queued message stays",
     },
     {
       agentScoped: true,
@@ -5175,7 +5179,9 @@ describe("send_agent_prompt MCP tool", () => {
       expect(parentSession.prompts).toHaveLength(1);
       expect(childSession.prompts).toHaveLength(1);
 
-      await invokeToolWithParsedInput(registeredTool(server, "subscribe_agent"), { agentId: child.id });
+      await invokeToolWithParsedInput(registeredTool(server, "subscribe_agent"), {
+        agentId: child.id,
+      });
       const configured = await invokeToolWithParsedInput(tool, {
         agentId: child.id,
         prompt: "Steered by configuration",
@@ -5368,10 +5374,10 @@ describe("send_agent_prompt MCP tool", () => {
         activeTurnBehavior: "queue",
       });
       expect(response.structuredContent).not.toHaveProperty("disposition");
-      expect(response.structuredContent.guidance).toContain(
-        "The agent is idle",
-      );
-      await vi.waitFor(() => expect(client.sessions[1]!.prompts).toHaveLength(1), { timeout: 5000 });
+      expect(response.structuredContent.guidance).toContain("The agent is idle");
+      await vi.waitFor(() => expect(client.sessions[1]!.prompts).toHaveLength(1), {
+        timeout: 5000,
+      });
     } finally {
       await removeAgentStateDir(manager, storage, workdir);
     }
@@ -5811,7 +5817,11 @@ describe("send_agent_prompt MCP tool", () => {
           expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Recovery");
           expect(String(childClient.sessions[0]!.prompts.at(-1))).not.toContain("Replacement task");
           childClient.sessions[0]!.finishTurn();
-          await vi.waitFor(() => expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Replacement task"), { timeout: 5000 });
+          await vi.waitFor(
+            () =>
+              expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Replacement task"),
+            { timeout: 5000 },
+          );
           childClient.sessions[0]!.finishTurn("Recovered");
           await vi.waitFor(() => {
             const combined = parentClient.sessions[0]!.prompts.join("\n");
@@ -5871,7 +5881,9 @@ describe("send_agent_prompt MCP tool", () => {
       });
       expect(response.structuredContent).not.toHaveProperty("lastMessage");
 
-      await vi.waitFor(() => expect(childClient.sessions[0]!.prompts).toHaveLength(1), { timeout: 5000 });
+      await vi.waitFor(() => expect(childClient.sessions[0]!.prompts).toHaveLength(1), {
+        timeout: 5000,
+      });
       childClient.sessions[0]!.finishTurn();
 
       await vi.waitFor(() => {

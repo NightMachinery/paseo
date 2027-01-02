@@ -162,7 +162,8 @@ describe("a dictation whose composer leaves", () => {
     await record("A", speechA);
     await whenStatus(store, "A", "failed");
     composerA.close();
-    expect(notices).toEqual([{ kind: "failed", reason: "Speech model missing" }]);
+    // YPaseo fork: an open recorder shows its own notice instead of a toast. See YPASEO.md.
+    expect(notices).toEqual([]);
     expect(selectOffScreenDictationKey(store.getState())).toBeNull();
 
     const composerB = openComposer(store, dictationTarget("B"));
@@ -331,10 +332,13 @@ describe("a dictation in the app", () => {
 
   const draftText = () => useDraftStore.getState().getDraftInput(DRAFT_KEY)?.text;
 
+  // YPaseo fork: dictated words go into a block of their own. See YPASEO.md.
+  const spoken = (text: string) => `\`\`\`speech-to-text\n${text}\n\`\`\`\n`;
+
   it.each([
-    ["an empty draft", null, "spoken words"],
-    ["after existing text with one space", "typed words", "typed words spoken words"],
-    ["after text that already ends in whitespace", "typed\n", "typed\nspoken words"],
+    ["an empty draft", null, spoken("spoken words")],
+    ["after existing text on a new line", "typed words", `typed words\n${spoken("spoken words")}`],
+    ["after text that already ends a line", "typed\n", `typed\n${spoken("spoken words")}`],
   ])("lands in %s when its composer is gone", async (_label, existing, expected) => {
     const { store, microphone, notices, start } = createAppHarness(
       transcribingDaemon("spoken words"),
@@ -363,7 +367,7 @@ describe("a dictation in the app", () => {
     microphone.emitPcm(PCM);
     await store.confirm(DRAFT_KEY, { autoSend: false });
     await whenStatus(store, DRAFT_KEY, "idle");
-    expect(draftText()).toBe("spoken words");
+    expect(draftText()).toBe(spoken("spoken words"));
   });
 
   it("saves to the draft and says so when a transcript meant to be sent finds no composer", async () => {
@@ -377,7 +381,7 @@ describe("a dictation in the app", () => {
     composer.close();
     await confirmed;
     await whenStatus(store, DRAFT_KEY, "idle");
-    expect(draftText()).toBe("spoken words");
+    expect(draftText()).toBe(spoken("spoken words"));
     expect(notices).toEqual([{ kind: "saved_to_draft" }]);
   });
 
@@ -397,7 +401,7 @@ describe("a dictation in the app", () => {
     await whenStatus(store, DRAFT_KEY, "idle");
     expect(offline.started).toEqual([]);
     expect(reconnected.chunks).toHaveLength(1);
-    expect(draftText()).toBe("after reconnect");
+    expect(draftText()).toBe(spoken("after reconnect"));
   });
 
   it("resumes streaming on the same client when it reconnects during a recording", async () => {

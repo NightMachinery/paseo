@@ -11,6 +11,7 @@ import { clickNewChat, getActiveTabTestId, gotoWorkspace } from "../support/help
 import { openAgentRoute, seedRunningMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { seedWorkspace } from "../support/helpers/seed-client";
 import { getServerId } from "../support/helpers/server-id";
+import { expectComposerText } from "../support/helpers/composer";
 
 const EVIL_ON = JSON.stringify({ state: { enabled: true }, version: 0 });
 
@@ -42,7 +43,7 @@ function composerInput(page: Page): Locator {
     .getByTestId("message-input-root")
     .filter({ visible: true })
     .first()
-    .locator("textarea")
+    .locator("[data-prompt-editor]")
     .first();
 }
 
@@ -359,7 +360,7 @@ test("evil guards: a key in the moment stock focuses the composer on its own is 
     await focusComposerFromCode(page);
     await page.keyboard.press("i");
     await expect(modeBadge(page)).toHaveText("INSERT");
-    await expect(input).toHaveValue("");
+    await expectComposerText(input, "");
 
     // However late it comes, a focus nobody asked for leaves Normal mode as it is: the composer
     // is only selected, and a key after it is a Normal-mode key (`i` enters, nothing is typed).
@@ -376,7 +377,7 @@ test("evil guards: a key in the moment stock focuses the composer on its own is 
     await page.keyboard.press("i");
     await expect(modeBadge(page)).toHaveText("INSERT");
     await page.keyboard.press("i");
-    await expect(input).toHaveValue("i");
+    await expectComposerText(input, "i");
 
     // A focus the user asked for (`i`) keeps every key typed right after it.
     await input.fill("");
@@ -385,7 +386,7 @@ test("evil guards: a key in the moment stock focuses the composer on its own is 
     await page.waitForTimeout(1100);
     await page.keyboard.press("i");
     await page.keyboard.type("hello");
-    await expect(input).toHaveValue("hello");
+    await expectComposerText(input, "hello");
   } finally {
     await workspace.cleanup();
   }

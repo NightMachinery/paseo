@@ -146,7 +146,12 @@ export class ClaudeMainSessionRuns {
       const owner = this.observeLifecycle(lifecycle, startsSteer ? continuingPromptId : undefined);
       // Claude can read a prompt in the middle of a turn of its own, which is then over.
       const endsTurn = startsMessage && owner.kind === "prompt";
-      return { owner, startsMessage, ...(startsSteer ? { startsSteer } : {}), autonomousTurn: endsTurn ? "ends" : "unchanged" };
+      return {
+        owner,
+        startsMessage,
+        ...(startsSteer ? { startsSteer } : {}),
+        autonomousTurn: endsTurn ? "ends" : "unchanged",
+      };
     }
     if (isIdleState(message)) {
       this.observeIdle();
@@ -189,7 +194,10 @@ export class ClaudeMainSessionRuns {
     });
   }
 
-  private observeLifecycle({ messageId, state }: ClaudeCommandLifecycle, continuingPromptId?: string): MainSessionOwner {
+  private observeLifecycle(
+    { messageId, state }: ClaudeCommandLifecycle,
+    continuingPromptId?: string,
+  ): MainSessionOwner {
     if (state === "queued") return this.owner;
     const message = this.waiting.get(messageId);
     this.waiting.delete(messageId);
@@ -208,7 +216,11 @@ export class ClaudeMainSessionRuns {
     return dropped ? { kind: "dropped", promptId: messageId } : this.owner;
   }
 
-  private startMessage(messageId: string, message: WaitingMessage | undefined, continuingPromptId?: string): void {
+  private startMessage(
+    messageId: string,
+    message: WaitingMessage | undefined,
+    continuingPromptId?: string,
+  ): void {
     const promptId = message?.kind === "prompt" ? messageId : (continuingPromptId ?? null);
     const stopped = message?.stopped ?? false;
     if (!this.run) {

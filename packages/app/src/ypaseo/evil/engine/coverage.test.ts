@@ -1,8 +1,7 @@
 // YPaseo fork: see YPASEO.md. The coverage rule: every user-facing stock action has an evil command
 // or a recorded reason, every evil command is reachable, and every map and card points at something
-// real. The stock binding and dispatcher actions are covered by the typed maps in stock.ts; this
-// file covers what the type system cannot see: the command center's entries, which are built at
-// run time, and the keymap's own cross-references.
+// real: Paseo's registered actions, the command center's entries, which are built at run time, and
+// the keymap's own cross-references.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,17 +11,19 @@ import {
   type WorkspaceCommandCenterLabels,
   type WorkspaceCommandCenterSource,
 } from "@/command-center/workspace-contributions";
+import { CORE_ACTIONS } from "@/core-actions/internal/actions";
 import type { GitAction, GitActionId } from "@/git/policy";
+import type { ActionRegistry } from "@/actions";
 import type { WorkspaceTabTarget } from "@/workspace-tabs/model";
 import { CHEATSHEET_CARDS } from "../commands/help";
 import {
   AGENT_CONTROL_GROUP_COMMANDS,
-  DISPATCHER_ACTION_COMMANDS,
   DYNAMIC_CONTRIBUTION_COMMANDS,
   GIT_ACTION_COMMANDS,
   STATIC_CONTRIBUTION_COMMANDS,
-  type StockMapping,
 } from "../commands/stock";
+import { CORE_ACTION_COMMANDS, type StockMapping } from "../commands/core-action-commands";
+import { STOCK_COMMANDS } from "../commands/stock-commands";
 import { CONTEXT_MAPS } from "../keymap/keyfile";
 import { DETECTED_CONTEXTS } from "./focus.web";
 import { getEvilAppState, updateEvilAppState } from "./app-state";
@@ -167,28 +168,11 @@ const TAB_KINDS: readonly (WorkspaceTabTarget["kind"] | null)[] = [
   "draft",
 ];
 
-const newWorkspaceActions = new Set([
-  "paseo.workspace.tab.previous",
-  "paseo.workspace.tab.next",
-  "paseo.workspace.tab.reopen-closed",
-  "paseo.workspace.pane.maximize.toggle",
-  "paseo.workspace.tab.open.changes",
-  "paseo.workspace.tab.open.files",
-  "paseo.workspace.tab.open.pull-request",
-  "paseo.workspace.tab.open.pull-request.side-pane",
-  "paseo.workspace.tab.open.pull-request.focused-pane",
-]);
-
-function knownNewWorkspaceAction(action: string): boolean {
-  return newWorkspaceActions.has(action);
-}
-
 /** Whether an evil command or a reason covers a workspace entry, judged by what it ran. */
 function isWorkspaceEntryCovered(id: string, recorded: Recorded): boolean {
   const action = recorded.dispatched[0];
   if (action) {
-    return hasMapping(DISPATCHER_ACTION_COMMANDS, action.replace(/^paseo\./, "")) ||
-      knownNewWorkspaceAction(action);
+    return hasMapping(CORE_ACTION_COMMANDS, action);
   }
   const git = recorded.git[0];
   if (git) {
@@ -199,6 +183,45 @@ function isWorkspaceEntryCovered(id: string, recorded: Recorded): boolean {
   }
   return hasMapping(STATIC_CONTRIBUTION_COMMANDS, `workspace:${id}`);
 }
+
+describe("coverage: Paseo's registered actions", () => {
+  const registered = CORE_ACTIONS.map((action) => action.id);
+
+  it("has a command or a reason for each, and none for an action that is gone", () => {
+    expect(Object.keys(CORE_ACTION_COMMANDS).toSorted()).toEqual(registered.toSorted());
+  });
+
+  it("runs only actions that are registered", () => {
+    const { registry, workspace } = getEvilAppState();
+    const ran = new Map<string, string[]>();
+    let current = "";
+    const recorder = {
+      dispatch: (actionId: string) => {
+        ran.set(current, [...(ran.get(current) ?? []), actionId]);
+        return false;
+      },
+    } as unknown as ActionRegistry;
+    try {
+      updateEvilAppState({ registry: recorder });
+      for (const command of STOCK_COMMANDS) {
+        current = command.id;
+        // These press a button of the page, which this test does not have.
+        if (current !== "schedule-toggle-no-tools") command.run(1);
+      }
+    } finally {
+      updateEvilAppState({ registry, workspace });
+    }
+    const pairs: { command: string; id: string }[] = [];
+    for (const [command, ids] of ran) for (const id of ids) pairs.push({ command, id });
+    const unknown = pairs.filter(({ id }) => !registered.includes(id));
+    expect(unknown).toEqual([]);
+    // A label names the key of the command its action maps to, so the two have to agree.
+    const wrong = pairs.filter(
+      ({ command, id }) => !id.endsWith(".index") && CORE_ACTION_COMMANDS[id]?.command !== command,
+    );
+    expect(wrong).toEqual([]);
+  });
+});
 
 describe("coverage: the command center", () => {
   it("reads the git actions from the stock union", () => {

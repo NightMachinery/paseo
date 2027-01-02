@@ -278,7 +278,7 @@ export async function* readPaginatedHistory(
     throw error;
   }
   if (pending) {
-    const { turnId } = pending;
+    const { turnId: pendingTurnId } = pending;
     // An unverified adjacent reply must keep a gap retryable without a status RPC.
     pending.verifyLatestTurn =
       !canProbe || pending.inFlight
@@ -286,7 +286,7 @@ export async function* readPaginatedHistory(
         : async (previousId) =>
             previousId && previousId === unfinishedReplyTurn
               ? null
-              : readLatestTurnStatus(client, threadId, turnId, previousId);
+              : readLatestTurnStatus(client, threadId, pendingTurnId, previousId);
     yield pending;
   }
 }
@@ -300,7 +300,11 @@ function isAgentMessage(item: unknown): boolean {
   );
 }
 
-async function* readPaginatedPages(client: CodexThreadHistoryClient, threadId: string, turnId?: string) {
+async function* readPaginatedPages(
+  client: CodexThreadHistoryClient,
+  threadId: string,
+  turnId?: string,
+) {
   const seenCursors = new Set<string>();
   let cursor: string | undefined;
   let limit = PAGE_SIZE;

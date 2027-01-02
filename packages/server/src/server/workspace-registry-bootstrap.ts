@@ -50,7 +50,10 @@ function resolveAgentUpdatedAt(record: StoredAgentRecord): string {
 const LEGACY_PIN_TIMEOUT_MS = 5000;
 
 /** True when `work` settled within `timeoutMs`; its rejection is rethrown. */
-async function settlesWithin(work: Promise<unknown>, timeoutMs: number): Promise<boolean> {
+async function settlesWithin(
+  work: Promise<unknown>,
+  timeoutMs = LEGACY_PIN_TIMEOUT_MS,
+): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -75,6 +78,8 @@ export async function bootstrapWorkspaceRegistries(options: {
   legacyPinTimeoutMs?: number;
   pinWorktreeBranchIdentity?: typeof pinPaseoWorktreeBranchIdentityIfMissing;
 }): Promise<void> {
+  const { pinWorktreeBranchIdentity: pinBranchIdentity = pinPaseoWorktreeBranchIdentityIfMissing } =
+    options;
   const [projectsExists, workspacesExists] = await Promise.all([
     options.projectRegistry.existsOnDisk(),
     options.workspaceRegistry.hasPersistedState(),
@@ -96,11 +101,8 @@ export async function bootstrapWorkspaceRegistries(options: {
     }
     try {
       const pinned = await settlesWithin(
-        (options.pinWorktreeBranchIdentity ?? pinPaseoWorktreeBranchIdentityIfMissing)(
-          workspace.worktreeRoot,
-          workspace.branch,
-        ),
-        options.legacyPinTimeoutMs ?? LEGACY_PIN_TIMEOUT_MS,
+        pinBranchIdentity(workspace.worktreeRoot, workspace.branch),
+        options.legacyPinTimeoutMs,
       );
       if (!pinned) {
         // A worktree on a volume that does not answer holds a threadpool

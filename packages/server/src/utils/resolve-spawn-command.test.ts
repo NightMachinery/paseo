@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -11,6 +10,7 @@ import {
   type IsExecutableCandidate,
   type SpawnCommandResolutionLogger,
 } from "./resolve-spawn-command.js";
+import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
 
 let root: string;
 
@@ -45,14 +45,14 @@ function deferred(): { promise: Promise<boolean>; resolve: (value: boolean) => v
 }
 
 beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(path.join(tmpdir(), "resolve-spawn-command-")));
+  root = realpathSync.native(createTempDirSync("resolve-spawn-command-", { cleanup: "manual" }));
   clearSpawnCommandResolutions();
   configureSpawnCommandResolution({});
 });
 
 afterEach(() => {
   configureSpawnCommandResolution({});
-  rmSync(root, { recursive: true, force: true });
+  removeTempDirSync(root);
 });
 
 describe("resolveSpawnCommand", () => {

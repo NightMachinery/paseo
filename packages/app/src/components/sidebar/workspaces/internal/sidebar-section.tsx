@@ -74,7 +74,10 @@ function useResolvedSectionRows(rows: SectionRowVisibility | null): ResolvedSect
 
   const matchedKey = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const expanding = isWeb && rows?.kind === "truncated" && rows.expanded;
-  const revealed = useGradualReveal(expanding, rows?.kind === "truncated" ? rows.allItems.length : 0);
+  const revealed = useGradualReveal(
+    expanding,
+    rows?.kind === "truncated" ? rows.allItems.length : 0,
+  );
   return useMemo(
     () => resolveSidebarGroupVisibility(rows, matchedKey, expanding ? revealed : "all"),
     [expanding, matchedKey, revealed, rows],
@@ -246,6 +249,12 @@ function TopLevelSectionView({
   return inner;
 }
 
+/** The section's rows, the ones a fold hides included. */
+function everyRow(rows: NonNullable<SidebarSection["rows"]>) {
+  if (rows.kind === "all") return rows.items;
+  return rows.kind === "collapsed" ? rows.hiddenItems : rows.allItems;
+}
+
 function GroupSectionView({
   section,
   callbacks,
@@ -262,9 +271,7 @@ function GroupSectionView({
   const markReadRows = useMemo(() => {
     const mark = section.header?.mark;
     if (mark?.kind !== "bucket" || mark.bucket !== "attention" || !section.rows) return undefined;
-    const rows = section.rows.kind === "all" ? section.rows.items
-      : section.rows.kind === "collapsed" ? section.rows.hiddenItems : section.rows.allItems;
-    return rows.flatMap(({ key }) => {
+    return everyRow(section.rows).flatMap(({ key }) => {
       const workspace = workspaceRefFromKey(key);
       return workspace ? [workspace] : [];
     });

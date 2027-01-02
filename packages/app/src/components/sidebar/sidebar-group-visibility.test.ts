@@ -37,6 +37,7 @@ function selectVisibility(input: {
   collapsed: boolean;
   policy: SidebarGroupVisibilityPolicy<Item>;
   activeSelectionKey: string | null;
+  revealed?: number;
 }) {
   const partitioned = partitionSidebarGroupRows({
     items: input.items,
@@ -48,7 +49,7 @@ function selectVisibility(input: {
     listTestID: "list",
     moreTestID: "more",
   });
-  return resolveSidebarGroupVisibility(partitioned, input.activeSelectionKey);
+  return resolveSidebarGroupVisibility(partitioned, input.activeSelectionKey, input.revealed);
 }
 
 describe("partitionSidebarGroupRows & resolveSidebarGroupVisibility", () => {
@@ -114,6 +115,25 @@ describe("partitionSidebarGroupRows & resolveSidebarGroupVisibility", () => {
     expect(result.leading).toBeNull();
     expect(result.items).toEqual(items);
     expect(result.more).toEqual({ expanded: true, hiddenCount: 1, testID: "more" });
+  });
+
+  // YPaseo fork: see YPASEO.md ("Show more").
+  it("moves the limit down while a reveal fills in, with the open row on top until it is reached", () => {
+    const items = rows(Array(40).fill("done"));
+    const at = (revealed: number) =>
+      selectVisibility({
+        items,
+        expanded: true,
+        collapsed: false,
+        policy: workspacePolicy,
+        activeSelectionKey: items[29]!.key,
+        revealed,
+      });
+    expect(at(10).items).toHaveLength(17);
+    expect(at(10).leading).toBe(items[29]);
+    expect(at(10).more?.progress).toEqual({ shown: 18, total: 40 });
+    expect(at(30).items).toHaveLength(37);
+    expect(at(30).leading).toBeNull();
   });
 
   it("applies the twenty-row limit to pinned groups", () => {

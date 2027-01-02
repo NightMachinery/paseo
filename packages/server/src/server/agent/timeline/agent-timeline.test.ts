@@ -947,7 +947,13 @@ describe.each(TIMELINE_CONTRACT_BACKENDS)(
         expect(undo.preview).toMatchObject({ messages, earlier, rows: preview.rows });
         await timeline.inspectUndo(scope, undo.preview.token);
         await timeline.restoreRewind(scope, 6);
-        expect(texts(await readAllTimelineRows(timeline, scope))).toEqual(["before", "a", "b", "AB", "after"]);
+        expect(texts(await readAllTimelineRows(timeline, scope))).toEqual([
+          "before",
+          "a",
+          "b",
+          "AB",
+          "after",
+        ]);
       },
     );
     it("restores anchors, coverage, identities and later turns across two undos", async () => {
@@ -2705,7 +2711,9 @@ describe.each(
       "~~~gloss-de-quiz\nZug\n-\ntrain\n= Train\n~~~",
       "```gloss-de\nZug\n-\ntrain\n= Train\n```",
     ].join("\n\n");
-    await timeline.append(scope, [{ item: { type: "assistant_message", text, messageId: "gloss" } }]);
+    await timeline.append(scope, [
+      { item: { type: "assistant_message", text, messageId: "gloss" } },
+    ]);
     // YPaseo fork: hidden words and translations are excluded from Find in chat.
     const { locations: glossMatches } = await timeline.search(scope, { query: "Zug" });
     expect(glossMatches).toEqual([expect.objectContaining({ role: "assistant", count: 3 })]);

@@ -1,6 +1,4 @@
 // YPaseo fork: see YPASEO.md (queue-batch-ui).
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { createTestLogger } from "../../../../test-utils/test-logger.js";
@@ -12,6 +10,7 @@ import {
   createSqliteAgentMessageQueueStore,
   type AgentMessageQueueStore,
 } from "../index.js";
+import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -22,7 +21,7 @@ async function sqliteStore(): Promise<{
   store: AgentMessageQueueStore;
   reopen: () => AgentMessageQueueStore;
 }> {
-  const home = await mkdtemp(join(tmpdir(), "paseo-queue-edits-"));
+  const home = await createTempDir("paseo-queue-edits-", { cleanup: "manual" });
   const open = (): AgentMessageQueueStore => {
     const database: DaemonDatabase = openDaemonDatabase({
       path: join(home, "paseo.db"),
@@ -32,7 +31,7 @@ async function sqliteStore(): Promise<{
     cleanups.push(() => database.close());
     return createSqliteAgentMessageQueueStore(database);
   };
-  cleanups.push(() => rm(home, { recursive: true, force: true }));
+  cleanups.push(() => removeTempDir(home));
   return { store: open(), reopen: open };
 }
 

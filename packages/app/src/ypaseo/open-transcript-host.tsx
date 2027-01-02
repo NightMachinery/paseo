@@ -3,7 +3,7 @@
 // focused tab is read when the action fires, so focus changes do not re-render this host.
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollText } from "lucide-react-native";
+import ScrollText from "lucide-react-native/icons/scroll-text";
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import { getCommandCenterIcon } from "@/command-center/icon";
 import { useCommandCenterActions } from "@/command-center/provider";
@@ -18,14 +18,12 @@ import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import {
   describeOpenTranscriptFailure,
   focusedWorkspaceTabTarget,
+  OPEN_TRANSCRIPT_ACTION,
+  OPEN_TRANSCRIPT_LABEL,
   OPEN_TRANSCRIPT_TEXT,
   requestOpenTranscript,
   resolveOpenTranscriptTarget,
 } from "./open-transcript";
-import {
-  OPEN_TRANSCRIPT_ACTION,
-  OPEN_TRANSCRIPT_LABEL,
-} from "./open-transcript-shortcut";
 
 const TranscriptIcon = getCommandCenterIcon(ScrollText);
 

@@ -1122,7 +1122,8 @@ function createCustomAcpClient(
 ): AgentClient {
   const providerOptions = configuredProviderOptions(override);
   const acpOptions = {
-    supportsNoTools: providerOptions?.noTools === true && providerOptions.supportsMcpServers === false,
+    supportsNoTools:
+      providerOptions?.noTools === true && providerOptions.supportsMcpServers === false,
     logger,
     command,
     env: override.env,

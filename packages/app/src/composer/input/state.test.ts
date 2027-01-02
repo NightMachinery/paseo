@@ -270,7 +270,9 @@ describe("dictation transcript behavior", () => {
     ]);
   });
 
-  it("queues wrapped text without the editing newline", () => {
+  // YPaseo fork: see docs/ypaseo-message-outbox.md. Queueing clears the composer itself, once the
+  // message is saved.
+  it("queues wrapped text without the editing newline, and leaves the composer to it", () => {
     const queued: string[] = [];
     const actions = dictate("first", {
       autoSend: true,
@@ -279,7 +281,7 @@ describe("dictation transcript behavior", () => {
       onQueue: (payload) => queued.push(payload.text),
     });
     expect(queued).toEqual([firstBlock]);
-    expect(actions).toEqual([`replace:${firstBlock}\n`, "replace:"]);
+    expect(actions).toEqual([`replace:${firstBlock}\n`]);
   });
 
   it("grows backtick fences to accommodate both transcriptions", () => {

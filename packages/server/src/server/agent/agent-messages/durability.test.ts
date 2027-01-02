@@ -562,7 +562,9 @@ test("promoting a batchable message sends its whole batch, and leaves the rest q
 
   expect(daemon.sent).toMatchObject([{ ids: ["one", "two", "three"], behavior: "interrupt" }]);
   expect(await daemon.saved("parent")).toMatchObject([{ id: "own", state: "queued" }]);
-  await expect(daemon.delivery.promote("parent", "one", "steer")).resolves.toMatchObject({ status: "not_found" });
+  await expect(daemon.delivery.promote("parent", "one", "steer")).resolves.toMatchObject({
+    status: "not_found",
+  });
   await daemon.delivery.close();
 });
 
@@ -575,7 +577,9 @@ test("Send now on a running agent starts that message alone; the ones ahead keep
   await daemon.tick();
   expect(daemon.ids()).toEqual([]);
 
-  await expect(daemon.delivery.promote("parent", "p3", "steer")).resolves.toMatchObject({ status: "promoted" });
+  await expect(daemon.delivery.promote("parent", "p3", "steer")).resolves.toMatchObject({
+    status: "promoted",
+  });
   await daemon.settle();
   expect(daemon.ids()).toEqual([["p3"]]);
   expect(await daemon.saved("parent")).toEqual([

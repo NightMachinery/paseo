@@ -1,14 +1,14 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createSoundFiles } from "./sound-files.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 let directory: string;
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "sound-files-"));
+  directory = await createTempDir("sound-files-", { cleanup: "manual" });
 });
-afterEach(() => rm(directory, { recursive: true, force: true }));
+afterEach(() => removeTempDir(directory));
 
 const open = (maxBytes = 100) => createSoundFiles({ directory, maxBytes });
 const sound = (text: string) => Buffer.from(text);
@@ -41,7 +41,7 @@ it("never takes a half-written file for a sound, and clears it away", async () =
 it("leaves nothing behind when it cannot write, and recovers from an emptied folder", async () => {
   const files = open();
   await files.write("a", sound("a"));
-  await rm(directory, { recursive: true });
+  await removeTempDir(directory);
   await writeFile(directory, "in the way");
   await expect(files.write("b", sound("b"))).rejects.toThrow();
   expect(files.has("b")).toBe(false);

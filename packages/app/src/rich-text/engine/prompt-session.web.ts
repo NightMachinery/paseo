@@ -68,7 +68,10 @@ function promptExtensions(host: TokenHost) {
   return [PROMPT_KIT, EditGrouping, TokenNode, TokenBehavior.configure({ host })];
 }
 
-import { collectImageFilesFromClipboardData, collectNonImageFilesFromClipboardData } from "@/utils/image-attachments-from-files";
+import {
+  collectImageFilesFromClipboardData,
+  collectNonImageFilesFromClipboardData,
+} from "@/utils/image-attachments-from-files";
 
 function readPaste(clipboard: DataTransfer | null): PromptPaste {
   return {

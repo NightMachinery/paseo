@@ -5746,7 +5746,9 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   private async routeSdkMessage(message: SDKMessage): Promise<void> {
-    const continuingPromptId = this.heldTurnCompletion ? this.foregroundPrompt?.messageId : undefined;
+    const continuingPromptId = this.heldTurnCompletion
+      ? this.foregroundPrompt?.messageId
+      : undefined;
     const step = this.runs.observe(message, continuingPromptId);
     const { owner } = step;
     this.observeSteerLifecycle(step.startsSteer === true);

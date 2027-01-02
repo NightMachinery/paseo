@@ -781,7 +781,8 @@ export function openAgentProfileForm(snapshot: AgentProfileFormSnapshot): AgentP
     };
     const isSubmitting = withOptions.pendingWrite !== null;
     const canSubmit =
-      withOptions.name.trim().length > 0 && withOptions.provider.length > 0 &&
+      withOptions.name.trim().length > 0 &&
+      withOptions.provider.length > 0 &&
       !profileNumber("compactAt", withOptions.compactAt).problem &&
       !profileNumber("afterReply", withOptions.compactAfterReply).problem &&
       !isSubmitting;

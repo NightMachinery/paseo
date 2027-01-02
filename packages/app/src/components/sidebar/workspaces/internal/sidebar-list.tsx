@@ -70,32 +70,37 @@ export function SidebarWorkspaceList({
   );
 
   const toast = useToast();
-  const onReorderRows = useCallback((order: RowOrder, reorderedVisibleKeys: string[]) => {
-    if (order.kind !== "pins" || !order.groups || order.groups.syncedHostIds.size === 0) {
-      persistRowReorder(order, reorderedVisibleKeys);
-      return;
-    }
-    const pins = order.groups;
-    const byKey = new Map(pins.pinnedChats.map((row) => [row.workspaceKey, row]));
-    const store = useSidebarOrderStore.getState();
-    const plan = planPinnedSidebarReorder({
-      current: pins,
-      reordered: reorderedVisibleKeys.flatMap((key) => byKey.get(key) ?? []),
-      localOrder: store.getPinnedWorkspaceOrder(),
-      now: new Date().toISOString(),
-    });
-    if (plan.localOrder) store.setPinnedWorkspaceOrder(plan.localOrder);
-    for (const [serverId, keys] of plan.keysByHost) {
-      const client = getHostRuntimeStore().getClient(serverId);
-      if (!client) {
-        toast.error("The pin order could not be saved because its host is disconnected");
-        continue;
+  const onReorderRows = useCallback(
+    (order: RowOrder, reorderedVisibleKeys: string[]) => {
+      if (order.kind !== "pins" || !order.groups || order.groups.syncedHostIds.size === 0) {
+        persistRowReorder(order, reorderedVisibleKeys);
+        return;
       }
-      void client.setWorkspacePinnedSortKeys(keys).catch((error: unknown) =>
-        toast.error(error instanceof Error ? error.message : String(error)),
-      );
-    }
-  }, [toast]);
+      const pins = order.groups;
+      const byKey = new Map(pins.pinnedChats.map((row) => [row.workspaceKey, row]));
+      const store = useSidebarOrderStore.getState();
+      const plan = planPinnedSidebarReorder({
+        current: pins,
+        reordered: reorderedVisibleKeys.flatMap((key) => byKey.get(key) ?? []),
+        localOrder: store.getPinnedWorkspaceOrder(),
+        now: new Date().toISOString(),
+      });
+      if (plan.localOrder) store.setPinnedWorkspaceOrder(plan.localOrder);
+      for (const [serverId, keys] of plan.keysByHost) {
+        const client = getHostRuntimeStore().getClient(serverId);
+        if (!client) {
+          toast.error("The pin order could not be saved because its host is disconnected");
+          continue;
+        }
+        void client
+          .setWorkspacePinnedSortKeys(keys)
+          .catch((error: unknown) =>
+            toast.error(error instanceof Error ? error.message : String(error)),
+          );
+      }
+    },
+    [toast],
+  );
 
   const onReorderSections = useCallback((order: SectionOrder, reorderedVisibleKeys: string[]) => {
     persistSectionReorder(order, reorderedVisibleKeys);

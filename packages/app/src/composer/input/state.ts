@@ -1,6 +1,4 @@
-import { appendTranscript } from "@/utils/append-transcript";
 import type { SendShortcut } from "@/hooks/use-settings";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import {
   DEFAULT_DICTATION_WRAP,
   type DictationWrapSettings,
@@ -104,8 +102,8 @@ export function applyDictationTranscript(text: string, ctx: DictationTranscriptC
   if (!ctx.autoSend || ctx.isSubmitDisabled) return;
 
   if (ctx.defaultSendBehavior === "queue" && ctx.isAgentRunning && ctx.onQueue) {
+    // YPaseo fork: see docs/ypaseo-message-outbox.md. Sending clears the composer.
     ctx.onQueue({ text: nextValue, attachments: ctx.attachments, cwd: ctx.cwd });
-    ctx.replaceText("");
     return;
   }
 

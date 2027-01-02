@@ -8672,6 +8672,9 @@ describe("session agent_update and agent_stream ordering", () => {
 
   function createModernAgentSteerFixture(options: {
     prefix: string;
+    // YPaseo fork: see YPASEO.md (message delivery).
+    agentSendDefault?: SessionOptions["agentSendDefault"];
+    recipientLabels?: Record<string, string>;
     dispatch: Parameters<typeof createAgentMessageDelivery>[0]["dispatch"];
     onDelivered?: (input: {
       recipientId: string;
@@ -8718,6 +8721,7 @@ describe("session agent_update and agent_stream ordering", () => {
       agentMessages,
       messageReceipts,
       paseoHome: receiptDir,
+      agentSendDefault: options.agentSendDefault,
       agentManager: {
         getAgent: (id: string) => {
           const record = records.get(id);
@@ -8725,6 +8729,9 @@ describe("session agent_update and agent_stream ordering", () => {
             ? {
                 ...makeRaceManagedAgent(record),
                 lifecycle: "running",
+                ...(id === "agent-1" && options.recipientLabels
+                  ? { labels: options.recipientLabels }
+                  : {}),
                 config: { provider: "codex", cwd: record.cwd, title: record.title ?? undefined },
               }
             : undefined;
@@ -8799,6 +8806,53 @@ describe("session agent_update and agent_stream ordering", () => {
           activeTurnBehavior: "steer",
         },
       });
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  // YPaseo fork: see YPASEO.md (message delivery).
+  test("agent-originated send_agent_message follows the recipient's label, then agents.defaultSendBehavior", async () => {
+    const dispatched: string[] = [];
+    const recipientLabels = { "ypaseo.agent-send-behavior": "invalid" };
+    const fixture = createModernAgentSteerFixture({
+      prefix: "paseo-agent-send-default-",
+      agentSendDefault: () => "steer",
+      recipientLabels,
+      dispatch: async (request) => {
+        dispatched.push(request.activeTurnBehavior);
+        return "steered";
+      },
+    });
+    const send = async (id: string, activeTurnBehavior?: "queue" | "steer") => {
+      fixture.messages.length = 0;
+      await fixture.session.handleMessage({
+        type: "send_agent_message_request",
+        requestId: `req-${id}`,
+        agentId: "agent-1",
+        sourceAgentId: "sender-1",
+        text: id,
+        messageId: `msg-${id}`,
+        ...(activeTurnBehavior ? { activeTurnBehavior } : {}),
+      });
+      return findByType(fixture.messages, "send_agent_message_response")?.payload;
+    };
+
+    try {
+      expect(await send("configured")).toMatchObject({
+        accepted: true,
+        activeTurnBehavior: "steer",
+      });
+      recipientLabels["ypaseo.agent-send-behavior"] = "queue";
+      expect(await send("label")).toMatchObject({ accepted: true, activeTurnBehavior: "queue" });
+      recipientLabels["ypaseo.agent-send-behavior"] = "interrupt";
+      expect(await send("explicit", "queue")).toMatchObject({
+        accepted: true,
+        deliveryStatus: "queued",
+        activeTurnBehavior: "queue",
+      });
+      // The configured default joins the running turn; the queued ones wait for it to end.
+      await expect.poll(() => dispatched, { timeout: 2_000 }).toEqual(["steer"]);
     } finally {
       await fixture.cleanup();
     }

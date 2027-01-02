@@ -38,7 +38,7 @@ export function useEditNewestQueuedMessage(input: {
   onError: (error: unknown) => void;
 }): (event: ComposerKeyPressEvent) => boolean {
   const { serverId, agentId, enabled, hasAttachments, restore, alreadySending, onError } = input;
-  const { model, queue } = useAgentQueue(serverId, agentId);
+  const { model, queue } = useAgentQueue(serverId, agentId, { enabled });
   return useCallback(
     (event: ComposerKeyPressEvent) => {
       if (!enabled) return false;

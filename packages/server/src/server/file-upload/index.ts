@@ -4,7 +4,11 @@ import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 
 import { FileTransferOpcode, type FileTransferFrame } from "@getpaseo/protocol/binary-frames/index";
 import { getErrorMessage } from "@getpaseo/protocol/error-utils";
-import type { UploadedAudio, UploadedFileAttachment, UploadedImage } from "@getpaseo/protocol/messages";
+import type {
+  UploadedAudio,
+  UploadedFileAttachment,
+  UploadedImage,
+} from "@getpaseo/protocol/messages";
 import { createUploadId, uploadDirectory, uploadsRoot } from "../attachment-files.js";
 import type { FileUploadRequest, FileUploadResponse } from "../messages.js";
 

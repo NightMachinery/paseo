@@ -21,7 +21,7 @@ import {
 import { openContextMenuAt } from "./list-adapters.web";
 import type { EvilCommandDefinition } from "./registry";
 import { tabChipTestId } from "./places.web";
-import { dispatchAction } from "./stock";
+import { runCoreAction } from "./stock";
 
 export const CONTEXT_ACTION_TEXT = {
   copiedUrl: "Copied the page's address",
@@ -222,7 +222,7 @@ export const CONTEXT_ACTION_COMMANDS: readonly EvilCommandDefinition[] = [
     id: "file-copy-path",
     label: "Copy the file's path",
     ...FILE,
-    run: () => dispatchAction({ id: "workspace.tab.copy-file-path", scope: "workspace" }),
+    run: () => runCoreAction("paseo.workspace.tab.copy-file-path"),
   },
   {
     id: "file-copy-relative-path",

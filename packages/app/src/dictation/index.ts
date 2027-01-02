@@ -7,6 +7,7 @@ export type { DaemonDictationClientSource } from "./daemon-transport-client";
 export {
   awaitsDictationDecision,
   type DictationNotice,
+  type DictationRecordingDelivery,
   type DictationSnapshot,
   type DictationStatus,
 } from "./session";

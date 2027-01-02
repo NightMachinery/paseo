@@ -72,7 +72,10 @@ export async function requestConversationRewind(input: {
     commandConfirmation(t, mode, preview, input.preview !== undefined, keep);
   if (message && !(await confirm(message, keep))) return false;
   try {
-    await client.rewindAgent(agentId, messageId, mode, { confirmation: preview?.token, keepMessages });
+    await client.rewindAgent(agentId, messageId, mode, {
+      confirmation: preview?.token,
+      keepMessages,
+    });
   } catch (error) {
     // A provider can discover at execution time that only a wider cut works.
     // Retry once, only on definite non-application and fresh user consent.
@@ -88,7 +91,10 @@ export async function requestConversationRewind(input: {
       ))
     )
       return false;
-    await client.rewindAgent(agentId, messageId, mode, { confirmation: updated.token, keepMessages });
+    await client.rewindAgent(agentId, messageId, mode, {
+      confirmation: updated.token,
+      keepMessages,
+    });
   }
   return true;
 }

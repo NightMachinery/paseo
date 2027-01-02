@@ -694,7 +694,11 @@ describe("workspace registries", () => {
     let writes = 0;
     const registry = createTestWorkspaceRegistry({
       paseoHome: tmpDir,
-      database: interceptDatabase(database, { beforeWrite: () => { writes++; } }),
+      database: interceptDatabase(database, {
+        beforeWrite: () => {
+          writes++;
+        },
+      }),
     });
     const pinnedAt = "2026-03-01T00:00:00.000Z";
     const keys = { a: `${pinnedAt}A`, b: `${pinnedAt}B` };
@@ -723,9 +727,7 @@ describe("workspace registries", () => {
     await registry.setPinnedSortKeys(patch);
     await registry.setPinnedSortKeys(patch);
     expect(writes).toBe(1);
-    expect(
-      updates.map(({ workspaceId, workspace }) => [workspaceId, workspace?.pinnedSortKey]),
-    ).toEqual([
+    expect(updates.map((update) => [update.workspaceId, update.workspace?.pinnedSortKey])).toEqual([
       ["a", keys.a],
       ["b", keys.b],
     ]);
@@ -733,9 +735,9 @@ describe("workspace registries", () => {
     const reopened = createTestWorkspaceRegistry({ paseoHome: tmpDir, database });
     expect(
       Object.fromEntries(
-        (await reopened.listAll()).map((workspace) => [
-          workspace.workspaceId,
-          workspace.pinnedSortKey,
+        (await reopened.listAll()).map(({ workspaceId, pinnedSortKey }) => [
+          workspaceId,
+          pinnedSortKey,
         ]),
       ),
     ).toEqual({ ...keys, archived: undefined, unpinned: undefined, unchanged: undefined });
@@ -804,7 +806,7 @@ describe("workspace registries", () => {
     ).toEqual(sortedLegacyIds);
     expect(new Set(active.map(({ pinnedSortKey }) => pinnedSortKey)).size).toBe(legacy.length);
     expect(existsSync(filePath)).toBe(false);
-    expect(active.every((record) => record.pinnedOrder === undefined)).toBe(true);
+    expect(active.every(({ pinnedOrder }) => pinnedOrder === undefined)).toBe(true);
     const reloaded = createTestWorkspaceRegistry({ paseoHome: tmpDir, database });
     expect(
       (await reloaded.listActive())
@@ -836,7 +838,9 @@ describe("workspace registries", () => {
     const failing = createTestWorkspaceRegistry({
       paseoHome: tmpDir,
       database: interceptDatabase(database, {
-        beforeWrite: () => { throw new Error("write unavailable"); },
+        beforeWrite: () => {
+          throw new Error("write unavailable");
+        },
       }),
     });
     const updates: WorkspaceMutation[] = [];
@@ -848,7 +852,7 @@ describe("workspace registries", () => {
       failing.setPinnedSortKeys({ b: `${pinnedAt}P`, a: `${pinnedAt}G` }),
     ).rejects.toThrow("write unavailable");
     expect(updates).toEqual([]);
-    expect((await failing.listActive()).map((workspace) => workspace.pinnedSortKey)).toEqual([
+    expect((await failing.listActive()).map(({ pinnedSortKey }) => pinnedSortKey)).toEqual([
       undefined,
       undefined,
     ]);

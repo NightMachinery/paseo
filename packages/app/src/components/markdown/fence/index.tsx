@@ -1,6 +1,4 @@
 import { parseGlossFence } from "@getpaseo/protocol/ypaseo/gloss/gloss";
-import { GlossCard } from "@/ypaseo/speech/gloss-card";
-import { HeldPictureBox } from "@/ypaseo/pictures/held-picture";
 import { PICTURE_FENCE } from "@/ypaseo/pictures/remote-picture";
 import { createContext, useContext, useMemo, type ReactElement, type ReactNode } from "react";
 import { decodeString } from "micromark-util-decode-string";
@@ -16,6 +14,9 @@ import {
   type CodeFenceRenderer,
 } from "./registry";
 import { splitCodeFences, type CodeFenceSegment } from "./split";
+// YPaseo fork: below ./mermaid, because both load this module again through the Markdown surface.
+import { GlossCard } from "@/ypaseo/speech/gloss-card";
+import { HeldPictureBox } from "@/ypaseo/pictures/held-picture";
 
 export type { CodeFence, CodeFencePhase, CodeFenceRegistry, CodeFenceRenderer } from "./registry";
 export { FencedCodeBlock } from "./code-block";

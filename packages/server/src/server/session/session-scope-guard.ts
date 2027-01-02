@@ -463,7 +463,8 @@ export const INBOUND_SCOPE_CHECKERS: {
   "speech.get_sounds.request": "unrestricted",
   "speech.synthesize_text.request": "unrestricted",
   "voice.save_words.request": "deny_scoped",
-  "workspace.pin.sort_keys.set.request": (msg, ctx) => checkAllIds(Object.keys(msg.keysByWorkspaceId), (id) => ctx.allowsWorkspaceId(id), "Workspace"),
+  "workspace.pin.sort_keys.set.request": (msg, ctx) =>
+    checkAllIds(Object.keys(msg.keysByWorkspaceId), (id) => ctx.allowsWorkspaceId(id), "Workspace"),
   "workspace.starters.list.request": "deny_scoped",
   "workspace.tabs.apply.request": loc,
   "access.account.avatar.get.request": "unrestricted",

@@ -226,7 +226,6 @@ describe("Paseo Tool Registry grouping, scope, and permission metadata", () => {
         "list_apps",
         "list_hosts",
         "list_pending_permissions",
-        "list_profiles",
         "list_schedules",
         "list_terminals",
         "list_workspace_scripts",

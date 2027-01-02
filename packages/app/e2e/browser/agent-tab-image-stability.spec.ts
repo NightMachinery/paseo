@@ -115,7 +115,6 @@ test("opens a timeline image in a zoomable lightbox", async ({
 
   await page.getByRole("button", { name: image.alt }).click();
   const lightboxImage = page.getByTestId("attachment-lightbox-image");
-  const canvas = page.getByTestId("attachment-lightbox-canvas");
   await expect(lightboxImage).toBeVisible();
   await page.getByTestId("zoomable-viewport-toolbar").hover();
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
@@ -124,7 +123,9 @@ test("opens a timeline image in a zoomable lightbox", async ({
   await zoomIn.click();
   await expect(resetView).toBeEnabled();
 
-  await canvas.dblclick();
+  // YPaseo fork: see YPASEO.md (comments on images). A double click marks a spot, so it does not
+  // also reset the view.
+  await resetView.click();
   await expect(resetView).toBeDisabled();
 
   await workspace.client.sendAgentMessage(

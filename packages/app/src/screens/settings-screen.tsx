@@ -110,7 +110,11 @@ import {
   type ReleaseChannelStatus,
 } from "@/desktop/updates/desktop-updates";
 import { buildBugReportUrl } from "@/utils/bug-report";
-import { formatNightlyBuildDetails, resolveAppVersion, resolveForkVersion } from "@/utils/app-version";
+import {
+  formatNightlyBuildDetails,
+  resolveAppVersion,
+  resolveForkVersion,
+} from "@/utils/app-version";
 import { openChangelog } from "@/changelog";
 import { useAppDiagnosticStore } from "@/diagnostics/store";
 import { settingsStyles } from "@/styles/settings";
@@ -182,7 +186,7 @@ import {
   type SettingsItemOptions,
   type SettingsView,
 } from "@/navigation/settings-navigation";
-import { isNative, isWeb } from "@/constants/platform";
+import { isAndroid, isNative, isWeb } from "@/constants/platform";
 import { useOpenOnboarding } from "@/onboarding";
 import { lucideIcon } from "@/components/ui/icon";
 import { builtinSidebarNavIcon } from "@/sidebar-nav";
@@ -592,7 +596,7 @@ function DiagnosticsSection({
               : t("settings.diagnostics.playTest")}
           </Button>
         </SettingsRow>
-        <HeadsetMicTestRow />
+        {isAndroid ? <HeadsetMicTestRow /> : null}
       </SettingsCard>
     </SettingsSection>
   );
@@ -612,6 +616,7 @@ function AboutSection({
   diagnostics,
 }: AboutSectionProps) {
   const { t } = useTranslation();
+  const fork = useMemo(resolveForkVersion, []);
   const appVersionHint = nightlyBuildDetails
     ? `${t("settings.about.thisDevice")} · ${nightlyBuildDetails}`
     : t("settings.about.thisDevice");
@@ -622,9 +627,9 @@ function AboutSection({
           <SettingsRow label={t("settings.about.appVersion")} hint={appVersionHint}>
             <Text style={styles.aboutValue}>{appVersionText}</Text>
           </SettingsRow>
-          <ForkVersionRow />
+          {fork ? <ForkVersionRow fork={fork} /> : null}
           <WhatsNewRow />
-          {isDesktopApp ? <DesktopAppUpdateRow /> : null}
+          {isDesktopApp ? <DesktopUpdateRow /> : null}
         </SettingsCard>
       </SettingsSection>
       <DiagnosticsSection {...diagnostics} />
@@ -635,22 +640,16 @@ function AboutSection({
   );
 }
 
-function ForkVersionRow() {
+function ForkVersionRow({ fork }: { fork: NonNullable<ReturnType<typeof resolveForkVersion>> }) {
   const { t } = useTranslation();
-  const fork = useMemo(resolveForkVersion, []);
-  if (!fork) {
-    return null;
-  }
   return (
-    <View style={[settingsStyles.row, settingsStyles.rowBorder]} testID="settings-fork-version">
-      <View style={settingsStyles.rowContent}>
-        <Text style={settingsStyles.rowTitle}>
-          {t("settings.about.forkVersion", { name: fork.name })}
-        </Text>
-        {fork.revision ? <Text style={settingsStyles.rowHint}>{fork.revision}</Text> : null}
-      </View>
+    <SettingsRow
+      label={t("settings.about.forkVersion", { name: fork.name })}
+      hint={fork.revision ?? undefined}
+      testID="settings-fork-version"
+    >
       <Text style={styles.aboutValue}>{fork.version}</Text>
-    </View>
+    </SettingsRow>
   );
 }
 

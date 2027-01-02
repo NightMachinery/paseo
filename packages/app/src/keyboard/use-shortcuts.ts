@@ -1,4 +1,4 @@
-import { useActionRegistry, useActionScopeStore } from "@/actions";
+import { useActionScopeStore } from "@/actions";
 import { isWeb } from "@/constants/platform";
 import { usesDesktopBindings } from "./internal/conventions";
 import { createKeyboardPipeline } from "./internal/pipeline";
@@ -16,9 +16,11 @@ import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
 import { shouldPublishBrowserShortcutPolicy } from "@/keyboard/internal/sources/electron-browser";
 import { getShortcutOs } from "@/utils/shortcut-platform";
 import { useStableEvent } from "@/hooks/use-stable-event";
-import { dispatchBindingAction } from "@/ypaseo/evil/commands/stock-actions";
-import { setYpaseoShortcutRunner } from "@/ypaseo/evil/commands/stock-runner";
-import { ypaseoEvilKeyDown, ypaseoEvilStockChord } from "@/ypaseo/evil/key-hook";
+import {
+  ypaseoEvilClaimKeyDown,
+  ypaseoEvilKeyDown,
+  ypaseoEvilStockChord,
+} from "@/ypaseo/evil/key-hook";
 
 export interface KeyboardShortcutsOptions {
   enabled: boolean;
@@ -44,7 +46,6 @@ export interface KeyboardShortcutsOptions {
 export function useKeyboardShortcuts(options: KeyboardShortcutsOptions) {
   const { enabled, isMobile, badgeModifierKey } = options;
   const keybindings = useKeybindingRegistry();
-  const actions = useActionRegistry();
   const scopes = useActionScopeStore();
   const bindings = useKeybindings();
   const getRouteLocation = useGetCurrentRouteLocation();
@@ -92,22 +93,6 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions) {
     }
   };
 
-  const runYpaseoShortcut = useStableEvent(
-    ({ action, payload, captureFocusRestore }: import("@/ypaseo/evil/commands/stock-runner").StockShortcutRun) => {
-      const wasOpen = useKeyboardShortcutsStore.getState().commandCenterOpen;
-      const handled = dispatchBindingAction(actions, action, payload);
-      if (handled && !wasOpen && useKeyboardShortcutsStore.getState().commandCenterOpen) {
-        captureFocusRestore();
-      }
-      return handled;
-    },
-  );
-  useEffect(() => {
-    if (!enabled) return;
-    setYpaseoShortcutRunner(runYpaseoShortcut);
-    return () => setYpaseoShortcutRunner(null);
-  }, [enabled, runYpaseoShortcut]);
-
   const getContext = useStableEvent(() => ({
     isMac,
     usesDesktopBindings,
@@ -154,7 +139,8 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions) {
   const handleKeyDown = useStableEvent((input: KeyboardSourceInput) => {
     heldModifiers.handleKeyDown(input.event);
     lastInputWasBrowserRef.current = "browserId" in input.event;
-    if (options.claimKeyDown(input.event)) {
+    // YPaseo fork: see YPASEO.md. The held list of recent places reads its keys first of all.
+    if (options.claimKeyDown(input.event) || ypaseoEvilClaimKeyDown(input.event)) {
       input.event.preventDefault();
       input.event.stopPropagation();
       return true;

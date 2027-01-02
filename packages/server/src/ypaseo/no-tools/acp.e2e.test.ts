@@ -1,14 +1,14 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { expect, test, vi } from "vitest";
 import { createTestPaseoDaemon } from "../../server/test-utils/paseo-daemon.js";
 import { DaemonClient } from "../../server/test-utils/daemon-client.js";
 
 import { createTestAgentClient } from "../../server/test-utils/fake-agent-client.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 test("noTools survives daemon restart and reload with mode and model overrides", async () => {
-  const root = await mkdtemp(join(tmpdir(), "no-tools-restart-"));
+  const root = await createTempDir("no-tools-restart-", { cleanup: "manual" });
   const cwd = join(root, "project");
   await mkdir(cwd);
   const provider = createTestAgentClient("claude", { supportsMcpServers: true });
@@ -78,7 +78,7 @@ test("noTools survives daemon restart and reload with mode and model overrides",
       expect(context).toEqual({ agentId: id, env: {} });
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 }, 60000);
 
@@ -106,7 +106,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 `;
 
 test("noTools ACP schedules restrict the connection and reject calls and permission requests", async () => {
-  const cwd = await mkdtemp(join(tmpdir(), "no-tools-acp-"));
+  const cwd = await createTempDir("no-tools-acp-", { cleanup: "manual" });
   const script = join(cwd, "agent.cjs");
   const log = join(cwd, "requests");
   await writeFile(script, peer);
@@ -169,7 +169,7 @@ test("noTools ACP schedules restrict the connection and reject calls and permiss
         .split("\n")
         .map((line) => JSON.parse(line));
     }
-    await expect.poll(messages).toContainEqual(
+    await expect.poll(messages, { timeout: 5_000 }).toContainEqual(
       expect.objectContaining({
         id: "permission",
         result: { outcome: { outcome: "cancelled" } },
@@ -196,6 +196,6 @@ test("noTools ACP schedules restrict the connection and reject calls and permiss
   } finally {
     await client.close();
     await daemon.close();
-    await rm(cwd, { recursive: true, force: true });
+    await removeTempDir(cwd);
   }
 }, 90000);

@@ -21,6 +21,30 @@ interface WorkspaceTabSyncStatus {
   state?: WorkspaceTabLayoutState;
 }
 
+/**
+ * Opens a tab before the host has said whether it shares its tabs, for example from a link that
+ * starts the app. The open is queued with the offline edits, so the host's layout, which does not
+ * know the tab yet, cannot close it again when it arrives.
+ */
+export function openTabBeforeSync(
+  workspaceKey: string,
+  open: () => string | null,
+  store: typeof useWorkspaceLayoutStore = useWorkspaceLayoutStore,
+): string | null {
+  const before = store.getState().projectSharedTabLayout(workspaceKey, false);
+  const tabId = open();
+  const state = store.getState();
+  const operations = diffWorkspaceTabLayout(
+    before,
+    state.projectSharedTabLayout(workspaceKey, false),
+  ).filter(({ kind }) => kind === "open" || kind === "pin" || kind === "hide");
+  if (operations.length) {
+    const queued = state.pendingSharedTabEditsByWorkspace[workspaceKey] ?? [];
+    state.setPendingSharedTabEdits(workspaceKey, [...queued, ...operations]);
+  }
+  return tabId;
+}
+
 export function createWorkspaceTabSync(input: {
   client: Pick<DaemonClient, "applyWorkspaceTabLayout" | "getLastServerInfoMessage">;
   workspaceId: string;

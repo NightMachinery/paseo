@@ -22,30 +22,45 @@ function formatDuration(seconds: number): string {
   return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 }
 
+/**
+ * YPaseo fork: see YPASEO.md ("Dictation recorder grays out on silence"). The surface is gray
+ * instead of the accent color, so what stands on it takes the text color.
+ */
+interface SilentSurfaceProps {
+  silent?: boolean;
+}
+
 /** The dots and the timer. The dots hold still unless the microphone is capturing. */
 export function DictationReadout({
   status,
   volume,
   duration,
   size,
+  silent = false,
 }: {
   status: DictationStatus;
   volume: number;
   duration: number;
   size: DictationControlSize;
-}) {
+} & SilentSurfaceProps) {
   return (
     <>
       <View style={styles.meterSlot}>
         <ThemedVolumeMeter
-          uniProps={onAccentColorMapping}
+          uniProps={silent ? onSilentColorMapping : onAccentColorMapping}
           volume={volume}
-          isMuted={status.kind !== "recording"}
+          isMuted={silent || status.kind !== "recording"}
           orientation="horizontal"
           variant={size === "compact" ? "compact" : "default"}
         />
       </View>
-      <Text style={[styles.timer, size === "compact" && styles.timerCompact]}>
+      <Text
+        style={[
+          styles.timer,
+          size === "compact" && styles.timerCompact,
+          silent && styles.timerSilent,
+        ]}
+      >
         {formatDuration(duration)}
       </Text>
     </>
@@ -59,13 +74,14 @@ export function DictationButton({
   accessibilityLabel,
   onPress,
   children,
+  silent = false,
 }: {
   tone: "dim" | "soft" | "solid";
   size: DictationControlSize;
   accessibilityLabel: string;
   onPress: () => void;
   children: ReactNode;
-}) {
+} & SilentSurfaceProps) {
   return (
     <PressHighlight
       onPress={onPress}
@@ -79,6 +95,7 @@ export function DictationButton({
           <View
             style={[
               styles.fill,
+              silent && styles.fillSilent,
               tone === "dim" && styles.dimFill,
               tone === "dim" && hovered && styles.dimFillHovered,
               tone === "dim" && pressed && styles.dimFillPressed,
@@ -112,6 +129,7 @@ const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedVolumeMeter = withUnistyles(VolumeMeter);
 
 const onAccentColorMapping = (theme: Theme) => ({ color: theme.colors.accentForeground });
+const onSilentColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 
 const styles = StyleSheet.create((theme) => ({
   meterSlot: {
@@ -126,6 +144,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   timerCompact: {
     fontSize: theme.fontSize.base,
+  },
+  timerSilent: {
+    color: theme.colors.foreground,
   },
   button: {
     width: DICTATION_BUTTON_SIZE.regular,
@@ -145,6 +166,9 @@ const styles = StyleSheet.create((theme) => ({
     inset: 0,
     borderRadius: theme.borderRadius.full,
     backgroundColor: theme.colors.accentForeground,
+  },
+  fillSilent: {
+    backgroundColor: theme.colors.foreground,
   },
   dimFill: {
     backgroundColor: "#000000",

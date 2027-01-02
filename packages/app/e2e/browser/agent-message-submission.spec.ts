@@ -411,11 +411,6 @@ async function queueMessage(page: Page, prompt: string): Promise<void> {
  * YPaseo fork: a send whose connection dropped stays with the outbox, waiting or being sent again,
  * and nothing marks it delivered. See docs/ypaseo-message-outbox.md.
  */
-async function expectFailedSubmissionRestored(page: Page, prompt: string): Promise<void> {
-  await expectComposerText(page, prompt);
-  await expectComposerEditable(page);
-}
-
 async function expectLostSubmissionKeptByOutbox(page: Page, prompt: string): Promise<void> {
   await expectComposerDraft(page, "");
   await expectComposerEditable(page);

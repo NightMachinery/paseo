@@ -1,6 +1,7 @@
 // YPaseo fork: see YPASEO.md (microphone hold). The commands, in the command center and in M-x.
 import { useMemo } from "react";
-import { Mic, MicOff } from "lucide-react-native";
+import Mic from "lucide-react-native/icons/mic";
+import MicOff from "lucide-react-native/icons/mic-off";
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import { getCommandCenterIcon } from "@/command-center/icon";
 import { useCommandCenterActions } from "@/command-center/provider";

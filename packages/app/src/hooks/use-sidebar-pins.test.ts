@@ -8,7 +8,11 @@ import type {
   SidebarProjectEntry,
   SidebarWorkspacePlacement,
 } from "@/hooks/sidebar-workspaces-view-model";
-import { planPinnedSidebarReorder, splitPinnedSidebarGroups, usePinnedSidebarKeys } from "@/hooks/use-sidebar-pins";
+import {
+  planPinnedSidebarReorder,
+  splitPinnedSidebarGroups,
+  usePinnedSidebarKeys,
+} from "@/hooks/use-sidebar-pins";
 import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
 import { seedSessionWorkspaces } from "@/test/seed-session";
 

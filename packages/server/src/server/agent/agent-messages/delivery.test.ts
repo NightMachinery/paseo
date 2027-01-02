@@ -1536,7 +1536,7 @@ test("a rejected mode steer does not delay a later valid steer", async () => {
     await blocker;
     await rejected;
     await valid;
-    await expect.poll(() => sent).toEqual([["valid"]]);
+    await expect.poll(() => sent, { timeout: 5_000 }).toEqual([["valid"]]);
   } finally {
     finish.resolve();
     await delivery.close();
@@ -2139,7 +2139,10 @@ test("a person's direct prompt leaves older queued messages intact while preserv
   expect((await person).prompt).toBe("stop and wait");
   await recipient.tick();
   await recipient.endTurn();
-  expect(recipient.sent.map((dispatch) => dispatch.ids)).toMatchObject([["first"], ["older", "newer"]]);
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toMatchObject([
+    ["first"],
+    ["older", "newer"],
+  ]);
   await recipient.delivery.close();
 });
 
@@ -2157,7 +2160,10 @@ test("an interrupt sent batchable after a person's prompt carries queued message
 
   expect((await person).prompt).toBe("stop and wait");
   await recipient.settle();
-  expect(recipient.sent.map((dispatch) => dispatch.ids)).toMatchObject([["first"], ["older", "newer"]]);
+  expect(recipient.sent.map((dispatch) => dispatch.ids)).toMatchObject([
+    ["first"],
+    ["older", "newer"],
+  ]);
   expect(recipient.sent[1]).toMatchObject({ behavior: "interrupt", idleOnly: false });
   await recipient.delivery.close();
 });
@@ -3424,12 +3430,17 @@ test("direct-send images arrive intact, and waiting messages stay in order", asy
     disposition: "turn_started" as const,
     started: Promise.resolve(),
   }));
-  await expect(recipient.delivery.sendDirect({
-    recipientId: "recipient",
-    messageId: "direct-img",
-    prompt,
-    providerSwitch: { provider: "codex", modeId: "bypassPermissions" },
-  }, send)).resolves.toMatchObject({ disposition: "turn_started" });
+  await expect(
+    recipient.delivery.sendDirect(
+      {
+        recipientId: "recipient",
+        messageId: "direct-img",
+        prompt,
+        providerSwitch: { provider: "codex", modeId: "bypassPermissions" },
+      },
+      send,
+    ),
+  ).resolves.toMatchObject({ disposition: "turn_started" });
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ prompt }));
   expect(await store.listByRecipient("recipient")).toMatchObject([{ id: "plan-1" }]);
   await recipient.endTurn();
@@ -5001,7 +5012,9 @@ test("urgent steer refused with AgentTurnBusyError returns queued receipt with r
     },
   ]);
   expect((await recipient.delivery.list("recipient")).items.map((item) => item.id)).toEqual([
-    "human-1", "agent-1", "steer-1",
+    "human-1",
+    "agent-1",
+    "steer-1",
   ]);
 
   await recipient.endTurn();

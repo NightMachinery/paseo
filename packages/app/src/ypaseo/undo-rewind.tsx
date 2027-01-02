@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useHostQuery } from "@/data/host-query";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Undo2 } from "lucide-react-native";
+import Undo2 from "lucide-react-native/icons/undo-2";
 import { Button } from "@/components/ui/button";
 import { useRewindComposerRestore } from "@/components/rewind/composer-restore";
 import { useToast } from "@/contexts/toast-context";
@@ -72,7 +72,7 @@ function UndoRow(target: Target) {
     queryKey: ["undo-rewind", serverId, agentId],
     enabled: supported && !!client,
     retry: false,
-    read: (client) => client.previewRewind(agentId),
+    read: (host) => host.previewRewind(agentId),
   });
   useEffect(() => {
     if (!supported || !client) return;

@@ -1234,10 +1234,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
     // YPaseo fork: see docs/ypaseo-message-outbox.md. Messages the host has not confirmed sit
     // after the conversation, where the user's message would be, ahead of permission prompts.
-    const outboxEntries = useVisibleOutboxEntries(
-      readOnly || !resolvedServerId ? undefined : resolvedServerId,
-      agentId,
-    );
+    const outboxEntries = useVisibleOutboxEntries(resolvedServerId, agentId, readOnly);
     const pendingPermissionsNode = useMemo(() => {
       const permissions = renderPendingPermissionsNode({
         pendingPermissions: pendingPermissionItems,
@@ -1396,7 +1393,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     );
     // Padding under the content, not a footer row: an idle chat then has no footer to lay out.
     const bottomOverlayInset = resolveBottomOverlayTailInset({
-      requiredTailClearance: WsSwitcher.workspaceSwitcherTailClearance(bottomOverlayTailClearance, scrollToBottomOffset, wsSwitcherShown),
+      requiredTailClearance: WsSwitcher.workspaceSwitcherTailClearance(
+        bottomOverlayTailClearance,
+        scrollToBottomOffset,
+        wsSwitcherShown,
+      ),
       existingTailSpacing:
         auxiliary.turnFooter && !auxiliary.pendingPermissions ? TURN_FOOTER_BOTTOM_SPACING : 0,
     });

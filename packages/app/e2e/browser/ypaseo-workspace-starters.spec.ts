@@ -73,10 +73,9 @@ async function removeStartedProjects(): Promise<void> {
   const client = await connectNewWorkspaceDaemonClient();
   try {
     const { entries } = await client.fetchWorkspaces();
-    const ids = entries
-      .flatMap(({ projectId, projectRootPath }) =>
-        projectId && projectRootPath?.startsWith(root) ? [projectId] : [],
-      );
+    const ids = entries.flatMap(({ projectId, projectRootPath }) =>
+      projectId && projectRootPath?.startsWith(root) ? [projectId] : [],
+    );
     for (const id of new Set(ids)) await client.removeProject(id);
   } finally {
     await client.close();
@@ -166,6 +165,8 @@ test("Evil's SPC n s picks an item from anywhere", async ({ page }) => {
   );
   await gotoAppShell(page);
   await expect(page.getByTestId("sidebar-global-new-workspace")).toBeVisible({ timeout: 30_000 });
+  // The command needs a connected host, which fills the sidebar.
+  await expect(page.getByTestId("sidebar-agent-list-skeleton")).toHaveCount(0, { timeout: 30_000 });
   await page.keyboard.press("Escape");
   for (const key of ["Space", "n", "s"]) await page.keyboard.press(key);
   await page.keyboard.type("soup");

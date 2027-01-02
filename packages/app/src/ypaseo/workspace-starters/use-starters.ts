@@ -46,7 +46,7 @@ export function useStarters(input: {
   const { data: list = NONE, refetch } = useHostQuery({
     serverId,
     queryKey: ["workspace-starters", serverId],
-    read: (client) => client.listWorkspaceStarters(),
+    read: (host) => host.listWorkspaceStarters(),
     enabled,
     dataShape: "list",
     staleTimeMs: 0,

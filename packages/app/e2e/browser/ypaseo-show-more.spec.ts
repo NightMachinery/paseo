@@ -41,7 +41,7 @@ test("Show more counts up while a long group fills in", async ({ page }, testInf
     const rows = page
       .getByTestId("sidebar-status-group-rows-done")
       .locator('[data-testid^="sidebar-workspace-row-"]');
-    await expect(toggle).toContainText("Show more");
+    await expect(toggle).toContainText(/Show \d+ more/);
     const collapsed = await rows.count();
 
     // Every text the row shows from the press on.
@@ -65,7 +65,7 @@ test("Show more counts up while a long group fills in", async ({ page }, testInf
 
     await toggle.click();
     await expect(rows).toHaveCount(collapsed);
-    await expect(toggle).toContainText("Show more");
+    await expect(toggle).toContainText(/Show \d+ more/);
 
     // A press while rows are still coming folds the group again.
     await page.evaluate(() => Object.assign(window, { holdReveal: true }));
@@ -74,7 +74,7 @@ test("Show more counts up while a long group fills in", async ({ page }, testInf
     await toggle.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("loading.png") });
     await toggle.click();
-    await expect(toggle).toContainText("Show more");
+    await expect(toggle).toContainText(/Show \d+ more/);
     await expect(rows).toHaveCount(collapsed);
   } finally {
     await workspace.cleanup();

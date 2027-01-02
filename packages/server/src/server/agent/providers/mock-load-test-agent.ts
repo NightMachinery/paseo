@@ -1001,6 +1001,8 @@ export class MockLoadTestAgentSession implements AgentSession {
     const stress = parseAgentStreamStressPrompt(prompt);
     const splitClosingFence = isSplitClosingFencePrompt(prompt);
     const questionPrompt = parseMockQuestionPrompt(prompt);
+    // YPaseo fork: see YPASEO.md. A scripted question outranks the streamed reply.
+    const streamingResponse = questionPrompt ? null : this.streamingAssistantResponse;
     const structuredBranchName = parseStructuredBranchNamePrompt(prompt);
     const settledAssistantImageMarkdown = parseSettledAssistantImageMarkdown(prompt);
     const steeringReplayShape = parseSteeringReplayShape(prompt);
@@ -1043,8 +1045,8 @@ export class MockLoadTestAgentSession implements AgentSession {
         this.scheduleBackgroundShellTurn(turn, backgroundShellMs);
       } else if (steeringReplayShape) {
         this.scheduleSteeringReplayTurn(turn, steeringReplayShape);
-      } else if (this.streamingAssistantResponse !== null && !questionPrompt) {
-        this.scheduleStreamingAssistantTurn(turn, this.streamingAssistantResponse);
+      } else if (streamingResponse !== null) {
+        this.scheduleStreamingAssistantTurn(turn, streamingResponse);
       } else if (this.assistantResponses.length > 0 || this.assistantResponse !== null) {
         this.scheduleSettledAssistantTurn(
           turn,

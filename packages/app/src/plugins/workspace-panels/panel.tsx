@@ -184,9 +184,13 @@ function PluginPanelBody({ theme }: { theme: PluginTheme }) {
   const catalogStatus = usePluginCatalogStatus(serverId);
   const client = useHostRuntimeClient(serverId);
   useEffect(() => {
-    if (catalogStatus !== "ready" || contribution || !client || warnedMissingPanels.has(client)) return;
+    if (catalogStatus !== "ready" || contribution || !client || warnedMissingPanels.has(client))
+      return;
     warnedMissingPanels.add(client);
-    console.warn("[Plugins] Workspace tab panel unavailable", { pluginId: target.pluginId, panelId: target.panelId });
+    console.warn("[Plugins] Workspace tab panel unavailable", {
+      pluginId: target.pluginId,
+      panelId: target.panelId,
+    });
   }, [catalogStatus, client, contribution, target.panelId, target.pluginId]);
   const workspaceExists = useWorkspaceExists(serverId, workspaceId);
   const agentExists = useSessionStore((state) => {

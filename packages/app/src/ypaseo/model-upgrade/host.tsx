@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePathname } from "expo-router";
-import { ArrowUpCircle } from "lucide-react-native";
+import ArrowUpCircle from "lucide-react-native/icons/circle-arrow-up";
 import { useQueryClient } from "@tanstack/react-query";
 import { create } from "zustand";
 import type { CommandCenterContribution } from "@/command-center/contributions";
@@ -54,7 +54,7 @@ function usePreview(serverId: string) {
     enabled,
     dataShape: "value",
     staleTimeMs: 30000,
-    read: (client) => client.previewModelUpgrades(),
+    read: (host) => host.previewModelUpgrades(),
   });
   return { enabled, client, query };
 }

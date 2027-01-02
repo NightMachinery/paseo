@@ -1,11 +1,11 @@
 // Writes files with a real Siri voice of this Mac. Run it after a macOS update.
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { withoutPadding } from "./m4a.js";
 import { createSiriVoices } from "./siri-voice.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 const onMac = process.platform === "darwin" && !process.env.CI;
 const siri = createSiriVoices();
@@ -17,7 +17,7 @@ const secondsOf = (file: string) =>
 it.skipIf(!voice)(
   "writes each text whole, slowly and at natural speed",
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), "siri-voice-"));
+    const directory = await createTempDir("siri-voice-", { cleanup: "manual" });
     try {
       const write = async (name: string, text: string, slow: boolean) => {
         const path = join(directory, `${name}.m4a`);
@@ -46,7 +46,7 @@ it.skipIf(!voice)(
         "gone",
       );
     } finally {
-      await rm(directory, { recursive: true, force: true });
+      await removeTempDir(directory);
     }
   },
   60_000,

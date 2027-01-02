@@ -1,5 +1,4 @@
 import React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
@@ -8,6 +7,8 @@ import type { AttachmentStore } from "@/attachments/types";
 import { ComposerKeyboardScopeProvider } from "@/composer/keyboard-scope";
 import type { ImageAttachment, MessagePayload, TextReplacement } from "@/composer/types";
 import { ToastProvider } from "@/contexts/toast-context";
+import { CoreRegistriesProvider } from "@/core-actions/testing";
+import { WithQueries } from "@/test/with-queries";
 import type { ClipboardFilesDataLike } from "@/utils/image-attachments-from-files";
 import { MessageInput } from "./input";
 
@@ -21,7 +22,8 @@ const EMPTY_REPLACEMENT: TextReplacement = {
 };
 
 const EMPTY_ATTACHMENTS: [] = [];
-const EMPTY_MENU_ITEMS: [] = [];
+const noMenuItems = () => [];
+const DICTATION_TARGET = { key: "paste-test", sendsTo: "paste-test", open: null };
 const CONNECTED_CLIENT = {
   isConnected: true,
   on: () => () => {},
@@ -89,7 +91,7 @@ function renderComposer(options: {
             onSubmit={handleSubmit}
             attachments={EMPTY_ATTACHMENTS}
             cwd="/workspace"
-            getAttachmentMenuItems={() => EMPTY_MENU_ITEMS}
+            getAttachmentMenuItems={noMenuItems}
             client={options.client ?? CONNECTED_CLIENT}
             disabled={options.disabled}
             isSubmitLoading={options.isSubmitLoading}
@@ -98,7 +100,7 @@ function renderComposer(options: {
             defaultSendBehavior="interrupt"
             sendShortcut="enter"
             textReplacement={EMPTY_REPLACEMENT}
-            dictationTarget={{ key: "paste-test", sendsTo: "paste-test", open: null }}
+            dictationTarget={DICTATION_TARGET}
             muteAudioWhileDictating={false}
           />
         </ComposerKeyboardScopeProvider>
@@ -107,9 +109,10 @@ function renderComposer(options: {
   };
 
   return render(
-    <QueryClientProvider client={new QueryClient()}>
+    <CoreRegistriesProvider>
       <Harness />
-    </QueryClientProvider>,
+    </CoreRegistriesProvider>,
+    { wrapper: WithQueries },
   );
 }
 
@@ -216,10 +219,10 @@ describe("MessageInput desktop file paste", () => {
     const workbook = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], "report.xlsx", {
       type: XLSX_MIME,
     });
-    const canceled = dispatchFilePaste(element, [workbook]);
+    dispatchFilePaste(element, [workbook]);
 
-    expect(canceled).toBe(false);
     expect(pastedBatches).toEqual([]);
+    expect(element.textContent).toBe("");
   });
 
   it("does not intercept file paste while submitting", async () => {
@@ -236,10 +239,10 @@ describe("MessageInput desktop file paste", () => {
     const workbook = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], "report.xlsx", {
       type: XLSX_MIME,
     });
-    const canceled = dispatchFilePaste(element, [workbook]);
+    dispatchFilePaste(element, [workbook]);
 
-    expect(canceled).toBe(false);
     expect(pastedBatches).toEqual([]);
+    expect(element.textContent).toBe("");
   });
 
   it("ignores pasted directory entries", async () => {
@@ -257,7 +260,7 @@ describe("MessageInput desktop file paste", () => {
       type: XLSX_MIME,
     });
 
-    const directoryOnlyCanceled = dispatchCustomClipboardPaste(element, {
+    dispatchCustomClipboardPaste(element, {
       items: [
         {
           kind: "file",
@@ -269,7 +272,6 @@ describe("MessageInput desktop file paste", () => {
       files: [directoryPlaceholder],
     });
 
-    expect(directoryOnlyCanceled).toBe(false);
     expect(pastedBatches).toEqual([]);
 
     const mixedCanceled = dispatchCustomClipboardPaste(element, {
@@ -306,10 +308,10 @@ describe("MessageInput desktop file paste", () => {
     const workbook = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], "report.xlsx", {
       type: XLSX_MIME,
     });
-    const canceled = dispatchFilePaste(element, [workbook]);
+    dispatchFilePaste(element, [workbook]);
 
-    expect(canceled).toBe(false);
     expect(pastedBatches).toEqual([]);
+    expect(element.textContent).toBe("");
   });
 
   it("pastes plain text and linked HTML without invoking onPasteFiles", async () => {
@@ -324,7 +326,7 @@ describe("MessageInput desktop file paste", () => {
 
     const plainClipboard = new DataTransfer();
     plainClipboard.setData("text/plain", "hello world");
-    const plainCanceled = !element.dispatchEvent(
+    element.dispatchEvent(
       new ClipboardEvent("paste", {
         clipboardData: plainClipboard,
         bubbles: true,
@@ -332,8 +334,8 @@ describe("MessageInput desktop file paste", () => {
       }),
     );
 
-    expect(plainCanceled).toBe(false);
     expect(pastedBatches).toEqual([]);
+    expect(element.textContent).toBe("hello world");
 
     const linkedClipboard = new DataTransfer();
     linkedClipboard.setData(
@@ -351,6 +353,8 @@ describe("MessageInput desktop file paste", () => {
 
     expect(linkedCanceled).toBe(true);
     expect(pastedBatches).toEqual([]);
-    await expect.element(textbox).toHaveValue("[Issue 13780](https://example.com/issues/13780)");
+    await expect
+      .element(textbox)
+      .toHaveTextContent("hello world[Issue 13780](https://example.com/issues/13780)");
   });
 });

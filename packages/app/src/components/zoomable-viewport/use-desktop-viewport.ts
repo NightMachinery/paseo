@@ -85,13 +85,18 @@ export function useDesktopViewport({
       reset();
       return;
     }
-    commitTransform(keepInView({ place, width: before.width * scale, fittedContent, viewport, limits }));
+    commitTransform(
+      keepInView({ place, width: before.width * scale, fittedContent, viewport, limits }),
+    );
   }, [commitTransform, fittedContent, limits, reset, viewport]);
 
-  const describePress = useCallback((point: ViewportPoint) => {
-    if (!fittedContent || !viewport) return null;
-    return pressOnContent({ point, transform: transformRef.current, fittedContent, viewport });
-  }, [fittedContent, viewport]);
+  const describePress = useCallback(
+    (point: ViewportPoint) => {
+      if (!fittedContent || !viewport) return null;
+      return pressOnContent({ point, transform: transformRef.current, fittedContent, viewport });
+    },
+    [fittedContent, viewport],
+  );
 
   const snapshotTransform = useCallback((): ViewportTransform => transformRef.current, []);
 

@@ -39,7 +39,9 @@ import {
 import { useChatFindSelectedMessageId } from "@/agent-stream/chat-find";
 import { CHAT_COLUMN_BASE_GUTTER, resolveChatColumnGutters } from "@/chat-rail/gutters";
 import { useScrollToMessage } from "./use-scroll-to-message.web";
-import { replyStopOffset } from "@/ypaseo/follow-reply/web-stop"; // YPaseo fork: see YPASEO.md
+// YPaseo fork: see YPASEO.md
+import { replyStopOffset } from "@/ypaseo/follow-reply/web-stop";
+import { useStartAtRef } from "@/ypaseo/reading-place/use-start-at-ref.web";
 
 interface CreateWebStreamStrategyInput {
   isMobileBreakpoint: boolean;
@@ -496,7 +498,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     contentRef.current = node;
   }, []);
   // YPaseo fork: see YPASEO.md ("Reading place"). Where the chat opens instead of at its end.
-  const startAtRef = useRef(readingPlace?.startAt ?? null);
+  const startAtRef = useStartAtRef(readingPlace);
   const [followOutput, setFollowOutputr] = useState(startAtRef.current === null);
   const [rangeProjectionEpoch, setRangeProjectionEpoch] = useState(0);
   const followOutputRef = useRef(followOutput);
@@ -1248,6 +1250,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     reportPlace,
     scheduleDeferredLayoutPass,
     scrollToPlace,
+    startAtRef,
   ]);
 
   const stopFollowingOutputFromUserIntent = useStableEvent(() => {

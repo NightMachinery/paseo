@@ -14,6 +14,7 @@ import {
   useWorkspaceSetupStore,
 } from "@/stores/workspace-setup-store";
 import { useOpenAgentTabLabels } from "@/subagents/use-open-agent-tab-labels";
+import type { useWorkspaceTabSync } from "@/hooks/use-workspace-tab-sync";
 import { getOrCreateClientId } from "@/utils/client-id";
 import { applyOrDeferLayoutUpdate, useLayoutCommitDeferral } from "@/utils/layout-commit-deferral";
 import {
@@ -29,7 +30,7 @@ import type { WorkspaceRef } from "@/workspace/ref";
 
 export function useOpenPendingWorkspaceTab(
   { serverId, workspaceId, key }: WorkspaceRef,
-  tabSyncReady: boolean,
+  tabSync: Pick<ReturnType<typeof useWorkspaceTabSync>, "ready" | "openThrough">,
 ): void {
   const descriptor = useWorkspace(serverId, workspaceId);
   const hasHydratedWorkspaces = useHasHydratedWorkspaces(serverId);
@@ -37,7 +38,8 @@ export function useOpenPendingWorkspaceTab(
     onOpened: revealWorkspaceTab,
     workspaceKey: key,
     hasHydratedWorkspaces,
-    tabSyncReady,
+    tabSyncReady: tabSync.ready,
+    openThrough: tabSync.openThrough,
     workspaceExists: descriptor !== null,
   });
 }

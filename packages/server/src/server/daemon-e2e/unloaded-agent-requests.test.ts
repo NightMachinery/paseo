@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -7,6 +6,7 @@ import type { AgentPromptInput } from "../agent/agent-sdk-types.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestAgentClient } from "../test-utils/fake-agent-client.js";
 import { createTestPaseoDaemon, type TestPaseoDaemon } from "../test-utils/paseo-daemon.js";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 
 // YPaseo fork: see YPASEO.md ("Requests to an unloaded agent do not wait for its history replay").
 // A persisted agent that is not loaded. Loading it resumes the provider session, which for a long
@@ -85,8 +85,8 @@ async function seedUnloadedAgent(daemon: TestPaseoDaemon, cwd: string): Promise<
 }
 
 function fixtureDirs() {
-  const root = mkdtempSync(path.join(os.tmpdir(), "paseo-unloaded-agent-"));
-  cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const root = createTempDirSync("paseo-unloaded-agent-", { cleanup: "manual" });
+  cleanups.push(() => removeTempDirSync(root));
   const cwd = path.join(root, "repo");
   mkdirSync(cwd, { recursive: true });
   return { paseoHomeRoot: path.join(root, "home"), cwd };

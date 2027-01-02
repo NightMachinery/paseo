@@ -1,8 +1,8 @@
 import { expectComposerDraft } from "../support/helpers/composer";
 import { daemonWsRoutePattern } from "../support/helpers/daemon-port"; // YPaseo fork: see YPASEO.md
 import { queuedRows } from "../support/helpers/composer-queue"; // YPaseo fork: see YPASEO.md
-import { unlink } from "node:fs/promises";
-import { resolve, sep } from "node:path";
+import { realpath, unlink } from "node:fs/promises";
+import { sep } from "node:path";
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import {
@@ -791,7 +791,8 @@ test.describe("Rewind sheet", () => {
         images: [{ data: COMPOSER_TEST_IMAGE_BASE64, mimeType: "image/png" }],
       });
       const image = await expectTimelineImage(session);
-      expect(resolve(image.path).startsWith(resolve(process.env.E2E_PASEO_HOME!) + sep)).toBe(true);
+      const home = await realpath(process.env.E2E_PASEO_HOME!);
+      expect((await realpath(image.path)).startsWith(home + sep)).toBe(true);
       await unlink(image.path);
       await openAgentRoute(page, session);
       await expectComposerVisible(page);

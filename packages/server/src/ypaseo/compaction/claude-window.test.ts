@@ -1,19 +1,19 @@
 // YPaseo fork: see YPASEO.md (compaction limits). From upstream PR #9685 by KronixDev.
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import { readClaudeAutoCompactWindows, resolveClaudeAutoCompactWindow } from "./claude-window.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 let root: string;
 let configDir: string;
 let cwd: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "claude-auto-compact-"));
+  root = await createTempDir("claude-auto-compact-", { cleanup: "manual" });
   configDir = join(root, "config");
   cwd = join(root, "project");
   await mkdir(configDir, { recursive: true });
@@ -21,7 +21,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeTempDir(root);
 });
 
 async function writeSettings(

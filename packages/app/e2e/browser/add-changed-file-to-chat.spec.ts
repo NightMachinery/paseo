@@ -107,7 +107,8 @@ test("keeps a file added from Changes when an earlier send fails", async ({ page
       page.getByRole("alert").filter({ hasText: "Requested mock prompt rejection" }),
     ).toBeVisible();
     await expectFollowUpAttachment(page);
-    await expectComposerText(page, "");
+    // YPaseo fork: a message the host refused goes back into the text box instead of being lost.
+    await expectComposerText(page, "Send this first.");
   } finally {
     await workspace.cleanup();
   }

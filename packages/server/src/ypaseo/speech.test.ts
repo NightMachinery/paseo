@@ -1,15 +1,14 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { writeFile } from "node:fs/promises";
 import { afterEach, expect, it } from "vitest";
 import type { SynthesizeSpeechRequest } from "@getpaseo/protocol/ypaseo/speech";
 import { createHostSpeech, parseVoices, pickVoice, withoutSpeechCommands } from "./speech.js";
 import type { SiriText, SiriVoices } from "./siri-voice.js";
 import { createSoundFiles } from "./sound-files.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 const directories: string[] = [];
 afterEach(async () => {
-  await Promise.all(directories.splice(0).map((each) => rm(each, { recursive: true })));
+  await Promise.all(directories.splice(0).map((each) => removeTempDir(each)));
 });
 
 async function createHost({
@@ -24,7 +23,7 @@ async function createHost({
   maxBytes?: number;
 }) {
   if (!directory) {
-    directory = await mkdtemp(join(tmpdir(), "speech-test-"));
+    directory = await createTempDir("speech-test-", { cleanup: "manual" });
     directories.push(directory);
   }
   const files = createSoundFiles({ directory, maxBytes });

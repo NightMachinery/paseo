@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 import { createActivePromptPublisher } from "@/agent-stream/chat-outline/model";
 import type { ChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import type { NearBottom } from "@/agent-stream/near-bottom";
+import { CoreRegistriesProvider } from "@/core-actions/testing";
 import { PromptPill, type PromptPillProps } from "./prompt-pill";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -57,9 +58,11 @@ function render(props: PromptPillProps) {
   act(() =>
     root.render(
       <PortalProvider>
-        <div style={PANE_STYLE}>
-          <PromptPill {...props} />
-        </div>
+        <CoreRegistriesProvider>
+          <div style={PANE_STYLE}>
+            <PromptPill {...props} />
+          </div>
+        </CoreRegistriesProvider>
       </PortalProvider>,
     ),
   );

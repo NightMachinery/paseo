@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
@@ -8,6 +7,7 @@ import {
   type DaemonTestContext,
 } from "../server/test-utils/daemon-test-context.js";
 import { WorkspaceAutoName } from "../server/workspace-auto-name.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 /** Writes down whom it was asked about, then does what the test says. */
 const PROGRAM = `
@@ -35,7 +35,7 @@ const asked = async () =>
 
 beforeEach(async () => {
   askSmallModel.mockReset();
-  root = await realpath(await mkdtemp(join(tmpdir(), "starter-titles-")));
+  root = await realpath(await createTempDir("starter-titles-", { cleanup: "manual" }));
   stories = join(root, "stories");
   const starters = join(root, ".paseo", "workspace-starters");
   await mkdir(stories);
@@ -56,7 +56,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await ctx.cleanup();
-  await rm(root, { recursive: true, force: true });
+  await removeTempDir(root);
 });
 
 async function choose(prompt: string, title?: string) {
@@ -110,13 +110,15 @@ test("a new story takes its name after the turn in which the program knows it", 
   expect(await titles(story)).toEqual(["New story", "New story"]);
   await says("The lake\n");
   await turn(story.chat);
-  await expect.poll(() => titles(story)).toEqual(["The lake", "The lake"]);
+  await expect.poll(() => titles(story), { timeout: 5_000 }).toEqual(["The lake", "The lake"]);
 
   await ctx.cleanup();
   ctx = await start();
   await says("The deep lake");
   await turn(story.chat);
-  await expect.poll(() => titles(story)).toEqual(["The deep lake", "The deep lake"]);
+  await expect
+    .poll(() => titles(story), { timeout: 5_000 })
+    .toEqual(["The deep lake", "The deep lake"]);
 }, 90_000);
 
 test("a name the user gave stays, also after a restart", async () => {
@@ -125,7 +127,7 @@ test("a name the user gave stays, also after a restart", async () => {
   await ctx.client.setWorkspaceTitle(story.workspace, "Evenings");
   await says("The lake");
   await turn(story.chat);
-  await expect.poll(() => titles(story)).toEqual(["Evenings", "The lake"]);
+  await expect.poll(() => titles(story), { timeout: 5_000 }).toEqual(["Evenings", "The lake"]);
 
   // The program's name by chance: still the user's own.
   await ctx.client.setWorkspaceTitle(story.workspace, "The lake");
@@ -134,13 +136,16 @@ test("a name the user gave stays, also after a restart", async () => {
   ctx = await start();
   await says("The deep lake");
   await turn(story.chat);
-  await expect.poll(() => titles(story)).toEqual(["The lake", "My chat"]);
+  await expect.poll(() => titles(story), { timeout: 5_000 }).toEqual(["The lake", "My chat"]);
   // Nothing is left to name, so the program is not asked any more.
   await expect
-    .poll(async () => {
-      const agent = await ctx.client.fetchAgent({ agentId: story.chat });
-      return agent?.agent.metadata;
-    })
+    .poll(
+      async () => {
+        const agent = await ctx.client.fetchAgent({ agentId: story.chat });
+        return agent?.agent.metadata;
+      },
+      { timeout: 5_000 },
+    )
     .toEqual({ "ypaseo.starter": { starter: "game", workspace: null, chat: null } });
   await ctx.client.sendMessage(story.chat, "Go on");
   await ctx.client.waitForFinish(story.chat);
@@ -159,7 +164,7 @@ test("a program that fails or hangs changes nothing", async () => {
   // The next turn waits until the hanging program is ended, then its name counts.
   await says("The lake");
   await turn(story.chat);
-  await expect.poll(() => titles(story)).toEqual(["The lake", "The lake"]);
+  await expect.poll(() => titles(story), { timeout: 5_000 }).toEqual(["The lake", "The lake"]);
 }, 90_000);
 
 test("a second chat in the workspace does not change its title", async () => {

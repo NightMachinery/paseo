@@ -14,6 +14,19 @@ import {
 const NOTICE_TOAST_DURATION_MS = 3200;
 const TOAST_TEST_ID = "dictation-toast";
 
+function describeEmpty(
+  t: TFunction,
+  reason: Extract<DictationNotice, { kind: "empty" }>["reason"],
+): { message: string; variant: ToastVariant } {
+  if (reason === "no-audio") {
+    return { message: t("message.dictation.empty.noAudio"), variant: "warning" };
+  }
+  if (reason === "silent-audio") {
+    return { message: t("message.dictation.empty.silentAudio"), variant: "warning" };
+  }
+  return { message: t("message.dictation.empty.noTranscript"), variant: "info" };
+}
+
 export function describeNotice(
   t: TFunction,
   notice: DictationNotice,
@@ -33,11 +46,7 @@ export function describeNotice(
     case "interrupted":
       return { message: t("message.dictation.recordingInterrupted"), variant: "warning" };
     case "empty":
-      return notice.reason === "no-audio"
-        ? { message: t("message.dictation.empty.noAudio"), variant: "warning" }
-        : notice.reason === "silent-audio"
-          ? { message: t("message.dictation.empty.silentAudio"), variant: "warning" }
-          : { message: t("message.dictation.empty.noTranscript"), variant: "info" };
+      return describeEmpty(t, notice.reason);
     case "save_failed":
       return {
         message: notice.reason
@@ -81,8 +90,7 @@ export function DictationToasts({ store = dictationStore }: { store?: DictationS
   const isPaused = useStore(
     store,
     (state) =>
-      selectIsCapturePaused(state) &&
-      !state.onScreenTargetKeys.has(state.activeCaptureTargetKey!),
+      selectIsCapturePaused(state) && !state.onScreenTargetKeys.has(state.activeCaptureTargetKey!),
   );
   useEffect(() => {
     if (!isPaused) {

@@ -594,6 +594,7 @@ it("prunes bundled Claude Agent SDK binaries whether hoisted or nested under @ge
     appOutDir: string;
     electronPlatformName: string;
     arch: number;
+    packager: { appInfo: { productFilename: string } };
   }) => Promise<void>;
 
   const root = mkdtempSync(join(tmpdir(), "paseo-after-pack-claude-sdk-"));
@@ -642,7 +643,12 @@ it("prunes bundled Claude Agent SDK binaries whether hoisted or nested under @ge
       return { bundledDir, foreignRipgrepDir, keptRipgrep };
     });
 
-    await afterPack({ appOutDir, electronPlatformName: "darwin", arch: 3 });
+    await afterPack({
+      appOutDir,
+      electronPlatformName: "darwin",
+      arch: 3,
+      packager: { appInfo: { productFilename: "Paseo" } },
+    });
 
     for (const { bundledDir, foreignRipgrepDir, keptRipgrep } of fixtures) {
       expect(existsSync(bundledDir)).toBe(false);

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, isolatedHostTest } from "../support/fixtures";
 import { startIsolatedHostDaemon } from "../support/helpers/isolated-host-daemon";
 import { seedWorkspace } from "../support/helpers/seed-client";
@@ -69,6 +70,10 @@ test("a provider login survives leaving Settings and clears the agent callout", 
         config: {},
       }),
     );
+    // The host reads such files once, so the next start has to count as its first.
+    const database = new DatabaseSync(join(daemon.paseoHome, "paseo.db"));
+    database.exec("DELETE FROM agent_storage_meta");
+    database.close();
     await daemon.restart();
     const client = await connectDaemonClient<DaemonClient>({
       clientIdPrefix: "login",

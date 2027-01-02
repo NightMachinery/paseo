@@ -1,10 +1,16 @@
 // YPaseo fork: a recording belongs to the comment open when it started.
-import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { dictationStore } from "@/dictation";
 import { useDictation } from "@/hooks/use-dictation";
 import { useIsDictationReady } from "@/hooks/use-is-dictation-ready";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { COMMENT_TEXT } from "./text";
+
+function problemText(status: string, couldNotStart: boolean): string | null {
+  if (status === "failed") return COMMENT_TEXT.dictationFailed;
+  if (status === "empty") return COMMENT_TEXT.nothingHeard;
+  return couldNotStart ? COMMENT_TEXT.notConnected : null;
+}
 
 export function useCommentDictation(
   serverId: string,
@@ -27,10 +33,10 @@ export function useCommentDictation(
       detach();
     };
   }, [cancel, receiveTranscript, target]);
-  const start = useCallback((into: string) => {
+  const start = useStableEvent((into: string) => {
     comment.current = into;
     void dictation.startDictation();
-  }, [dictation.startDictation]);
+  });
   const stop = useStableEvent(() => void dictation.confirmDictation());
   const status = dictation.status.kind;
   const isRecording = status === "recording" || status === "paused";
@@ -40,9 +46,7 @@ export function useCommentDictation(
     isRecordingActive: () => isRecording,
     isProcessing: status === "uploading",
     duration: dictation.duration,
-    problem: status === "failed" ? COMMENT_TEXT.dictationFailed
-      : status === "empty" ? COMMENT_TEXT.nothingHeard
-      : dictation.startError ? COMMENT_TEXT.notConnected : null,
+    problem: problemText(status, dictation.startError !== null),
     canRetry: status === "failed" || status === "empty",
     start,
     stop,

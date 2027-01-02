@@ -247,7 +247,8 @@ function RewindablePlainMessage({
 }
 
 function createRewindClient(rewindAgent: DaemonClient["rewindAgent"]): DaemonClient {
-  return { rewindAgent } as unknown as DaemonClient;
+  // YPaseo fork: a rewind asks what the host can do before it starts.
+  return { rewindAgent, getLastServerInfoMessage: () => null } as unknown as DaemonClient;
 }
 
 it("skips attachment ruler measurement and rewind mutation subscriptions on plain rows, and lazy-mounts the rewind menu on press", async () => {

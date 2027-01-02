@@ -1,5 +1,4 @@
-import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   CODEX_SOUND_SECONDS,
@@ -24,14 +23,15 @@ import {
 import { OldRecordings, writtenOutNotice } from "./session.js";
 import { readModelItems } from "./swap.js";
 import { answer, FakeCodex, reasoning, spoken, wav } from "./test-codex.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 let dir: string;
 let codex: FakeCodex;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "old-recordings-"));
+  dir = await createTempDir("old-recordings-", { cleanup: "manual" });
   codex = new FakeCodex(dir);
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(() => removeTempDir(dir));
 
 const sound = (name: string) => join(dir, `${name}.wav`);
 const say = async (name: string, seconds: number, words?: string) => {

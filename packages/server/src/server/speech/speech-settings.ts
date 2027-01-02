@@ -2,7 +2,11 @@ import {
   classifyOpenAiBaseUrl,
   hasOpenAiBaseUrlOriginChanged,
 } from "@getpaseo/protocol/speech/openai-endpoint";
-import { DEFAULT_DICTATION_WRAP, type SpeechSettings, type SpeechSettingsPatch } from "@getpaseo/protocol/speech/rpc-schemas";
+import {
+  DEFAULT_DICTATION_WRAP,
+  type SpeechSettings,
+  type SpeechSettingsPatch,
+} from "@getpaseo/protocol/speech/rpc-schemas";
 
 import {
   PersistedConfigSchema,

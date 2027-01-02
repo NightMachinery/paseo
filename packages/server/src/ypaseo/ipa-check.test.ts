@@ -1,21 +1,21 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIpaCheck } from "./ipa-check.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 let directory: string;
 let warnings: string[];
 let check: ReturnType<typeof createIpaCheck>;
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "ipa-checks-"));
+  directory = await createTempDir("ipa-checks-", { cleanup: "manual" });
   warnings = [];
   create();
 });
 afterEach(async () => {
   check.close();
-  await rm(directory, { recursive: true, force: true });
+  await removeTempDir(directory);
 });
 
 function create(options: { timeout?: number; idle?: number; pause?: number } = {}) {

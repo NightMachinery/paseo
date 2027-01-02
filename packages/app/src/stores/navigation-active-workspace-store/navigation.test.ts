@@ -177,6 +177,23 @@ describe("workspace navigation", () => {
       expect(steps).toEqual(["reveal", "route"]);
     });
 
+    it("opens them on a host that shares tabs but has none for the workspace yet", () => {
+      const { deps, steps } = recordSteps({ shouldWaitForTabSync: () => true });
+      navigateToWorkspace(input, deps);
+      expect(steps).toEqual(["reveal", "open server-1:workspace-a", "route"]);
+    });
+
+    it("leaves them to the tabs the host already shares", () => {
+      const tabLayout = { revision: 1, tabs: [], hiddenAgentIds: [], pinnedAgentIds: [] };
+      const shared = { ...workspace, tabLayout } as unknown as WorkspaceDescriptor;
+      const { deps, steps } = recordSteps({
+        shouldWaitForTabSync: () => true,
+        getSessionWorkspaces: () => new Map([[workspace.id, shared]]),
+      });
+      navigateToWorkspace(input, deps);
+      expect(steps).toEqual(["reveal", "route"]);
+    });
+
     it("opens only the tab a navigation asks for", () => {
       const { deps, steps } = recordSteps();
       navigateToWorkspace({ ...input, target: { kind: "agent", agentId: "root" } }, deps);

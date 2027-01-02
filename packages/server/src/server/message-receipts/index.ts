@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import type { AgentTimelineRow } from "../agent/agent-timeline-store-types.js";
-import { projectedMessageIds } from "../agent/agent-messages/envelope.js";
 import type { Logger } from "pino";
 import type { DaemonDatabase } from "../database/index.js";
 import { ReceiptLifecycle } from "../receipt-lifecycle.js";
@@ -43,18 +41,6 @@ export function fingerprintRequest(request: unknown): string {
  * "completed") is settled from this instead of refusing every retry as of unknown outcome.
  */
 export type ReachedRecipient = (input: { agentId: string; messageId: string }) => Promise<boolean>;
-
-/**
- * Whether these history rows show `messageId` reached its recipient. A prompt the provider refused
- * before accepting any turn stays in history as a rejected row, and does not count.
- */
-export function historyShowsMessage(rows: readonly AgentTimelineRow[], messageId: string): boolean {
-  return rows.some(
-    (row) =>
-      (!row.rejected || row.providerMessageId !== undefined) &&
-      projectedMessageIds(row.item).includes(messageId),
-  );
-}
 
 export interface LegacyAgentCreation {
   fingerprint: string;

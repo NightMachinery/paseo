@@ -25,13 +25,20 @@ function composer(value: string): HTMLTextAreaElement {
   box.value = value;
   box.setAttribute("contenteditable", "true");
   registerEvilPromptEditor(box, {
-    getSnapshot: () => ({ text: box.value, selection: { start: box.selectionStart, end: box.selectionEnd } }),
+    getSnapshot: () => ({
+      text: box.value,
+      selection: { start: box.selectionStart, end: box.selectionEnd },
+    }),
     getText: () => box.value,
     focus: () => box.focus(),
     blur: () => box.blur(),
     isFocused: () => document.activeElement === box,
-    reset: () => { box.value = ""; },
-    replaceText: (text) => { box.value = text; },
+    reset: () => {
+      box.value = "";
+    },
+    replaceText: (text) => {
+      box.value = text;
+    },
     setSelection: ({ start, end }) => box.setSelectionRange(start, end),
   });
   box.addEventListener("paste", (event) => {
@@ -117,10 +124,14 @@ describe("a paste in Normal mode", () => {
   it("hands files to the composer's own paste handler and keeps their names out of the text", () => {
     const box = composer("look: ");
     const seen: unknown[] = [];
-    box.addEventListener("paste", (event) => {
-      seen.push((event as ClipboardEvent).clipboardData);
-      event.preventDefault();
-    }, { capture: true });
+    box.addEventListener(
+      "paste",
+      (event) => {
+        seen.push((event as ClipboardEvent).clipboardData);
+        event.preventDefault();
+      },
+      { capture: true },
+    );
     const event = paste("shot.png", ["text/plain", "Files"]) as ClipboardEvent;
     expect(seen).toEqual([event.clipboardData]);
     expect(event.defaultPrevented).toBe(true);

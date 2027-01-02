@@ -42,13 +42,8 @@ async function toNormal(page: Page): Promise<void> {
   await expect(modeBadge(page)).toHaveText("NORMAL");
 }
 
-/** Presses like a hand: move, down, hold about 80 ms, up. `whileHeld` runs after the hold,
- * before the release. */
-async function handPress(
-  page: Page,
-  target: Locator,
-  whileHeld?: () => Promise<void>,
-): Promise<void> {
+/** Presses like a hand: move, down, hold about 80 ms, up. */
+async function handPress(page: Page, target: Locator): Promise<void> {
   const box = await target.boundingBox();
   if (!box) {
     throw new Error("press target is not visible");
@@ -56,7 +51,6 @@ async function handPress(
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(80);
-  await whileHeld?.();
   await page.mouse.up();
 }
 
@@ -158,18 +152,9 @@ for (const evil of [true, false]) {
 
       const target = page.getByTestId(`${ROW_PREFIX()}${targetId}`).filter({ visible: true });
       const before = await target.boundingBox();
-      let ringOnRow = !evil;
-      await handPress(page, target, async () => {
-        if (!evil) return;
-        // Held: the sidebar has its region, the cursor sits on the pressed row (so j and k go on
-        // from there), and nothing has scrolled. What the opened workspace does with the region
-        // afterwards is not this press's business.
-        await expect(page.getByTestId("ypaseo-evil-region")).toHaveText("sidebar");
-        const ringBox = await ring(page).boundingBox();
-        const rowBox = await target.boundingBox();
-        ringOnRow = ringBox !== null && rowBox !== null && Math.abs(ringBox.y - rowBox.y) < 4;
-      });
-      expect(ringOnRow).toBe(true);
+      // The row opens as the button goes down, so what the region shows while it is held belongs
+      // to the opened workspace.
+      await handPress(page, target);
       await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe(route);
       // The pressed row did not move.
       const after = await target.boundingBox();

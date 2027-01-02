@@ -5,6 +5,7 @@ import type { AgentManager, ManagedAgent } from "./agent-manager.js";
 import { dedupeSlashCommands } from "./agent-projections.js";
 import type { AgentStorage, StoredAgentRecord } from "./agent-storage.js";
 import type { DaemonCaller } from "../authorization/index.js";
+import { buildSessionConfig } from "../persistence-hooks.js";
 
 export class AgentNotFoundError extends Error {
   constructor(agentId: string) {
@@ -76,7 +77,11 @@ export type AgentCommandsResult =
 export type AgentCommandsManager = AgentLoaderManager &
   Pick<
     AgentManager,
-    "queryLiveAgentCommands" | "waitForAgentClose" | "reconcilePendingProviderSwitch"
+    | "queryLiveAgentCommands"
+    | "waitForAgentClose"
+    | "reconcilePendingProviderSwitch"
+    | "listDraftCommands"
+    | "isAgentLoading"
   >;
 
 export interface LoadAgentCommandsDeps extends EnsureAgentLoadedDeps {
@@ -91,6 +96,23 @@ function readStoredCommandsResult(stored: StoredAgentRecord): AgentCommandsResul
 }
 
 /**
+ * YPaseo fork: see YPASEO.md. Commands come from the provider and the working directory, not the
+ * conversation. An agent that has none saved yet answers from its stored config instead of being
+ * loaded, which replays its whole history and can take minutes. Null when neither is there.
+ */
+async function readUnloadedCommands(
+  stored: StoredAgentRecord,
+  deps: LoadAgentCommandsDeps,
+  options?: { onlySaved: boolean },
+): Promise<AgentCommandsResult | null> {
+  if (stored.lastCommands !== undefined) return readStoredCommandsResult(stored);
+  const config = options?.onlySaved ? null : buildSessionConfig(stored);
+  if (!config?.model) return null;
+  const commands = await deps.agentManager.listDraftCommands(config);
+  return { kind: "commands", commands: dedupeSlashCommands(commands) };
+}
+
+/**
  * Resolves slash commands for an agent without waking asleep or history-only sessions
  * when `lastCommands` is already persisted. Waits for in-flight close/reload operations
  * and reconciles any committed provider switch before trusting stored commands.
@@ -99,6 +121,12 @@ export async function loadAgentCommands(
   agentId: string,
   deps: LoadAgentCommandsDeps,
 ): Promise<AgentCommandsResult> {
+  // YPaseo fork: see YPASEO.md. A load already under way holds the lane the wait below is for.
+  if (deps.agentManager.isAgentLoading(agentId)) {
+    const stored = await deps.agentStorage.get(agentId);
+    const answer = stored && !stored.archivedAt ? await readUnloadedCommands(stored, deps) : null;
+    if (answer) return answer;
+  }
   await deps.agentManager.waitForAgentClose(agentId);
   // Check the record even when loaded: a timeline read loads an archived agent for history,
   // and listing its commands would start the provider process.
@@ -123,8 +151,10 @@ export async function loadAgentCommands(
     }
   }
 
-  if (stored && stored.lastCommands !== undefined) {
-    return readStoredCommandsResult(stored);
+  if (stored) {
+    const isLoaded = Boolean(deps.agentManager.getAgent(agentId));
+    const answer = await readUnloadedCommands(stored, deps, { onlySaved: isLoaded });
+    if (answer) return answer;
   }
 
   if (deps.agentManager.getAgent(agentId) || stored) {

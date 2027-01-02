@@ -32,19 +32,35 @@ export function DictationRecipient({
   const isSurfaceShown = useEnclosingPaneFocus()?.isWorkspaceFocused ?? isPaneFocused;
   const isOnScreen = isPanelActive && !isCoveredBySettings && isSurfaceShown;
   const receiveTranscript = useStableEvent(onTranscript);
-  const receiveFailedRecording = useStableEvent((...args: Parameters<NonNullable<ComposerRecipient["receiveFailedRecording"]>>) => onFailedRecording?.(...args));
-  const receiveRecording = useStableEvent((...args: Parameters<NonNullable<ComposerRecipient["receiveRecording"]>>) => onRecording?.(...args));
+  const receiveFailedRecording = useStableEvent(
+    (...args: Parameters<NonNullable<ComposerRecipient["receiveFailedRecording"]>>) =>
+      onFailedRecording?.(...args),
+  );
+  const receiveRecording = useStableEvent(
+    (...args: Parameters<NonNullable<ComposerRecipient["receiveRecording"]>>) =>
+      onRecording?.(...args),
+  );
+  const takesFailedRecording = onFailedRecording !== undefined;
+  const takesRecording = onRecording !== undefined;
   useLayoutEffect(
     () =>
       target
         ? dictationStore.attachComposer(target, {
             isOnScreen,
             receiveTranscript,
-            receiveFailedRecording: onFailedRecording ? receiveFailedRecording : undefined,
-            receiveRecording: onRecording ? receiveRecording : undefined,
+            receiveFailedRecording: takesFailedRecording ? receiveFailedRecording : undefined,
+            receiveRecording: takesRecording ? receiveRecording : undefined,
           })
         : undefined,
-    [isOnScreen, Boolean(onFailedRecording), Boolean(onRecording), receiveFailedRecording, receiveRecording, receiveTranscript, target],
+    [
+      isOnScreen,
+      takesFailedRecording,
+      takesRecording,
+      receiveFailedRecording,
+      receiveRecording,
+      receiveTranscript,
+      target,
+    ],
   );
   return null;
 }

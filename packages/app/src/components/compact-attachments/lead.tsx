@@ -19,7 +19,8 @@ export function AttachmentLeadView({
   if (lead.type === "icon") {
     return <IconLead icon={lead.icon} size={size} />;
   }
-  if (lead.comments) return <CommentedThumbnail metadata={lead.metadata} comments={lead.comments} />;
+  if (lead.comments)
+    return <CommentedThumbnail metadata={lead.metadata} comments={lead.comments} />;
   if (lead.metadata === null) {
     return <ImageLeadPlaceholder size={size} radius={radius} />;
   }

@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  BINDING_ACTION_COMMANDS,
-  DISPATCHER_ACTION_COMMANDS,
-  MESSAGE_INPUT_KIND_COMMANDS,
-  STATIC_CONTRIBUTION_COMMANDS,
-  type StockMapping,
-} from "../commands/stock";
+import { CORE_ACTION_COMMANDS, type StockMapping } from "../commands/core-action-commands";
+import { STATIC_CONTRIBUTION_COMMANDS } from "../commands/stock";
 import { DEFAULT_KEYS } from "../keymap/default-keys";
 import { buildKeymap } from "../keymap/effective";
 import { readKeyFile } from "../keymap/keyfile";
@@ -31,9 +26,7 @@ describe("the built-in keymap and command registry", () => {
   it("names only registered commands in the stock maps", () => {
     const ids = getEvilRuntime().registry.ids();
     const maps: Record<string, Record<string, StockMapping>> = {
-      BINDING_ACTION_COMMANDS,
-      DISPATCHER_ACTION_COMMANDS,
-      MESSAGE_INPUT_KIND_COMMANDS,
+      CORE_ACTION_COMMANDS,
       STATIC_CONTRIBUTION_COMMANDS,
     };
     const unknown: string[] = [];

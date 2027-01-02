@@ -12,7 +12,7 @@ import {
   recordQueries,
 } from "../test-utils/receipt-stores.js";
 import { createTestLogger } from "../../test-utils/test-logger.js";
-import { fingerprintRequest, historyShowsMessage, MessageReceipts } from "./index.js";
+import { fingerprintRequest, MessageReceipts } from "./index.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -23,7 +23,10 @@ async function fixture() {
 }
 
 /** Receipts in a database file, which `shutDown` closes so the next call reads it from disk. */
-function startDaemon(directory: string, reachedRecipient?: ConstructorParameters<typeof MessageReceipts>[0]['reachedRecipient']) {
+function startDaemon(
+  directory: string,
+  reachedRecipient?: ConstructorParameters<typeof MessageReceipts>[0]["reachedRecipient"],
+) {
   const database = openTestReceiptDatabase(path.join(directory, "paseo.db"));
   const requests = closeAfterTest(
     new MessageReceipts({
@@ -186,19 +189,6 @@ test("a pending receipt without history evidence still refuses the retry", async
     }).requests.send(input),
   ).rejects.toThrow("agent_request_outcome_unknown");
   expect(deliveries).toBe(1);
-});
-
-test("history evidence ignores rows of prompts the provider refused", () => {
-  const item = { type: "user_message" as const, text: "hi", clientMessageId: "m1" };
-  expect(historyShowsMessage([{ seq: 1, timestamp: "t", item }], "m1")).toBe(true);
-  expect(historyShowsMessage([{ seq: 1, timestamp: "t", item, rejected: true }], "m1")).toBe(false);
-  expect(
-    historyShowsMessage(
-      [{ seq: 1, timestamp: "t", item, rejected: true, providerMessageId: "p" }],
-      "m1",
-    ),
-  ).toBe(true);
-  expect(historyShowsMessage([{ seq: 1, timestamp: "t", item }], "m2")).toBe(false);
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;

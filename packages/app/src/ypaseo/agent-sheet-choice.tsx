@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Check } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
 import { PressHighlight } from "@/components/ui/press-highlight";
 
 const Selected = withUnistyles(Check, (theme) => ({

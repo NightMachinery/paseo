@@ -274,7 +274,10 @@ function recordFoldedRowMappings(input: {
 }
 
 function hasFoldableWork(tools: OverviewSummary, folded: readonly StreamItem[]): boolean {
-  return hasWork(tools) || folded.some((item) => getAssistantReply(item) && !staysVisibleWhenCollapsed(item));
+  return (
+    hasWork(tools) ||
+    folded.some((item) => getAssistantReply(item) && !staysVisibleWhenCollapsed(item))
+  );
 }
 
 function visibleFoldedRows(

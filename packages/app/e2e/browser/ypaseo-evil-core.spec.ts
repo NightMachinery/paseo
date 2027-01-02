@@ -18,6 +18,7 @@ import {
   waitForWorkspaceInSidebar,
 } from "../support/helpers/workspace-ui";
 import { buildHostWorkspaceRoute } from "../../src/utils/host-routes";
+import { expectComposerText } from "../support/helpers/composer";
 
 type ThemeName = "light" | "dark";
 
@@ -44,7 +45,7 @@ function composerRoot(page: Page): Locator {
 }
 
 function composerInput(page: Page): Locator {
-  return composerRoot(page).locator("textarea").first();
+  return composerRoot(page).locator("[data-prompt-editor]").first();
 }
 
 function visiblePanes(page: Page): Locator {
@@ -88,7 +89,7 @@ for (const theme of ["light", "dark"] as const) {
       await composerInput(page).click();
       await expect(modeBadge(page)).toHaveText("INSERT");
       await page.keyboard.type("hello j");
-      await expect(composerInput(page)).toHaveValue("hello j");
+      await expectComposerText(composerInput(page), "hello j");
       await shoot(page, testInfo, `${theme}-insert`);
 
       // The escape ladder: ESC leaves the box selected, i returns to it, ESC ESC clears it.
@@ -99,7 +100,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("i");
       await expect(modeBadge(page)).toHaveText("INSERT");
       await expect(composerInput(page)).toBeFocused();
-      await expect(composerInput(page)).toHaveValue("hello j");
+      await expectComposerText(composerInput(page), "hello j");
       await page.keyboard.press("Control+[");
       await expect(modeBadge(page)).toHaveText("NORMAL");
       await page.keyboard.press("Escape");
@@ -154,7 +155,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("Enter");
       await expect(palette).toHaveCount(0);
       await expect(visiblePanes(page)).toHaveCount(panesBefore + 1, { timeout: 15_000 });
-      await expect(composerInput(page)).toHaveValue("hello j");
+      await expectComposerText(composerInput(page), "hello j");
     } finally {
       await workspace.cleanup();
     }
@@ -298,15 +299,17 @@ test("evil on: M-DEL in the composer deletes backward as in Doom, and undo resto
     await expect(modeBadge(page)).toBeVisible({ timeout: 30_000 });
     const box = composerInput(page);
     await box.click();
-    // insertText: a typed Enter would send the message.
-    await page.keyboard.insertText("one\nfoo.bar   ");
+    await page.keyboard.type("one");
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type("foo.bar   ");
+    await expectComposerText(box, "one\nfoo.bar   ");
     // The blanks, then the word, then the punctuation, then the line break.
     for (const left of ["one\nfoo.bar", "one\nfoo.", "one\nfoo", "one\n", "one"]) {
       await page.keyboard.press("Alt+Backspace");
-      await expect(box).toHaveValue(left);
+      await expectComposerText(box, left);
     }
     await page.keyboard.press(process.platform === "darwin" ? "Meta+Z" : "Control+Z");
-    await expect(box).toHaveValue("one\n");
+    await expectComposerText(box, "one\n");
   } finally {
     await workspace.cleanup();
   }
@@ -345,13 +348,13 @@ test("evil off by default: stock keys and the global keys, letters do nothing, t
     await expect(mx).toHaveCount(0);
     await expect(composerInput(page)).toBeFocused();
     await page.keyboard.type("!");
-    await expect(composerInput(page)).toHaveValue("hello!");
+    await expectComposerText(composerInput(page), "hello!");
     // M-RET opens the workspace switcher, from the composer too.
     await page.keyboard.press("Alt+Enter");
     await expect(mx).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(mx).toHaveCount(0);
-    await expect(composerInput(page)).toHaveValue("hello!");
+    await expectComposerText(composerInput(page), "hello!");
     // A command M-x runs works with modal keys off: split the pane.
     await expect(visiblePanes(page)).toHaveCount(1);
     await page.keyboard.press("Alt+x");
@@ -409,7 +412,7 @@ test("evil on: images and files pasted in Normal mode are attached", async ({ pa
         );
       });
       await expect(page.getByTestId("composer-file-attachment-pill")).toContainText("notes.md");
-      await expect(composerInput(page)).toHaveValue("");
+      await expectComposerText(composerInput(page), "");
       await expect(modeBadge(page)).toHaveText("NORMAL");
     });
   } finally {

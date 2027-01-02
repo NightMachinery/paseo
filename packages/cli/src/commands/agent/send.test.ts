@@ -108,8 +108,6 @@ describe("YPaseo: paseo send --batchable", () => {
 });
 
 describe("runSendCommand prompt sources", () => {
-  const daemonTarget = { kind: "endpoint" as const, host: "example.test:12345" };
-
   it.each([
     { prompt: "hello", options: { prompt: "again" } },
     { prompt: "hello", options: { promptFile: "prompt.txt" } },

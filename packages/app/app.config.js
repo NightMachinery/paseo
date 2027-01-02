@@ -166,6 +166,23 @@ function resolveVariant(appVariant, isAndroidNightly) {
   return variants[appVariant] ?? variants.production;
 }
 
+// YPaseo fork: see YPASEO.md. What the fork's variant sets for itself, else Paseo's own values.
+function resolveIdentity(variant, native) {
+  const versionCode = variant.androidVersionCode ?? native?.androidVersionCode;
+  return {
+    icon: variant.icon ?? "./assets/images/icon.png",
+    androidIcon: variant.androidIcon ?? {
+      backgroundColor: "#000000",
+      foregroundImage: "./assets/images/android-icon-foreground.png",
+      monochromeImage: "./assets/images/android-icon-monochrome.png",
+    },
+    androidVersion: versionCode != null ? { versionCode } : {},
+    extra: variant.forkVersion ? { forkVersion: variant.forkVersion } : {},
+    projectId: variant.expoProject?.projectId ?? "0e7f65ce-0367-46c8-a238-2b65963d235a",
+    owner: variant.expoProject?.owner ?? "getpaseo",
+  };
+}
+
 module.exports = ({ config } = {}) => {
   const appVariant = process.env.APP_VARIANT ?? "production";
   const isFdroidBuild = process.env.PASEO_FDROID_BUILD === "1";
@@ -186,13 +203,14 @@ module.exports = ({ config } = {}) => {
     iosNightly: isIosNightly,
     androidNightly: isAndroidNightly,
   });
+  const identity = resolveIdentity(variant, appConfigVersion.native);
 
   return {
     name: variant.name,
     slug: "voice-mobile",
     version: appConfigVersion.version,
     orientation: "default",
-    icon: variant.icon ?? "./assets/images/icon.png",
+    icon: identity.icon,
     scheme: "paseo",
     userInterfaceStyle: "automatic",
     newArchEnabled: true,
@@ -212,11 +230,7 @@ module.exports = ({ config } = {}) => {
         : {}),
     },
     android: {
-      adaptiveIcon: variant.androidIcon ?? {
-        backgroundColor: "#000000",
-        foregroundImage: "./assets/images/android-icon-foreground.png",
-        monochromeImage: "./assets/images/android-icon-monochrome.png",
-      },
+      adaptiveIcon: identity.androidIcon,
       edgeToEdgeEnabled: true,
       predictiveBackGestureEnabled: false,
       softwareKeyboardLayoutMode: "resize",
@@ -224,9 +238,7 @@ module.exports = ({ config } = {}) => {
       usesCleartextTraffic: true,
       permissions: buildProfile.androidPermissions,
       package: variant.packageId,
-      ...((variant.androidVersionCode ?? appConfigVersion.native?.androidVersionCode) != null
-        ? { versionCode: variant.androidVersionCode ?? appConfigVersion.native.androidVersionCode }
-        : {}),
+      ...identity.androidVersion,
       ...(variant.googleServicesFile ? { googleServicesFile: variant.googleServicesFile } : {}),
     },
     web: {
@@ -304,12 +316,12 @@ module.exports = ({ config } = {}) => {
       ...(nightlyCommit ? { nightlyCommit } : {}),
       diagnosticRevision: process.env.PASEO_DIAGNOSTIC_REVISION,
       diagnosticBuildTime: process.env.PASEO_DIAGNOSTIC_BUILD_TIME,
-      ...(variant.forkVersion ? { forkVersion: variant.forkVersion } : {}),
+      ...identity.extra,
       router: {},
       eas: {
-        projectId: variant.expoProject?.projectId ?? "0e7f65ce-0367-46c8-a238-2b65963d235a",
+        projectId: identity.projectId,
       },
     },
-    owner: variant.expoProject?.owner ?? "getpaseo",
+    owner: identity.owner,
   };
 };

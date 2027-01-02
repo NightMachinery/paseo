@@ -674,6 +674,17 @@ function resolveScheduleUpdateExpiresAt(input: ScheduleUpdateToolInput): string 
   return undefined;
 }
 
+/** YPaseo fork: see YPASEO.md (message delivery). */
+function instantDeliveryFeaturesFor(
+  provider: string,
+  choice: Parameters<typeof instantDeliveryPatch>[0] | undefined,
+): ReturnType<typeof instantDeliveryPatch> | undefined {
+  if (!choice) return undefined;
+  if (provider !== "codex")
+    throw new PaseoToolInputError("Instant delivery requires a Codex agent.");
+  return instantDeliveryPatch(choice);
+}
+
 function resolveScheduleCwd(baseCwd: string, cwd: string): string {
   return resolvePathFromBase(baseCwd, cwd.trim());
 }
@@ -2570,6 +2581,19 @@ function createToolCatalog(
     }
   }
 
+  const liveOrStoredAgent = async (agentId: string) =>
+    agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId));
+
+  /** YPaseo fork: see YPASEO.md (message delivery). An agent's send follows the recipient's setting. */
+  async function queuedSendBehavior(
+    agentId: string,
+    requested: AgentSendDefault | undefined,
+  ): Promise<AgentSendDefault | undefined> {
+    if (!callerAgentId) return requested;
+    const recipient = await liveOrStoredAgent(agentId);
+    return resolveAgentSendBehavior(requested, options.agentSendDefault, recipient?.labels);
+  }
+
   registerTool(
     "send_agent_prompt",
     {
@@ -2625,30 +2649,27 @@ function createToolCatalog(
 
       const toolCaller = resolveToolCaller();
       if (useQueue) {
-        const recipient = callerAgentId
-          ? (agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))
-          : null;
-        const receipt = await agentMessages().enqueue({
-          recipientId: agentId,
-          messageId,
-          text: prompt,
-          author: toQueuedToolSender(toolCaller),
-          source: callerAgentId
-            ? {
-                kind: "agent-message",
-                agentId: callerAgentId,
-                title: await resolveLocalSenderTitle(callerAgentId, agentManager, agentStorage),
-              }
-            : undefined,
-          sessionMode,
-          activeTurnBehavior: callerAgentId
-            ? resolveAgentSendBehavior(activeTurnBehavior, options.agentSendDefault, recipient?.labels)
-            : activeTurnBehavior,
-          batchable,
-        }).catch((error) => {
-          if (error instanceof AgentSteerModeError) throw new PaseoToolInputError(error.message);
-          throw error;
-        });
+        const receipt = await agentMessages()
+          .enqueue({
+            recipientId: agentId,
+            messageId,
+            text: prompt,
+            author: toQueuedToolSender(toolCaller),
+            source: callerAgentId
+              ? {
+                  kind: "agent-message",
+                  agentId: callerAgentId,
+                  title: await resolveLocalSenderTitle(callerAgentId, agentManager, agentStorage),
+                }
+              : undefined,
+            sessionMode,
+            activeTurnBehavior: await queuedSendBehavior(agentId, activeTurnBehavior),
+            batchable,
+          })
+          .catch((error) => {
+            if (error instanceof AgentSteerModeError) throw new PaseoToolInputError(error.message);
+            throw error;
+          });
         return formatReceiptResponse(receipt);
       }
 
@@ -3279,18 +3300,18 @@ function createToolCatalog(
       // YPaseo fork: see YPASEO.md (message delivery, compaction limits).
       const provider =
         instantDelivery || namesCompaction(choices)
-          ? ((agentManager.getAgent(agentId) ?? (await agentStorage.get(agentId)))?.provider ?? "")
+          ? ((await liveOrStoredAgent(agentId))?.provider ?? "")
           : "";
-      if (instantDelivery && provider !== "codex")
-        throw new PaseoToolInputError("Instant delivery requires a Codex agent.");
+      const instantDeliveryFeatures = instantDeliveryFeaturesFor(provider, instantDelivery);
       const compactionLabels = agentCompactionLabels(
         choices,
         provider,
         agentManager.compaction.programOf(provider),
       );
-      const features = settings?.features || instantDelivery
-        ? { ...settings?.features, ...(instantDelivery ? instantDeliveryPatch(instantDelivery) : {}) }
-        : undefined;
+      const features =
+        settings?.features || instantDeliveryFeatures
+          ? { ...settings?.features, ...instantDeliveryFeatures }
+          : undefined;
       callerPolicy.assertMutableLabels(labels);
       await callerPolicy.assertSelfWithinCeiling({
         agentId,

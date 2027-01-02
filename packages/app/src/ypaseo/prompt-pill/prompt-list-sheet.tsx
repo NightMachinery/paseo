@@ -22,7 +22,8 @@ import {
 } from "react-native";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { StyleSheet } from "react-native-unistyles";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react-native";
+import ArrowDownWideNarrow from "lucide-react-native/icons/arrow-down-wide-narrow";
+import ArrowUpNarrowWide from "lucide-react-native/icons/arrow-up-narrow-wide";
 import {
   AdaptiveModalSheet,
   FULL_SHEET_SNAP_POINTS,

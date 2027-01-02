@@ -231,7 +231,7 @@ function ImageRenderer({
   const markdownAlt = extractNodeText(node).trim();
   const alt = markdownAlt || title || filenameFromUrl(url) || 'Image';
   const imgStyle = node.attributes?.isInline ? styles.inlineImage : styles.image;
-  const interactive = callbacks.onImagePress != null && parentType !== 'Link' && parentType !== 'TableCell' && parentType !== 'TableHeaderCell';
+  const interactive = callbacks.onImagePress != null && parentType !== 'Link';
   const Img = capabilities.renderers?.image ?? 'img';
   if (!interactive) {
     return /*#__PURE__*/_jsx(Img, {

@@ -249,8 +249,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.waitForTimeout(800);
       await expect(modeBadge(page)).toHaveText("INSERT");
       await expect
-        .poll(() => page.evaluate(() => document.activeElement?.tagName ?? ""))
-        .toBe("TEXTAREA");
+        .poll(() => page.evaluate(() => document.activeElement?.matches("[data-prompt-editor]")))
+        .toBe(true);
       await page.keyboard.press("Escape");
       await toNormal(page);
 

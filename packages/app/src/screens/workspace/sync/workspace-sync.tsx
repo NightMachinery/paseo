@@ -94,7 +94,7 @@ export function WorkspaceSync({
     compact: useIsCompactFormFactor(),
     workspace: useWorkspace(workspace.serverId, workspace.workspaceId),
   });
-  useOpenPendingWorkspaceTab(workspace, tabSync.ready);
+  useOpenPendingWorkspaceTab(workspace, tabSync);
   useObserveTerminalCreateConditions(workspace, terminals.canCreateNow);
   useObserveWorkspaceScripts(workspace, terminals);
   useDismissExplorerOnHardwareBack(workspace, isFocused);

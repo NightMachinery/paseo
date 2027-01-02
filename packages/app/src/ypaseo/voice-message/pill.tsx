@@ -2,7 +2,7 @@
 // its length and first words. A tap opens the sheet.
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Mic } from "lucide-react-native";
+import Mic from "lucide-react-native/icons/mic";
 import { withUnistyles } from "react-native-unistyles";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";

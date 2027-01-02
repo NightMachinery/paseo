@@ -1,17 +1,18 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { realpath, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanTitle, createWorkspaceStarters } from "./workspace-starters.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 let directory: string;
 let warnings: string[];
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), "starters-"));
+  directory = await createTempDir("starters-", { cleanup: "manual" });
   warnings = [];
 });
-afterEach(() => rm(directory, { recursive: true, force: true }));
+afterEach(() => removeTempDir(directory));
 
 const save = (name: string, content: unknown) =>
   writeFile(join(directory, name), typeof content === "string" ? content : JSON.stringify(content));
@@ -23,7 +24,7 @@ const node = (script: string) => [process.execPath, "-e", script];
 
 describe("workspace starters", () => {
   it("lists nothing without the directory", async () => {
-    await rm(directory, { recursive: true });
+    await removeTempDir(directory);
     expect(await lister()()).toEqual([]);
     expect(warnings).toEqual([]);
   });
@@ -71,7 +72,7 @@ describe("workspace starters", () => {
     });
     const list = lister();
     const [[first], [second]] = [await list(), await list()];
-    expect(first?.items[0]?.cwd).toBe(homedir());
+    expect(first?.items[0]?.cwd).toBe(await realpath(homedir()));
     expect(first?.items[0]?.title).not.toBe(second?.items[0]?.title);
   });
 

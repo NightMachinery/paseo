@@ -72,7 +72,8 @@ export function createCodeFenceRegistry(
     render(fence) {
       const language = normalizeLanguage(fence.language);
       for (const renderer of ordered) {
-        if (!renderer.languages.includes(language) && !renderer.matchesLanguage?.(language)) continue;
+        if (!renderer.languages.includes(language) && !renderer.matchesLanguage?.(language))
+          continue;
         try {
           const element = renderer.render({ ...fence, language });
           if (element) return element;

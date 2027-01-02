@@ -15,7 +15,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import * as Haptics from "expo-haptics";
-import { ArrowLeftRight } from "lucide-react-native";
+import ArrowLeftRight from "lucide-react-native/icons/arrow-left-right";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { isNative } from "@/constants/platform";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -104,7 +104,7 @@ const STATUS_TEXT: Record<Bucket, string> = {
   needs_input: "needs you",
   failed: "failed",
   running: "working",
-  waiting: 'Waiting',
+  waiting: "Waiting",
   attention: "finished",
   done: "idle",
   disconnected: "disconnected",

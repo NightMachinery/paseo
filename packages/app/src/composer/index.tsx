@@ -85,10 +85,7 @@ import ImageIcon from "lucide-react-native/icons/image";
 import Camera from "lucide-react-native/icons/camera";
 import ClipboardPaste from "lucide-react-native/icons/clipboard-paste";
 import Paperclip from "lucide-react-native/icons/paperclip";
-import CircleDot from "lucide-react-native/icons/circle-dot";
 import FileMusic from "lucide-react-native/icons/file-music";
-import FileText from "lucide-react-native/icons/file-text";
-import GitPullRequest from "lucide-react-native/icons/git-pull-request";
 import * as Clipboard from "expo-clipboard";
 import { FOOTER_HEIGHT } from "@/constants/layout";
 import {
@@ -212,7 +209,6 @@ import { useHostFeature } from "@/runtime/host-features";
 import { useWorkspaceAttachmentsForScopes } from "@/attachments/workspace-attachments-store";
 import { droppedItemsToSelectedFiles } from "@/composer/attachments/drop";
 import { ComposerGithubPicker } from "./github-picker";
-import { Combobox, ComboboxItem, type ComboboxOption } from "@/components/ui/combobox";
 import { composerAcceptsAudio } from "@/composer/audio-input";
 // YPaseo fork: see YPASEO.md (voice messages).
 import { useCopiedAudio } from "@/ypaseo/voice-message/audio-clipboard";
@@ -458,35 +454,60 @@ function isVoiceAttachment(attachment: ComposerAttachment): boolean {
 
 function renderAttachmentTray(args: RenderAttachmentTrayArgs): ReactElement | null {
   const {
-    serverId, selectedAttachments, pendingFiles, isComposerLocked,
-    handleOpenAttachment, handleRemoveAttachment, labels, voice,
+    serverId,
+    selectedAttachments,
+    pendingFiles,
+    isComposerLocked,
+    handleOpenAttachment,
+    handleRemoveAttachment,
+    labels,
+    voice,
   } = args;
-  if (selectedAttachments.every(isExerciseAnswer) && pendingFiles.length === 0) return null;
+  // YPaseo fork: see YPASEO.md. Recordings and word questions keep pills of their own, and an
+  // answer stands in its card and has none here.
+  const hasOrdinary = pendingFiles.length > 0 || selectedAttachments.some(isOrdinaryAttachment);
+  const hasOwnPills = selectedAttachments.some(hasOwnPill);
+  if (!hasOrdinary && !hasOwnPills) return null;
   return (
     <View style={styles.attachmentTray}>
-      <ComposerCompactAttachments
-        serverId={serverId}
-        attachments={selectedAttachments}
-        pendingFiles={pendingFiles.map(({ id, file }) => ({ id, fileName: file.fileName }))}
-        pendingIcon={pendingFilePillIcon}
-        isComposerLocked={isComposerLocked}
-        onOpen={handleOpenAttachment}
-        onRemove={handleRemoveAttachment}
-        labels={labels}
-        includeAttachment={isOrdinaryAttachment}
-      />
-      {selectedAttachments.map((attachment, index) =>
-        renderComposerAttachmentPill({
-          serverId, attachment, index, disabled: isComposerLocked,
-          onRemove: handleRemoveAttachment, labels, voice,
-        }),
-      )}
+      {hasOrdinary ? (
+        <ComposerCompactAttachments
+          serverId={serverId}
+          attachments={selectedAttachments}
+          pendingFiles={pendingFiles.map(({ id, file }) => ({ id, fileName: file.fileName }))}
+          pendingIcon={pendingFilePillIcon}
+          isComposerLocked={isComposerLocked}
+          onOpen={handleOpenAttachment}
+          onRemove={handleRemoveAttachment}
+          labels={labels}
+          includeAttachment={isOrdinaryAttachment}
+        />
+      ) : null}
+      {hasOwnPills ? (
+        <View style={styles.attachmentPills}>
+          {selectedAttachments.map((attachment, index) =>
+            renderComposerAttachmentPill({
+              serverId,
+              attachment,
+              index,
+              disabled: isComposerLocked,
+              onRemove: handleRemoveAttachment,
+              labels,
+              voice,
+            }),
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
 
+function hasOwnPill(attachment: ComposerAttachment): boolean {
+  return attachment.kind === "word_question" || isVoiceAttachment(attachment);
+}
+
 function isOrdinaryAttachment(attachment: ComposerAttachment): boolean {
-  return !isExerciseAnswer(attachment) && attachment.kind !== "word_question" && !isVoiceAttachment(attachment);
+  return !isExerciseAnswer(attachment) && !hasOwnPill(attachment);
 }
 
 interface RenderComposerAttachmentPillArgs {
@@ -642,47 +663,7 @@ function resolveMessageInputPassthroughAction(
   }
 }
 
-interface GithubPickerOptionProps {
-  label: string;
-  testID: string;
-  active: boolean;
-  selected: boolean;
-  item: ForgeSearchItem;
-  onToggle: (item: ForgeSearchItem) => void;
-}
-
-function GithubPickerOption({
-  label,
-  testID,
-  active,
-  selected,
-  item,
-  onToggle,
-}: GithubPickerOptionProps) {
-  const handlePress = useCallback(() => {
-    onToggle(item);
-  }, [onToggle, item]);
-  const leadingSlot = useMemo(
-    () =>
-      item.kind === "change_request" ? (
-        <ThemedGitPullRequest size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
-      ) : (
-        <ThemedCircleDot size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
-      ),
-    [item.kind],
-  );
-  return (
-    <ComboboxItem
-      testID={testID}
-      label={label}
-      selected={selected}
-      active={active}
-      onPress={handlePress}
-      leadingSlot={leadingSlot}
-    />
-  );
-}
-
+/** A message for the composer's error slot, with the way to clear it from whoever holds it. */
 export interface ComposerError {
   message: string;
   dismiss: () => void;
@@ -1942,7 +1923,7 @@ function ComposerContentImpl({
                 activeTurnBehavior: appSettings.sendBehavior === "steer" ? "steer" : "interrupt",
                 providerSwitchFor: (queue) =>
                   queue
-                    ? captureStagedProviderSwitch(serverId, agentIdRef.current)?.snapshot ?? null
+                    ? (captureStagedProviderSwitch(serverId, agentIdRef.current)?.snapshot ?? null)
                     : resolveDirectSendProviderSwitch(serverId, agentIdRef.current),
               }),
             }),
@@ -2887,7 +2868,11 @@ function ComposerContentImpl({
         }
       >
         <AfterWorkspaceSwitch needed={lightboxSource !== null}>
-          <AttachmentLightbox source={lightboxSource} onClose={handleLightboxClose} commentTarget={commentTarget} />
+          <AttachmentLightbox
+            source={lightboxSource}
+            onClose={handleLightboxClose}
+            commentTarget={commentTarget}
+          />
         </AfterWorkspaceSwitch>
         {/* Input area */}
         <View
@@ -3061,6 +3046,14 @@ const styles = StyleSheet.create((theme: Theme) => ({
   discPressed: {
     opacity: 0.7,
   },
+  attachmentTray: {
+    gap: theme.spacing[2],
+  },
+  attachmentPills: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: theme.spacing[2],
+  },
   tooltipRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -3100,8 +3093,6 @@ const styles = StyleSheet.create((theme: Theme) => ({
   },
 })) as unknown as Record<string, object>;
 
-const ThemedGitPullRequest = withUnistyles(GitPullRequest);
-const ThemedCircleDot = withUnistyles(CircleDot);
 const ThemedAttachmentSpinner = withUnistyles(LoadingSpinner);
 const ThemedArrowRightLeft = withUnistyles(ArrowRightLeft);
 const ThemedAudioLines = withUnistyles(AudioLines);

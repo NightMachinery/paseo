@@ -13,6 +13,11 @@ import { buildWorkspaceTabPersistenceKey, type WorkspaceTabTarget } from "@/work
 /** The desktop command; packages/desktop/src/ypaseo-open-transcript.ts handles it. */
 export const OPEN_TRANSCRIPT_DESKTOP_COMMAND = "ypaseo_open_transcript";
 
+export const OPEN_TRANSCRIPT_ACTION = "ypaseo.transcript.open";
+
+// Fork-only text, in English only (YPASEO.md: no locale files).
+export const OPEN_TRANSCRIPT_LABEL = "Open transcript";
+
 export type OpenTranscriptUnavailableReason = "not-desktop" | "no-agent" | "unknown-host";
 
 type OpenTranscriptArgs = { agentId: string } & (

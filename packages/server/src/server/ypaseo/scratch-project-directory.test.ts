@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProjectDirectory } from "../project-directory-service.js";
 import type { PersistedProjectRecord } from "../workspace-registry.js";
 import { withYpaseoScratchProjectSetup } from "./scratch-project-directory.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 function git(cwd: string, args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -22,13 +22,13 @@ describe("withYpaseoScratchProjectSetup", () => {
   };
 
   beforeEach(async () => {
-    sandbox = await realpath(await mkdtemp(join(tmpdir(), "ypaseo-temp-project-")));
+    sandbox = await realpath(await createTempDir("ypaseo-temp-project-", { cleanup: "manual" }));
     root = join(sandbox, "home", "tmp", "paseo-workspaces");
     registered.length = 0;
   });
 
   afterEach(async () => {
-    await rm(sandbox, { recursive: true, force: true });
+    await removeTempDir(sandbox);
   });
 
   it("creates the missing scratch root and initializes a git repository with one commit", async () => {

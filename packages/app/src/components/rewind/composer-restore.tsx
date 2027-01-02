@@ -29,10 +29,14 @@ const RewindComposerRestoreContext = createContext<RewindComposerRestoreContextV
 
 function attachmentKey(attachment: UserComposerAttachment): string {
   switch (attachment.kind) {
-    case "image": return "image:" + attachment.metadata.id;
-    case "file": return "file:" + attachment.attachment.id;
-    case "agent_attachment": return "agent:" + JSON.stringify(attachment.attachment);
-    default: return JSON.stringify(attachment);
+    case "image":
+      return "image:" + attachment.metadata.id;
+    case "file":
+      return "file:" + attachment.attachment.id;
+    case "agent_attachment":
+      return "agent:" + JSON.stringify(attachment.attachment);
+    default:
+      return JSON.stringify(attachment);
   }
 }
 
@@ -65,7 +69,8 @@ export function RewindComposerRestoreProvider({
   const completeUndo = useCallback(
     (text: string | null) => {
       const previous = restoredAttachments.current;
-      if (previous.size) setAttachments((all) => all.filter((item) => !previous.has(attachmentKey(item))));
+      if (previous.size)
+        setAttachments((all) => all.filter((item) => !previous.has(attachmentKey(item))));
       restoredAttachments.current = new Set();
       if (clearRewoundText(textSource.getSnapshot(), inserted.current, text)) setText("");
       inserted.current = null;

@@ -11,7 +11,10 @@ import type { HostProjectListItem } from "@/projects/host-projects";
 import { i18n } from "@/i18n/i18next";
 import { useHostFeature } from "@/runtime/host-features";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
-import { NO_PROJECT_OPTION_ID, useNewWorkspaceProjectPicker } from "@/screens/new-workspace/project-picker";
+import {
+  NO_PROJECT_OPTION_ID,
+  useNewWorkspaceProjectPicker,
+} from "@/screens/new-workspace/project-picker";
 import { useSessionStore } from "@/stores/session-store";
 import { toErrorMessage } from "@/utils/error-messages";
 import {
@@ -114,12 +117,10 @@ export function useYpaseoNewWorkspaceProjectPicker(input: PickerInput): PickerSt
 } {
   const picker = useNewWorkspaceProjectPicker(input);
   const { selectedServerId, routeProjectContextViewKey, isScreenFocused } = input;
-  const placeContext = input.noProject.requested ? NO_PROJECT_OPTION_ID : routeProjectContextViewKey;
-  const { place, setPlace } = usePlace(
-    selectedServerId,
-    placeContext,
-    isScreenFocused,
-  );
+  const placeContext = input.noProject.requested
+    ? NO_PROJECT_OPTION_ID
+    : routeProjectContextViewKey;
+  const { place, setPlace } = usePlace(selectedServerId, placeContext, isScreenFocused);
   const ypaseoScratchWorkspace = usePlaceProject(selectedServerId, place);
   const starter = place === "scratch" ? null : place;
   const starters = useStarters({
@@ -175,7 +176,14 @@ export function useYpaseoNewWorkspaceProjectPicker(input: PickerInput): PickerSt
       setPlace(null);
       selectProject(id);
     },
-    [input.noProject.supported, picker.projectByOptionId, selectProject, selectedServerId, setPlace, starters.list],
+    [
+      input.noProject.supported,
+      picker.projectByOptionId,
+      selectProject,
+      selectedServerId,
+      setPlace,
+      starters.list,
+    ],
   );
   const own = {
     projectPickerOptions,

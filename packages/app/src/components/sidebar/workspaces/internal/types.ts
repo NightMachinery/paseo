@@ -27,7 +27,9 @@ export type Fold =
 
 import type { PinnedSidebarGroups } from "@/hooks/use-sidebar-pins";
 
-export type RowOrder = { kind: "pins"; groups?: PinnedSidebarGroups } | { kind: "workspaces"; viewKey: string };
+export type RowOrder =
+  | { kind: "pins"; groups?: PinnedSidebarGroups }
+  | { kind: "workspaces"; viewKey: string };
 
 export interface SectionOrder {
   kind: "projects";

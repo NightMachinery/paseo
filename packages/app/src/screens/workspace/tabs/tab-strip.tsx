@@ -335,7 +335,7 @@ export interface TabStripProps {
   /** A richer tooltip body than the tab's name, or null to show the name. */
   renderTooltip?: (tab: WorkspaceTabDescriptor, name: string) => ReactNode;
   renderNewTabMenu: () => ReactNode;
-  activityMenu?: ReactNode;
+  renderActivityMenu?: () => ReactNode;
   showPaneSplitActions?: boolean;
   showPaneMaximizeAction?: boolean;
   paneMaximized?: boolean;
@@ -782,7 +782,7 @@ export function TabStrip({
   renderMenu,
   renderTooltip,
   renderNewTabMenu,
-  activityMenu,
+  renderActivityMenu,
   showPaneSplitActions = false,
   showPaneMaximizeAction = false,
   paneMaximized = false,
@@ -1008,7 +1008,7 @@ export function TabStrip({
           />
         )}
       </View>
-      {activityMenu}
+      {renderActivityMenu?.()}
       <WorkspacePaneToolbarActions
         renderNewTabMenu={renderNewTabMenu}
         showNewTabButton={layout.requiresHorizontalScrollFallback}

@@ -2,7 +2,8 @@
 // a placeholder too small to show it.
 import { useCallback, useMemo } from "react";
 import * as Clipboard from "expo-clipboard";
-import { Copy, Image as ImageIcon } from "lucide-react-native";
+import Copy from "lucide-react-native/icons/copy";
+import ImageIcon from "lucide-react-native/icons/image";
 import { Text } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { ContextMenuContent, ContextMenuItem } from "@/components/ui/context-menu";

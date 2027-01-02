@@ -68,7 +68,6 @@ import {
 } from "./agent-messages/index.js";
 import { AUDIO_INPUT_NOT_ACCEPTED_MESSAGE } from "./prompt-attachments.js";
 import {
-  AgentModeUnavailableError,
   AgentSoundFullError,
   sendPromptToAgent,
   AgentTurnBusyError,
@@ -316,7 +315,9 @@ test("model upgrade preserves closed state, resumes the new model and uses the l
     const options = { expectedProvider: provider, upgrade };
     await manager.setAgentModel(id, next, options);
     expect(new Set((await storage.listActive()).map((a) => a.id))).toEqual(new Set([id, sibling]));
-    expect(new Set((await storage.listByWorkspaces([workspaceId])).map((a) => a.id))).toEqual(new Set([id, sibling]));
+    expect(new Set((await storage.listByWorkspaces([workspaceId])).map((a) => a.id))).toEqual(
+      new Set([id, sibling]),
+    );
     expect(client.resumeOverrides).toHaveLength(0);
     expect(client.createdConfigs).toHaveLength(0);
     expect(manager.getAgent(id)).toBeNull();
@@ -12225,12 +12226,20 @@ test("streamAgent clears pending run when startTurn fails before a turn id exist
     { type: "assistant_message", text: "[System Error] Invalid request: missing field `text`" },
   ]);
 
-  await expect(manager.runAgent(agent.id, "second turn")).resolves.toEqual(
+  await expect(
+    manager.runAgent(agent.id, "second turn", { clientMessageId: "accepted-prompt" }),
+  ).resolves.toEqual(
     expect.objectContaining({
       sessionId: expect.any(String),
       canceled: false,
     }),
   );
+  // YPaseo fork: see docs/ypaseo-message-outbox.md. A retry may only count as delivered when the
+  // provider took the prompt.
+  const delivered = (id: string) => manager.historyShowsDelivery(agent.id, id);
+  expect(await delivered("accepted-prompt")).toBe(true);
+  expect(await delivered("rejected-prompt")).toBe(false);
+  expect(await delivered("never-sent")).toBe(false);
 });
 
 test("canceling a pending Codex start settles as canceled without accepting its prompt", async () => {
@@ -20025,9 +20034,9 @@ test("a failed rollback blocks prompts and persists the previous approved mode",
     session.applyMode = async () => {
       session.mode = "mode-b";
     };
-    await expect(manager.applyAgentConfig(sendParams.agentId, { modeId: "mode-a" })).rejects.toThrow(
-      "Provider did not select mode",
-    );
+    await expect(
+      manager.applyAgentConfig(sendParams.agentId, { modeId: "mode-a" }),
+    ).rejects.toThrow("Provider did not select mode");
     await expect(send("still blocked")).rejects.toThrow("Session mode could not be restored");
 
     session.applyMode = undefined;

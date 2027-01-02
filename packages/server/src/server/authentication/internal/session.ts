@@ -38,10 +38,14 @@ export class AuthenticationSession {
   async handle(message: Request, source?: object): Promise<void> {
     const host = this.service;
     if (!host) throw new Error("Authentication unavailable");
-    if (message.type !== "authentication.list_sources.request" && !this.canManageProviderCredentials()) {
-      const sourceId = "sourceId" in message
-        ? message.sourceId
-        : host.get({ owner: this.owner, id: message.attemptId }).sourceId;
+    if (
+      message.type !== "authentication.list_sources.request" &&
+      !this.canManageProviderCredentials()
+    ) {
+      const sourceId =
+        "sourceId" in message
+          ? message.sourceId
+          : host.get({ owner: this.owner, id: message.attemptId }).sourceId;
       if (sourceId.startsWith("provider:")) {
         throw new Error("Managing provider sign-in needs owner access to this host.");
       }

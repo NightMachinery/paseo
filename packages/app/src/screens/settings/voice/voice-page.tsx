@@ -252,7 +252,6 @@ function HostSpeechSettings({ serverId }: { serverId: string }) {
               />
             </SettingsCollapsibleRow>
           ) : null}
-
         </VoiceDictationCard>
       </SettingsSection>
       <SettingsSection
@@ -392,7 +391,6 @@ function DictationMarkers({
         </Button>
       </View>
     </>
-
   );
 }
 

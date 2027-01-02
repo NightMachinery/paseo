@@ -82,7 +82,6 @@ export interface DictationRecordingDelivery {
 interface DictationResult {
   sendTo: string | null;
   segments?: string[];
-  recordingId?: string;
 }
 
 export interface DictationSessionDeps {
@@ -94,7 +93,8 @@ export interface DictationSessionDeps {
   saveLocalFile: (file: LocalFilePayload) => Promise<unknown>;
   onChange: (session: DictationSnapshot) => void;
   isOnScreen?: () => boolean;
-  onFailedRecording?: (recording: DictationRecordingDelivery) => void;
+  /** Takes a failed recording to keep and retry it elsewhere, which ends the session. */
+  onFailedRecording?: (recording: DictationRecordingDelivery) => boolean;
   createKeeper?: () => DictationRecordingKeeper;
   onNotice: (notice: DictationNotice) => void;
   /** `sendTo` is what `confirm` was given, or null when the transcript is only to be inserted. */
@@ -136,7 +136,6 @@ export class DictationSession {
   private sendTo: string | null = null;
   private readonly keeper: DictationRecordingKeeper | undefined;
   private detachedWords: ((text: string) => void) | null = null;
-  private failedRecordingId: string | undefined;
 
   constructor(private readonly deps: DictationSessionDeps) {
     this.keeper = deps.createKeeper?.();
@@ -176,6 +175,8 @@ export class DictationSession {
   async start(): Promise<AudioCaptureStartFailure | null> {
     // Record before opening capture so early PCM frames are never dropped.
     this.recording.start();
+    // YPaseo fork: see YPASEO.md. The recorder shows at once, gray until the first sound.
+    this.publish();
     try {
       await this.deps.microphone.start(this.holder);
     } catch (error) {
@@ -230,8 +231,10 @@ export class DictationSession {
     this.keeper?.keep(segments);
     if (options.takeRecording && this.sawAudibleSignal && segments.length) {
       // The upload and transcription can continue independently of the visible recorder.
-      const { promise: words, resolve } = Promise.withResolvers<string>();
-      this.detachedWords = resolve;
+      // No Promise.withResolvers: React Native's Promise does not have it.
+      const words = new Promise<string>((resolve) => {
+        this.detachedWords = resolve;
+      });
       this.deps.onEnded();
       options.takeRecording({ segments, words });
     }
@@ -291,7 +294,7 @@ export class DictationSession {
   private handleTransportState(next: TransportState): void {
     if (next.kind === "completed") {
       this.recordOutcome({ kind: "transcribed", text: next.text });
-      const { sendTo, failedRecordingId: recordingId } = this;
+      const { sendTo } = this;
       const segments = this.segments();
       if (this.detachedWords) {
         this.detachedWords(next.text);
@@ -299,13 +302,16 @@ export class DictationSession {
         return;
       }
       this.end();
-      this.deps.onTranscript(next.text, { sendTo, segments, recordingId });
+      this.deps.onTranscript(next.text, { sendTo, segments });
       return;
     }
     if (next.kind === "empty") {
       this.sendTo = null;
       const reason = this.emptyReason(next.reason);
-      this.recordOutcome({ kind: "empty", reason: reason === "no-transcript" ? "no-speech" : reason });
+      this.recordOutcome({
+        kind: "empty",
+        reason: reason === "no-transcript" ? "no-speech" : reason,
+      });
       if (this.detachedWords) {
         this.detachedWords("");
         this.end();
@@ -328,11 +334,7 @@ export class DictationSession {
         this.end();
         return;
       }
-      void this.keeper?.savedId().then((id) => {
-        if (!id || !this.isIn("stopped") || this.transport.getState().kind !== "failed") return;
-        this.failedRecordingId = id;
-        this.deps.onFailedRecording?.({ id, durationMs: pcmDurationMs(segments), segments });
-      });
+      void this.offerFailedRecording(segments);
       // `failCapture` reports the microphone's own failures.
       if (next.cause === "transcription") {
         console.error("[dictation] Failed to transcribe", next.reason);
@@ -340,6 +342,13 @@ export class DictationSession {
       }
     }
     this.publish();
+  }
+
+  private async offerFailedRecording(segments: ReturnType<typeof this.segments>): Promise<void> {
+    const id = await this.keeper?.savedId();
+    if (!id || !this.isIn("stopped") || this.transport.getState().kind !== "failed") return;
+    const recording = { id, durationMs: pcmDurationMs(segments), segments };
+    if (this.deps.onFailedRecording?.(recording)) this.end();
   }
 
   private failCapture(failure: unknown): void {
@@ -392,7 +401,7 @@ export class DictationSession {
       canSaveRecording: this.canSaveRecording(),
       duration: this.duration,
       volume: this.volume,
-      isHearingSilence: this.phase === "recording" && this.isHearingSilence,
+      isHearingSilence: this.isIn("starting", "recording") && this.isHearingSilence,
     });
   }
 
@@ -402,6 +411,9 @@ export class DictationSession {
   }
 
   private readStatus(): DictationStatus {
+    if (this.phase === "starting") {
+      return RECORDING;
+    }
     if (this.phase === "recording") {
       return this.isPaused ? PAUSED : RECORDING;
     }
@@ -419,7 +431,10 @@ export class DictationSession {
         };
       }
       if (transport.kind === "empty") {
-        return { kind: "empty", notice: { kind: "empty", reason: this.emptyReason(transport.reason) } };
+        return {
+          kind: "empty",
+          notice: { kind: "empty", reason: this.emptyReason(transport.reason) },
+        };
       }
       return UPLOADING;
     }
@@ -427,13 +442,18 @@ export class DictationSession {
   }
 
   private segments(): string[] {
-    return Array.from({ length: this.recording.getChunkCount() }, (_, seq) => this.recording.getChunkBase64(seq)!);
+    return Array.from(
+      { length: this.recording.getChunkCount() },
+      (_, seq) => this.recording.getChunkBase64(seq)!,
+    );
   }
 
   private recordOutcome(outcome: DictationRecordingOutcome): void {
-    void this.keeper?.recordOutcome(outcome).catch((error: unknown) =>
-      console.error("[dictation] Could not update kept recording", error),
-    );
+    void this.keeper
+      ?.recordOutcome(outcome)
+      .catch((error: unknown) =>
+        console.error("[dictation] Could not update kept recording", error),
+      );
   }
 
   private emptyReason(reason: TransportEmptyReason): TransportEmptyReason | "silent-audio" {

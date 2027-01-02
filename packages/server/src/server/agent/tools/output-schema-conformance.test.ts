@@ -32,6 +32,7 @@ import type { WorkspaceScriptsService } from "../../session/workspace-scripts/wo
 import type { TerminalManager } from "../../../terminal/terminal-manager.js";
 import type { TerminalSession } from "../../../terminal/terminal.js";
 import type { ScheduleService } from "../../schedule/service.js";
+import { AgentCompaction } from "../../../ypaseo/compaction/agents.js"; // YPaseo fork: see YPASEO.md
 import type { AgentManager, ManagedAgent } from "../agent-manager.js";
 import { createTestEnsureAgentInitialized } from "../test-utils/agent-loading.js";
 import type { AgentStorage } from "../agent-storage.js";
@@ -419,6 +420,7 @@ function createConformanceDeps(options?: {
     respondToPermission: async () => {},
     listDraftControls: async () => ({ controls: [], options: {} }),
     listProviderSubagentActivity: async () => [],
+    compaction: new AgentCompaction({ baseProvider: () => null, logger: createTestLogger }),
   } satisfies Pick<
     AgentManager,
     | "getAgent"
@@ -452,6 +454,7 @@ function createConformanceDeps(options?: {
     | "respondToPermission"
     | "listDraftControls"
     | "listProviderSubagentActivity"
+    | "compaction"
   > as unknown as AgentManager;
 
   const agentStorage = {
@@ -665,12 +668,17 @@ function createConformanceDeps(options?: {
       guidance: "Queued.",
       dispatched: Promise.resolve("turn_started" as const),
     }),
+    // YPaseo fork: see YPASEO.md (queue-batch-ui).
+    resume: async () => true,
+    setBatchable: async () => "edited" as const,
+    list: async () => ({ held: false, items: [] }),
   } satisfies Pick<
     AgentMessageDelivery,
-    "hasPending" | "sendDirect" | "enqueue"
+    "hasPending" | "sendDirect" | "enqueue" | "resume" | "setBatchable" | "list"
   > as unknown as AgentMessageDelivery;
 
   return {
+    paseoHome: REPO_CWD,
     serverId: SERVER_ID,
     hosts: () => hosts,
     agentManager,
@@ -728,6 +736,7 @@ const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   browser_resize: { browserId: BROWSER_ID, width: 1024, height: 768 },
   browser_close_tab: { browserId: BROWSER_ID },
   list_hosts: {},
+  list_apps: {},
   create_workspace: { isolation: "local", path: REPO_CWD, title: "New WS" },
   list_workspaces: {},
   inspect_workspace: { workspaceId: WORKSPACE_ID },
@@ -748,6 +757,8 @@ const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   get_agent_activity: { agentId: TARGET_AGENT_ID },
   list_agents: {},
   cancel_agent: { agentId: TARGET_AGENT_ID },
+  resume_agent_queue: { agentId: TARGET_AGENT_ID },
+  edit_agent_queue: { agentId: TARGET_AGENT_ID, messageId: "msg-1", batchable: true },
   archive_agent: { agentId: TARGET_AGENT_ID },
   kill_agent: { agentId: TARGET_AGENT_ID },
   update_agent: { agentId: TARGET_AGENT_ID, name: "Renamed Agent" },

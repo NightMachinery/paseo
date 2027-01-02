@@ -79,7 +79,9 @@ export interface DetectedMode {
   rawSurface: RawSurface | null;
 }
 
-const STOCK_DIALOG_ROOT = '[data-menu-surface="true"], [role="dialog"], [aria-modal="true"]';
+/** A picker without a search box or children is a listbox, no dialog, to a screen reader. */
+export const STOCK_DIALOG_ROOT =
+  '[data-menu-surface="true"], [role="dialog"], [aria-modal="true"], [data-testid="combobox-desktop-container"]';
 const EVIL_OWN_SURFACE = '[class^="ev-"], [class*=" ev-"], [data-testid^="ypaseo-evil-"]';
 
 /**
@@ -398,6 +400,8 @@ function modeStack(mode: EvilMode, region: EvilRegion, tabKind: string | null): 
 // --- the selected text box -------------------------------------------------------------------
 
 let selectedBox: HTMLElement | null = null;
+/** What carries its outline. Kept, because a box that left the page no longer finds its root. */
+let outlinedElement: HTMLElement | null = null;
 
 /** Where a selected box's outline is drawn: the composer or raw surface around a hidden input. */
 const OUTLINE_ROOT = `${COMPOSER_ROOT}, ${TERMINAL_SURFACE}, .cm-editor`;
@@ -412,13 +416,10 @@ export function selectBox(box: HTMLElement | null): void {
   if (selectedBox === box) {
     return;
   }
-  if (selectedBox) {
-    outlineTarget(selectedBox).removeAttribute(SELECTED_ATTRIBUTE);
-  }
+  outlinedElement?.removeAttribute(SELECTED_ATTRIBUTE);
   selectedBox = box;
-  if (box) {
-    outlineTarget(box).setAttribute(SELECTED_ATTRIBUTE, "true");
-  }
+  outlinedElement = box ? outlineTarget(box) : null;
+  outlinedElement?.setAttribute(SELECTED_ATTRIBUTE, "true");
   useEvilUiStore.setState({ hasSelectedBox: box !== null });
 }
 

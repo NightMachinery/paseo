@@ -9,6 +9,13 @@ import { __setAttachmentStoreForTests } from "@/attachments/store";
 import type { AttachmentStore } from "@/attachments/types";
 import { useMarkdownSource, type MarkdownImageContext } from "./images";
 import { PENDING_MARKDOWN_IMAGE } from "./source";
+import { usePictureSettings } from "@/ypaseo/pictures/settings";
+
+// YPaseo fork: pictures from the internet wait for a tap there, and the browser measures them
+// without a referrer. These tests are about the cache behind both.
+vi.mock("@/ypaseo/pictures/measure-picture", () => ({
+  measurePicture: (...args: Parameters<typeof Image.getSize>) => Image.getSize(...args),
+}));
 
 const memoryStore: AttachmentStore = {
   storageType: "web-indexeddb",
@@ -76,6 +83,7 @@ function createQueryWrapper() {
 }
 
 beforeEach(() => {
+  usePictureSettings.setState({ loadByThemselves: true });
   __setAttachmentStoreForTests(memoryStore);
 });
 

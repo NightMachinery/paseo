@@ -22,12 +22,12 @@ function modeBadge(page: Page): Locator {
   return page.getByTestId("ypaseo-evil-mode");
 }
 
-/** The sidebar's New workspace row, hovered so it shows its shortcut (beside the button). */
-async function newWorkspaceRowKeys(page: Page): Promise<Locator> {
-  const button = page.getByTestId("sidebar-global-new-workspace");
+/** The tooltip of the sidebar's New workspace button, which shows its shortcut. */
+async function newWorkspaceTooltip(page: Page): Promise<Locator> {
   await page.mouse.move(700, 400);
-  await button.hover();
-  return button.locator("..");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.getByTestId("sidebar-global-new-workspace").hover();
+  return page.getByRole("tooltip");
 }
 
 function dialogRow(page: Page, id: string): Locator {
@@ -55,15 +55,15 @@ test("evil labels: Paseo's key labels show the keys that work, with modal keys o
   await expect(modeBadge(page)).toBeVisible({ timeout: 30_000 });
 
   // On: the sidebar row and the dialog rows show evil's keys.
-  let row = await newWorkspaceRowKeys(page);
+  let row = await newWorkspaceTooltip(page);
   await expect(row).toContainText("⌘K");
   await expect(row).not.toContainText("⌘N");
   await openShortcutsDialog(page);
-  await expect(dialogRow(page, "new-workspace")).toContainText("⌘K");
-  await expect(dialogRow(page, "new-workspace")).not.toContainText("⌘N");
-  await expect(dialogRow(page, "toggle-command-center")).toBeVisible();
-  await expect(dialogRow(page, "toggle-command-center")).not.toContainText("⌘K");
-  await expect(dialogRow(page, "toggle-command-center")).not.toContainText("SPC");
+  await expect(dialogRow(page, "paseo.workspace.new")).toContainText("⌘K");
+  await expect(dialogRow(page, "paseo.workspace.new")).not.toContainText("⌘N");
+  await expect(dialogRow(page, "paseo.command-center.toggle")).toBeVisible();
+  await expect(dialogRow(page, "paseo.command-center.toggle")).not.toContainText("⌘K");
+  await expect(dialogRow(page, "paseo.command-center.toggle")).not.toContainText("SPC");
   await closeShortcutsDialog(page);
 
   // Paseo's command center (stock-command-center, from M-x): its own entry agrees.
@@ -87,10 +87,10 @@ test("evil labels: Paseo's key labels show the keys that work, with modal keys o
   await page.keyboard.press("t");
   await page.keyboard.press("k");
   await expect(modeBadge(page)).toHaveCount(0);
-  row = await newWorkspaceRowKeys(page);
+  row = await newWorkspaceTooltip(page);
   await expect(row).toContainText("⌘N");
   await openShortcutsDialog(page);
-  await expect(dialogRow(page, "new-workspace")).toContainText("⌘N");
-  await expect(dialogRow(page, "toggle-command-center")).toContainText("⌘K");
+  await expect(dialogRow(page, "paseo.workspace.new")).toContainText("⌘N");
+  await expect(dialogRow(page, "paseo.command-center.toggle")).toContainText("⌘K");
   await closeShortcutsDialog(page);
 });

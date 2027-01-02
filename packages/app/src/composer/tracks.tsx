@@ -393,7 +393,9 @@ export function ComposerTrackMark({
   return <View style={dotColorStyle(bucket)} />;
 }
 
-function dotColorStyle(bucket: Exclude<SidebarStateBucket, "running" | "waiting" | "disconnected">) {
+function dotColorStyle(
+  bucket: Exclude<SidebarStateBucket, "running" | "waiting" | "disconnected">,
+) {
   switch (bucket) {
     case "needs_input":
       return styles.dotNeedsInput;

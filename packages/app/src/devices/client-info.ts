@@ -42,10 +42,13 @@ export function resolveAppClientIdentity(env?: WebRuntimeEnv): AppClientIdentity
     return withForkVersion(resolveDesktopClientIdentity(desktop));
   }
 
-  return withForkVersion(resolveWebClientIdentity({
-    userAgent: resolveUserAgentInput(env),
-    userAgentData: env && "userAgentData" in env ? env.userAgentData : readNavigatorUserAgentData(),
-  }));
+  return withForkVersion(
+    resolveWebClientIdentity({
+      userAgent: resolveUserAgentInput(env),
+      userAgentData:
+        env && "userAgentData" in env ? env.userAgentData : readNavigatorUserAgentData(),
+    }),
+  );
 }
 
 function withForkVersion(identity: AppClientIdentity): AppClientIdentity {

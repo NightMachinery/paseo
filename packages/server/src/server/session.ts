@@ -82,7 +82,10 @@ import type {
 import { fingerprintRequest, type MessageReceipts } from "./message-receipts/index.js";
 import { switchProviderAndSend } from "./agent/provider-switch-turn.js";
 import {
-  beforeLoadBehavior,
+  goesThroughQueue,
+  isUrgentBatch,
+  personQueueBehavior,
+  statedBatchable,
   loadAfterAnswer,
   sendsBeforeLoad,
 } from "./ypaseo/unloaded-agent-send.js";
@@ -942,6 +945,22 @@ function withInlineImageCount(
   images: AgentCreateRequest["images"],
 ): WorkspaceNamingContext {
   return images?.length ? { ...context, imageCount: images.length } : context;
+}
+
+/** YPaseo fork: see YPASEO.md (voice messages, workspace starters). */
+function resolveSessionAgentTitle(
+  msg: CreateAgentRequestMessage,
+  prompt: string | undefined,
+): { hasPrompt: boolean; provisionalTitle: string | null } {
+  const said = saidInMessage(prompt, msg.attachments);
+  const { provisionalTitle } = resolveCreateAgentTitles({
+    configTitle: msg.config.title,
+    initialPrompt: said,
+  });
+  return {
+    hasPrompt: Boolean(said) || hasInitialCreationPrompt(msg),
+    provisionalTitle: starterChatTitle(msg.metadata) ?? provisionalTitle,
+  };
 }
 
 function hasInitialCreationPrompt(
@@ -3692,8 +3711,35 @@ export class Session {
     );
   }
 
+  /** YPaseo fork: see YPASEO.md. Messages only this fork's hosts answer. */
+  private dispatchYpaseoMessage(msg: SessionInboundMessage): Promise<void> | undefined {
+    switch (msg.type) {
+      case "agent.queue.resume.request":
+        return this.handleAgentQueueResumeRequest(msg);
+      case "agent.queue.edit.request":
+        return handleAgentQueueEditRequest({
+          msg,
+          agentMessages: this.agentMessages,
+          assertVisible: async (agentId) => {
+            const target = await this.resolveVisibleAgent(agentId);
+            if ("error" in target) throw new Error(target.error);
+          },
+          flush: (agentId) => this.agentQueue.flush({ agentId }),
+          emit: (message) => this.emit(message),
+          describeError: errorToFriendlyMessage,
+        });
+      case "diagnostics.client_logs.upload.request":
+        return this.daemonSession.handleClientLogsUpload(msg);
+      case "workspace.pin.sort_keys.set.request":
+        return this.handleWorkspacePinSortKeysSetRequest(msg);
+      default:
+        return undefined;
+    }
+  }
+
   private dispatchHostServiceMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     return (
+      this.dispatchYpaseoMessage(msg) ??
       this.dispatchTerminalMessage(msg) ??
       this.dispatchScheduleMessage(msg) ??
       this.speechModelsSession.dispatch(msg)
@@ -4225,21 +4271,6 @@ export class Session {
         return this.handleAgentQueueWithdrawRequest(msg);
       case "agent.queue.promote.request":
         return this.handleAgentQueuePromoteRequest(msg);
-      case "agent.queue.resume.request":
-        return this.handleAgentQueueResumeRequest(msg);
-      // YPaseo fork: see YPASEO.md (queue-batch-ui).
-      case "agent.queue.edit.request":
-        return handleAgentQueueEditRequest({
-          msg,
-          agentMessages: this.agentMessages,
-          assertVisible: async (agentId) => {
-            const target = await this.resolveVisibleAgent(agentId);
-            if ("error" in target) throw new Error(target.error);
-          },
-          flush: (agentId) => this.agentQueue.flush({ agentId }),
-          emit: (message) => this.emit(message),
-          describeError: errorToFriendlyMessage,
-        });
       case "agent.provider_subagents.timeline.get.request":
         return this.handleProviderSubagentTimelineRequest(msg, source);
       case "session.events.set_subscription.request": {
@@ -4478,8 +4509,6 @@ export class Session {
       case "hub.management.daemon.disconnect.request":
       case "hub.management.daemon.permissions.update.request":
         return this.daemonSession.handleHubRelationshipRequest(msg);
-      case "diagnostics.client_logs.upload.request":
-        return this.daemonSession.handleClientLogsUpload(msg);
       case "diagnostics.request":
         return this.daemonSession.handleDiagnosticsRequest(msg);
       case "daemon.update.request":
@@ -4605,8 +4634,6 @@ export class Session {
         return this.handleProjectRemoveRequest(msg);
       case "workspace.title.set.request":
         return this.handleWorkspaceTitleSetRequest(msg.workspaceId, msg.title, msg.requestId);
-      case "workspace.pin.sort_keys.set.request":
-        return this.handleWorkspacePinSortKeysSetRequest(msg);
       case "workspace.pin.set.request":
         return this.handleWorkspacePinSetRequest(msg.workspaceId, msg.pinned, msg.requestId);
       case "workspace.base_branch.set.request":
@@ -6472,11 +6499,8 @@ export class Session {
           attachments,
           logger: this.sessionLogger,
         }));
-      const said = saidInMessage(trimmedPrompt, attachments); // YPaseo fork: see YPASEO.md (voice messages)
-      const { provisionalTitle } = resolveCreateAgentTitles({
-        configTitle: config.title,
-        initialPrompt: said,
-      });
+      // YPaseo fork: see YPASEO.md (voice messages, workspace starters)
+      const { hasPrompt, provisionalTitle } = resolveSessionAgentTitle(msg, trimmedPrompt);
 
       const firstAgentContext = withInlineImageCount(
         { prompt: trimmedPrompt || undefined, attachments },
@@ -6534,7 +6558,7 @@ export class Session {
           labels: resolvedIntent.intent.labels,
           metadata: msg.metadata,
           env,
-          provisionalTitle: starterChatTitle(msg.metadata) ?? provisionalTitle, // YPaseo fork: see YPASEO.md
+          provisionalTitle,
           firstAgentContext,
         },
       );
@@ -6543,7 +6567,7 @@ export class Session {
       await this.agentUpdates.forwardLiveAgent(
         this.agentManager.getAgent(snapshot.id) ?? liveSnapshot,
       );
-      if (resolvedIntent.createdDirectoryWorkspace && (said || hasInitialCreationPrompt(msg))) {
+      if (resolvedIntent.createdDirectoryWorkspace && hasPrompt) {
         this.workspaceAutoName.scheduleForDirectory(
           {
             workspaceId: resolvedIntent.intent.workspaceId,
@@ -9375,7 +9399,8 @@ export class Session {
           "Background snapshot refresh failed after workspace.create",
         );
       });
-    if (request.firstAgentContext) {
+    // YPaseo fork: see YPASEO.md. A given title stays, so no model is asked for another one.
+    if (request.firstAgentContext && !explicitTitle) {
       const firstAgentContext = request.firstAgentContext;
       this.workspaceAutoName.scheduleForDirectory(
         {
@@ -11889,7 +11914,11 @@ export class Session {
           : await resolveLocalSenderTitle(sender.agentId, this.agentManager, this.agentStorage),
       };
     } else if (!input.beforeLoad) {
-      await this.prepareAgentMessage(agentId, saidInMessage(text, input.attachments), identity?.caller);
+      await this.prepareAgentMessage(
+        agentId,
+        saidInMessage(text, input.attachments),
+        identity?.caller,
+      );
     }
     const author = toQueuedSenderFromIdentity(identity);
     const receipt = await this.agentMessages.enqueue({
@@ -11962,16 +11991,14 @@ export class Session {
         sourceAgentServerId: msg.sourceAgentServerId,
         sessionMode: msg.sessionMode,
         activeTurnBehavior: msg.activeTurnBehavior ?? (msg.sourceAgentId ? "steer" : "interrupt"),
-        ...(msg.batchable !== undefined ? { batchable: msg.batchable } : {}),
+        ...statedBatchable(msg),
         ...(msg.providerSwitch ? { providerSwitch: msg.providerSwitch } : {}),
       };
       const fingerprint = messageId ? fingerprintRequest(request) : undefined;
       // An agent's message never reads as a person's, and no client names its own author.
       const author = msg.sourceAgentId ? undefined : this.accessSession?.promptAuthor();
       const identity = this.promptIdentity(author, msg.sourceAgentId);
-      // A deliberately batchable steer goes through the queue so its riders are selected there.
-      const urgentBatch = !msg.sourceAgentId && msg.batchable === true && requested !== "queue";
-      const personQueueBehavior: AgentMessageBehavior = urgentBatch ? (requested ?? "interrupt") : "queue";
+      const urgentBatch = isUrgentBatch(msg);
       const beforeLoad = this.ypaseoSendsBeforeLoad(agentId, msg);
       let messageReceipt: AgentMessageReceipt | undefined;
       const enqueue = async () => {
@@ -11987,7 +12014,7 @@ export class Session {
             : {}),
           activeTurnBehavior: msg.sourceAgentId
             ? await this.agentSenderBehavior(agentId, requested)
-            : (beforeLoadBehavior(beforeLoad, requested) ?? personQueueBehavior),
+            : personQueueBehavior({ beforeLoad, urgentBatch, requested }),
           batchable: msg.batchable,
           beforeLoad,
           sessionMode: msg.sessionMode,
@@ -12003,7 +12030,12 @@ export class Session {
           messageId,
           caller: identity?.caller,
         });
-        if (!msg.sourceAgentId) await this.prepareAgentMessage(agentId, saidInMessage(msg.text, msg.attachments), identity?.caller);
+        if (!msg.sourceAgentId)
+          await this.prepareAgentMessage(
+            agentId,
+            saidInMessage(msg.text, msg.attachments),
+            identity?.caller,
+          );
         const result = await sendPromptToAgent({
           agentMessages: this.agentMessages,
           agentManager: this.agentManager,
@@ -12042,7 +12074,7 @@ export class Session {
           );
         }
       };
-      if (msg.sourceAgentId || requested === "queue" || urgentBatch || beforeLoad) {
+      if (goesThroughQueue(msg, { urgentBatch, beforeLoad })) {
         // The queue owns the message until it is delivered, so a retry is answered at once.
         if (messageId)
           await this.messageReceipts.accept({
@@ -12070,7 +12102,11 @@ export class Session {
         },
       });
       if (beforeLoad) {
-        this.ypaseoLoadAfterAnswer(agentId, saidInMessage(msg.text, msg.attachments), identity?.caller);
+        this.ypaseoLoadAfterAnswer(
+          agentId,
+          saidInMessage(msg.text, msg.attachments),
+          identity?.caller,
+        );
       }
     } catch (error) {
       if (this.delivery.requestSignal.aborted) return;

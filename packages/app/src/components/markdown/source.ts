@@ -648,7 +648,13 @@ function createRender(
       if (heldImages[index]) continue;
       const unavailable = unavailableImages.has(image.source);
       const pending = pendingImages.has(image.source);
-      if (!unavailable && !pending && !urls.has(image.source) && /^(https?:|data:|blob:)/i.test(image.source)) continue;
+      if (
+        !unavailable &&
+        !pending &&
+        !urls.has(image.source) &&
+        /^(https?:|data:|blob:)/i.test(image.source)
+      )
+        continue;
       let url = unavailable ? undefined : urls.get(image.source);
       if (pending && !unavailable) url = PENDING_MARKDOWN_IMAGE;
       replacements.push({

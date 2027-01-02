@@ -139,7 +139,8 @@ describe("CLI startup import boundary", () => {
         .map((line) => line.slice("LOAD:".length))
         .filter((url) => url.startsWith("file://"));
       expect(loadedFileUrls.length).toBeGreaterThan(0);
-      expect(loadedFileUrls.length).toBeLessThan(12);
+      // YPaseo fork: one more than upstream, the small file with its version.
+      expect(loadedFileUrls.length).toBeLessThan(13);
       const forbiddenLoaded = loadedFileUrls.filter(isForbiddenImport);
       expect(forbiddenLoaded).toEqual([]);
     },

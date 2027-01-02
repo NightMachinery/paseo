@@ -74,11 +74,21 @@ function streamTree(node: ReactNode): ReactNode {
   );
 }
 
+// YPaseo fork: chats open in full there; these tests are about collapsed turns.
+function createCollapsingQueryClient(): QueryClient {
+  const client = new QueryClient();
+  client.setQueryData(APP_SETTINGS_QUERY_KEY, {
+    ...DEFAULT_APP_SETTINGS,
+    chatDisplay: "collapseTurns",
+  });
+  return client;
+}
+
 function mountStream(node: ReactNode): HTMLDivElement {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  queryClient = new QueryClient();
+  queryClient = createCollapsingQueryClient();
   act(() => root.render(streamTree(node)));
   return container;
 }
@@ -545,7 +555,7 @@ describe("AgentStreamView completed turn collapse with a scrolled reader", () =>
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    queryClient = new QueryClient();
+    queryClient = createCollapsingQueryClient();
     renderStream(props);
   }
 

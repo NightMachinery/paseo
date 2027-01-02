@@ -1,24 +1,24 @@
 // YPaseo fork: see YPASEO.md (Apple's developer tools).
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCheckoutStatus } from "../utils/checkout-git.js";
 import { runGitCommand } from "../utils/run-git-command.js";
 import { execCommand, spawnProcess } from "../utils/spawn.js";
 import { AppleStubGuard, setAppleToolsInstalled } from "./apple-tool-stubs.js";
+import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
 
 const SYSTEM = "/usr/bin:/bin";
 
 describe.runIf(process.platform === "darwin")("a Mac without Apple's developer tools", () => {
   let folder: string;
   beforeEach(async () => {
-    folder = mkdtempSync(join(tmpdir(), "apple-stubs-"));
+    folder = createTempDirSync("apple-stubs-", { cleanup: "manual" });
     await setAppleToolsInstalled(false);
   });
   afterEach(async () => {
     await setAppleToolsInstalled(true);
-    rmSync(folder, { recursive: true, force: true });
+    removeTempDirSync(folder);
     vi.unstubAllEnvs();
   });
 

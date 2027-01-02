@@ -24,7 +24,7 @@ export function focusNextBox(box: RefObject<EditingTextInputHandle | null>, step
   // The first ancestor that holds a composer is this chat's pane.
   for (let pane = chat.parentElement; pane; pane = pane.parentElement) {
     const composer = pane.querySelector<HTMLElement>(
-      '[data-testid="message-input-root"] textarea:not([disabled])',
+      '[data-testid="message-input-root"] [data-prompt-editor][contenteditable="true"]',
     );
     if (!composer) continue;
     composer.focus();

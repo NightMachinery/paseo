@@ -76,7 +76,7 @@ import { useNativeSayLinks } from "@/ypaseo/speech/native-say-links";
 // YPaseo fork: see YPASEO.md (pictures from the internet).
 import { heldPictureId, type HeldPicture } from "@/ypaseo/pictures/remote-picture";
 import { loadPicture } from "@/ypaseo/pictures/settings";
-import { MarkdownStreamingContext } from './streaming-context';
+import { MarkdownStreamingContext } from "./streaming-context";
 import { ShownPicturesContext } from "@/ypaseo/pictures/use-remote-pictures";
 
 export type { MarkdownDestinations };
@@ -337,7 +337,9 @@ function linkModeOf({ kind }: ReadMarkdownLink): LinkMode {
 function MarkdownText(props: ComponentProps<typeof ThemedMarkdown> & { markdown: string }) {
   const linkMenuGestures = useLinkMenuLongPress(props.markdown);
   const sayLinks = useNativeSayLinks(
-    props.markdown, props.onLinkPress, linkMenuGestures?.onLinkLongPress,
+    props.markdown,
+    props.onLinkPress,
+    linkMenuGestures?.onLinkLongPress,
   );
   return <ThemedMarkdown {...props} {...linkMenuGestures} {...sayLinks} />;
 }
@@ -536,37 +538,37 @@ function MarkdownPartBody({
   const segments = useCodeFenceSegments({ markdown, streaming, messagePhase });
   return (
     <LinkModeContext.Provider value={linkMode}>
-      <MarkdownStreamingContext.Provider value={messagePhase === 'streaming'}>
-      <CodeFenceDocument markdown={markdown} streaming={streaming} messagePhase={messagePhase}>
-        <LinkMenu describeLink={describeLink}>
-          <MarkdownBlockStack imageSources={imageSources}>
-            {segments.map((segment) =>
-              segment.kind === "fence" ? (
-                <Fragment key={segment.key}>{segment.element}</Fragment>
-              ) : (
-                <MarkdownText
-                  key={segment.key}
-                  markdown={segment.source}
-                  uniProps={textStyle}
-                  flavor="github"
-                  selectable={selectable}
-                  md4cFlags={softBreaks === "join" ? JOINED_SOFT_BREAKS_MD4C_FLAGS : MD4C_FLAGS}
-                  linkRecognition={linkRecognition}
-                  enableTaskListItemToggle={false}
-                  enableLinkPreview={false}
-                  enableBlockContextMenu={false}
-                  // JS reveal owns pacing; native fade animation is a separate experiment.
-                  streamingAnimation={false}
-                  onLinkPress={pressLink}
-                  onImagePress={onImagePress}
-                  renderers={isWeb ? WEB_RENDERERS : undefined}
-                  imageRequestHeaders={source.shown?.headers}
-                />
-              ),
-            )}
-          </MarkdownBlockStack>
-        </LinkMenu>
-      </CodeFenceDocument>
+      <MarkdownStreamingContext.Provider value={messagePhase === "streaming"}>
+        <CodeFenceDocument markdown={markdown} streaming={streaming} messagePhase={messagePhase}>
+          <LinkMenu describeLink={describeLink}>
+            <MarkdownBlockStack imageSources={imageSources}>
+              {segments.map((segment) =>
+                segment.kind === "fence" ? (
+                  <Fragment key={segment.key}>{segment.element}</Fragment>
+                ) : (
+                  <MarkdownText
+                    key={segment.key}
+                    markdown={segment.source}
+                    uniProps={textStyle}
+                    flavor="github"
+                    selectable={selectable}
+                    md4cFlags={softBreaks === "join" ? JOINED_SOFT_BREAKS_MD4C_FLAGS : MD4C_FLAGS}
+                    linkRecognition={linkRecognition}
+                    enableTaskListItemToggle={false}
+                    enableLinkPreview={false}
+                    enableBlockContextMenu={false}
+                    // JS reveal owns pacing; native fade animation is a separate experiment.
+                    streamingAnimation={false}
+                    onLinkPress={pressLink}
+                    onImagePress={onImagePress}
+                    renderers={isWeb ? WEB_RENDERERS : undefined}
+                    imageRequestHeaders={source.shown?.headers}
+                  />
+                ),
+              )}
+            </MarkdownBlockStack>
+          </LinkMenu>
+        </CodeFenceDocument>
       </MarkdownStreamingContext.Provider>
     </LinkModeContext.Provider>
   );
@@ -596,15 +598,31 @@ function MarkdownPartWithImages({
   const [image, setImage] = useState<ImageLightboxSource | null>(null);
   const pressImage = useStableEvent(({ url }: { url: string }) => {
     if (url === PENDING_MARKDOWN_IMAGE) return;
-    setImage({ type: "uri", uri: url, stored: source.storedImages?.get(url), from: source.imageSources[url] });
+    setImage({
+      type: "uri",
+      uri: url,
+      stored: source.storedImages?.get(url),
+      from: source.imageSources[url],
+    });
   });
   const closeImage = useStableEvent(() => setImage(null));
-  const commentTarget = useChatCommentTarget(bodyProps.environment.serverId, bodyProps.environment.agentId);
+  const commentTarget = useChatCommentTarget(
+    bodyProps.environment.serverId,
+    bodyProps.environment.agentId,
+  );
   const body = <MarkdownPartBody {...bodyProps} source={source} onImagePress={pressImage} />;
   return (
     <>
-      {source.shown ? <ShownPicturesContext.Provider value={source.shown.pictures}>{body}</ShownPicturesContext.Provider> : body}
-      {image ? <AttachmentLightbox source={image} onClose={closeImage} commentTarget={commentTarget} /> : null}
+      {source.shown ? (
+        <ShownPicturesContext.Provider value={source.shown.pictures}>
+          {body}
+        </ShownPicturesContext.Provider>
+      ) : (
+        body
+      )}
+      {image ? (
+        <AttachmentLightbox source={image} onClose={closeImage} commentTarget={commentTarget} />
+      ) : null}
     </>
   );
 }

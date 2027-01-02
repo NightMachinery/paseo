@@ -2,7 +2,9 @@
 // the model with their next message; nothing here turns it into text or judges it.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Text, View, type PressableStateCallbackType } from "react-native";
-import { Mic, Play, Square } from "lucide-react-native";
+import Mic from "lucide-react-native/icons/mic";
+import Play from "lucide-react-native/icons/play";
+import Square from "lucide-react-native/icons/square";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useAssistantFileLinkEnvironment } from "@/assistant-file-links/provider";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";

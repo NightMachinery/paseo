@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import photonModule from "@silvia-odwyer/photon-node";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +7,7 @@ import type { ImageComments } from "@getpaseo/protocol/ypaseo/image-comments";
 import { resolveAgentPrompt } from "../../server/agent/prompt-attachments.js";
 import { drawMarksOn } from "./draw-marks.js";
 import { withComments } from "./index.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 const { PhotonImage } = photonModule;
 const GREY = 120;
@@ -28,7 +28,7 @@ const isRed = ([red = 0, green = 0, blue = 0]: number[]) => red > 180 && green <
 
 const homes: string[] = [];
 afterEach(async () => {
-  await Promise.all(homes.splice(0).map((home) => rm(home, { recursive: true, force: true })));
+  await Promise.all(homes.splice(0).map((home) => removeTempDir(home)));
 });
 
 async function upload(
@@ -54,7 +54,7 @@ async function upload(
 
 describe("comments on images", () => {
   it("puts each comment right after its image, and keeps it for the chat", async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "image-comments-"));
+    const home = await createTempDir("image-comments-", { cleanup: "manual" });
     homes.push(home);
     const comments = {
       whole: "Too dark",

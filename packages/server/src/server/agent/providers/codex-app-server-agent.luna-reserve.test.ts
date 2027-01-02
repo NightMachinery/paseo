@@ -330,9 +330,11 @@ describe("Luna Reserve fallback", () => {
 
       const stop = t.session.interrupt();
       t.appServer.startsTurn({ threadId: "thread-1", turnId: "native-2" });
-      await vi.waitFor(() => expect(t.appServer.requests()).toContainEqual(
-        expect.objectContaining({ method: "turn/interrupt" }),
-      ));
+      await vi.waitFor(() =>
+        expect(t.appServer.requests()).toContainEqual(
+          expect.objectContaining({ method: "turn/interrupt" }),
+        ),
+      );
       t.appServer.completeTurn({ status: "interrupted" });
       await stop;
 

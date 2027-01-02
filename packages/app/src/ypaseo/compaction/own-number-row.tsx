@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Keyboard, Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { Check } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
 import { Button } from "@/components/ui/button";
 import { FormTextInput } from "@/components/ui/form-field";
 import { isNative } from "@/constants/platform";

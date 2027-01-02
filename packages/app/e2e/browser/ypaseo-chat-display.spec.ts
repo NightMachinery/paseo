@@ -6,7 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { expect, test, type Page } from "../support/fixtures";
 import { expectComposerVisible } from "../support/helpers/composer";
-import { getE2EDaemonPort } from "../support/helpers/daemon-port";
+import { getE2EDaemonPort, getE2EMcpRequestInit } from "../support/helpers/daemon-port";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 
 const EVIDENCE_DIR = process.env.YPASEO_SPEECH_EVIDENCE_DIR;
@@ -23,8 +23,10 @@ async function shot(page: Page, name: string): Promise<void> {
 
 async function setOwnDisplay(agentId: string, chatDisplay: string): Promise<void> {
   const mcp = new Client({ name: "chat-display-e2e", version: "1" });
-  const url = `http://127.0.0.1:${getE2EDaemonPort()}/mcp/agents?callerAgentId=${agentId}`;
-  await mcp.connect(new StreamableHTTPClientTransport(new URL(url)));
+  const url = `http://127.0.0.1:${getE2EDaemonPort()}/_internal/mcp/agents?callerAgentId=${agentId}`;
+  await mcp.connect(
+    new StreamableHTTPClientTransport(new URL(url), { requestInit: getE2EMcpRequestInit() }),
+  );
   try {
     const result = await mcp.callTool({
       name: "update_agent",

@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isRasterImageFile } from "@/attachments/file-types";
 import { collectImageFiles, filesToImageAttachments } from "./image-attachments-from-files";
-import {
-  collectImageFilesFromClipboardData,
-  collectNonImageFilesFromClipboardData,
-} from "./image-attachments-from-files";
+import { collectNonImageFilesFromClipboardData } from "./image-attachments-from-files";
 import { __setAttachmentStoreForTests } from "@/attachments/store";
 import type { AttachmentStore } from "@/attachments/types";
 

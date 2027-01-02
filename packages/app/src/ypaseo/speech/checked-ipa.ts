@@ -54,7 +54,7 @@ export function useCheckedIpa(
   const { data: known } = useHostQuery({
     serverId,
     queryKey: ["ypaseo", "ipa-language", serverId, language],
-    read: async (client) => (await client.checkIpa({ language, words: [], ipa: [] })).ipa !== null,
+    read: async (host) => (await host.checkIpa({ language, words: [], ipa: [] })).ipa !== null,
     enabled: canAsk,
     dataShape: "value",
     staleTimeMs: KNOWN_FOR_MS,
@@ -67,7 +67,7 @@ export function useCheckedIpa(
   const { data, isError, refetch } = useHostQuery({
     serverId,
     queryKey: answerKey(serverId, question),
-    read: (client) => client.checkIpa(question),
+    read: (host) => host.checkIpa(question),
     enabled: canAsk && known === true && settled,
     dataShape: "value",
     // One that lacks a word is asked about again when it comes back into view.

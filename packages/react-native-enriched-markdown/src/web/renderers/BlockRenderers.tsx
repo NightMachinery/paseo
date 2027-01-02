@@ -221,10 +221,7 @@ function ImageRenderer({
     : styles.image;
 
   const interactive =
-    callbacks.onImagePress != null &&
-    parentType !== 'Link' &&
-    parentType !== 'TableCell' &&
-    parentType !== 'TableHeaderCell';
+    callbacks.onImagePress != null && parentType !== 'Link';
   const Img = capabilities.renderers?.image ?? 'img';
   if (!interactive) {
     return <Img src={url} alt={alt} title={title} style={imgStyle} />;

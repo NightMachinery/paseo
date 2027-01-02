@@ -6,7 +6,8 @@ import {
   type GestureResponderEvent,
   type PressableStateCallbackType,
 } from "react-native";
-import { Square, Volume2 } from "lucide-react-native";
+import Square from "lucide-react-native/icons/square";
+import Volume2 from "lucide-react-native/icons/volume-2";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { isNative, isWeb } from "@/constants/platform";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";

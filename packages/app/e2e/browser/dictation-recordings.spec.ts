@@ -1,6 +1,8 @@
 import { expect, test } from "../support/fixtures";
 import { expectComposerVisible } from "../support/helpers/composer";
 import {
+  discardDictation,
+  expectEmptyDictation,
   installDictationTranscriptHarness,
   installSyntheticMicrophone,
 } from "../support/helpers/dictation";
@@ -28,8 +30,8 @@ test.describe("Recent dictations", () => {
       await page.getByRole("button", { name: "Start dictation" }).click();
       await harness.waitForAudio();
       await page.getByRole("button", { name: "Insert transcription", exact: true }).click();
-      await expect(page.getByText(EMPTY_REASON, { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Cancel dictation", exact: true }).click();
+      await expectEmptyDictation(page);
+      await discardDictation(page);
 
       // YPaseo fork: see YPASEO.md. M-x shows them over the chat.
       await page.keyboard.press("Alt+x");

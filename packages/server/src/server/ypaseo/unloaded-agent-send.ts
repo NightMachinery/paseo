@@ -32,6 +32,46 @@ export function beforeLoadBehavior(
   return requested === "steer" ? "steer" : "interrupt";
 }
 
+interface PersonMessage {
+  sourceAgentId?: string;
+  batchable?: boolean;
+  activeTurnBehavior?: AgentActiveTurnBehavior;
+}
+
+/** A deliberately batchable steer goes through the queue so its riders are selected there. */
+export function isUrgentBatch(msg: PersonMessage): boolean {
+  return !msg.sourceAgentId && msg.batchable === true && msg.activeTurnBehavior !== "queue";
+}
+
+/** Whether the queue takes the message, rather than a turn being started or steered directly. */
+export function goesThroughQueue(
+  msg: PersonMessage,
+  { urgentBatch, beforeLoad }: { urgentBatch: boolean; beforeLoad: boolean },
+): boolean {
+  if (msg.sourceAgentId || msg.activeTurnBehavior === "queue") return true;
+  return urgentBatch || beforeLoad;
+}
+
+/** `batchable` as the sender stated it; left out when unstated, so request fingerprints agree. */
+export function statedBatchable(msg: PersonMessage): { batchable?: boolean } {
+  return msg.batchable === undefined ? {} : { batchable: msg.batchable };
+}
+
+/** How the queue treats a person's message that goes through it. */
+export function personQueueBehavior({
+  beforeLoad,
+  urgentBatch,
+  requested,
+}: {
+  beforeLoad: boolean;
+  urgentBatch: boolean;
+  requested: AgentActiveTurnBehavior | undefined;
+}): AgentMessageBehavior {
+  const unloaded = beforeLoadBehavior(beforeLoad, requested);
+  if (unloaded) return unloaded;
+  return urgentBatch ? (requested ?? "interrupt") : "queue";
+}
+
 /**
  * The agent's error when a failed start held messages in its queue (the agent could not be loaded,
  * or its turn could not start). The messages stay queued, so a preview is enough.

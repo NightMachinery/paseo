@@ -6,7 +6,7 @@
 import type { ReactElement } from "react";
 import { View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { FlaskConical } from "lucide-react-native";
+import FlaskConical from "lucide-react-native/icons/flask-conical";
 import { ComboboxItem, type ComboboxOption } from "@/components/ui/combobox";
 import { MenuSeparator } from "@/components/ui/menu";
 import { ICON_SIZE, type Theme } from "@/styles/theme";

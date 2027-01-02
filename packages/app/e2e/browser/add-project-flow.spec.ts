@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, expect } from "../support/fixtures";
 import {
@@ -118,7 +118,7 @@ test.describe("Add project sheet", () => {
   });
 
   test("a home-relative file path offers its directory first", async ({ page }, testInfo) => {
-    const projectDirectory = await mkdtemp(path.join(homedir(), "paseo-e2e-file-path-"));
+    const projectDirectory = await mkdtemp(path.join(getE2EDaemonHome(), "paseo-e2e-file-path-"));
     const typedPath = `~/${path.basename(projectDirectory)}/notes.txt`;
     try {
       await writeFile(path.join(projectDirectory, "notes.txt"), "notes");

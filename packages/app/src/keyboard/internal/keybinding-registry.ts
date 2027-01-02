@@ -25,6 +25,7 @@ import {
   type WhenClause,
 } from "./when";
 import type { DisplayPlatform } from "./when";
+import { ypaseoEvilShortcutKeys } from "@/ypaseo/evil/shortcut-labels"; // YPaseo fork: see YPASEO.md.
 
 export interface KeybindingInput {
   /** Stable id. `ShortcutOverrideStore` keys user rebinds by it. */
@@ -188,7 +189,8 @@ export function displayKeysFor(
   const binding = visibleBindingsFor(bindings, actionId, platform).find(
     (candidate) => candidate.parsedChord.length > 0,
   );
-  return binding ? chordStringToShortcutKeys(binding.combo) : null;
+  const stock = binding ? chordStringToShortcutKeys(binding.combo) : null;
+  return ypaseoEvilShortcutKeys(actionId, stock, platform); // YPaseo fork: see YPASEO.md.
 }
 
 export class DuplicateKeybindingError extends Error {

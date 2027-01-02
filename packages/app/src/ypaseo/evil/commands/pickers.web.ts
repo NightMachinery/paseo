@@ -17,7 +17,7 @@ import {
   workspacePlaces,
 } from "./places.web";
 import type { EvilCommandDefinition } from "./registry";
-import { runBindingAction } from "./stock";
+import { runCoreAction } from "./stock";
 
 /** SPC SPC: go anywhere, or run anything M-x runs. */
 function openFinder(): boolean {
@@ -77,6 +77,6 @@ export const PICKER_COMMANDS: readonly EvilCommandDefinition[] = [
     id: "stock-command-center",
     label: "Paseo's command center",
     aliases: ["command palette", "cmd k"],
-    run: () => runBindingAction("command-center.toggle", null),
+    run: () => runCoreAction("paseo.command-center.toggle"),
   },
 ];

@@ -140,7 +140,7 @@ describe("zoomable viewport geometry", () => {
     });
     // At the edge the content still fills the viewport.
     expect(keepInView({ ...input, place: { x: 0, y: 1 } })).toEqual({ scale: 4, x: 400, y: -300 });
-});
+  });
 
   it("can pan only when the scaled content overflows the viewport on some axis", () => {
     expect(canPanContent(1, fittedContent, viewport)).toBe(false);

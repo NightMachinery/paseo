@@ -12,13 +12,15 @@ import {
   type DaemonWebSocketGate,
 } from "../support/helpers/daemon-websocket-gate";
 import {
+  dictated,
   discardDictation,
-  expectDictationDecision,
   expectDictationToast,
+  expectFailedDictation,
   installSyntheticMicrophone,
   loseMicrophone,
   recordDictationToasts,
-  retryDictation,
+  removeFailedDictation,
+  retryFailedDictation,
   withholdMicrophoneAudio,
 } from "../support/helpers/dictation";
 import {
@@ -35,6 +37,7 @@ import {
   fillNewWorkspaceDraft,
   openGlobalNewWorkspaceComposer,
   selectNewWorkspaceHost,
+  selectNewWorkspaceProject,
 } from "../support/helpers/new-workspace";
 import { seedWorkspace } from "../support/helpers/seed-client";
 import { getServerId } from "../support/helpers/server-id";
@@ -109,6 +112,16 @@ async function waitForStreamChunk(
   return dictation.getStreamAt(streamIndex)!.chunks.get(seq)!;
 }
 
+/** The second stream carried the first one's recording, however it was cut into chunks. */
+function expectSameAudio(dictation: DictationStreamController, first: number, second: number) {
+  const audio = (index: number) => {
+    const chunks = [...dictation.getStreamAt(index)!.chunks.entries()].sort(([a], [b]) => a - b);
+    return Buffer.concat(chunks.map(([, chunk]) => chunk));
+  };
+  expect(audio(first).length).toBeGreaterThan(0);
+  expect(Buffer.compare(audio(second), audio(first))).toBe(0);
+}
+
 function dictationPill(page: Page) {
   return page.getByTestId("dictation-pill");
 }
@@ -146,7 +159,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         await waitForCapturedSecond(page);
 
         await confirmDictationInsert(page);
-        await expectComposerText(page, "Audio survived hung start");
+        await expectComposerText(page, dictated("Audio survived hung start"));
 
         const hungStream = dictation.getStreamAt(0);
         const recoveredStream = dictation.getStreamAt(1);
@@ -173,7 +186,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         expect(Buffer.compare(replayedBytes, firstAttemptBytes)).toBe(0);
 
         await confirmDictationInsert(page);
-        await expectComposerText(page, "Identical PCM replayed");
+        await expectComposerText(page, dictated("Identical PCM replayed"));
         await fillComposerDraft(page, "");
       });
 
@@ -191,7 +204,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         expect(dictation.getStreamCount()).toBe(0);
 
         gate.restore();
-        await expectComposerText(page, "Offline recording transcribed on reconnect");
+        await expectComposerText(page, dictated("Offline recording transcribed on reconnect"));
         const stream = dictation.getStreamAt(0);
         expect(stream?.chunks.size).toBeGreaterThan(0);
         expect(stream?.finalSeq).toBe((stream?.chunks.size ?? 0) - 1);
@@ -257,7 +270,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         }
 
         await confirmDictationInsert(page);
-        await expectComposerText(page, "Recovered on the third stream");
+        await expectComposerText(page, dictated("Recovered on the third stream"));
         expect(await toasts.messages()).toEqual([]);
         await fillComposerDraft(page, "");
       });
@@ -271,26 +284,24 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         await startRecording(page);
         await waitForStreamChunk(dictation, 0, 0);
         await confirmDictationInsert(page);
-        await expectDictationToast(page, "Transcription failed: Speech model missing");
-        await expectDictationDecision(page);
+        await expectFailedDictation(page, "Speech model missing");
       };
 
       await test.step("Retry sends the saved recording again", async () => {
         await failTranscription();
-        expect(await toasts.messages()).toEqual(["Transcription failed: Speech model missing"]);
+        expect(await toasts.messages()).toEqual([]);
         dictation.configure({ transcriptText: "Transcribed after Retry" });
-        await retryDictation(page);
-        await expectComposerText(page, "Transcribed after Retry");
-        const [failed, retried] = [dictation.getStreamAt(0)!, dictation.getStreamAt(1)!];
-        expect([...retried.chunks.entries()]).toEqual([...failed.chunks.entries()]);
+        await retryFailedDictation(page);
+        await expectComposerText(page, dictated("Transcribed after Retry"));
+        expectSameAudio(dictation, 0, 1);
         await fillComposerDraft(page, "Kept draft");
       });
 
       await test.step("Discard drops the recording and returns to the draft", async () => {
         await failTranscription();
-        await discardDictation(page);
+        await removeFailedDictation(page);
         await expect(composerLocator(page)).toBeEditable();
-        await expectComposerText(page, "Kept draft");
+        await expectComposerText(page, /^Kept draft ?$/);
         expect(dictation.getStreamCount()).toBe(1);
       });
 
@@ -301,20 +312,22 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         await startRecording(page);
         await waitForStreamChunk(dictation, 0, 0);
         await loseMicrophone(page);
-        await expectDictationToast(page, "Recording interrupted");
-        await expectDictationDecision(page);
-        await retryDictation(page);
-        await expectComposerText(page, "Captured before the microphone left");
+        await expectFailedDictation(page, "interrupted");
+        await retryFailedDictation(page);
+        await expectComposerText(page, dictated("Captured before the microphone left"));
       });
 
-      await test.step("a recording without audio closes the bar", async () => {
+      await test.step("a recording without audio says so in the bar", async () => {
         await withholdMicrophoneAudio(page);
         await startRecording(page);
         await confirmDictationInsert(page);
-        await expectDictationToast(page, "No audio captured");
+        await expect(page.getByTestId("dictation-notice")).toContainText("No audio captured");
+        // YPaseo fork: nothing was recorded, so there is nothing to retry.
+        await expect(page.getByRole("button", { name: "Retry dictation" })).toHaveCount(0);
+        await discardDictation(page);
         await expect(page.getByTestId("dictation-bar")).toHaveCount(0);
         await expect(composerLocator(page)).toBeEditable();
-        await expectComposerText(page, "Captured before the microphone left");
+        await expectComposerText(page, dictated("Captured before the microphone left"));
       });
     } finally {
       await agent.cleanup();
@@ -343,12 +356,12 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         await startRecording(page);
         await waitForStreamChunk(dictation, 0, 0);
         await confirmDictationInsert(page);
-        await expectDictationDecision(page);
+        await expectFailedDictation(page, "Speech model missing");
 
         await openSettings(page);
         await expect(dictationPill(page)).toHaveCount(0);
         await clickSettingsBackToWorkspace(page);
-        await expectDictationDecision(page);
+        await expectFailedDictation(page, "Speech model missing");
       });
 
       await test.step("another chat dictates without losing it", async () => {
@@ -357,17 +370,22 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         await startRecording(page);
         await waitForStreamChunk(dictation, 1, 0);
         await confirmDictationInsert(page);
-        await expectComposerText(visibleComposerLocator(page), "Spoken in the second chat");
+        await expectComposerText(
+          visibleComposerLocator(page),
+          dictated("Spoken in the second chat"),
+        );
       });
 
       await test.step("Retry in the first chat transcribes the same audio", async () => {
         await openWorkspace(page, first.workspaceId);
-        await expectDictationDecision(page);
+        await expectFailedDictation(page, "Speech model missing");
         dictation.configure({ transcriptText: "Recovered in the first chat." });
-        await retryDictation(page);
-        await expectComposerText(visibleComposerLocator(page), "Recovered in the first chat.");
-        const [failed, retried] = [dictation.getStreamAt(0)!, dictation.getStreamAt(2)!];
-        expect([...retried.chunks.entries()]).toEqual([...failed.chunks.entries()]);
+        await retryFailedDictation(page);
+        await expectComposerText(
+          visibleComposerLocator(page),
+          dictated("Recovered in the first chat."),
+        );
+        expectSameAudio(dictation, 0, 2);
       });
 
       await test.step("a second recording is refused while the first chat records", async () => {
@@ -392,7 +410,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         await clickSettingsBackToWorkspace(page);
         await expectComposerText(
           visibleComposerLocator(page),
-          "Recovered in the first chat. Stopped from Settings",
+          /^```speech-to-text\nRecovered in the first chat\.\s+Stopped from Settings\n```\n$/,
         );
       });
 
@@ -415,7 +433,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
         await expectDictationToast(page, "Transcription saved to draft", { timeout: 30_000 });
         await expect(dictationPill(page)).toHaveCount(0);
         await clickSettingsBackToWorkspace(page);
-        await expectComposerText(visibleComposerLocator(page), "Read me before sending");
+        await expectComposerText(visibleComposerLocator(page), dictated("Read me before sending"));
         await expect(page.getByTestId("user-message")).toHaveCount(0);
       });
     } finally {
@@ -465,6 +483,11 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
     await openWorkspace(page, workspace.workspaceId);
     await openGlobalNewWorkspaceComposer(page);
     await selectNewWorkspaceHost(page, "Other host");
+    // YPaseo fork: a new workspace starts as a scratch one, so the project is picked here.
+    await selectNewWorkspaceProject(page, {
+      projectKey: project.projectKey,
+      projectDisplayName: project.projectDisplayName,
+    });
     await expectNewWorkspaceProjectSelected(page, project.projectDisplayName);
     await startRecording(page);
     await waitForStreamChunk(dictation, 0, 0);
@@ -480,7 +503,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
     });
 
     await confirmDictationInsert(page);
-    await expectNewWorkspaceDraft(page, "Spoken for the other host");
+    await expectNewWorkspaceDraft(page, dictated("Spoken for the other host"));
 
     await test.step("a message for that host is not sent to the one chosen afterwards", async () => {
       await fillNewWorkspaceDraft(page, "");
@@ -494,7 +517,7 @@ test.describe("Decoupled dictation capture and transport resilience", () => {
       await expect(page.getByTestId("workspace-create-submit")).toBeEnabled();
       gate.restore();
       await expectDictationToast(page, "Transcription saved to draft", { timeout: 30_000 });
-      await expectNewWorkspaceDraft(page, "Spoken for the other host");
+      await expectNewWorkspaceDraft(page, dictated("Spoken for the other host"));
       await expect(page).toHaveURL(/\/new(?:\?.*)?$/);
     });
   });

@@ -1,11 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test, onTestFinished } from "vitest";
 import type { StoredSchedule } from "@getpaseo/protocol/schedule/types";
 import { DaemonConfigStore } from "../../server/daemon-config-store.js";
 import { catalog, parseModel, preferences } from "./models.js";
 import { planUpgrades, applyUpgrades } from "./service.js";
+import { createTempDirSync, removeTempDirSync } from "../../test-utils/temp-dir.js";
 
 const provider = "second";
 const old = "claude-opus-5-5";
@@ -51,8 +49,8 @@ test("catalog uses numeric versions, known families and context limits", () => {
 });
 
 test("rechecks explicit ids, preserves profile order and schedule timing and isolates failures", async () => {
-  const home = mkdtempSync(join(tmpdir(), "upgrade-"));
-  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  const home = createTempDirSync("upgrade-", { cleanup: "manual" });
+  onTestFinished(() => removeTempDirSync(home));
   const profiles = ["one", "two"].map((id) => ({
     id,
     name: id,

@@ -937,7 +937,9 @@ function formatSubmittedTimelineItem(input: {
   const { item, clientMessageId, messageId, perMessageImages, authorsByMessageId } = input;
   if (item.type !== "user_message") return item;
   const rowClientMessageId = item.clientMessageId ?? messageId ?? clientMessageId;
-  const { images: rowImages, audio: rowAudio } = splitUploadedMedia(perMessageImages?.get(rowClientMessageId));
+  const { images: rowImages, audio: rowAudio } = splitUploadedMedia(
+    perMessageImages?.get(rowClientMessageId),
+  );
   const author = authorsByMessageId?.get(rowClientMessageId);
   return {
     ...item,
@@ -1534,6 +1536,20 @@ function restoreNoTools(
   }
 }
 
+function resumedTitle(
+  record: StoredAgentRecord | null,
+  config: Partial<AgentSessionConfig>,
+): string | null {
+  return record?.title ?? config.title ?? null;
+}
+
+/** What a reload may not change about an agent that runs without tools. */
+function keptNoTools(
+  config: AgentSessionConfig,
+): Pick<AgentSessionConfig, "noTools" | "answerSchema"> {
+  return config.noTools ? { noTools: true, answerSchema: config.answerSchema } : {};
+}
+
 function toResumeConfigFromStored(storedRecord: StoredAgentRecord): AgentSessionConfig {
   return {
     provider: storedRecord.provider,
@@ -1550,7 +1566,7 @@ function toResumeConfigFromStored(storedRecord: StoredAgentRecord): AgentSession
     systemPrompt: storedRecord.config?.systemPrompt ?? undefined,
     mcpServers: storedRecord.config?.mcpServers ?? undefined,
   };
-  }
+}
 
 function resolveResumeConfigAndHandle(
   handle: AgentPersistenceHandle,
@@ -2006,6 +2022,11 @@ export class AgentManager {
       });
     this.pendingAgentInitializations.set(agentId, promise);
     return promise;
+  }
+
+  // YPaseo fork: see YPASEO.md
+  isAgentLoading(agentId: string): boolean {
+    return this.pendingAgentInitializations.has(agentId);
   }
 
   getRegisteredProviderIds(): AgentProvider[] {
@@ -2971,7 +2992,6 @@ export class AgentManager {
     return head;
   }
 
-  /** What the agent's history shows of messages sent to it, without reading the rest of it. */
   /** Resolve an ambiguous outbox retry against submitted or delivered timeline rows. */
   async historyShowsDelivery(id: string, messageId: string): Promise<boolean> {
     await this.requireHistory(id);
@@ -2984,6 +3004,7 @@ export class AgentManager {
     return evidence.matches.some((item) => item.type === "tool_call" || !submitted);
   }
 
+  /** What the agent's history shows of messages sent to it, without reading the rest of it. */
   async findDeliveryEvidence(id: string, keys: DeliveryKeys): Promise<DeliveryEvidence> {
     await this.requireHistory(id);
     return await this.timeline.findDeliveryEvidence({ agentId: id }, keys);
@@ -3258,6 +3279,39 @@ export class AgentManager {
     );
   }
 
+  /** What the plugins' `agent.create.before` hooks make of a new agent. */
+  private async applyCreateHook(
+    config: AgentSessionConfig,
+    options: CreateAgentOptions,
+  ): Promise<{ config: AgentSessionConfig; options: CreateAgentOptions }> {
+    if (!this.pluginLifecycle || config.internal || config.noTools) return { config, options };
+    const sent = exposeFeatureValuesToHook(config);
+    const request = await this.pluginLifecycle.before(
+      "agent.create.before",
+      {
+        config: sent,
+        env: options.env,
+        metadata: options.metadata ?? {},
+        workspaceId: options.workspaceId ?? null,
+      },
+      options.caller,
+    );
+    // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01. A plugin written
+    // against the previous SDK edits `config.featureValues`.
+    const hooked = {
+      ...foldHookFeatureValues({
+        returned: request.config,
+        sent,
+        convert: (values) => this.convertLegacyOptions(request.config.provider, values),
+      }),
+      internal: config.internal,
+    };
+    return {
+      config: hooked,
+      options: { ...options, env: request.env, metadata: request.metadata ?? options.metadata },
+    };
+  }
+
   private async createAgentSession(
     config: AgentSessionConfig,
     resolvedAgentId: string,
@@ -3267,29 +3321,8 @@ export class AgentManager {
     this.assertAcceptingAgentRegistrations();
     config = this.withConvertedOptions(config);
     // A reopened agent was created before: its record already holds what the hooks decided.
-    if (this.pluginLifecycle && !config.internal && !config.noTools && origin.kind === "created") {
-      const sent = exposeFeatureValuesToHook(config);
-      const request = await this.pluginLifecycle.before(
-        "agent.create.before",
-        {
-          config: sent,
-          env: options.env,
-          metadata: options.metadata ?? {},
-          workspaceId: options.workspaceId ?? null,
-        },
-        options.caller,
-      );
-      // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01. A plugin written
-      // against the previous SDK edits `config.featureValues`.
-      config = {
-        ...foldHookFeatureValues({
-          returned: request.config,
-          sent,
-          convert: (values) => this.convertLegacyOptions(request.config.provider, values),
-        }),
-        internal: config.internal,
-      };
-      options = { ...options, env: request.env, metadata: request.metadata ?? options.metadata };
+    if (origin.kind === "created") {
+      ({ config, options } = await this.applyCreateHook(config, options));
     }
     config = await this.withInheritedToolPolicy(config, options.labels);
     if (origin.kind === "reopened") this.discardRuntimeState(resolvedAgentId);
@@ -3509,8 +3542,7 @@ export class AgentManager {
     // have read the record before a queued archive or restore completed. Residency is
     // settled before the config is prepared, because a history load reads an archived
     // agent whose working directory may be gone.
-    const record =
-      storedRecord ?? (this.registry ? await this.registry.get(resolvedAgentId) : null);
+    const record = storedRecord ?? (await this.registry?.get(resolvedAgentId)) ?? null;
     restoreNoTools(mergedConfig, record, handle.metadata ?? {});
     const requestedPurpose = resumeOptions?.purpose;
     const purpose = await resolveResumePurpose(record, requestedPurpose, mergedConfig.cwd);
@@ -3541,7 +3573,7 @@ export class AgentManager {
         reason: "resume",
         purpose,
         workspaceId,
-        title: record?.title ?? mergedConfig.title ?? null,
+        title: resumedTitle(record, mergedConfig),
         background: options?.background,
         ...agentEntityData(record ?? options),
         approveProjectResources: options?.approveProjectResources === true,
@@ -4278,9 +4310,7 @@ export class AgentManager {
     const refreshConfig = {
       ...existing.config,
       ...overrides,
-      ...(existing.config.noTools
-        ? { noTools: true, answerSchema: existing.config.answerSchema }
-        : {}), // YPaseo fork: see YPASEO.md
+      ...keptNoTools(existing.config), // YPaseo fork: see YPASEO.md
       provider,
     } as AgentSessionConfig;
     const { storedConfig, paseoToolPolicy } = await this.prepareSessionConfig(refreshConfig, {
@@ -5337,73 +5367,68 @@ export class AgentManager {
     return this.runLifecycleMutation(agentId, async () => {
       if (upgrade) {
         checkSwitch();
-        const registry = this.requireRegistry();
-        const record = await registry.get(agentId);
-        const live = this.agents.get(agentId);
-        if (record?.archivedAt || record?.internal || live?.internal)
-          throw new Error("Agent is archived or internal");
-        const current = live
-          ? (live.config.model ?? live.runtimeInfo?.model)
-          : record && modelOf(record);
-        if (
-          (live ?? record)?.provider !== options.expectedProvider ||
-          current !== upgrade.current.id
-        )
-          throw new Error("Agent changed during update");
-        if (!live) {
-          if (!record) throw new AgentNotFoundError(agentId);
-          const next = upgradeStored(
-            record,
-            upgrade,
-            this.effectiveOptionsFor(record.provider, record.config?.providerOptions ?? undefined),
-          );
-          await registry.updateStoredModel(record, next);
-          this.dispatchStoredAgentUpdated(next);
-          return;
-        }
+        if (await this.upgradeUnopenedAgent(agentId, upgrade, options.expectedProvider)) return;
       }
       const agent = await this.ensureInteractiveSessionUnlocked(agentId);
-      {
-          const normalizedModelId =
-            typeof modelId === "string" && modelId.trim().length > 0 ? modelId : null;
-
-          const selection = await agent.session.setModel?.(normalizedModelId);
-          // YPaseo fork: see YPASEO.md. Provider setModel already drops unsupported Fast.
-          if (upgrade) {
-            const { thinkingChange } = preferences(
-              upgrade,
-              agent.config.thinkingOptionId ?? agent.runtimeInfo?.thinkingOptionId,
-            );
-            if (thinkingChange) {
-              await agent.session.setThinkingOption?.(thinkingChange.to);
-              agent.config.thinkingOptionId = thinkingChange.to ?? undefined;
-              if (agent.runtimeInfo)
-                agent.runtimeInfo = { ...agent.runtimeInfo, thinkingOptionId: thinkingChange.to };
-            }
-          }
-          await this.drainSessionEvents(agentId);
-
-          // A reset clears the preference even when the provider retains its active model.
-          let effectiveModelId = normalizedModelId;
-          if (normalizedModelId !== null && selection) effectiveModelId = selection.model;
-
-          agent.config.model = effectiveModelId ?? undefined;
-          if (agent.runtimeInfo) {
-            agent.runtimeInfo = { ...agent.runtimeInfo, model: effectiveModelId };
-          }
-          this.refreshSessionPersistence(agent);
-          this.touchUpdatedAt(agent);
-        this.emitState(agent);
-      }
+      await this.applyLiveModelStepUnlocked(agent, modelId, upgrade);
+      this.touchUpdatedAt(agent);
+      this.emitState(agent);
     });
+  }
+
+  /**
+   * YPaseo fork: see YPASEO.md. Refuses an agent that changed since the update was offered, and
+   * updates the record of one that is not open. False leaves an open agent to its session.
+   */
+  private async upgradeUnopenedAgent(
+    agentId: string,
+    upgrade: Upgrade,
+    expectedProvider: AgentProvider | undefined,
+  ): Promise<boolean> {
+    const registry = this.requireRegistry();
+    const record = await registry.get(agentId);
+    const live = this.agents.get(agentId);
+    if (record?.archivedAt || record?.internal || live?.internal)
+      throw new Error("Agent is archived or internal");
+    const current = live
+      ? (live.config.model ?? live.runtimeInfo?.model)
+      : record && modelOf(record);
+    if ((live ?? record)?.provider !== expectedProvider || current !== upgrade.current.id)
+      throw new Error("Agent changed during update");
+    if (live) return false;
+    if (!record) throw new AgentNotFoundError(agentId);
+    const next = upgradeStored(
+      record,
+      upgrade,
+      this.effectiveOptionsFor(record.provider, record.config?.providerOptions ?? undefined),
+    );
+    await registry.updateStoredModel(record, next);
+    this.dispatchStoredAgentUpdated(next);
+    return true;
+  }
+
+  /** YPaseo fork: see YPASEO.md. The new model may lack the thinking option of the old one. */
+  private async applyUpgradedThinking(agent: ActiveManagedAgent, upgrade: Upgrade): Promise<void> {
+    const { thinkingChange } = preferences(
+      upgrade,
+      agent.config.thinkingOptionId ?? agent.runtimeInfo?.thinkingOptionId,
+    );
+    if (!thinkingChange) return;
+    await agent.session.setThinkingOption?.(thinkingChange.to);
+    agent.config.thinkingOptionId = thinkingChange.to ?? undefined;
+    if (agent.runtimeInfo)
+      agent.runtimeInfo = { ...agent.runtimeInfo, thinkingOptionId: thinkingChange.to };
   }
 
   private async applyLiveModelStepUnlocked(
     agent: ActiveManagedAgent,
     modelId: string | null,
+    upgrade?: Upgrade,
   ): Promise<void> {
     const normalizedModelId = normalizeConfigIdentifier(modelId);
     const selection = await agent.session.setModel?.(normalizedModelId);
+    // YPaseo fork: see YPASEO.md. Provider setModel already drops unsupported Fast.
+    if (upgrade) await this.applyUpgradedThinking(agent, upgrade);
     await this.drainSessionEvents(agent.id);
 
     // A reset clears the preference even when the provider retains its active model.
@@ -6613,6 +6638,18 @@ export class AgentManager {
     if (wakeFollowUp) this.queuedFollowUpHook?.onForegroundTurnFinalized(agent.id);
   }
 
+  private dropUnadmittedRun(
+    agent: ActiveManagedAgent,
+    pendingRun: PendingForegroundRun,
+    isReplacement: boolean,
+  ): void {
+    if (isReplacement && agent.pendingTurnClaim === "replacement") {
+      agent.pendingTurnClaim = null;
+      this.finalizeForegroundTurn(agent, { type: "turn_canceled" });
+    }
+    this.runs.settleForegroundRun(agent.id, pendingRun.token);
+  }
+
   private async startPendingForegroundTurn(params: {
     agent: ActiveManagedAgent;
     agentId: string;
@@ -6625,11 +6662,7 @@ export class AgentManager {
   }): Promise<{ turnId: string; effectivePrompt: AgentPromptInput } | null> {
     const { agent, agentId, pendingRun, prompt, options, promptStart, isReplacement } = params;
     if (promptStart?.admit?.() === false) {
-      if (isReplacement && agent.pendingTurnClaim === "replacement") {
-        agent.pendingTurnClaim = null;
-        this.finalizeForegroundTurn(agent, { type: "turn_canceled" });
-      }
-      this.runs.settleForegroundRun(agentId, pendingRun.token);
+      this.dropUnadmittedRun(agent, pendingRun, isReplacement === true);
       return null;
     }
     let effectivePrompt = prompt;
@@ -7075,7 +7108,10 @@ export class AgentManager {
           if (pending?.restored && pending.id === clientMessageId)
             await this.timeline.abandonRewind(scope, clientMessageId);
         } catch (error) {
-          this.logger.warn({ err: error, agentId: agent.id }, "Could not clear the restored rewind");
+          this.logger.warn(
+            { err: error, agentId: agent.id },
+            "Could not clear the restored rewind",
+          );
         }
         this.dispatchStream(
           agent.id,
@@ -7133,11 +7169,7 @@ export class AgentManager {
       nextLifecycle = "idle";
     }
     mutableAgent.lifecycle = nextLifecycle;
-    this.recordTurnTerminalAtShutdown(
-      mutableAgent,
-      outcome.type,
-      hasReplacementClaim,
-    );
+    this.recordTurnTerminalAtShutdown(mutableAgent, outcome.type, hasReplacementClaim);
     const persistenceHandle =
       mutableAgent.session.describePersistence() ??
       (mutableAgent.runtimeInfo?.sessionId
@@ -7847,6 +7879,17 @@ export class AgentManager {
     return cause === "stop" ? { status: "settled" } : { status: "not_running" };
   }
 
+  private announceStop(
+    agent: ActiveManagedAgent,
+    run: NonNullable<ReturnType<AgentRunState["getRun"]>>,
+    stopEntry: ActiveStopCancellation | undefined,
+  ): void {
+    for (const listener of this.stopListeners) listener(agent.id);
+    if (!stopEntry || typeof agent.session.forceInterrupt !== "function") return;
+    stopEntry.canForce = true;
+    if (this.timedOutStopRuns.has(run)) stopEntry.forceRequested = true;
+  }
+
   private async cancelAgentRunNow({
     agentId,
     cause,
@@ -7869,15 +7912,7 @@ export class AgentManager {
         ? { status: "refused" }
         : { status: "not_running" };
     }
-    if (cause === "stop") {
-      for (const listener of this.stopListeners) listener(agentId);
-      if (stopEntry && typeof agent.session.forceInterrupt === "function") {
-        stopEntry.canForce = true;
-        if (this.timedOutStopRuns.has(run)) {
-          stopEntry.forceRequested = true;
-        }
-      }
-    }
+    if (cause === "stop") this.announceStop(agent, run, stopEntry);
 
     if (
       run.kind === "foreground" &&
@@ -7898,7 +7933,13 @@ export class AgentManager {
       timeoutMs: Math.min(INTERRUPT_SETTLEMENT_TIMEOUT_MS, this.rescueTimeouts.interruptSessionMs),
     });
 
-    if (!interruptAcknowledged || (run.kind === "foreground" && run.modeStart && settlement === "timed_out" && run.start.status !== "started")) {
+    if (
+      !interruptAcknowledged ||
+      (run.kind === "foreground" &&
+        run.modeStart &&
+        settlement === "timed_out" &&
+        run.start.status !== "started")
+    ) {
       if (settlement === "timed_out" && cause === "stop") {
         this.timedOutStopRuns.add(run);
       }
@@ -8289,7 +8330,9 @@ export class AgentManager {
     // An interactive session acquires its rewind lock without yielding: without an active run,
     // the rewind holds the run from its call, so no prompt starts while it reads the history.
     // YPaseo fork: see YPASEO.md
-    let lock = this.hasInFlightRun(agentId) ? null : this.runs.createPendingRun(agentId, { holdsRewind: true });
+    let lock = this.hasInFlightRun(agentId)
+      ? null
+      : this.runs.createPendingRun(agentId, { holdsRewind: true });
     let stopped = false;
     const scope: TimelineScope = { agentId };
     let providerMessageId: string;
@@ -9895,7 +9938,11 @@ export class AgentManager {
     }
     this.runs.settleTerminalRun(agent.id, eventTurnId, settledTurnId);
     if (!isForegroundEvent && terminalDisposition !== "stale") {
-      this.recordTurnTerminalAtShutdown(agent, event.type, agent.pendingTurnClaim === "replacement");
+      this.recordTurnTerminalAtShutdown(
+        agent,
+        event.type,
+        agent.pendingTurnClaim === "replacement",
+      );
     }
     const outcome = { type: event.type, turnId: eventTurnId };
     if (isForegroundEvent) {

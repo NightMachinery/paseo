@@ -11,7 +11,7 @@ import { clearListCursor } from "./list-adapters.web";
 import { giveUpSaying } from "../../speech/say-it-state";
 import { enterMarkedBox, escapeSpeech } from "./speech.web";
 import type { EvilCommandDefinition } from "./registry";
-import { dispatchAction, runBindingAction } from "./stock";
+import { runCoreAction } from "./stock";
 
 /**
  * One rung of the Escape ladder per press. Stock dialogs, menus, the command center, IME
@@ -39,7 +39,7 @@ function escapeOneStep(): boolean {
     return true;
   }
   if (getEvilAppState().pathname.startsWith("/settings")) {
-    return runBindingAction("settings.toggle", null);
+    return runCoreAction("paseo.settings.toggle");
   }
   return true;
 }
@@ -58,7 +58,7 @@ function enterInsert(): boolean {
   if (!isWorkspaceShown()) {
     return false;
   }
-  return dispatchAction({ id: "message-input.focus", scope: "message-input" });
+  return runCoreAction("paseo.message-input.focus");
 }
 
 export const MODE_COMMANDS: readonly EvilCommandDefinition[] = [

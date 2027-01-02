@@ -37,7 +37,12 @@ export interface ResolvedSidebarRowVisibility<Row, Order = unknown> {
   order: Order | null;
   listTestID: string | null;
   leadingListTestID?: string;
-  more: { expanded: boolean; hiddenCount: number; testID: string; progress?: { shown: number; total: number } } | null;
+  more: {
+    expanded: boolean;
+    hiddenCount: number;
+    testID: string;
+    progress?: { shown: number; total: number };
+  } | null;
 }
 
 const EMPTY_ROWS: readonly never[] = [];
@@ -189,7 +194,9 @@ export function resolveSidebarGroupVisibility<Row extends { key: string }, Order
         const shown = new Set(rows.baselineItems);
         for (const row of rows.overflowItems.slice(0, revealed)) shown.add(row);
         const items = rows.allItems.filter((row) => shown.has(row));
-        const leading = rows.overflowItems.find((row) => row.key === activeSelectionKey && !shown.has(row)) ?? null;
+        const leading =
+          rows.overflowItems.find((row) => row.key === activeSelectionKey && !shown.has(row)) ??
+          null;
         return {
           leading,
           items,

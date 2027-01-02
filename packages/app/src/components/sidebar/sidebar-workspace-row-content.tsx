@@ -283,7 +283,6 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
     [hostBadge, isDisconnected],
   );
 
-
   return (
     <View style={styles.workspaceRowContent}>
       <View style={styles.workspaceRowMain}>

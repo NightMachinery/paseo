@@ -3,15 +3,7 @@
 import type { ShortcutKey } from "@/utils/format-shortcut";
 
 export function ypaseoEvilShortcutKeys(
-  _helpId: string,
-  _overrides: Readonly<Record<string, string | null>>,
-  _platform: { isMac: boolean; usesDesktopBindings: boolean },
-): ShortcutKey[][] | null | undefined {
-  return undefined;
-}
-
-export function ypaseoEvilHelpChord(
-  _action: string,
+  _actionId: string,
   stock: ShortcutKey[][] | null,
   _platform: { isMac: boolean },
 ): ShortcutKey[][] | null {

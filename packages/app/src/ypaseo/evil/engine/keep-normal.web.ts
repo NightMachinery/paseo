@@ -29,7 +29,7 @@
 
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import type { EvilCommand } from "../commands/registry";
-import { dispatchAction } from "../commands/stock";
+import { runCoreAction } from "../commands/stock";
 import { getEvilAppState, subscribeEvilAppState } from "./app-state";
 import { currentEvilCapture } from "./capture";
 import {
@@ -39,6 +39,7 @@ import {
   isTextBox,
   isVisible,
   leaveTextBox,
+  STOCK_DIALOG_ROOT,
 } from "./focus.web";
 
 /** The mode a navigation keeps: Normal, or Insert in the new place's box. */
@@ -48,7 +49,6 @@ export type KeptMode = "normal" | "insert";
 const GUARDED_ROOT =
   '[data-testid="message-input-root"], .xterm, [data-testid="terminal-surface"], .cm-editor';
 const PANE = '[data-testid^="workspace-pane-"]';
-const NOT_GUARDED = '[role="dialog"], [aria-modal="true"], [data-menu-surface="true"]';
 
 /** How soon after a composer took focus on its own a key still counts as typed in Normal mode:
  * about the time it takes to see the mode change. */
@@ -105,7 +105,7 @@ function guardedBox(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof HTMLElement) || !isTextBox(target)) {
     return null;
   }
-  if (!target.closest(GUARDED_ROOT) || !target.closest(PANE) || target.closest(NOT_GUARDED)) {
+  if (!target.closest(GUARDED_ROOT) || !target.closest(PANE) || target.closest(STOCK_DIALOG_ROOT)) {
     return null;
   }
   return target;
@@ -271,7 +271,7 @@ function followIntoComposer(): void {
       settled = 0;
       if (!isStockDialogOpen() && currentEvilCapture() === null) {
         intent = { root: null };
-        dispatchAction({ id: "message-input.focus", scope: "message-input" });
+        runCoreAction("paseo.message-input.focus");
       }
     }
     if (settled < SETTLED_FRAMES && performance.now() < until) {

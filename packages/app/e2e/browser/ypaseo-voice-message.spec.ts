@@ -5,6 +5,7 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { expect, test, type Page } from "../support/fixtures";
 import {
   composerLocator,
+  expectComposerText,
   expectComposerVisible,
   openAttachmentMenu,
 } from "../support/helpers/composer";
@@ -56,11 +57,15 @@ async function open(page: Page, answers: (string | Promise<string> | { error: st
   });
   await openAgentRoute(page, { workspaceId: workspace.workspaceId, agentId: agent.id });
   await expectComposerVisible(page);
-  // The model's list, which says that it hears, arrives after the chat.
-  await openAttachmentMenu(page);
-  await expect(page.getByRole("menuitem", { name: "Add audio" })).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("message-input-attachment-menu")).toHaveCount(0);
+  // The model's list, which says that it hears, arrives after the chat; an open menu stays as it was.
+  const menu = page.getByTestId("message-input-attachment-menu");
+  await expect(async () => {
+    await openAttachmentMenu(page);
+    const hears = await page.getByRole("menuitem", { name: "Add audio" }).isVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    expect(hears).toBe(true);
+  }).toPass({ timeout: 30_000 });
   const dictate = async (accept = "Insert transcription") => {
     await page.getByRole("button", { name: "Start dictation" }).click();
     await harness.waitForAudio();
@@ -92,7 +97,7 @@ test("a dictation reaches a model that hears as a recording, with its text for t
     await dictate();
     await expect(pill(page)).toContainText(/Voice 0:0[12]/);
     await expect(pill(page)).toContainText(WORDS);
-    await expect(composer).toHaveValue("Look here:");
+    await expectComposerText(composer, "Look here:");
     await shoot(page, "pill");
 
     await pill(page).click();
@@ -105,7 +110,7 @@ test("a dictation reaches a model that hears as a recording, with its text for t
     await expect.poll(readClipboard).toBe(WORDS);
     await page.getByTestId("voice-send-as-text").click();
     await expect(pill(page)).toHaveCount(0);
-    await expect(composer).toHaveValue(`Look here:\n\`\`\`speech-to-text\n${WORDS}\n\`\`\`\n`);
+    await expectComposerText(composer, `Look here:\n\`\`\`speech-to-text\n${WORDS}\n\`\`\`\n`);
 
     await composer.fill("Look here:");
     await dictate();

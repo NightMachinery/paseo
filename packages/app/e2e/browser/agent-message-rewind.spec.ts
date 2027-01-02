@@ -133,7 +133,8 @@ test.describe("Agent message rewind", () => {
 
       await test.step("a second client opens the same chat", async () => {
         await openAgentOnAnotherClient(otherClient, agent);
-        await expectPrompts(otherClient, [retainedPrompt, rewoundPrompt]);
+        // A fast machine streams more rows in ten seconds than a chat mounts at first.
+        await expectConversationPrompts(otherClient, [retainedPrompt, rewoundPrompt]);
       });
 
       await markMounted(retainedMessage);
@@ -175,7 +176,7 @@ test.describe("Agent message rewind", () => {
 
       await test.step("a reconnecting client loads the rewound conversation", async () => {
         await otherClient.reload();
-        await expectPrompts(otherClient, [retainedPrompt, nextPrompt]);
+        await expectConversationPrompts(otherClient, [retainedPrompt, nextPrompt]);
       });
     } finally {
       await otherClient.close();
@@ -257,6 +258,8 @@ test.describe("Agent message rewind", () => {
       await expectAgentReadyToInterrupt(page);
 
       await rewindConversationAt(userMessage, userMessage.getByText(prompt, { exact: true }));
+      // YPaseo fork: see YPASEO.md. The host cannot say yet what the rewind removes, so it asks.
+      await page.getByTestId("confirm-rewind").click();
 
       await expect(page.getByText(rewindError, { exact: true })).toBeVisible();
       await expectAgentReadyToInterrupt(page);

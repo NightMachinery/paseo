@@ -146,8 +146,8 @@ import {
 } from "./sidebar-surface";
 import { SidebarAgentListSkeleton } from "./sidebar-agent-list-skeleton";
 // YPaseo fork: see YPASEO.md
-import { ModelUpgradeCallout } from "@/ypaseo/model-upgrade/callout";
 import { SidebarCalloutSlot } from "./sidebar-callout-slot";
+import { ModelUpgradeCallout } from "@/ypaseo/model-upgrade/callout";
 import { PhoneSidebarChrome, type PhoneMoreActions } from "./sidebar/phone";
 
 /** The workspace list pads its rows by this much; the top bar and footer share its outer rails. */
@@ -432,7 +432,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
 
   const renderSidebarContent = useCallback(
     (phoneListTop: ReactNode) => {
-      let listLeading = phoneListTop;
+      let listLeading: ReactNode = withModelUpgradeCallout(phoneListTop);
       if (!isCompactLayout) {
         listLeading = hasDesktopNavRows || isWideTouchPill ? undefined : desktopListTopGapNode;
       }
@@ -1148,6 +1148,17 @@ function DesktopListTopGap() {
 }
 
 const desktopListTopGapNode = <DesktopListTopGap />;
+
+// YPaseo fork: see YPASEO.md. Upstream shows no callouts on phones; the offer to update the agents'
+// models goes above the list there.
+function withModelUpgradeCallout(phoneListTop: ReactNode): ReactNode {
+  return (
+    <>
+      {phoneListTop}
+      <ModelUpgradeCallout />
+    </>
+  );
+}
 
 const styles = StyleSheet.create((theme) => ({
   // The rows start flush: the chrome row or top band above them gives the inset.

@@ -4,18 +4,32 @@
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { z } from "zod";
 
 const CONFIG_DIRECTORY_NAME = "ypaseo";
 const DEFAULTS_FILE_NAME = "defaults.json";
 /** The preload hands the rest of this argument to the app. */
 const DEFAULTS_ARGUMENT = "--ypaseo-defaults=";
 
-const defaultsSchema = z.object({
-  modalKeys: z.boolean().optional(),
-  setupDone: z.boolean().optional(),
-});
-export type YpaseoDefaults = z.infer<typeof defaultsSchema>;
+export interface YpaseoDefaults {
+  modalKeys?: boolean;
+  setupDone?: boolean;
+}
+
+// Checked by hand: the main process reads this before its first window, and zod would be loaded for
+// two booleans.
+function parseDefaults(value: unknown): YpaseoDefaults {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError("Expected an object");
+  }
+  const defaults: YpaseoDefaults = {};
+  for (const key of ["modalKeys", "setupDone"] as const) {
+    const setting: unknown = Reflect.get(value, key);
+    if (setting === undefined) continue;
+    if (typeof setting !== "boolean") throw new TypeError(`${key} must be true or false`);
+    defaults[key] = setting;
+  }
+  return defaults;
+}
 
 /** A file of YPaseo's own, in `$XDG_CONFIG_HOME/ypaseo` or else `~/.config/ypaseo`. */
 export function resolveConfigFilePath(
@@ -43,7 +57,7 @@ export function readDefaults(
     return {};
   }
   try {
-    return defaultsSchema.parse(JSON.parse(text));
+    return parseDefaults(JSON.parse(text));
   } catch (error) {
     warn(`${filePath} is not a valid defaults file, so it is ignored`, error);
     return {};

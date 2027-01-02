@@ -3,7 +3,9 @@
 import { useMemo, type ReactElement } from "react";
 import { View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { ArrowLeft, ChevronRight, Folder } from "lucide-react-native";
+import ArrowLeft from "lucide-react-native/icons/arrow-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Folder from "lucide-react-native/icons/folder";
 import type { WorkspaceStarter } from "@getpaseo/protocol/ypaseo/workspace-starters";
 import { ComboboxItem, type ComboboxOption, type ComboboxProps } from "@/components/ui/combobox";
 import { MenuSeparator } from "@/components/ui/menu";

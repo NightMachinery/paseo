@@ -21,6 +21,7 @@ import { SPEECH_COMMANDS } from "../commands/speech.web";
 import { RECENT_COMMANDS } from "../commands/recent-places.web";
 import { SIDEBAR_ACTION_COMMANDS } from "../commands/sidebar-actions.web";
 import { STOCK_COMMANDS } from "../commands/stock-commands";
+import { WORKTREE_COMMANDS } from "../commands/worktree-new.web";
 import { WINDOW_COMMANDS } from "../commands/window.web";
 import { DEFAULT_KEYS } from "../keymap/default-keys";
 import { allBindings, buildKeymap, type Binding, type Keymap } from "../keymap/effective";
@@ -33,6 +34,7 @@ export const EVIL_COMMAND_DEFINITIONS = [
   ...REGION_COMMANDS,
   ...SCROLL_COMMANDS,
   ...STOCK_COMMANDS,
+  ...WORKTREE_COMMANDS,
   ...PICKER_COMMANDS,
   ...INSERT_AGENT_ID_COMMANDS,
   ...STARTER_COMMANDS,

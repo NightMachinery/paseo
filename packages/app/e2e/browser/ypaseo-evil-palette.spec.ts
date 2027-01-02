@@ -8,6 +8,7 @@ import { expect, test, type Page } from "../support/fixtures";
 import { clickNewChat, getActiveTabTestId, gotoWorkspace } from "../support/helpers/launcher";
 import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
 import { seedWorkspace } from "../support/helpers/seed-client";
+import { expectComposerText, selectComposerDraftRange } from "../support/helpers/composer";
 
 type ThemeName = "light" | "dark";
 
@@ -46,7 +47,7 @@ function composerRoot(page: Page): Locator {
 }
 
 function composerInput(page: Page): Locator {
-  return composerRoot(page).locator("textarea").first();
+  return composerRoot(page).locator("[data-prompt-editor]").first();
 }
 
 function visiblePanes(page: Page): Locator {
@@ -206,9 +207,7 @@ test("evil M-x: composer round trip, history order, M-p, a count, the window blu
     // From the composer: nothing leaks, ESC returns focus and the caret.
     await composerInput(page).click();
     await page.keyboard.type("hello world");
-    await composerInput(page).evaluate((element) => {
-      if (element instanceof HTMLTextAreaElement) element.setSelectionRange(5, 5);
-    });
+    await selectComposerDraftRange(page, 5, 5);
     await page.keyboard.press("Alt+x");
     await expect(palette(page)).toBeVisible();
     await page.keyboard.press("Escape");
@@ -216,7 +215,7 @@ test("evil M-x: composer round trip, history order, M-p, a count, the window blu
     await expect(composerInput(page)).toBeFocused();
     await expect(modeBadge(page)).toHaveText("INSERT");
     await page.keyboard.type("X");
-    await expect(composerInput(page)).toHaveValue("helloX world");
+    await expectComposerText(composerInput(page), "helloX world");
 
     // A window blur leaves M-x open; a half-typed prefix is cancelled by it.
     await page.keyboard.press("Alt+x");
@@ -409,13 +408,13 @@ test("evil help views: scroll, filter, describe key cases, return to the prior s
     await page.getByTestId("ypaseo-evil-mx-input").fill("cheatsheet");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("ypaseo-evil-cheatsheet")).toBeVisible();
-    await expect(composerInput(page)).toHaveValue("draft");
+    await expectComposerText(composerInput(page), "draft");
     await page.keyboard.press("q");
     await expect(page.getByTestId("ypaseo-evil-cheatsheet")).toHaveCount(0);
     await expect(composerRoot(page)).toHaveAttribute("data-ypaseo-evil-selected", "true");
     await page.keyboard.press("i");
     await expect(composerInput(page)).toBeFocused();
-    await expect(composerInput(page)).toHaveValue("draft");
+    await expectComposerText(composerInput(page), "draft");
   } finally {
     await workspace.cleanup();
   }

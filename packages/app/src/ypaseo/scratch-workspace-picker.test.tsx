@@ -82,8 +82,10 @@ const unroutedInput = pickerInput(null);
 const routedInput = pickerInput(beta);
 
 const toast = { error: vi.fn() } as unknown as ToastApi & { error: ReturnType<typeof vi.fn> };
-function wrapper({ children }: { children: ReactNode }) {
-  const [queries] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+function Providers({ children }: { children: ReactNode }) {
+  const [queries] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
   return (
     <QueryClientProvider client={queries}>
       <HostRuntimeStoreProvider store={hostRuntime}>
@@ -101,7 +103,7 @@ afterEach(() => {
 describe("useYpaseoNewWorkspaceProjectPicker", () => {
   it("selects Scratch workspace, listed first, when the screen was not opened for a project", () => {
     const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(unroutedInput), {
-      wrapper,
+      wrapper: Providers,
     });
 
     expect(result.current.projectPickerOptions[0]).toEqual({
@@ -116,22 +118,29 @@ describe("useYpaseoNewWorkspaceProjectPicker", () => {
     expect(result.current.ypaseoScratchWorkspace.selected).toBe(true);
   });
 
-  it.each([false, true])("keeps Scratch as the generic default on empty Home (explicit No project: %s)", (requested) => {
-    const input = {
-      ...unroutedInput,
-      projects: [],
-      lastActiveProject: null,
-      noProject: { supported: true, requested, projectsLoaded: true, label: "No project" },
-    };
-    const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(input), { wrapper });
-    expect(result.current.projectPickerOptions.some(({ label }) => label === "No project")).toBe(true);
-    expect(result.current.ypaseoScratchWorkspace.selected).toBe(!requested);
-    expect(result.current.choice.kind).toBe(requested ? "no-project" : "unset");
-  });
+  it.each([false, true])(
+    "keeps Scratch as the generic default on empty Home (explicit No project: %s)",
+    (requested) => {
+      const input = {
+        ...unroutedInput,
+        projects: [],
+        lastActiveProject: null,
+        noProject: { supported: true, requested, projectsLoaded: true, label: "No project" },
+      };
+      const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(input), {
+        wrapper: Providers,
+      });
+      expect(result.current.projectPickerOptions.some(({ label }) => label === "No project")).toBe(
+        true,
+      );
+      expect(result.current.ypaseoScratchWorkspace.selected).toBe(!requested);
+      expect(result.current.choice.kind).toBe(requested ? "no-project" : "unset");
+    },
+  );
 
   it("keeps the routed project when the screen was opened for one", () => {
     const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(routedInput), {
-      wrapper,
+      wrapper: Providers,
     });
 
     expect(result.current.selectedProject).toEqual(beta);
@@ -141,7 +150,7 @@ describe("useYpaseoNewWorkspaceProjectPicker", () => {
 
   it("switches between a project and Scratch workspace", () => {
     const { result } = renderHook(() => useYpaseoNewWorkspaceProjectPicker(unroutedInput), {
-      wrapper,
+      wrapper: Providers,
     });
     const betaOption = result.current.projectPickerOptions.find((o) => o.label === "Beta")!;
 
@@ -207,7 +216,7 @@ describe("useYpaseoScratchWorkspaceSubmit", () => {
       error: null,
       errorCode: null,
     }));
-    const { result } = renderHook(useScreen, { wrapper });
+    const { result } = renderHook(useScreen, { wrapper: Providers });
 
     await submitAndWait(result.current.submit, "hello", () => expect(submitted).toHaveLength(1));
 
@@ -249,7 +258,7 @@ describe("useYpaseoScratchWorkspaceSubmit", () => {
       },
       error: null,
     });
-    const { result } = renderHook(useScreen, { wrapper });
+    const { result } = renderHook(useScreen, { wrapper: Providers });
     const labels = () => result.current.picker.projectPickerOptions.map(({ label }) => label);
     await waitFor(() =>
       expect(labels()).toEqual(["Scratch workspace", "Recipes", "Alpha", "Beta"]),
@@ -279,7 +288,7 @@ describe("useYpaseoScratchWorkspaceSubmit", () => {
       error: "Permission denied creating directory",
       errorCode: "permission_denied",
     });
-    const { result } = renderHook(useScreen, { wrapper });
+    const { result } = renderHook(useScreen, { wrapper: Providers });
 
     await submitAndWait(result.current.submit, "hello", () =>
       expect(toast.error).toHaveBeenCalled(),

@@ -133,6 +133,17 @@ export function WorkspaceTabs({
     ),
     [host, launchPurpose, paneId, panePanelKinds, workspace],
   );
+  // YPaseo fork: see YPASEO.md.
+  const renderActivityMenu = useCallback(
+    () => (
+      <WorkspaceActivityMenu
+        serverId={workspace.serverId}
+        workspaceId={workspace.workspaceId}
+        visible={host === "main"}
+      />
+    ),
+    [host, workspace.serverId, workspace.workspaceId],
+  );
 
   return (
     <TabStrip
@@ -148,7 +159,7 @@ export function WorkspaceTabs({
       renderMenu={renderMenu}
       renderTooltip={renderTooltip}
       renderNewTabMenu={renderNewTabMenu}
-      activityMenu={<WorkspaceActivityMenu serverId={workspace.serverId} workspaceId={workspace.workspaceId} visible={host === 'main'} />}
+      renderActivityMenu={renderActivityMenu}
     />
   );
 }

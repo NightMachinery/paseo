@@ -3,8 +3,9 @@
 // too: a mark in the reply's first row, at the offset to stop at. PaseoScrollView.java finds it by
 // its native ID and does not let the pin move the chat past it. `useNativeReplyStop` then lets go of
 // the end; it also moves the chat back where no mark could stop it (iOS, a row not mounted yet).
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { View, type ViewStyle } from "react-native";
+import type { BottomAnchorRouteRequest } from "@/agent-stream/bottom-anchor-controller";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import type { StreamItem } from "@/types/stream";
 import type { NativePromptJump } from "../prompt-pill/use-native-prompt-jump";
@@ -84,6 +85,39 @@ export function nativeStartPlace(
 ): RowPlace | null {
   const place = port?.startAt ?? null;
   return place && port?.isReplyStart ? { ...place, offset: place.offset - topOverlayInset } : place;
+}
+
+/**
+ * LegendList places its rows once: at the row the reader left, at the reply not seen yet, or at the
+ * end. Entering the chat asks for the end, which a start elsewhere leaves out.
+ */
+export function useNativeStart(input: {
+  readingPlace: ReadingPlacePort | undefined;
+  topOverlayInset: number;
+  rows: readonly StreamItem[];
+  agentId: string;
+  routeRequest: BottomAnchorRouteRequest | null;
+}) {
+  const { readingPlace, topOverlayInset, rows, agentId, routeRequest } = input;
+  const [startAt] = useState(() => {
+    const place = nativeStartPlace(readingPlace, topOverlayInset);
+    return place && rows.some((row) => row.id === place.rowId) ? { ...place, agentId } : null;
+  });
+  const startIndex = startAt ? rows.findIndex((row) => row.id === startAt.rowId) : -1;
+  const initialScroll = useMemo(
+    () =>
+      startAt && startIndex >= 0
+        ? { index: startIndex, viewOffset: -startAt.offset, viewPosition: 0 }
+        : undefined,
+    [startAt, startIndex],
+  );
+  const skipsEnd = startAt !== null && routeRequest?.agentId === startAt.agentId;
+  return {
+    startAt,
+    startMode: startAt ? ("detached" as const) : ("sticky-bottom" as const),
+    initialScroll,
+    routeRequest: skipsEnd ? null : routeRequest,
+  };
 }
 
 /** Whether the list opened at a reply that was not seen, and not where the reader left it. */

@@ -35,13 +35,10 @@ import { FencedCodeBlock, useRenderedCodeFence } from "./fence";
 import { isRecognizedLink, markdownLinkSource } from "./source";
 import { WebBlockquote } from "./quote-block.web";
 // YPaseo fork: see YPASEO.md (play buttons and word cards).
-import { parseGlossFence } from "@getpaseo/protocol/ypaseo/gloss/gloss";
-import { GlossCard } from "@/ypaseo/speech/gloss-card";
 import { isSayUrl, parseSayUrl } from "@/ypaseo/speech/say-link";
 import { SayLink } from "@/ypaseo/speech/say-button.web";
 // YPaseo fork: see YPASEO.md (pictures from the internet).
-import { HeldPictureBox } from "@/ypaseo/pictures/held-picture";
-import { heldPictureId, PICTURE_FENCE } from "@/ypaseo/pictures/remote-picture";
+import { heldPictureId } from "@/ypaseo/pictures/remote-picture";
 import { GatedPicture, HeldPictureLink } from "@/ypaseo/pictures/web-pictures.web";
 
 function WebCodeBlock(block: CodeBlockRendererProps) {

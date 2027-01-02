@@ -1,12 +1,10 @@
 import { useCallback, useState } from "react";
-import { Platform, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import * as native from "@getpaseo/expo-two-way-audio";
 import type { HeadsetMicTestOutcome, HeadsetMicTestReport } from "@getpaseo/expo-two-way-audio";
-import { AppearanceText as Text } from "@/appearance/text";
 import { Button } from "@/components/ui/button";
-import { settingsStyles } from "@/styles/settings";
+import { SettingsRow } from "@/components/settings";
 import { groupHeadsetMicTest } from "./groups";
 
 const KEY = "settings.diagnostics.headsetMicTest";
@@ -16,11 +14,6 @@ const KEY = "settings.diagnostics.headsetMicTest";
  * Android only. The native side logs one line per method; the row shows a short summary.
  */
 export function HeadsetMicTestRow() {
-  if (Platform.OS !== "android") return null;
-  return <AndroidHeadsetMicTestRow />;
-}
-
-function AndroidHeadsetMicTestRow() {
   const { t } = useTranslation();
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -57,24 +50,22 @@ function AndroidHeadsetMicTestRow() {
   }, [run]);
 
   return (
-    <View style={settingsStyles.row} testID="headset-mic-test-row">
-      <View style={settingsStyles.rowContent}>
-        <Text style={settingsStyles.rowTitle}>
-          {t(`${KEY}.title`, { defaultValue: "Test headset microphone" })}
-        </Text>
-        <Text style={settingsStyles.rowHint}>
-          {message ??
-            t(`${KEY}.hint`, {
-              defaultValue: "Tries several ways to record from a Bluetooth headset (about 30 s)",
-            })}
-        </Text>
-      </View>
+    <SettingsRow
+      label={t(`${KEY}.title`, { defaultValue: "Test headset microphone" })}
+      hint={
+        message ??
+        t(`${KEY}.hint`, {
+          defaultValue: "Tries several ways to record from a Bluetooth headset (about 30 s)",
+        })
+      }
+      testID="headset-mic-test-row"
+    >
       <Button variant="secondary" onPress={handlePress} disabled={running}>
         {running
           ? t(`${KEY}.running`, { defaultValue: "Testing..." })
           : t(`${KEY}.run`, { defaultValue: "Test" })}
       </Button>
-    </View>
+    </SettingsRow>
   );
 }
 

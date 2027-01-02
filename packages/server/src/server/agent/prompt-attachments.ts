@@ -15,7 +15,11 @@ import type {
 } from "@getpaseo/protocol/messages";
 import { renderPromptAttachmentAsText } from "@getpaseo/protocol/prompt-attachment-text";
 import type { Logger } from "pino";
-import { readUploadedAudioFile, readUploadedImageFile, writeUploadedImage } from "../file-upload/index.js";
+import {
+  readUploadedAudioFile,
+  readUploadedImageFile,
+  writeUploadedImage,
+} from "../file-upload/index.js";
 import type { AgentPromptContentBlock, AgentPromptInput } from "./agent-sdk-types.js";
 import { sniffRasterMimeType } from "./image-dimensions.js";
 import { preprocessImages } from "./preprocess-image.js";
@@ -252,7 +256,10 @@ export async function resolveAgentPrompt(input: {
       : [];
 
   // YPaseo fork: see YPASEO.md (comments on images and voice messages).
-  const shownImages = await withComments(processedImages, (index) => uploadedImages[index]?.comments);
+  const shownImages = await withComments(
+    processedImages,
+    (index) => uploadedImages[index]?.comments,
+  );
   const savedInlineImageIds = new Set(savedInlineImages.map((image) => image.id));
   const media = [...uploadedImages, ...uploadedAudio];
   return {

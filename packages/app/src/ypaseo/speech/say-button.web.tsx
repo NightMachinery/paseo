@@ -8,7 +8,9 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { CircleHelp, Square, Volume2 } from "lucide-react-native";
+import CircleHelp from "lucide-react-native/icons/circle-question-mark";
+import Square from "lucide-react-native/icons/square";
+import Volume2 from "lucide-react-native/icons/volume-2";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
 import { spokenText } from "@getpaseo/protocol/ypaseo/gloss/spoken-text";
 import {

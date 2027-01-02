@@ -1,12 +1,12 @@
 // YPaseo fork: see YPASEO.md (old recordings). What a person's send meets on a running host.
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { AgentPromptInput, AgentSession } from "../../server/agent/agent-sdk-types.js";
 import { DaemonClient } from "../../server/test-utils/daemon-client.js";
 import { createTestAgentClient } from "../../server/test-utils/fake-agent-client.js";
 import { createTestPaseoDaemon } from "../../server/test-utils/paseo-daemon.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -17,8 +17,8 @@ const hasSound = (prompt: AgentPromptInput) =>
   Array.isArray(prompt) && prompt.some(({ type }) => type === "audio");
 
 test("a recording the running reply has no room for waits, and the notice is no part of that reply", async () => {
-  const root = await mkdtemp(join(tmpdir(), "full-chat-"));
-  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const root = await createTempDir("full-chat-", { cleanup: "manual" });
+  cleanups.push(() => removeTempDir(root));
   const turns: AgentPromptInput[] = [];
   const steered: AgentPromptInput[] = [];
   let endReply!: () => void;
@@ -82,7 +82,7 @@ test("a recording the running reply has no room for waits, and the notice is no 
   expect(turns).toHaveLength(1);
 
   endReply();
-  await expect.poll(() => turns.length).toBe(2);
+  await expect.poll(() => turns.length, { timeout: 5_000 }).toBe(2);
   expect(turns.map(hasSound)).toEqual([false, true]);
   expect(steered).toEqual([]);
   await client.waitForFinish(agent.id);

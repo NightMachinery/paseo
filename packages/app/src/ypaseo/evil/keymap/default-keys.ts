@@ -23,6 +23,7 @@ export const DEFAULT_KEYS = `
   ":" :m-x  "SPC :" :m-x
   "SPC SPC" :find  "SPC ," :tab-switch  "SPC RET" :workspace-switch
   "/" :search  "SPC s s" :search  "SPC s f" :files-search  "SPC s w" :workspace-switch
+  "SPC s a" :archived-find
   "f" :hints  "F" :hints-menu  "SPC j" :hints
   "ESC" :escape  "C-g" :escape
 
@@ -53,7 +54,7 @@ export const DEFAULT_KEYS = `
   "SPC b b" :tab-switch  "SPC b n" :tab-next  "SPC b N" :tab-prev
   "SPC b d" :tab-close  "SPC b r" :tab-rename  "SPC b R" :tab-reload
   "SPC b m" :tab-menu  "SPC b H" :tab-close-left  "SPC b L" :tab-close-right
-  "SPC b O" :tab-close-others  "SPC b f" :tab-reveal-in-files
+  "SPC b O" :tab-close-others  "SPC b u" :tab-reopen  "SPC b f" :tab-reveal-in-files
 
   ; SPC d: the workspace shown.
   "SPC d f" :workspace-switch  "SPC d r" :workspace-rename  "SPC d p" :workspace-pin
@@ -107,13 +108,13 @@ export const DEFAULT_KEYS = `
   ; SPC w and C-w: regions and split panes.
   "SPC w h" :pane-left  "SPC w j" :pane-down  "SPC w k" :pane-up  "SPC w l" :pane-right
   "SPC w w" :pane-next  "SPC w v" :pane-split-right  "SPC w s" :pane-split-down
-  "SPC w c" :pane-close  "SPC w o" :focus-mode-toggle
+  "SPC w c" :pane-close  "SPC w o" :focus-mode-toggle  "SPC w z" :pane-maximize
   "SPC w H" :tab-move-left  "SPC w J" :tab-move-down  "SPC w K" :tab-move-up
   "SPC w L" :tab-move-right  "SPC w m" :window-minimize
   "SPC w 1" :region-sidebar  "SPC w 2" :region-main  "SPC w 3" :region-explorer
   "C-w h" :pane-left  "C-w j" :pane-down  "C-w k" :pane-up  "C-w l" :pane-right
   "C-w w" :pane-next  "C-w v" :pane-split-right  "C-w s" :pane-split-down
-  "C-w c" :pane-close  "C-w o" :focus-mode-toggle
+  "C-w c" :pane-close  "C-w o" :focus-mode-toggle  "C-w z" :pane-maximize
   "C-w H" :tab-move-left  "C-w J" :tab-move-down  "C-w K" :tab-move-up
   "C-w L" :tab-move-right
   "C-w 1" :region-sidebar  "C-w 2" :region-main  "C-w 3" :region-explorer

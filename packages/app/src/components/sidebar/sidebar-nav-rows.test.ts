@@ -1,9 +1,19 @@
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
 import { seedSessionWorkspaces } from "@/test/seed-session";
 import { buildNewWorkspaceRoute } from "@/utils/host-routes";
 import { resolveOpenNewWorkspaceRoute } from "./sidebar-nav-rows";
+
+// YPaseo fork: New workspace starts in the scratch workspace. The upstream tests below cover the
+// route without that change. See YPASEO.md.
+const fork = vi.hoisted(() => ({ startsInScratch: false }));
+vi.mock("@/ypaseo/local-changes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/ypaseo/local-changes")>()),
+  get NEW_WORKSPACE_STARTS_IN_SCRATCH() {
+    return fork.startsInScratch;
+  },
+}));
 
 const SERVER_ID = "srv-nav";
 
@@ -35,6 +45,7 @@ describe("resolveOpenNewWorkspaceRoute", () => {
   });
 
   afterEach(() => {
+    fork.startsInScratch = false;
     useSessionStore.getState().clearSession(SERVER_ID);
   });
 
@@ -68,6 +79,13 @@ describe("resolveOpenNewWorkspaceRoute", () => {
 
     expect(resolveOpenNewWorkspaceRoute(useSessionStore.getState(), SERVER_ID, "missing")).toEqual(
       buildNewWorkspaceRoute({ serverId: SERVER_ID }),
+    );
+  });
+
+  it("names only the host in a YPaseo build, so the scratch workspace stays selected", () => {
+    fork.startsInScratch = true;
+    expect(resolveOpenNewWorkspaceRoute(useSessionStore.getState(), SERVER_ID, "ws-1")).toBe(
+      `/new?serverId=${SERVER_ID}`,
     );
   });
 

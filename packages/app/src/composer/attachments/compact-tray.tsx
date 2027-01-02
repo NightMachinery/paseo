@@ -115,15 +115,22 @@ function useComposerAttachmentEntries({
     const drafts = attachments.flatMap((attachment, index) => {
       if (includeAttachment && !includeAttachment(attachment)) return [];
       const upload = restoredUploadedImage(attachment);
+      const downloadedImage = upload ? (downloaded.get(upload.id) ?? null) : null;
+      // YPaseo fork: see YPASEO.md (comments on images). It opens as the message's own image, so its
+      // comments show and can be changed.
+      const opened: ComposerAttachment =
+        upload && downloadedImage
+          ? { kind: "image", metadata: { ...downloadedImage, comments: upload.comments } }
+          : attachment;
       return describeComposerAttachment({
         serverId,
         attachment,
-        downloadedImage: upload ? (downloaded.get(upload.id) ?? null) : null,
+        downloadedImage,
         plugins,
         labels,
         t,
         index,
-        open: () => onOpen(attachment),
+        open: () => onOpen(opened),
         remove: () => onRemove(index),
       });
     });
@@ -245,10 +252,11 @@ function describeComposerAttachment(input: DescribeComposerAttachmentInput): Att
       return imageEntry({
         key: `restored:${upload.id}`,
         metadata: downloadedImage,
+        comments: upload.comments, // YPaseo fork: see YPASEO.md (comments on images)
         fileName: upload.fileName,
         mimeType: upload.mimeType,
         untitled: t("composer.attachments.untitledImage"),
-        open: downloadedImage ? { type: "image", metadata: downloadedImage } : null,
+        open: downloadedImage ? call : null,
         openLabel: labels.openImage,
         onRemove: remove,
         removeLabel: labels.removeImage,
@@ -273,7 +281,7 @@ function describeComposerAttachment(input: DescribeComposerAttachmentInput): Att
       ) ?? null;
     return pluginEntry({ attachment, plugin, labels, open: call, remove });
   }
-  if (!('item' in attachment)) return [];
+  if (!("item" in attachment)) return [];
   const { kindLabel, numberLabel } = getForgeItemReference(attachment.item);
   return contentEntry({
     key: `${attachment.item.kind}:${attachment.item.number}`,

@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -22,6 +21,7 @@ import {
   withKeptTranscripts,
   writeOutVoice,
 } from "./voice-messages.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 const voice = (transcript?: string) => ({
   type: "audio" as const,
@@ -122,7 +122,7 @@ describe("a recording that was sent before its words", () => {
   let home: string;
   let path: string;
   beforeEach(async () => {
-    home = await realpath(await mkdtemp(join(tmpdir(), "paseo-late-words-")));
+    home = await realpath(await createTempDir("paseo-late-words-", { cleanup: "manual" }));
     vi.stubEnv("PASEO_HOME", home);
     await mkdir(join(home, "uploads", "a"), { recursive: true });
     path = join(home, "uploads", "a", "voice.wav");
@@ -130,7 +130,7 @@ describe("a recording that was sent before its words", () => {
   });
   afterEach(async () => {
     vi.unstubAllEnvs();
-    await rm(home, { recursive: true, force: true });
+    await removeTempDir(home);
   });
 
   const save = (words: string, to = path) =>

@@ -136,7 +136,6 @@ function RewindMenuPopover({
   serverId,
   agentId,
   messageId,
-  client,
   capabilities,
   rewoundText,
   onRewind,
@@ -161,7 +160,6 @@ function RewindMenuPopover({
   serverId?: string;
   agentId?: string;
   messageId?: string;
-  client?: DaemonClient | null;
   isOpen: boolean;
   pendingMode: RewindMode | null;
   setPendingMode: (mode: RewindMode | null) => void;
@@ -183,8 +181,7 @@ function RewindMenuPopover({
     enabled: isOpen && supports,
     retry: false,
     read: async (client) => {
-      if (!agentId || !messageId)
-        throw new Error(t("common.errors.daemonClientUnavailable"));
+      if (!agentId || !messageId) throw new Error(t("common.errors.daemonClientUnavailable"));
       return client.previewRewind(agentId, messageId);
     },
   });
@@ -194,7 +191,6 @@ function RewindMenuPopover({
   else if (!preview) warning = t("rewind.unavailable");
   else if (preview.undoable) warning = t("rewind.reversible");
   const isLocked = isPending || pendingMode !== null || isFetching;
-
 
   const handleSelect = useCallback(
     (mode: RewindMode) => async () => {
@@ -215,7 +211,17 @@ function RewindMenuPopover({
         setIsOpen(false);
       }
     },
-    [isLocked, onRewind, rewoundText, preview, supports, supportsKeep, keepMessages, setIsOpen, setPendingMode],
+    [
+      isLocked,
+      onRewind,
+      rewoundText,
+      preview,
+      supports,
+      supportsKeep,
+      keepMessages,
+      setIsOpen,
+      setPendingMode,
+    ],
   );
 
   return (
@@ -305,7 +311,6 @@ function UserMessageRewindPopover({
       serverId={serverId}
       agentId={agentId}
       messageId={messageId}
-      client={client}
       capabilities={capabilities}
       rewoundText={rewoundText}
       onRewind={rewindMutation.rewindAgent}

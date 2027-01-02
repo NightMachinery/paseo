@@ -1,7 +1,12 @@
 // YPaseo fork: see YPASEO.md. "@@" in the composer lists the main agents and the desk's nodes, and
 // inserts the id of the one picked, by touch at a phone's width and by key.
 import { expect, test } from "../support/fixtures";
-import { composerLocator, expectComposerVisible } from "../support/helpers/composer";
+import {
+  composerLocator,
+  expectComposerText,
+  expectComposerVisible,
+  selectComposerDraftRange,
+} from "../support/helpers/composer";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 import { removeDesk, seedDesk } from "../support/helpers/ypaseo-desk";
 
@@ -40,18 +45,18 @@ for (const theme of ["light", "dark"] as const) {
 
       // By touch, in the middle of a sentence.
       await box.fill("ask  please");
-      await box.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(4, 4));
+      await selectComposerDraftRange(page, 4, 4);
       await page.keyboard.type("@@");
       await expect(row).toBeVisible();
       await expect(popover.getByLabel(/^Water the garden, this agent/)).toBeVisible();
       await shoot("mention-phone");
       await row.click();
-      await expect(box).toHaveValue(`ask ${kettle.id} please`);
+      await expectComposerText(box, `ask ${kettle.id} please`);
       await expect(popover).toBeHidden();
       // The caret stands behind the id.
       await expect(box).toBeFocused();
       await page.keyboard.type("!");
-      await expect(box).toHaveValue(`ask ${kettle.id}! please`);
+      await expectComposerText(box, `ask ${kettle.id}! please`);
 
       // By key: several words narrow the list, and RET picks instead of sending.
       await page.setViewportSize({ width: 1200, height: 900 });
@@ -61,7 +66,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(popover.getByLabel(/^Water the garden/)).toHaveCount(0);
       await shoot("mention-wide");
       await page.keyboard.press("Enter");
-      await expect(box).toHaveValue(`tell ${kettle.id} `);
+      await expectComposerText(box, `tell ${kettle.id} `);
 
       // No match says so; a sentence behind @@ closes the list.
       await box.fill("");
@@ -138,11 +143,11 @@ for (const theme of ["light", "dark"] as const) {
       );
       await shoot("mention-node");
       await kettleRow.click();
-      await expect(box).toHaveValue(`${kettle.id} `);
+      await expectComposerText(box, `${kettle.id} `);
       await box.fill("");
       await page.keyboard.type("@@travel");
       await awayRow.click();
-      await expect(box).toHaveValue(`${AWAY} `);
+      await expectComposerText(box, `${AWAY} `);
       await box.fill("");
 
       // Settings turn the nodes off; the agents and their folders stay.

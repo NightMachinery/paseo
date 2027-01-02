@@ -303,12 +303,7 @@ export async function startAgentRun(
     options.onDispatch?.("out_of_band");
     return { disposition: "out_of_band" };
   }
-  const promptStart = new ForegroundPromptStart(
-    agentId,
-    admit,
-    undefined,
-    options.mode,
-  );
+  const promptStart = new ForegroundPromptStart(agentId, admit, undefined, options.mode);
   try {
     return await startAgentRunWithPluginRecovery(
       agentManager,

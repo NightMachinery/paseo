@@ -18,13 +18,12 @@ import {
   type PressableStateCallbackType,
   type TextInputKeyPressEventData,
 } from "react-native";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { StyleSheet } from "react-native-unistyles";
 import { isNative } from "@/constants/platform";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
 import { MarkdownStreamingContext } from "@/components/markdown/streaming-context";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
-import type { Theme } from "@/styles/theme";
 import {
   PARAGRAPH,
   PLAYING_LINE,
@@ -515,7 +514,7 @@ function Box({
   const onSubmit = useCallback(() => void (isNative && focusNextBox(ref, 1)), []);
   if (sent) return <SentText text={sent[index]} blank={!grows} />;
   return (
-    <ThemedInput
+    <EditingTextInput
       ref={ref}
       initialValue={first}
       onChangeText={onChangeText}
@@ -530,6 +529,8 @@ function Box({
       scrollEnabled={false}
       editable={editable}
       placeholder={grows ? SPEECH_TEXT.write(language) : undefined}
+      placeholderTone="extraMuted"
+      selectionColor={styles.selection.color}
       accessibilityLabel={SPEECH_TEXT.write(language)}
       // Nothing may write the sentence for the reader.
       autoCorrect={false}
@@ -638,11 +639,6 @@ function Chip({
   );
 }
 
-const ThemedInput = withUnistyles(EditingTextInput, (theme: Theme) => ({
-  placeholderTextColor: theme.colors.foregroundExtraMuted,
-  selectionColor: theme.colors.accentBright,
-}));
-
 const styles = StyleSheet.create((theme) => {
   const text = {
     color: theme.colors.foreground,
@@ -689,6 +685,7 @@ const styles = StyleSheet.create((theme) => {
     flowWord: { flexDirection: "row", alignItems: "center", gap: 2 },
     chip: { flexGrow: 0, minHeight: 36, justifyContent: "center" },
     used: { opacity: 0.4 },
+    selection: { color: theme.colors.accentBright },
   };
 });
 

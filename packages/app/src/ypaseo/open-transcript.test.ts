@@ -1,22 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WorkspaceLayout } from "@/stores/workspace-layout-actions";
-import {
-  buildEffectiveBindings,
-  buildKeyboardShortcutHelpSections,
-  DEFAULT_BINDINGS,
-  resolveKeyboardShortcut,
-} from "@/keyboard/keyboard-shortcuts";
-import { routeKeyboardShortcut } from "@/keyboard/route-shortcut";
+import { buildShortcutSections } from "@/core-actions";
+import { createRecordingCoreRegistries } from "@/core-actions/testing";
+import type { ShortcutOverrides } from "@/keyboard/shortcut-override-store";
 import type { WorkspaceTabTarget } from "@/workspace-tabs/model";
 import {
   describeOpenTranscriptFailure,
   focusedWorkspaceTabTarget,
+  OPEN_TRANSCRIPT_ACTION,
   OPEN_TRANSCRIPT_DESKTOP_COMMAND,
   OPEN_TRANSCRIPT_TEXT,
   requestOpenTranscript,
   resolveOpenTranscriptTarget,
 } from "./open-transcript";
-import { OPEN_TRANSCRIPT_ACTION, OPEN_TRANSCRIPT_HELP_ID } from "./open-transcript-shortcut";
 
 const LOCAL = "srv-local";
 const REMOTE = "srv-remote";
@@ -191,75 +187,55 @@ describe("open transcript request", () => {
 });
 
 describe("open transcript shortcut", () => {
-  const context = { focusScope: "message-input" as const, commandCenterOpen: false };
-
-  function matchAction(input: {
+  function pressed(input: {
     isMac: boolean;
     event: ReturnType<typeof keyEvent>;
-    bindings?: typeof DEFAULT_BINDINGS;
-  }) {
-    return resolveKeyboardShortcut({
-      event: input.event,
-      context: { ...context, isMac: input.isMac, usesDesktopBindings: true },
-      chordState: { candidateIndices: [], step: 0, timeoutId: null },
-      onChordReset: () => {},
-      bindings: input.bindings ?? DEFAULT_BINDINGS,
-    }).match?.action;
+    overrides?: ShortcutOverrides;
+  }): string | undefined {
+    const core = createRecordingCoreRegistries(input.overrides ?? {});
+    core.keybindings.dispatchKeyDown(input.event, {
+      isMac: input.isMac,
+      usesDesktopBindings: true,
+      focusScope: "message-input",
+      commandCenterOpen: false,
+    });
+    core.keybindings.dispose();
+    return core.ran[0]?.actionId;
   }
 
   // These replace upstream's "does not keep old Cmd/Ctrl+Shift+O open-project binding" cases.
   it("is Cmd+Shift+O on macOS and Ctrl+Shift+O elsewhere (not Open project), even while typing", () => {
-    expect(matchAction({ isMac: true, event: keyEvent({ metaKey: true }) })).toBe(
+    expect(pressed({ isMac: true, event: keyEvent({ metaKey: true }) })).toBe(
       OPEN_TRANSCRIPT_ACTION,
     );
-    expect(matchAction({ isMac: false, event: keyEvent({ ctrlKey: true }) })).toBe(
+    expect(pressed({ isMac: false, event: keyEvent({ ctrlKey: true }) })).toBe(
       OPEN_TRANSCRIPT_ACTION,
     );
   });
 
   it("can be rebound like any other shortcut", () => {
-    const bindings = buildEffectiveBindings({
-      "ypaseo-open-transcript-cmd-shift-o-mac": "Cmd+Alt+Y",
-    });
-    expect(matchAction({ isMac: true, event: keyEvent({ metaKey: true }), bindings })).not.toBe(
-      OPEN_TRANSCRIPT_ACTION,
-    );
-    expect(
-      matchAction({
-        isMac: true,
-        bindings,
-        event: {
-          ...keyEvent({ metaKey: true }),
-          shiftKey: false,
-          altKey: true,
-          key: "y",
-          code: "KeyY",
-        },
-      }),
-    ).toBe(OPEN_TRANSCRIPT_ACTION);
+    const overrides = { "ypaseo-open-transcript-cmd-shift-o-mac": "Cmd+Alt+Y" };
+    const old = pressed({ isMac: true, event: keyEvent({ metaKey: true }), overrides });
+    expect(old).not.toBe(OPEN_TRANSCRIPT_ACTION);
+    const event = {
+      ...keyEvent({ metaKey: true }),
+      shiftKey: false,
+      altKey: true,
+      key: "y",
+      code: "KeyY",
+    };
+    expect(pressed({ isMac: true, event, overrides })).toBe(OPEN_TRANSCRIPT_ACTION);
   });
 
   it("is listed in the shortcuts help", () => {
-    const rows = buildKeyboardShortcutHelpSections({ isMac: true, usesDesktopBindings: true })
+    const { keybindings } = createRecordingCoreRegistries({});
+    const rows = buildShortcutSections({
+      bindings: keybindings.getBindings(),
+      platform: { isMac: true, usesDesktopBindings: true },
+      translate: (key) => key,
+    })
       .flatMap((section) => section.rows)
-      .filter((row) => row.id === OPEN_TRANSCRIPT_HELP_ID);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.label).toBe("Open transcript");
-  });
-
-  it("routes to the dispatcher as a global action", () => {
-    expect(
-      routeKeyboardShortcut(
-        { action: OPEN_TRANSCRIPT_ACTION, payload: null },
-        {
-          pathname: "/",
-          isMobile: false,
-          sidebarShortcutTargets: [],
-          navigationActiveWorkspace: null,
-          commandCenterOpen: false,
-          shortcutsDialogOpen: false,
-        },
-      ),
-    ).toEqual({ kind: "dispatch", action: { id: OPEN_TRANSCRIPT_ACTION, scope: "global" } });
+      .filter((row) => row.id === OPEN_TRANSCRIPT_ACTION);
+    expect(rows.map((row) => row.label)).toEqual(["Open transcript"]);
   });
 });

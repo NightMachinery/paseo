@@ -2,6 +2,7 @@ import { GIT_COMMANDS } from "@/git/commands";
 import { visibleBindingsFor, type DisplayPlatform, type EffectiveKeybinding } from "@/keyboard";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { chordStringToShortcutKeys } from "@/keyboard/shortcut-string";
+import { ypaseoEvilShortcutKeys } from "@/ypaseo/evil/shortcut-labels";
 
 interface ShortcutRowDefinition {
   actionId: string;
@@ -251,7 +252,12 @@ function rowsFor(
       id: index === 0 ? definition.actionId : `${definition.actionId}#${binding.id}`,
       label: definition.label,
       binding,
-      chord: binding.parsedChord.length === 0 ? null : chordStringToShortcutKeys(binding.combo),
+      // YPaseo fork: see YPASEO.md. With modal keys on, the key that runs the action there.
+      chord: ypaseoEvilShortcutKeys(
+        definition.actionId,
+        binding.parsedChord.length === 0 ? null : chordStringToShortcutKeys(binding.combo),
+        platform,
+      ),
     };
     if (definition.note) row.note = definition.note;
     return row;

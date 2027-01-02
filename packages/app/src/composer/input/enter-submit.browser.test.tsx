@@ -16,6 +16,7 @@ import { HardwareKeyboardPresenceProvider, type HardwareKeyboardPresenceSource }
 import { createHardwareKeyboardPresence } from "@/keyboard/internal/hardware-presence";
 import { ViewportProvider } from "@/shell-layout/viewport-provider";
 import { createConnectedHostClient } from "@/test/connected-host";
+import { WithQueries } from "@/test/with-queries";
 import { MessageInput } from "./input";
 
 const DICTATION_TARGET = { key: "draft", sendsTo: "draft", open: null };
@@ -111,7 +112,7 @@ function renderComposer(options: {
     <Harness />
   );
 
-  render(tree);
+  render(tree, { wrapper: WithQueries });
   return { draft: () => draft };
 }
 
@@ -225,6 +226,7 @@ describe("MessageInput Enter-to-send across compact and desktop/touch capabiliti
           </ToastProvider>
         </ViewportProvider>
       </CoreRegistriesProvider>,
+      { wrapper: WithQueries },
     );
 
     expect(getItems).not.toHaveBeenCalled();

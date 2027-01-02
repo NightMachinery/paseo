@@ -12,6 +12,7 @@ import { beginEvilCapture, endEvilCapture, type EvilCapture } from "../engine/ca
 import { isTextBox, isVisible, regionElement, stockDialogElement } from "../engine/focus.web";
 import { noteInsertAsked } from "../engine/keep-normal.web";
 import { useEvilNavStore, type EvilHintMark } from "../engine/nav-store";
+import { promptEditorText } from "../engine/normal-paste.web";
 import { showEvilFeedback, useEvilUiStore } from "../engine/store";
 import { hintLabels, hintOrder, hintStep, type HintCandidate, type HintPoint } from "./hint-labels";
 import {
@@ -365,6 +366,7 @@ async function copyText(element: HTMLElement): Promise<void> {
     element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
       ? element.value
       : word ||
+        promptEditorText(element) ||
         element.innerText ||
         element.getAttribute("aria-label") ||
         element.getAttribute("title") ||

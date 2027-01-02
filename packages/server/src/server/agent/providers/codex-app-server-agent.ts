@@ -6753,6 +6753,12 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (cancelTurn) this.settleInterruptedTurn();
   }
 
+  /** YPaseo fork: see YPASEO.md. Codex cannot interrupt a turn it has not named yet. */
+  private async awaitTurnIdentification(settled: Promise<void>): Promise<void> {
+    const pending = this.pendingForegroundTurnIdentification;
+    if (pending?.awaitBeforeInterrupt) await Promise.race([settled, pending.promise]);
+  }
+
   private async requestForegroundInterrupt({
     client,
     threadId,
@@ -6767,10 +6773,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     let overrideTurnId: string | null = null;
     let mismatchRetried = false;
     let startupWaitRetried = false;
-    const pending = this.pendingForegroundTurnIdentification;
-    if (pending?.awaitBeforeInterrupt) {
-      await Promise.race([settled, pending.promise]);
-    }
+    await this.awaitTurnIdentification(settled);
 
     for (;;) {
       if (!stillOwnsTurn()) return;

@@ -12,7 +12,7 @@
 import { subscribeOverlays } from "@/keyboard";
 import type { KeyboardSourceInput } from "@/keyboard/internal/sources/contract";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
-import { noteRecentKey, recentListKey } from "../commands/recent-places.web";
+import { noteRecentKey } from "../commands/recent-places.web";
 import { commandNeed, unavailableMessage, type EvilCommand } from "../commands/registry";
 import { strokeFromEvent } from "../keymap/chord";
 import {
@@ -310,6 +310,9 @@ function hasSelectedText(): boolean {
   if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
     return (active.selectionEnd ?? 0) > (active.selectionStart ?? 0);
   }
+  if (active instanceof HTMLElement && active.isContentEditable) {
+    return document.getSelection()?.isCollapsed === false;
+  }
   return false;
 }
 
@@ -358,9 +361,6 @@ export function handleEvilKey(input: KeyboardSourceInput): boolean {
     return captureKey(input, stroke, fromPage);
   }
   noteRecentKey(stroke, event);
-  if (recentListKey(event)) {
-    return consume(input);
-  }
   if (stockChordPending && machine.pending.length === 0) {
     return false;
   }

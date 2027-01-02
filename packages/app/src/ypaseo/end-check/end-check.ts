@@ -19,13 +19,15 @@ export function createEndCheck(input: {
   cancelFrame: (handle: number) => void;
   check: () => void;
 }): EndCheck {
+  // Called on their own: the browser refuses its frame functions as methods of another object.
+  const { requestFrame, cancelFrame } = input;
   let frame: number | null = null;
   let framesLeft = 0;
 
   const step = () => {
     framesLeft -= 1;
     if (framesLeft > 0) {
-      frame = input.requestFrame(step);
+      frame = requestFrame(step);
       return;
     }
     frame = null;
@@ -35,13 +37,13 @@ export function createEndCheck(input: {
   return {
     request() {
       framesLeft = input.quietFrames;
-      frame ??= input.requestFrame(step);
+      frame ??= requestFrame(step);
     },
     defer() {
       if (frame !== null) framesLeft = input.quietFrames;
     },
     cancel() {
-      if (frame !== null) input.cancelFrame(frame);
+      if (frame !== null) cancelFrame(frame);
       frame = null;
     },
   };

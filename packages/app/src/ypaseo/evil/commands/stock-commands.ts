@@ -2,11 +2,6 @@
 // (./stock.ts): the same handlers, guards and confirmations a stock shortcut or a command-center
 // row runs.
 
-import type { MessageInputKeyboardActionKind } from "@/keyboard/actions";
-import type {
-  KeyboardActionDefinition,
-  WorkspacePanelTarget,
-} from "@/keyboard/keyboard-action-dispatcher";
 import { getEvilAppState, isWorkspaceShown } from "../engine/app-state";
 import { focusedPaneTabCount } from "../engine/focus.web";
 import { showEvilFeedback } from "../engine/store";
@@ -15,12 +10,7 @@ import type { EvilCommandDefinition } from "./registry";
 import { visibleTestId, pressTestId } from "./dom-actions.web";
 import { revealActiveSidebarRow } from "./sidebar-actions.web";
 import { tabNumberFeedback, tabNumberTarget } from "./tab-number";
-import {
-  dispatchAction,
-  runBindingAction,
-  runContribution,
-  type StaticContributionId,
-} from "./stock";
+import { runCoreAction, runContribution, type StaticContributionId } from "./stock";
 
 const WORKSPACE = { when: isWorkspaceShown, need: "an open workspace" };
 const COMPOSER = { when: isWorkspaceShown, need: "an agent's composer in the focused pane" };
@@ -28,7 +18,8 @@ const COMPOSER = { when: isWorkspaceShown, need: "an agent's composer in the foc
 interface WorkspaceDispatchInput {
   id: string;
   label: string;
-  action: KeyboardActionDefinition;
+  /** The action of Paseo's own registry that it runs. */
+  action: string;
   aliases?: readonly string[];
   need?: string;
   /** A new place made for typing: its text box enters Insert (engine/keep-normal.web.ts). */
@@ -43,23 +34,12 @@ function workspaceDispatch(input: WorkspaceDispatchInput): EvilCommandDefinition
     ...WORKSPACE,
     need: input.need ?? WORKSPACE.need,
     typing: input.typing,
-    run: () => dispatchAction(input.action),
+    run: () => runCoreAction(input.action),
   };
 }
 
-function openPanel(id: string, label: string, target: WorkspacePanelTarget): EvilCommandDefinition {
-  return {
-    id,
-    label,
-    ...WORKSPACE,
-    run: () =>
-      dispatchAction({
-        id: "workspace.tab.open",
-        scope: "workspace",
-        target,
-        placement: "supporting",
-      }),
-  };
+function openPanel(id: string, label: string, panel: string): EvilCommandDefinition {
+  return workspaceDispatch({ id, label, action: `paseo.workspace.tab.open.${panel}` });
 }
 
 /**
@@ -80,7 +60,7 @@ function stepOverFrames(step: () => boolean, left: number): void {
 
 function tabStep(id: string, label: string, delta: 1 | -1): EvilCommandDefinition {
   function step(): boolean {
-    return dispatchAction({ id: "workspace.tab.navigate-relative", scope: "workspace", delta });
+    return runCoreAction(`paseo.workspace.tab.${delta < 0 ? "previous" : "next"}`);
   }
   return {
     id,
@@ -116,13 +96,7 @@ function tabNext(): EvilCommandDefinition {
       if (target === null) {
         return false;
       }
-      if (
-        !dispatchAction({
-          id: "workspace.tab.navigate-index",
-          scope: "workspace",
-          index: target.index,
-        })
-      ) {
+      if (!runCoreAction("paseo.workspace.tab.navigate.index", { index: target.index })) {
         return false;
       }
       const feedback = tabNumberFeedback(target);
@@ -136,7 +110,7 @@ function tabNext(): EvilCommandDefinition {
 
 function workspaceStep(id: string, label: string, delta: 1 | -1): EvilCommandDefinition {
   function step(): boolean {
-    const moved = runBindingAction("workspace.navigate.relative", { delta });
+    const moved = runCoreAction(`paseo.workspace.${delta < 0 ? "previous" : "next"}`);
     if (moved) revealActiveSidebarRow();
     return moved;
   }
@@ -161,16 +135,12 @@ function workspaceByNumber(index: number): EvilCommandDefinition {
     id: `workspace-${index}`,
     label: `Workspace ${index} in the sidebar`,
     need: `a workspace number ${index} in the sidebar`,
-    run: () => runBindingAction("workspace.navigate.index", { index }),
+    run: () => runCoreAction("paseo.workspace.navigate.index", { index }),
   };
 }
 
-function composer(
-  id: string,
-  label: string,
-  kind: MessageInputKeyboardActionKind,
-): EvilCommandDefinition {
-  return { id, label, ...COMPOSER, run: () => runBindingAction("message-input.action", { kind }) };
+function composer(id: string, label: string, kind: string): EvilCommandDefinition {
+  return { id, label, ...COMPOSER, run: () => runCoreAction(`paseo.message-input.${kind}`) };
 }
 
 function contribution(
@@ -276,13 +246,19 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     id: "files-search",
     label: "Find a file",
     aliases: ["open file"],
-    run: () => runBindingAction("command-center.files", null),
+    run: () => runCoreAction("paseo.command-center.files"),
+  },
+  {
+    id: "archived-find",
+    label: "Find an archived chat",
+    aliases: ["history", "restore"],
+    run: () => runCoreAction("paseo.command-center.archived"),
   },
   {
     id: "stock-shortcuts",
     label: "Paseo's keyboard shortcuts",
     aliases: ["help"],
-    run: () => runBindingAction("shortcuts.dialog.toggle", null),
+    run: () => runCoreAction("paseo.shortcuts-dialog.toggle"),
   },
 
   // Workspaces.
@@ -293,47 +269,41 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     id: "workspace-pin",
     label: "Pin or unpin the workspace",
     ...WORKSPACE,
-    run: () => runBindingAction("workspace.pin", null),
+    run: () => runCoreAction("paseo.workspace.pin"),
   },
   {
     id: "workspace-archive",
     label: "Archive the workspace",
     ...WORKSPACE,
-    run: () => runBindingAction("workspace.archive", null),
+    run: () => runCoreAction("paseo.workspace.archive"),
   },
   {
     id: "workspace-archive-undo",
     label: "Undo the archive",
     need: "a workspace archived a moment ago",
-    run: () => runBindingAction("workspace.archive.undo", null),
+    run: () => runCoreAction("paseo.workspace.archive.undo"),
   },
   workspaceDispatch({
     id: "workspace-rename",
     label: "Rename the workspace",
-    action: { id: "workspace.rename", scope: "workspace" },
+    action: "paseo.workspace.rename",
   }),
   workspaceDispatch({
     id: "workspace-setup",
     label: "Show the workspace setup",
-    action: { id: "workspace.setup.show", scope: "workspace" },
+    action: "paseo.workspace.setup.show",
     need: "a workspace whose setup is running",
   }),
   {
     id: "workspace-new",
     label: "New workspace",
-    run: () => runBindingAction("workspace.new", null),
+    run: () => runCoreAction("paseo.workspace.new"),
   },
-  workspaceDispatch({
-    id: "worktree-new",
-    label: "New worktree",
-    action: { id: "worktree.new", scope: "workspace" },
-    need: "a git workspace",
-  }),
   {
     id: "project-open",
     label: "Open a project",
     aliases: ["add project"],
-    run: () => runBindingAction("agent.new", null),
+    run: () => runCoreAction("paseo.project.open"),
   },
   contribution("session-import", "Import a session", "root:import-session"),
 
@@ -343,63 +313,69 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
   workspaceDispatch({
     id: "tab-close",
     label: "Close the tab",
-    action: { id: "workspace.tab.close-current", scope: "workspace" },
+    action: "paseo.workspace.tab.close-current",
   }),
   workspaceDispatch({
     id: "tab-rename",
     label: "Rename the tab",
-    action: { id: "workspace.tab.rename-current", scope: "workspace" },
+    action: "paseo.workspace.tab.rename-current",
     need: "an agent or terminal tab",
   }),
   workspaceDispatch({
     id: "tab-reload",
     label: "Reload the tab",
-    action: { id: "workspace.tab.reload-current", scope: "workspace" },
+    action: "paseo.workspace.tab.reload-current",
     need: "a tab that can reload",
   }),
   workspaceDispatch({
     id: "tab-close-left",
     label: "Close tabs to the left",
-    action: { id: "workspace.tab.close-left", scope: "workspace" },
+    action: "paseo.workspace.tab.close-left",
   }),
   workspaceDispatch({
     id: "tab-close-right",
     label: "Close tabs to the right",
-    action: { id: "workspace.tab.close-right", scope: "workspace" },
+    action: "paseo.workspace.tab.close-right",
   }),
   workspaceDispatch({
     id: "tab-close-others",
     label: "Close other tabs",
-    action: { id: "workspace.tab.close-others", scope: "workspace" },
+    action: "paseo.workspace.tab.close-others",
+  }),
+  workspaceDispatch({
+    id: "tab-reopen",
+    label: "Reopen the last closed tab",
+    action: "paseo.workspace.tab.reopen-closed",
+    need: "a tab closed in this workspace",
   }),
   workspaceDispatch({
     id: "tab-reveal-in-files",
     label: "Reveal the tab's file",
-    action: { id: "workspace.tab.reveal-in-files", scope: "workspace" },
+    action: "paseo.workspace.tab.reveal-in-files",
     need: "a file tab",
   }),
   workspaceDispatch({
     id: "tab-new",
     label: "New tab",
-    action: { id: "workspace.tab.menu.open", scope: "workspace" },
+    action: "paseo.workspace.tab.menu.open",
     typing: true,
   }),
   workspaceDispatch({
     id: "agent-new",
     label: "New agent",
-    action: { id: "workspace.agent.new", scope: "workspace" },
+    action: "paseo.workspace.tab.target.agent",
     typing: true,
   }),
   workspaceDispatch({
     id: "terminal-new",
     label: "New terminal",
-    action: { id: "workspace.terminal.new", scope: "workspace" },
+    action: "paseo.workspace.terminal.new",
     typing: true,
   }),
   workspaceDispatch({
     id: "browser-new",
     label: "New browser",
-    action: { id: "workspace.browser.new", scope: "workspace" },
+    action: "paseo.workspace.tab.target.browser",
     need: "the desktop app",
     typing: true,
   }),
@@ -411,57 +387,63 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
   workspaceDispatch({
     id: "pane-left",
     label: "Pane to the left",
-    action: { id: "workspace.pane.focus.left", scope: "workspace" },
+    action: "paseo.workspace.pane.focus.left",
   }),
   workspaceDispatch({
     id: "pane-right",
     label: "Pane to the right",
-    action: { id: "workspace.pane.focus.right", scope: "workspace" },
+    action: "paseo.workspace.pane.focus.right",
   }),
   workspaceDispatch({
     id: "pane-up",
     label: "Pane above",
-    action: { id: "workspace.pane.focus.up", scope: "workspace" },
+    action: "paseo.workspace.pane.focus.up",
   }),
   workspaceDispatch({
     id: "pane-down",
     label: "Pane below",
-    action: { id: "workspace.pane.focus.down", scope: "workspace" },
+    action: "paseo.workspace.pane.focus.down",
   }),
   workspaceDispatch({
     id: "pane-split-right",
     label: "Split right",
-    action: { id: "workspace.pane.split.right", scope: "workspace" },
+    action: "paseo.workspace.pane.split.right",
   }),
   workspaceDispatch({
     id: "pane-split-down",
     label: "Split down",
-    action: { id: "workspace.pane.split.down", scope: "workspace" },
+    action: "paseo.workspace.pane.split.down",
   }),
   workspaceDispatch({
     id: "pane-close",
     label: "Close the pane",
-    action: { id: "workspace.pane.close", scope: "workspace" },
+    action: "paseo.workspace.pane.close",
+  }),
+  workspaceDispatch({
+    id: "pane-maximize",
+    label: "Maximize or restore the pane",
+    action: "paseo.workspace.pane.maximize.toggle",
+    need: "more than one pane",
   }),
   workspaceDispatch({
     id: "tab-move-left",
     label: "Move the tab left",
-    action: { id: "workspace.pane.move-tab.left", scope: "workspace" },
+    action: "paseo.workspace.pane.move-tab.left",
   }),
   workspaceDispatch({
     id: "tab-move-right",
     label: "Move the tab right",
-    action: { id: "workspace.pane.move-tab.right", scope: "workspace" },
+    action: "paseo.workspace.pane.move-tab.right",
   }),
   workspaceDispatch({
     id: "tab-move-up",
     label: "Move the tab up",
-    action: { id: "workspace.pane.move-tab.up", scope: "workspace" },
+    action: "paseo.workspace.pane.move-tab.up",
   }),
   workspaceDispatch({
     id: "tab-move-down",
     label: "Move the tab down",
-    action: { id: "workspace.pane.move-tab.down", scope: "workspace" },
+    action: "paseo.workspace.pane.move-tab.down",
   }),
 
   // Pages.
@@ -474,30 +456,30 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
   {
     id: "sidebar-toggle",
     label: "Toggle the sidebar",
-    run: () => runBindingAction("sidebar.toggle.left", null),
+    run: () => runCoreAction("paseo.sidebar.toggle.left"),
   },
   workspaceDispatch({
     id: "explorer-toggle",
     label: "Toggle the explorer",
-    action: { id: "sidebar.toggle.right", scope: "workspace" },
+    action: "paseo.sidebar.toggle.right",
   }),
   {
     id: "sidebars-toggle",
     label: "Toggle both sidebars",
-    run: () => runBindingAction("sidebar.toggle.both", null),
+    run: () => runCoreAction("paseo.sidebar.toggle.both"),
   },
   {
     id: "focus-mode-toggle",
     label: "Toggle focus mode",
     aliases: ["maximize", "zoom"],
     ...WORKSPACE,
-    run: () => runBindingAction("view.toggle.focus", null),
+    run: () => runCoreAction("paseo.workspace.focus.toggle"),
   },
   {
     id: "theme-cycle",
     label: "Next theme",
     aliases: ["dark", "light"],
-    run: () => runBindingAction("theme.cycle", null),
+    run: () => runCoreAction("paseo.theme.cycle"),
   },
   contribution(
     "sidebar-grouping",
@@ -540,7 +522,7 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     id: "send",
     label: "Send the message",
     ...COMPOSER,
-    run: () => dispatchAction({ id: "message-input.send", scope: "message-input" }),
+    run: () => runCoreAction("paseo.message-input.dictation-confirm"),
   },
   {
     id: "agent-stop",
@@ -548,27 +530,27 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     aliases: ["interrupt", "cancel"],
     ...COMPOSER,
     need: "a running agent or dictation",
-    run: () => dispatchAction({ id: "agent.interrupt", scope: "message-input" }),
+    run: () => runCoreAction("paseo.agent.interrupt"),
   },
   {
     id: "transcript-open",
     label: "Open the transcript",
     ...WORKSPACE,
     need: "an agent tab in the desktop app",
-    run: () => dispatchAction({ id: "ypaseo.transcript.open", scope: "global" }),
+    run: () => runCoreAction("ypaseo.transcript.open"),
   },
 
   // Copying.
   workspaceDispatch({
     id: "yank-id",
     label: "Copy the tab's id",
-    action: { id: "workspace.tab.copy-id", scope: "workspace" },
+    action: "paseo.workspace.tab.copy-id",
     need: "an agent or terminal tab",
   }),
   workspaceDispatch({
     id: "yank-resume",
     label: "Copy the resume command",
-    action: { id: "workspace.tab.copy-resume-command", scope: "workspace" },
+    action: "paseo.workspace.tab.copy-resume-command",
     need: "an agent tab",
   }),
   contribution(

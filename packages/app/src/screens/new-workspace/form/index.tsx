@@ -430,12 +430,21 @@ function useProjectTrigger(project: NewWorkspaceFormProps["project"]): {
         iconDataUri={selectedProjectIconUri}
       />
     );
-  }, [choice.kind, project.selectedOptionId, project.starters.choice, selectedProject, selectedProjectIconUri]);
-  const value = project.starters.choice?.item.title ?? project.options.find((option) => option.id === project.selectedOptionId)?.label ?? {
-    project: selectedProject?.projectName ?? "",
-    "no-project": t("newWorkspace.fields.noProject"),
-    unset: "Choose project",
-  }[choice.kind];
+  }, [
+    choice.kind,
+    project.selectedOptionId,
+    project.starters.choice,
+    selectedProject,
+    selectedProjectIconUri,
+  ]);
+  const value =
+    project.starters.choice?.item.title ??
+    project.options.find((option) => option.id === project.selectedOptionId)?.label ??
+    {
+      project: selectedProject?.projectName ?? "",
+      "no-project": t("newWorkspace.fields.noProject"),
+      unset: "Choose project",
+    }[choice.kind];
   return { icon, value };
 }
 

@@ -64,7 +64,12 @@ import CornerDownLeft from "lucide-react-native/icons/corner-down-left";
 import Plus from "lucide-react-native/icons/plus";
 import Square from "lucide-react-native/icons/square";
 import * as Haptics from "expo-haptics";
-import { awaitsDictationDecision, type DictationTarget, type DictationStatus } from "@/dictation";
+import {
+  awaitsDictationDecision,
+  type DictationRecordingDelivery,
+  type DictationStatus,
+  type DictationTarget,
+} from "@/dictation";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useDictation } from "@/hooks/use-dictation";
 import { hasFinePointer } from "@/hooks/pointer-capabilities";
@@ -91,7 +96,6 @@ import {
 import { useIosHardwareKeyboardSubmit } from "@/hooks/use-ios-hardware-keyboard-submit";
 import { formatShortcut, type ShortcutKey } from "@/utils/format-shortcut";
 import { getShortcutOs } from "@/utils/shortcut-platform";
-import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
 import { getIsElectron, isWeb } from "@/constants/platform";
 import { composerMinInputHeight } from "@/constants/presentation";
 import { supportsTouchHaptics } from "@/constants/touch-timing";
@@ -118,9 +122,7 @@ import { composerLineHeight } from "@/composer/line-height";
 import { FailedDictationPills } from "@/ypaseo/failed-dictation/pills";
 import {
   addFailedDictation,
-  failedDictationKey,
   hasFailedDictation,
-  placeTranscript,
   keepMarksWhole,
 } from "@/ypaseo/failed-dictation/token";
 import {
@@ -586,8 +588,7 @@ function useComposerPaste(args: ComposerPasteArgs): (paste: PromptPaste) => stri
 
       const imageFiles = collectImageFiles(blobs);
       const otherFiles = blobs.filter((file) => !isRasterImageFile(file));
-      const canPasteFiles =
-        isConnected && !isSubmitLoading && onPasteFiles !== undefined ;
+      const canPasteFiles = isConnected && !isSubmitLoading && onPasteFiles !== undefined;
       const didPasteFiles = canPasteFiles && otherFiles.length > 0;
       if (didPasteFiles) onPasteFiles(otherFiles);
 
@@ -1100,7 +1101,6 @@ interface QueueMessageContext {
   attachments: ComposerAttachment[];
   cwd: string;
   onQueue: ((payload: MessagePayload) => void) | undefined;
-  replaceText: (text: string) => void;
   exitFullscreen: () => void;
 }
 
@@ -1109,8 +1109,9 @@ function queueMessageImpl(ctx: QueueMessageContext): void {
   const trimmed = ctx.value.trim();
   if (!trimmed && ctx.attachments.length === 0) return;
   ctx.exitFullscreen();
+  // YPaseo fork: see docs/ypaseo-message-outbox.md. Sending clears the composer once the outbox has
+  // the message; emptying the text here would look like an edit made meanwhile, and keep the files.
   ctx.onQueue({ text: trimmed, attachments: ctx.attachments, cwd: ctx.cwd });
-  ctx.replaceText("");
 }
 
 function computeIsRealtimeVoiceForAgent(
@@ -1529,6 +1530,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       [isFullscreen, onHeightChange],
     );
 
+    const readLiveText = useCallback(() => textInputRef.current?.getText() ?? valueRef.current, []);
+
     const replaceText = useCallback(
       (nextText: string, selection?: PromptSelection, options?: PromptReplaceOptions) => {
         valueRef.current = nextText;
@@ -1550,11 +1553,11 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     useLayoutEffect(
       () =>
         editingSession.attachEditor({
-          getText: () => textInputRef.current?.getText() ?? valueRef.current,
+          getText: readLiveText,
           replaceText,
           focus: () => textInputRef.current?.focus(),
         }),
-      [editingSession, replaceText],
+      [editingSession, readLiveText, replaceText],
     );
 
     useImperativeHandle(ref, () => ({
@@ -1603,10 +1606,10 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       const retainedSelection =
         textReplacement.kind === "replace"
           ? null
-          : retainedSelectionRef.current ??
+          : (retainedSelectionRef.current ??
             (textReplacement.kind === "hydrated"
               ? draftCaretFor(textReplacement.documentKey, textReplacement.text)
-              : null);
+              : null));
       // Another draft's initial text is followed by its hydrated text, which needs the caret too.
       if (textReplacement.kind !== "initial") retainedSelectionRef.current = null;
       if (textReplacement.kind === "replace") {
@@ -1681,29 +1684,23 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     );
 
     const handleDictationTranscript = useCallback(
-      (text: string, { autoSend, segments = [], recordingId }: { autoSend: boolean; segments?: string[]; recordingId?: string }) => {
-
+      (text: string, { autoSend, segments = [] }: { autoSend: boolean; segments?: string[] }) => {
         // YPaseo fork: see YPASEO.md (voice messages).
-        if (recordingId) {
-          const restored = placeTranscript(valueRef.current, failedDictationKey(recordingId), text, dictationWrap);
-          if (restored !== valueRef.current) {
-            replaceText(restored);
-            return;
-          }
-        }
         if (!onVoice || !segments.length) return insertTranscript(text, autoSend);
         void giveVoice({ segments, transcript: text }, autoSend).then((taken) => {
           if (!taken && text) insertTranscript(text, autoSend);
           return undefined;
         });
       },
-      [dictationWrap, giveVoice, insertTranscript, onVoice, replaceText],
+      [giveVoice, insertTranscript, onVoice],
     );
 
     // YPaseo fork: see YPASEO.md (voice messages).
     const handleRecording = useCallback(
-      async (recording: { segments: string[]; words: Promise<string> }, { autoSend }: { autoSend: boolean }) => {
-
+      async (
+        recording: { segments: string[]; words: Promise<string> },
+        { autoSend }: { autoSend: boolean },
+      ) => {
         if (await giveVoice(recording, autoSend)) return;
         const text = await recording.words;
         if (text) insertTranscript(text, autoSend);
@@ -1712,8 +1709,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     );
 
     const handleFailedRecording = useCallback(
-      async (recording: { id: string; durationMs: number; segments: string[] }) => {
-        // YPaseo fork: see YPASEO.md (voice messages). A model that hears needs no transcript.
+      (recording: DictationRecordingDelivery) => {
         replaceText(addFailedDictation(valueRef.current, recording));
       },
       [replaceText],
@@ -1920,21 +1916,12 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
               attachments,
               cwd,
               onQueue,
-              replaceText,
               exitFullscreen,
             }),
           keepEditing: focusEditor,
           notify: toast.error,
         }),
-      [
-        attachments,
-        cwd,
-        onQueue,
-        replaceText,
-        exitFullscreen,
-        focusEditor,
-        toast,
-      ],
+      [attachments, cwd, onQueue, exitFullscreen, focusEditor, toast],
     );
 
     const handleDefaultSendAction = useStableEvent(() => {
@@ -2385,7 +2372,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             keys={failedDictations}
             client={client}
             wrap={dictationWrap}
-            getText={() => textInputRef.current?.getText() ?? valueRef.current}
+            getText={readLiveText}
             replaceText={replaceText}
           />
           <View style={isFullscreen ? styles.hiddenToolbar : buttonRowStyle}>
@@ -2445,6 +2432,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         failedDictations,
         client,
         dictationWrap,
+        readLiveText,
         replaceText,
         handleVoicePress,
         isDictationStartEnabled,

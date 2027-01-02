@@ -9,7 +9,8 @@ import type { PaseoToolDefinition } from "../server/agent/tools/types.js";
  * These read, but not only, and stay unmarked:
  * - `get_agent_activity` resumes the agent's provider when its history is not stored.
  * - `inspect_provider` can open a provider session in the given folder.
- * - `list_providers` and `list_models` can start the providers' own programs.
+ * - `list_providers` and `list_models` can start the providers' own programs, and so can
+ *   `list_profiles`, for the usage figures it adds.
  * - `capture_terminal` and the `browser_*` tools can show secrets.
  */
 const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<BuiltInToolName>([
@@ -19,7 +20,6 @@ const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<BuiltInToolName>([
   "list_apps",
   "list_hosts",
   "list_pending_permissions",
-  "list_profiles",
   "list_schedules",
   "list_terminals",
   "list_workspace_scripts",

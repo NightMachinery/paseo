@@ -83,7 +83,9 @@ vi.mock("./providers/claude/agent.js", async () => {
       readonly provider = "claude";
       readonly runtimeSettings?: unknown;
       // Stands in for the real login command, which resolves from these runtime settings.
-      async resolveUsageLaunch() { return this.runtimeSettings; }
+      async resolveUsageLaunch() {
+        return this.runtimeSettings;
+      }
 
       constructor(options: { runtimeSettings?: unknown }) {
         this.runtimeSettings = options.runtimeSettings;

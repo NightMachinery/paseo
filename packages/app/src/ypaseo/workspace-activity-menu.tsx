@@ -2,7 +2,7 @@
 // running first and then by last activity; choosing one opens its tab, or focuses it if it is
 // already open. Upstream: getpaseo/paseo Discussion #9062.
 import { useCallback, useMemo, type ReactElement } from "react";
-import { Activity } from "lucide-react-native";
+import Activity from "lucide-react-native/icons/activity";
 import { withUnistyles } from "react-native-unistyles";
 import { useShallow } from "zustand/shallow";
 import type { ListTerminalsResponse } from "@getpaseo/protocol/messages";
@@ -109,8 +109,8 @@ function useWorkspaceTerminals(serverId: string, workspaceId: string) {
   // updates are shared with it.
   const query = useHostQuery({
     serverId,
-    dataShape: 'value',
-    staleTimeMs: 'untilInvalidated',
+    dataShape: "value",
+    staleTimeMs: "untilInvalidated",
     queryKey: buildTerminalsQueryKey(serverId, workspaceDirectory, workspaceId),
     enabled,
     meta: workspaceTerminalsPushRoute({
@@ -119,11 +119,11 @@ function useWorkspaceTerminals(serverId: string, workspaceId: string) {
       cwd: workspaceDirectory ?? "",
       workspaceId,
     }),
-    read: async (client): Promise<ListTerminalsPayload> => {
+    read: async (host): Promise<ListTerminalsPayload> => {
       if (!workspaceDirectory) {
         throw new Error("Workspace directory not found");
       }
-      return await client.listTerminals(workspaceDirectory, undefined, { workspaceId });
+      return await host.listTerminals(workspaceDirectory, undefined, { workspaceId });
     },
   });
   return query.data?.terminals;

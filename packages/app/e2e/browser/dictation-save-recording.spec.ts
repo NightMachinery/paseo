@@ -8,9 +8,10 @@ import {
 } from "../support/helpers/composer";
 import { installDaemonWebSocketGate } from "../support/helpers/daemon-websocket-gate";
 import {
+  dictated,
   discardDictation,
   expectDictationDecision,
-  expectDictationToast,
+  expectEmptyDictation,
   installSyntheticMicrophone,
   retryDictation,
 } from "../support/helpers/dictation";
@@ -18,8 +19,6 @@ import { createDictationStreamController } from "../support/helpers/dictation-st
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 
 test.use({ channel: "chromium", launchOptions: { args: ["--use-fake-device-for-media-stream"] } });
-
-const FAILURE = "Timed out waiting for final transcription";
 
 async function expectValidWavDownload(page: Page): Promise<void> {
   const save = page.getByRole("button", { name: "Save recording", exact: true });
@@ -55,10 +54,10 @@ test("saves a failed or offline dictation's recording as a WAV file and keeps Re
     await openAgentRoute(page, agent);
     await expectComposerVisible(page);
 
-    await test.step("failed transcription shows toast and zero-text bar with Save recording beside Retry", async () => {
+    await test.step("a transcription without words keeps the bar, with Save recording beside Retry", async () => {
       dictation.configure({
-        failFinish: (attempt) => (attempt === 0 ? { error: FAILURE, retryable: false } : null),
-        transcriptText: "Recovered after WAV save",
+        // YPaseo fork: an empty result; a failed one leaves the bar for the message.
+        transcriptText: "",
       });
 
       await page.getByRole("button", { name: "Start dictation", exact: true }).click();
@@ -68,9 +67,8 @@ test("saves a failed or offline dictation's recording as a WAV file and keeps Re
       await expect.poll(() => dictation.getStreamAt(0)?.chunks.has(2) ?? false).toBe(true);
       await page.getByRole("button", { name: "Insert transcription", exact: true }).click();
 
-      await expectDictationToast(page, `Transcription failed: ${FAILURE}`);
-      await expectDictationDecision(page);
-      await expect(page.getByTestId("dictation-bar")).toHaveText(/^\d{2}:\d{2}$/);
+      await expectEmptyDictation(page);
+      await expect(page.getByTestId("dictation-notice")).toHaveText("No speech detected");
     });
 
     await test.step("Save recording downloads a valid 16 kHz mono PCM16 WAV without disturbing Retry", async () => {
@@ -78,8 +76,9 @@ test("saves a failed or offline dictation's recording as a WAV file and keeps Re
 
       // Saving is non-destructive: Retry replays the preserved recording and inserts the transcript.
       await expectDictationDecision(page);
+      dictation.configure({ transcriptText: "Recovered after WAV save" });
       await retryDictation(page);
-      await expectComposerText(page, "Recovered after WAV save");
+      await expectComposerText(page, dictated("Recovered after WAV save"));
       await expect(composerLocator(page)).toBeEditable();
     });
 
@@ -113,8 +112,7 @@ test("saves a failed or offline dictation's recording as a WAV file and keeps Re
       await expect.poll(() => dictation.getStreamAt(0)?.chunks.has(2) ?? false).toBe(true);
       await page.getByRole("button", { name: "Insert transcription", exact: true }).click();
 
-      await expectDictationToast(page, "No speech detected");
-      await expectDictationDecision(page);
+      await expectEmptyDictation(page);
       await expectValidWavDownload(page);
 
       await discardDictation(page);

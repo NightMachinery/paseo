@@ -7,7 +7,6 @@ import { isNative } from "@/constants/platform";
 import { markdownCopyDataSet } from "@/assistant-selection-copy/markup";
 import {
   parseGloss,
-  parseGlossFence,
   type Gloss,
   type GlossMode,
   type GlossFence,
@@ -244,10 +243,4 @@ function WordCard({ code, language, mode }: { code: string } & GlossFence) {
       {!listening ? words : null}
     </View>
   );
-}
-
-/** A gloss block outside the native text view, which cannot draw one itself. */
-export function GlossSegment({ code, language }: { code: string; language?: string }) {
-  const fence = useMemo(() => parseGlossFence(language), [language]);
-  return fence ? <GlossCard code={code} {...fence} /> : null;
 }

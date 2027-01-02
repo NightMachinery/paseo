@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { AgentSession, AgentStreamEvent } from "../agent/agent-sdk-types.js";
 import { GenericACPAgentClient } from "../agent/providers/generic-acp-agent.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import {
   AGY_FULL_ACCESS_MODE_ID,
@@ -72,7 +73,7 @@ afterEach(async () => {
   try {
     await Promise.all(sessions.splice(0).map((session) => session.close()));
   } finally {
-    if (directory) await rm(directory, { recursive: true, force: true });
+    if (directory) await removeTempDir(directory);
     directory = undefined;
   }
 });
@@ -80,9 +81,7 @@ afterEach(async () => {
 async function agyFixture(
   options: { startMode?: string; startupModeId?: string; echoAfterReplyMs?: number } = {},
 ) {
-  const artifacts = path.resolve(".artifacts");
-  await mkdir(artifacts, { recursive: true });
-  directory = await mkdtemp(path.join(artifacts, "agy-full-access-"));
+  directory = await createTempDir("agy-full-access-", { cleanup: "manual" });
   const markerDir = path.join(directory, "full-access");
   const marker = path.join(markerDir, AGENT_ID);
   const script = path.join(directory, "peer.mjs");

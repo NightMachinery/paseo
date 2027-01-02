@@ -5,7 +5,11 @@ import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
-import { expectComposerVisible } from "../support/helpers/composer";
+import {
+  expectComposerDraftSelection,
+  expectComposerText,
+  expectComposerVisible,
+} from "../support/helpers/composer";
 import { installLocalDesktopHost } from "../support/helpers/local-desktop-host";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 
@@ -86,7 +90,11 @@ const cursor = (page: Page): Locator => page.locator("[data-ypaseo-speech-cursor
 const cards = (page: Page): Locator => page.getByTestId("gloss-card");
 const badge = (page: Page): Locator => page.getByTestId("ypaseo-evil-mode");
 const composer = (page: Page): Locator =>
-  page.getByTestId("message-input-root").filter({ visible: true }).locator("textarea").first();
+  page
+    .getByTestId("message-input-root")
+    .filter({ visible: true })
+    .locator("[data-prompt-editor]")
+    .first();
 
 async function press(page: Page, keys: string): Promise<void> {
   for (const key of keys.split(" ")) await page.keyboard.press(key === "SPC" ? "Space" : key);
@@ -194,19 +202,19 @@ test("say links and gloss cards speak when pressed, and never by themselves", as
     await expect(buttons).toHaveCount(4);
 
     await buttons.nth(1).click();
-    expect(await lastSpoken(page)).toEqual(de("Bis bald."));
+    await expect.poll(() => lastSpoken(page)).toEqual(de("Bis bald."));
     await expect(playing(page)).toHaveCount(1);
     await buttons.nth(1).click();
     await expect(playing(page)).toHaveCount(0);
     await buttons.nth(2).click({ modifiers: ["Shift"] });
-    expect(await lastSpoken(page)).toEqual(de("der Bahnhof", "natural"));
+    await expect.poll(() => lastSpoken(page)).toEqual(de("der Bahnhof", "natural"));
 
     const [plain, hidden, quiz] = [0, 1, 2].map((index) => cards(page).nth(index));
     await plain!.getByTestId("gloss-play-slow").click();
-    expect(await lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht."));
+    await expect.poll(() => lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht."));
     await expect(playing(page)).toHaveCount(1);
     await plain!.getByTestId("gloss-word").nth(4).click();
-    expect(await lastSpoken(page)).toEqual(de("nicht"));
+    await expect.poll(() => lastSpoken(page)).toEqual(de("nicht"));
 
     await expect(hidden!).not.toContainText("Bahnhof");
     await expect(quiz!).toContainText("Ich möchte einen Kaffee.");
@@ -240,7 +248,7 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await page.keyboard.type("Half a draft");
       await press(page, "ArrowLeft ArrowLeft");
       await press(page, "Control+s");
-      expect(await lastSpoken(page)).toEqual(de("Ich möchte einen Kaffee."));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("Ich möchte einen Kaffee."));
       await press(page, "Control+s");
       await expect(playing(page)).toHaveCount(0);
       await press(page, "Control+;");
@@ -251,13 +259,12 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await expect(cursor(page)).toHaveCount(1);
       await press(page, "Control+l k");
       await press(page, "Control+l s");
-      expect(await lastSpoken(page)).toEqual(de("Wo ist der Bahnhof?"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("Wo ist der Bahnhof?"));
       await press(page, "Control+s");
       await expect(composer(page)).toBeFocused();
-      await expect(composer(page)).toHaveValue("Half a draft");
-      expect(await composer(page).evaluate((box: HTMLTextAreaElement) => box.selectionStart)).toBe(
-        "Half a dra".length,
-      );
+      await expectComposerText(composer(page), "Half a draft");
+      const caret = "Half a dra".length;
+      await expectComposerDraftSelection(composer(page), caret, caret);
     });
 
     await test.step("from Normal: lines, words, reveal, repeat", async () => {
@@ -279,14 +286,14 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await press(page, "w w");
       await expect(cursor(page)).toContainText("möchte");
       await press(page, "s");
-      expect(await lastSpoken(page)).toEqual(de("möchte"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("möchte"));
       await press(page, "s");
       await press(page, "S");
-      expect(await lastSpoken(page)).toEqual(de("möchte", "natural"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("möchte", "natural"));
       await press(page, "Escape");
       await expect(playing(page)).toHaveCount(0);
       await press(page, ".");
-      expect(await lastSpoken(page)).toEqual(de("möchte", "natural"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("möchte", "natural"));
       await press(page, "Escape");
       await press(page, "( w");
       await expect(cards(page).nth(1)).not.toContainText("Bahnhof");
@@ -298,17 +305,19 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await expect(pills(page)).toContainText("ist");
       expect(await pills(page).evaluate((element) => element.outerHTML)).not.toContain("Bahnhof");
       await press(page, "m z a");
-      expect(await lastSpoken(page)).toEqual(de("der"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("der"));
       await press(page, "z R");
       await expect(cards(page).nth(1)).toContainText("Wo ist der Bahnhof?");
       await expect(cards(page).nth(1)).not.toContainText("station");
       await press(page, "( S");
-      expect(await lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht.", "natural"));
+      await expect
+        .poll(() => lastSpoken(page))
+        .toEqual(de("Der Zug fährt heute nicht.", "natural"));
       await shot(page, "evil-cursor");
       await press(page, "( s");
-      expect(await lastSpoken(page)).toEqual(de("die Fahrkarte"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("die Fahrkarte"));
       await press(page, ") s");
-      expect(await lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht."));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("Der Zug fährt heute nicht."));
       await press(page, "Escape Escape");
       await expect(cursor(page)).toHaveCount(0);
     });
@@ -320,7 +329,7 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
       await expect(tags.first()).toBeVisible();
       await shot(page, "evil-hints");
       await press(page, await lettersOf(page, word(0)));
-      expect(await lastSpoken(page)).toEqual(de("Ich"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("Ich"));
       await expect(word(0)).toContainText("I");
       await expect(tags).toHaveCount(0);
       // With Shift the letters stay for the next word.
@@ -331,9 +340,9 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
         page,
         letters.replace(/.$/, (last) => `Shift+${last.toUpperCase()}`),
       );
-      expect(await lastSpoken(page)).toEqual(de("einen"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("einen"));
       await press(page, await lettersOf(page, word(3)));
-      expect(await lastSpoken(page)).toEqual(de("Kaffee"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("Kaffee"));
       await expect(tags).toHaveCount(0);
       await press(page, "Escape");
       // F holds: it marks a word, and does it once more to take the mark back. Nothing is spoken.
@@ -344,7 +353,7 @@ test("Evil's keys reach every control, and the composer keeps its draft", async 
         await expect(tags).toHaveCount(0);
         await expect(pills(page)).toHaveText(marked);
       }
-      expect(await lastSpoken(page)).toEqual(de("Kaffee"));
+      await expect.poll(() => lastSpoken(page)).toEqual(de("Kaffee"));
       await press(page, "SPC l");
       await page.waitForTimeout(700);
       await shot(page, "evil-which-key");
@@ -581,7 +590,7 @@ test("the keys open a cut word from the left, and hints reach each segment", asy
     await expect(badge(page)).toHaveText("NORMAL");
     await press(page, "( w s");
     await expect(parts).toHaveText(["Haus", "···"]);
-    expect(await lastSpoken(page)).toEqual(de("Haustür"));
+    await expect.poll(() => lastSpoken(page)).toEqual(de("Haustür"));
     await press(page, "m");
     await expect(pills(page)).toHaveCount(0);
     await press(page, "SPC l f");
@@ -761,7 +770,7 @@ test("a pronunciation stands behind its word, and only the host's program gets i
     const name = card.getByTestId("gloss-word").nth(3);
     await expect(name).toContainText("ˈpeːtɐzn̩");
     await name.click();
-    expect(await lastSpoken(page)).toEqual(de("Petersen"));
+    await expect.poll(() => lastSpoken(page)).toEqual(de("Petersen"));
     await shot(page, "ipa-behind-word");
 
     await mkdir(folder, { recursive: true });
@@ -1079,6 +1088,11 @@ test("exercises are written in the chat and go out with the next message", async
   const lastSent = page.getByTestId("user-message").last();
   try {
     await expect(boxes(page)).toHaveCount(5);
+    // A box without its frame is a gap nobody can see.
+    for (const box of await boxes(page).all()) {
+      await expect(box).toHaveCSS("border-top-width", "1px");
+      await expect(box).toHaveCSS("border-top-style", "solid");
+    }
     await expect(page.getByTestId("exercise-card").first()).not.toContainText("vorsichtig");
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
@@ -1131,7 +1145,7 @@ test("exercises are written in the chat and go out with the next message", async
     await page.waitForTimeout(1000);
     await page.reload();
     await expect(boxes(page).first()).toHaveValue("Ich muss sein vorsichtig", { timeout: 30_000 });
-    await expect(composer(page)).toHaveAttribute("placeholder", "Send your 3 answers");
+    await expect(composer(page)).toHaveAttribute("aria-placeholder", "Send your 3 answers");
     await boxes(page).last().click();
     await press(page, "Enter");
     await expect(composer(page)).toBeFocused();

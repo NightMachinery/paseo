@@ -1,12 +1,12 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdtemp, mkdir, writeFile, rm, access } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, access } from "node:fs/promises";
 import { join, delimiter } from "node:path";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "vitest";
 import { claudeQuery } from "../../server/agent/providers/claude/query.js";
 import { guardPrompt, noToolsOptions } from "./claude.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 async function installedClaude() {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
@@ -24,7 +24,7 @@ const binary = await installedClaude();
 test.skipIf(!binary)(
   "real Claude sends no planted file or project instructions to a local Messages API, including on resume",
   async () => {
-    const root = await mkdtemp(join(tmpdir(), "no-tools-api-"));
+    const root = await createTempDir("no-tools-api-", { cleanup: "manual" });
     const note = join(root, "note.txt");
     const word = "planted-" + randomUUID();
     const rule = "rule-" + randomUUID();
@@ -135,7 +135,7 @@ test.skipIf(!binary)(
     } finally {
       server.closeAllConnections();
       server.close();
-      await rm(root, { recursive: true, force: true });
+      await removeTempDir(root);
     }
   },
   120000,

@@ -318,6 +318,9 @@ interface ParsedListWorkspacesArgs {
   limit: number;
 }
 
+const startsOrJoinsTurn = (disposition: string | undefined): boolean =>
+  disposition === "turn_started" || disposition === "steered";
+
 function normalizeOptionalString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
@@ -540,8 +543,7 @@ export function createHostResolver(input: {
             const agentId = agent.id;
             // Human sends retain the established mode RPC on older connected hosts.
             // Agent sends apply their requested mode when the recipient dispatches the batch.
-            const sendModeWithPrompt =
-              !!input.callerAgentId || args.activeTurnBehavior === "steer";
+            const sendModeWithPrompt = !!input.callerAgentId || args.activeTurnBehavior === "steer";
             if (!sendModeWithPrompt && args.sessionMode !== undefined) {
               await client.setAgentMode(agentId, args.sessionMode as string);
             }
@@ -575,14 +577,10 @@ export function createHostResolver(input: {
               ? `${receipt.guidance ?? "Dispatch acknowledged."} ${subscriptionGuidance}`
               : (receipt.guidance ??
                 "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.");
-            const status =
-              receipt.disposition === "turn_started" || receipt.disposition === "steered"
-                ? "running"
-                : agent.status;
             return result({
               success: true,
               ...receipt,
-              status,
+              status: startsOrJoinsTurn(receipt.disposition) ? "running" : agent.status,
               subscribed,
               guidance: receipt.deliveryStatus === "queued" ? queuedGuidance : dispatchedGuidance,
             });

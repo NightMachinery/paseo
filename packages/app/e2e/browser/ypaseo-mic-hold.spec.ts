@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md (microphone hold).
 import { expect, test, type Page } from "../support/fixtures";
 import { openCommandCenterWithShortcut } from "../support/helpers/command-center";
-import { expectComposerVisible } from "../support/helpers/composer";
+import { expectComposerText, expectComposerVisible } from "../support/helpers/composer";
 import {
   installDictationTranscriptHarness,
   installSyntheticMicrophone,
@@ -69,7 +69,8 @@ test("the microphone stays open between recordings until it is released or its t
     await page.getByRole("button", { name: "Start dictation" }).click();
     await page.waitForTimeout(1500);
     await page.getByRole("button", { name: "Insert transcription", exact: true }).click();
-    await expect(page.getByRole("textbox", { name: "Message agent..." })).toHaveValue(
+    await expectComposerText(
+      page.getByRole("textbox", { name: "Message agent..." }),
       new RegExp(expected.replace(".", "\\.")),
     );
   };

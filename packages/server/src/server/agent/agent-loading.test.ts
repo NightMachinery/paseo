@@ -517,9 +517,16 @@ test("timeline requests read unarchived stored history with a deleted cwd", asyn
     const after = await ctx.client.fetchAgentTimeline(agent.id);
     expect(after.entries).toEqual(before.entries);
     expect(after.entries.length).toBeGreaterThan(0);
-    await expect(ctx.client.sendMessage(agent.id, "continue")).rejects.toThrow(
-      "Working directory does not exist",
-    );
+    // YPaseo fork: see YPASEO.md (unloaded agents). A send is answered before the agent loads, so
+    // the message waits in the queue and the agent says why.
+    await expect(ctx.client.sendMessage(agent.id, "continue")).resolves.toMatchObject({
+      deliveryStatus: "queued",
+    });
+    await expect
+      .poll(async () => (await ctx.daemon.daemon.agentStorage.get(agent.id))?.lastError, {
+        timeout: 5_000,
+      })
+      .toContain("Working directory does not exist");
     await expect(ctx.client.createAgent({ provider: "codex", cwd })).rejects.toThrow(
       "Working directory does not exist",
     );

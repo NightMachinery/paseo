@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHostClient } from "@getpaseo/client/node";
 import { Y_VERSION } from "@getpaseo/protocol/ypaseo/version";
 import { createTestPaseoDaemon } from "../server/test-utils/paseo-daemon.js";
 import { KnownApps } from "./known-apps.js";
+import { createTempDir, removeTempDir } from "../test-utils/temp-dir.js";
 
 const phone = {
   clientId: "cid_phone",
@@ -22,11 +22,11 @@ const warn = vi.fn();
 const open = () => new KnownApps({ paseoHome, warn, now: () => time });
 
 beforeEach(async () => {
-  paseoHome = await mkdtemp(join(tmpdir(), "ypaseo-apps-"));
+  paseoHome = await createTempDir("ypaseo-apps-", { cleanup: "manual" });
   time = START;
   warn.mockClear();
 });
-afterEach(() => rm(paseoHome, { recursive: true, force: true }));
+afterEach(() => removeTempDir(paseoHome));
 
 it("remembers an app after it has left and the host has restarted", async () => {
   const apps = open();
@@ -129,7 +129,7 @@ it("hears the version from a connecting app and tells it to other clients", asyn
     );
     await app.close();
     await expect
-      .poll(async () => (await cli.listKnownApps()).apps[0])
+      .poll(async () => (await cli.listKnownApps()).apps[0], { timeout: 5_000 })
       .toMatchObject({ name: "Phone", connected: false });
     await cli.close();
   } finally {

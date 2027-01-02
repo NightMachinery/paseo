@@ -1106,7 +1106,9 @@ test("evil nav: C-j and C-k step through workspaces from every region", async ({
 async function hostFocusComposer(page: Page): Promise<void> {
   await page.evaluate(() => {
     const boxes = [
-      ...document.querySelectorAll<HTMLElement>('[data-testid="message-input-root"] textarea'),
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="message-input-root"] [data-prompt-editor]',
+      ),
     ];
     boxes.find((box) => box.getClientRects().length > 0)?.focus();
   });
@@ -1129,7 +1131,7 @@ async function expectNormalHolds(page: Page, lateMs = 400): Promise<void> {
 /** After a move from Insert: Insert in the new place's composer. */
 async function expectInsertHolds(page: Page): Promise<void> {
   await expect(modeBadge(page)).toHaveText("INSERT", { timeout: 10_000 });
-  await expect(shownComposer(page).locator("textarea").first()).toBeFocused();
+  await expect(shownComposer(page).locator("[data-prompt-editor]").first()).toBeFocused();
 }
 
 /** Opens Paseo's command center (through M-x: with modal keys on, Cmd+K makes a new workspace),
@@ -1223,11 +1225,11 @@ test("evil nav: going somewhere from Normal stays in Normal", async ({ page }) =
     // i goes into the composer of the place moved to; a click into it does too.
     await page.keyboard.press("i");
     await expect(modeBadge(page)).toHaveText("INSERT");
-    await expect(shownComposer(page).locator("textarea").first()).toBeFocused();
+    await expect(shownComposer(page).locator("[data-prompt-editor]").first()).toBeFocused();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(modeBadge(page)).toHaveText("NORMAL");
-    await shownComposer(page).locator("textarea").first().click();
+    await shownComposer(page).locator("[data-prompt-editor]").first().click();
     await expect(modeBadge(page)).toHaveText("INSERT");
   } finally {
     await workspace.cleanup();

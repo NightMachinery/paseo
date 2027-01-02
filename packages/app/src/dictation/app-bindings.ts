@@ -25,10 +25,17 @@ export function subscribeHostClient(
 }
 
 /** Adds a transcript to a draft whose composer is not there to take it. */
-export function appendTranscriptToDraft(input: { draftKey: string; text: string; serverId: string }): void {
-  const config = queryClient.getQueryData<MutableDaemonConfig>(daemonConfigQueryKey(input.serverId));
+export function appendTranscriptToDraft(input: {
+  draftKey: string;
+  text: string;
+  serverId: string;
+}): void {
+  const config = queryClient.getQueryData<MutableDaemonConfig>(
+    daemonConfigQueryKey(input.serverId),
+  );
   useDraftStore.getState().updateDraftText({
     draftKey: input.draftKey,
-    update: (current) => formatDictationInsertion(current, input.text, config?.features?.dictation.wrap).draft,
+    update: (current) =>
+      formatDictationInsertion(current, input.text, config?.features?.dictation.wrap).draft,
   });
 }

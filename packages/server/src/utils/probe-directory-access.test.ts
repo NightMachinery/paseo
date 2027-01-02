@@ -1,19 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { probeDirectoryAccess } from "./probe-directory-access.js";
+import { createTempDirSync, removeTempDirSync } from "../test-utils/temp-dir.js";
 
 const cleanupPaths: string[] = [];
 
 afterEach(() => {
-  for (const target of cleanupPaths.splice(0)) rmSync(target, { recursive: true, force: true });
+  for (const target of cleanupPaths.splice(0)) removeTempDirSync(target);
 });
 
 function scratch(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "probe-directory-access-"));
+  const dir = createTempDirSync("probe-directory-access-", { cleanup: "manual" });
   cleanupPaths.push(dir);
   return dir;
 }

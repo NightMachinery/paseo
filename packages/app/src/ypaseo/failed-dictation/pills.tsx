@@ -3,7 +3,9 @@
 import { useCallback, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { MicOff, RefreshCcw, X } from "lucide-react-native";
+import MicOff from "lucide-react-native/icons/mic-off";
+import RefreshCcw from "lucide-react-native/icons/refresh-ccw";
+import X from "lucide-react-native/icons/x";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { DictationWrapSettings } from "@getpaseo/protocol/speech/rpc-schemas";

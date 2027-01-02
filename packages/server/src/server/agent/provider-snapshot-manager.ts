@@ -274,7 +274,10 @@ export interface AgentManagerProviderState {
   providerDefinitions: Partial<
     Record<
       AgentProvider,
-      Pick<ProviderDefinition, "enabled" | "derivedFromProviderId" | "nativeSessionStoreKey" | "chatLabels">
+      Pick<
+        ProviderDefinition,
+        "enabled" | "derivedFromProviderId" | "nativeSessionStoreKey" | "chatLabels"
+      >
     >
   >;
   clients: Partial<Record<AgentProvider, AgentClient>>;

@@ -2,7 +2,7 @@
 // that a recording can be copied and pasted without leaving the chat.
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudioLines } from "lucide-react-native";
+import AudioLines from "lucide-react-native/icons/audio-lines";
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import { getCommandCenterIcon } from "@/command-center/icon";
 import { useCommandCenterActions } from "@/command-center/provider";

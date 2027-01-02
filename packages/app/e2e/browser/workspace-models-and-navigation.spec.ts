@@ -394,6 +394,8 @@ async function assertSameDirectoryIndicatorIsolation(
   });
 
   await openGlobalNewWorkspaceComposer(page);
+  // YPaseo fork: a new workspace starts on Scratch.
+  await selectNewWorkspaceProject(page, input.seeded);
   await expectNewWorkspaceProjectSelected(page, input.seeded.projectDisplayName);
   await selectWorkspaceIsolation(page, "local");
   await submitNewWorkspaceEmpty(page);
@@ -1059,6 +1061,8 @@ test.describe("Workspace model regressions", () => {
       await gotoWorkspace(page, seeded.workspaceId);
       await waitForSidebarHydration(page);
       await openGlobalNewWorkspaceComposer(page);
+      // YPaseo fork: a new workspace starts on Scratch.
+      await selectNewWorkspaceProject(page, seeded);
       await expectNewWorkspaceProjectSelected(page, seeded.projectDisplayName);
       await selectWorkspaceIsolation(page, "local");
       await submitNewWorkspacePrompt(page, "Fix login bug");

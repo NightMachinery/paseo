@@ -98,7 +98,7 @@ export function measureHintTags(
       if (nonempty(icon)) icons.push(icon);
       return;
     }
-    if (element.matches("textarea,input,select")) {
+    if (element.matches("textarea,input,select,[data-prompt-editor]")) {
       const box = clip(read(element).rect, contentBounds(element));
       if (nonempty(box)) text.push(box);
       return;

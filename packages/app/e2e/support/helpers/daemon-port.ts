@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import {
   ownerRequest,
   readOwnerEndpointFromHome,
@@ -30,7 +31,8 @@ export function getE2EDaemonHome(): string {
   if (!home) {
     throw new Error("E2E_DAEMON_HOME is not set (expected from the Playwright worker fixture).");
   }
-  return home;
+  // YPaseo fork: on a Mac the temporary folder is a link, and the host answers with the real path.
+  return realpathSync(home);
 }
 
 export function getE2EMcpRequestInit(): RequestInit {

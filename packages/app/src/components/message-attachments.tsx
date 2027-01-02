@@ -42,10 +42,13 @@ export function CompactMessageAttachments({
     const openLabel = t("composer.attachments.openImage");
     const untitled = t("composer.attachments.untitledImage");
     const imageEntries = images.map((image): AttachmentEntry => {
-      const downloadedImage = isDaemonUpload(image) ? (downloadedById.get(image.id) ?? null) : image;
-      const metadata = downloadedImage && image.comments
-        ? { ...downloadedImage, comments: image.comments }
-        : downloadedImage;
+      const downloadedImage = isDaemonUpload(image)
+        ? (downloadedById.get(image.id) ?? null)
+        : image;
+      const metadata =
+        downloadedImage && image.comments
+          ? { ...downloadedImage, comments: image.comments }
+          : downloadedImage;
       return imageEntry({
         key: `image:${image.id}`,
         metadata,
@@ -68,11 +71,13 @@ export function CompactMessageAttachments({
   }, [attachments, downloaded, images, t, uploads]);
   return (
     <>
-      {entries.length ? <CompactAttachments entries={entries} room={room} commentTarget={commentTarget} /> : null}
+      {entries.length ? (
+        <CompactAttachments entries={entries} room={room} commentTarget={commentTarget} />
+      ) : null}
       {attachments.map((attachment) =>
-        attachment.type === "uploaded_file" && attachment.role === "audio"
-          ? <SentVoicePill key={attachment.id} file={attachment} client={client} />
-          : null,
+        attachment.type === "uploaded_file" && attachment.role === "audio" ? (
+          <SentVoicePill key={attachment.id} file={attachment} client={client} />
+        ) : null,
       )}
     </>
   );

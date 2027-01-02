@@ -1,5 +1,4 @@
-import { appendFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 
@@ -16,6 +15,7 @@ import {
   previewCodexRewind,
   revertCodexConversation,
 } from "./rewind.js";
+import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
 
 class FakeCodex implements CodexRewindClient {
   readonly recordedForks: CodexThreadForkParams[] = [];
@@ -94,7 +94,7 @@ class CodexMessageTurns implements CodexUserMessageTurnIndex {
 describe("Codex Rewind", () => {
   // YPaseo fork: see YPASEO.md (Codex rewind)
   test("finds a steer in a 25 MiB turn followed by another 125 MiB of rollout", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "codex-large-"));
+    const dir = await createTempDir("codex-large-", { cleanup: "manual" });
     const path = join(dir, "rollout-source-thread.jsonl");
     let ordinal = 0;
     const row = (type: string, payload: unknown, metadata?: unknown) =>
@@ -148,7 +148,7 @@ describe("Codex Rewind", () => {
       expect(cut).toEqual({ kind: "at_target" });
       expect(client.recordedForks).toEqual([]);
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await removeTempDir(dir);
     }
   });
 

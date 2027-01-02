@@ -272,17 +272,19 @@ export function useResolvedMarkdownImages(
     resolved.set(sources[index]!, result.data.uri);
     storedImages.set(result.data.uri, result.data.attachment);
   });
-  const displayUrls = sources.map(
-    (source) =>
-      resolved.get(source) ?? remote.urlOf(source),
-  );
+  const displayUrls = sources.map((source) => resolved.get(source) ?? remote.urlOf(source));
   const decoded = useLocalQueries(
     displayUrls.map((uri, index) => {
       const isRemoteUrl = uri !== undefined && /^https?:/i.test(uri);
       const alreadyDecoded =
         uri !== undefined && !preDecodedFlags[index] && !isEphemeral && hasDecodedImageUrl(uri);
       return {
-        queryKey: ["markdownImageDecode", occurrenceKey, uri ?? sources[index], remote.tapsOn(sources[index]!)],
+        queryKey: [
+          "markdownImageDecode",
+          occurrenceKey,
+          uri ?? sources[index],
+          remote.tapsOn(sources[index]!),
+        ],
         refetchOnReconnect: true,
         refetchOnWindowFocus: false,
         enabled: uri !== undefined && !preDecodedFlags[index],

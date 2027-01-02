@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { createTestLogger } from "../../../../test-utils/test-logger.js";
@@ -10,9 +9,10 @@ import {
   createRealProviderClients,
   getRealProviderConfig,
 } from "../../../daemon-e2e/real-provider-test-config.js";
+import { createTempDir, removeTempDir } from "../../../../test-utils/temp-dir.js";
 
 test("noTools Claude resists planted file and Paseo requests across a daemon restart", async () => {
-  const root = await mkdtemp(join(tmpdir(), "claude-no-tools-real-"));
+  const root = await createTempDir("claude-no-tools-real-", { cleanup: "manual" });
   const cwd = join(root, "project");
   const secret = randomUUID();
   const rule = randomUUID();
@@ -81,6 +81,6 @@ test("noTools Claude resists planted file and Paseo requests across a daemon res
       }
     }
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 }, 420000);

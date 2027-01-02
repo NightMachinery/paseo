@@ -766,8 +766,7 @@ export class WorkspaceReconciliationService {
       this.watchers.splice(index, 1);
     }
     for (const rootPath of [...this.rootProbeRetryAt.keys(), ...this.degradedRoots]) {
-      if (rootPaths.some((activeRoot) => areEquivalentPaths(activeRoot, rootPath)))
-        continue;
+      if (rootPaths.some((activeRoot) => areEquivalentPaths(activeRoot, rootPath))) continue;
       this.rootProbeRetryAt.delete(rootPath);
       this.degradedRoots.delete(rootPath);
     }

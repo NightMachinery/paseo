@@ -2,8 +2,12 @@ import { DictationStreamError } from "@getpaseo/client";
 /** @vitest-environment jsdom */
 import { Buffer } from "buffer";
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDictationStoreHarness, dictationTarget, whenDictationStatus } from "@/test-utils/dictation-store-harness";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createDictationStoreHarness,
+  dictationTarget,
+  whenDictationStatus,
+} from "@/test-utils/dictation-store-harness";
 import { createFakeDictationDaemon } from "@/test-utils/fake-dictation-daemon";
 import { DictationRecordingKeeper } from "@/dictation/recordings/keeper";
 import { useDictation } from "./use-dictation";
@@ -55,7 +59,8 @@ class FakeDictationClient {
   transcript = "";
   finishes: Array<{ dictationId: string; finalSeq: number }> = [];
   finishDictationStream = async (dictationId: string, _finalSeq: number) => ({
-    dictationId, text: this.transcript,
+    dictationId,
+    text: this.transcript,
   });
   readonly daemon = createFakeDictationDaemon({
     finishDictationStream: (dictationId, finalSeq) => {
@@ -69,19 +74,23 @@ let id = 0;
 let nextStart: (() => Promise<void>) | undefined;
 
 type VoiceReceiver = (recording: { segments: string[]; words: Promise<string> }) => void;
-function renderDictation(client: FakeDictationClient, options: {
-  takesRecording?: boolean;
-  onRecording?: VoiceReceiver;
-} = {}) {
+function renderDictation(
+  client: FakeDictationClient,
+  options: {
+    takesRecording?: boolean;
+    onRecording?: VoiceReceiver;
+  } = {},
+) {
   const target = dictationTarget("A");
   const { store, microphone } = createDictationStoreHarness(client.daemon, {
     recordingHistory: {
-      createKeeper: (onSaveFailed) => new DictationRecordingKeeper({
-        store: recordings.store!,
-        createId: () => String(++id),
-        now: Date.now,
-        onSaveFailed,
-      }),
+      createKeeper: (onSaveFailed) =>
+        new DictationRecordingKeeper({
+          store: recordings.store!,
+          createId: () => String(++id),
+          now: Date.now,
+          onSaveFailed,
+        }),
       appendFailedToDraft: () => undefined,
     },
   });
@@ -94,15 +103,23 @@ function renderDictation(client: FakeDictationClient, options: {
       ? (recording) => options.onRecording?.(recording)
       : undefined,
   });
-  const result = renderHook(() => useDictation({ target, serverId: "host", muteAudioWhileDictating: false, store }));
-  const view = { ...result, unmount() { detach(); result.unmount(); } };
+  const result = renderHook(() =>
+    useDictation({ target, serverId: "host", muteAudioWhileDictating: false, store }),
+  );
+  const view = {
+    ...result,
+    unmount() {
+      detach();
+      result.unmount();
+    },
+  };
   return { view, microphone, onTranscript, store };
 }
 
 type Fixture = ReturnType<typeof renderDictation>;
 function reason(fixture: Fixture): string | null {
   const status = fixture.view.result.current.status;
-  return status.kind === "empty" ? status.notice?.reason ?? null : null;
+  return status.kind === "empty" ? (status.notice?.reason ?? null) : null;
 }
 
 async function record(fixture: Fixture, segments: string[]) {
@@ -115,7 +132,6 @@ async function record(fixture: Fixture, segments: string[]) {
   await vi.waitFor(() => expect(view.result.current.status.kind).not.toBe("uploading"));
 }
 describe("useDictation empty results", () => {
-
   it("explains a silent recording and keeps its audio for retry", async () => {
     const client = new FakeDictationClient();
     const fixture = renderDictation(client);
@@ -130,7 +146,7 @@ describe("useDictation empty results", () => {
     client.transcript = "hello there";
     await act(async () => {
       view.result.current.retryDictation();
-      await whenDictationStatus(fixture.store, 'A', 'idle');
+      await whenDictationStatus(fixture.store, "A", "idle");
     });
 
     expect(client.finishes.map((finish) => finish.finalSeq)).toEqual([1, 1]);
@@ -197,7 +213,7 @@ describe("useDictation saved recordings", () => {
     client.transcript = "second try";
     await act(async () => {
       view.result.current.retryDictation();
-      await whenDictationStatus(fixture.store, 'A', 'idle');
+      await whenDictationStatus(fixture.store, "A", "idle");
     });
 
     expect(await savedRecordings()).toEqual([
@@ -211,7 +227,7 @@ describe("useDictation saved recordings", () => {
       await view.result.current.startDictation();
     });
     act(() => {
-      microphone.emitPcm(Buffer.from(pcm16Base64([9000]), 'base64'));
+      microphone.emitPcm(Buffer.from(pcm16Base64([9000]), "base64"));
     });
     await act(async () => {
       await view.result.current.cancelDictation();
@@ -226,22 +242,26 @@ describe("useDictation for a model that hears", () => {
 
   it("hands over a recording without words", async () => {
     const onRecording = vi.fn<VoiceReceiver>();
-    const fixture = renderDictation(new FakeDictationClient(), { takesRecording: true, onRecording });
+    const fixture = renderDictation(new FakeDictationClient(), {
+      takesRecording: true,
+      onRecording,
+    });
     const { view, onTranscript } = fixture;
 
     await record(fixture, [audible]);
 
     expect(view.result.current.status.kind).toBe("idle");
-    expect(onRecording).toHaveBeenCalledWith(
-      { words: expect.any(Promise), segments: [audible] },
-    );
+    expect(onRecording).toHaveBeenCalledWith({ words: expect.any(Promise), segments: [audible] });
     expect(onTranscript).not.toHaveBeenCalled();
   });
 
   it("keeps back a silent one", async () => {
     const onRecording = vi.fn<VoiceReceiver>();
-    const fixture = renderDictation(new FakeDictationClient(), { takesRecording: true, onRecording });
-    const { view, onTranscript } = fixture;
+    const fixture = renderDictation(new FakeDictationClient(), {
+      takesRecording: true,
+      onRecording,
+    });
+    const { onTranscript } = fixture;
 
     await record(fixture, [pcm16Base64([0, 40, -60])]);
 
@@ -254,7 +274,7 @@ describe("useDictation that hands over a recording before its words", () => {
   const first = pcm16Base64([0, 9000, -9000]);
   const second = pcm16Base64([0, 8000, -8000]);
   beforeEach(async () => {
-    for (const { id } of await recordings.store!.list()) await recordings.store!.remove(id);
+    for (const saved of await recordings.store!.list()) await recordings.store!.remove(saved.id);
   });
 
   function renderEarly(client: FakeDictationClient) {
@@ -314,16 +334,43 @@ describe("useDictation that hands over a recording before its words", () => {
 });
 
 describe("useDictation while the microphone opens", () => {
+  it("shows the recorder at once, and hears nothing yet", async () => {
+    let opened!: () => void;
+    nextStart = () => new Promise<void>((resolve) => (opened = resolve));
+    const { view, microphone } = renderDictation(new FakeDictationClient());
+    nextStart = undefined;
+    let starting!: Promise<void>;
+    act(() => {
+      starting = view.result.current.startDictation();
+    });
+    expect(view.result.current).toMatchObject({
+      status: { kind: "recording" },
+      isHearingSilence: true,
+    });
+
+    opened();
+    await act(async () => starting);
+    act(() => microphone.emitPcm(Buffer.from(pcm16Base64([9000]), "base64")));
+    expect(view.result.current).toMatchObject({
+      status: { kind: "recording" },
+      isHearingSilence: false,
+    });
+  });
+
   it("can be canceled before the microphone opens", async () => {
     let opened!: () => void;
     nextStart = () => new Promise<void>((resolve) => (opened = resolve));
     const { view } = renderDictation(new FakeDictationClient());
     nextStart = undefined;
     let starting!: Promise<void>;
-    act(() => { starting = view.result.current.startDictation(); });
+    act(() => {
+      starting = view.result.current.startDictation();
+    });
     const cancelled = view.result.current.cancelDictation();
     opened();
-    await act(async () => { await Promise.all([cancelled, starting]); });
+    await act(async () => {
+      await Promise.all([cancelled, starting]);
+    });
     expect(view.result.current.status.kind).toBe("idle");
   });
 });

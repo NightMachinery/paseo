@@ -23,7 +23,7 @@ import {
   syncsWorkspaceSplits,
   type WorkspaceTabLayoutState,
 } from "@getpaseo/protocol/workspace-tab-layout";
-import { createWorkspaceTabSync } from "@/stores/workspace-tab-sync";
+import { createWorkspaceTabSync, openTabBeforeSync } from "@/stores/workspace-tab-sync";
 import { diffWorkspaceTabLayout } from "@/stores/workspace-tab-sync-layout";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { useSessionStore, type Agent } from "@/stores/session-store";
@@ -6450,6 +6450,33 @@ describe("shared workspace tab layouts", () => {
     returned.dispose();
   });
 
+  it("keeps an archived chat that a link opened before the host's first answer", async () => {
+    const store = makeStore();
+    const initial = sharedLayout([file("open-everywhere.ts")]);
+    const sync = mockSync(store, initial);
+    store.getState().deferOpenTab({
+      workspaceKey,
+      target: { kind: "agent", agentId: "archived" },
+      intent: "reveal",
+      pin: true,
+    });
+    const tabId = openTabBeforeSync(
+      workspaceKey,
+      () => store.getState().consumePendingOpen(workspaceKey, { workspaceConfirmed: false }),
+      store,
+    );
+    expect(tabId).not.toBeNull();
+
+    const controller = sync.create();
+    controller.update({ ...onlineWriter, state: initial });
+    const shared = () => store.getState().projectSharedTabLayout(workspaceKey, false);
+    expect(shared().tabs.map((tab) => tab.tabId)).toEqual([initial.tabs[0].tabId, tabId]);
+    expect(shared().pinnedAgentIds).toEqual(["archived"]);
+    await vi.waitFor(() => expect(sync.client.applyWorkspaceTabLayout).toHaveBeenCalledOnce());
+    expect(store.getState().pendingSharedTabEditsByWorkspace).toEqual({});
+    controller.dispose();
+  });
+
   it("does not drain offline edits when the new handshake is read-only", () => {
     const store = makeStore();
     const initial = sharedLayout([sharedAgent]);
@@ -6500,7 +6527,10 @@ describe("shared workspace tab layouts", () => {
     const initial = sharedLayout([sharedAgent, clean, dirty]);
     const sync = mockSync(store, initial);
     const controller = sync.create();
-    const panel = { workspace: { serverId: "test-host", workspaceId: "tab-sync", key: workspaceKey }, tabId: dirty.tabId };
+    const panel = {
+      workspace: { serverId: "test-host", workspaceId: "tab-sync", key: workspaceKey },
+      tabId: dirty.tabId,
+    };
     try {
       controller.update({ ...onlineWriter, state: initial });
       store.getState().focusTab(workspaceKey, dirty.tabId);

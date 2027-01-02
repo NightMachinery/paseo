@@ -28,12 +28,13 @@ const EMPTY: readonly OutboxEntry[] = [];
 
 /** The chat's waiting and failed messages, oldest first. */
 export function useVisibleOutboxEntries(
-  serverId: string | undefined,
+  serverId: string,
   agentId: string,
+  isReadOnly = false,
 ): readonly OutboxEntry[] {
   return useMessageOutboxStore(
     useShallow((state) =>
-      serverId
+      serverId && !isReadOnly
         ? chatEntries(state.entries, serverId, agentId).filter((entry) => entry.state !== "sending")
         : EMPTY,
     ),

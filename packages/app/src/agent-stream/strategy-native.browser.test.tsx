@@ -329,8 +329,11 @@ describe("NativeStreamViewport", () => {
       const lastRowTestId = `native-row-msg-${ROW_COUNT - 1}`;
       // 30 rows x 120px = 3600px, viewport = 400px -> visible rows ~26..29.
       // Idle reserve (500dp -> 750px top buffer) covers rows ~20..29; scroll reserve (2000dp -> 3000px) covers rows ~1..29.
-      const idleReserveRowTestId = "native-row-msg-22";
-      const scrollReserveRowTestId = "native-row-msg-14";
+      // YPaseo fork: see YPASEO.md ("A chat that follows its end is at its end"). The list scrolls
+      // down once to its end, and LegendList then keeps half the reserve above it instead of 1.5
+      // times as much: rows ~24..29 at idle and ~18..29 on a drag.
+      const idleReserveRowTestId = "native-row-msg-24";
+      const scrollReserveRowTestId = "native-row-msg-18";
 
       await renderMountedHistory({
         strategy,
@@ -385,7 +388,7 @@ describe("NativeStreamViewport", () => {
       await act(async () => {
         triggerScrollDragEvent(scroller, "onScrollBeginDrag");
       });
-      await expect.poll(countRenderedRows).toBeGreaterThan(rowsRestoredIdle + 6);
+      await expect.poll(countRenderedRows).toBeGreaterThan(rowsRestoredIdle + 5);
       expect(host.querySelector(`[data-testid="${scrollReserveRowTestId}"]`)).not.toBeNull();
       const rowsAtScroll = countRenderedRows();
       await act(async () => {
@@ -412,7 +415,7 @@ describe("NativeStreamViewport", () => {
         .not.toBeNull();
       await waitForCommitsToStop();
       expect(host.querySelector(`[data-testid="${scrollReserveRowTestId}"]`)).toBeNull();
-      expect(countRenderedRows()).toBeLessThan(rowsAtScroll - 6);
+      expect(countRenderedRows()).toBeLessThan(rowsAtScroll - 5);
       expect(countRenderedRows()).toBeLessThanOrEqual(rowsRestoredIdle + 1);
       expect(scroller.scrollTop).toBe(scrollAfterDrag);
     } finally {

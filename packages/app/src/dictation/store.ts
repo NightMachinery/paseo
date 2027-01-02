@@ -72,9 +72,12 @@ export interface StartDictationInput {
 export interface DictationComposer {
   /** In front of the user. A composer stays mounted while hidden. */
   isOnScreen: boolean;
-  receiveTranscript: (text: string, options: { autoSend: boolean; segments?: string[]; recordingId?: string }) => void;
+  receiveTranscript: (text: string, options: { autoSend: boolean; segments?: string[] }) => void;
   receiveFailedRecording?: (recording: DictationRecordingDelivery) => void;
-  receiveRecording?: (recording: { segments: string[]; words: Promise<string> }, options: { autoSend: boolean }) => void;
+  receiveRecording?: (
+    recording: { segments: string[]; words: Promise<string> },
+    options: { autoSend: boolean },
+  ) => void;
 }
 
 interface AttachedComposer extends DictationComposer {
@@ -150,7 +153,7 @@ export function createDictationStore(deps: DictationStoreDeps): DictationStore {
   const noticeListeners = new Set<(notice: DictationNotice) => void>();
   const microphone = createDictationMicrophone({
     createAudioSource: deps.createAudioSource,
-    onHeadsetMicrophoneFallback: () => notify({ kind: 'headset_fallback' }),
+    onHeadsetMicrophoneFallback: () => notify({ kind: "headset_fallback" }),
     outputMute: deps.outputMute,
     onHolderChange: (activeCaptureTargetKey) => state.setState({ activeCaptureTargetKey }),
   });
@@ -184,15 +187,15 @@ export function createDictationStore(deps: DictationStoreDeps): DictationStore {
     targetKey: string,
     serverId: string,
     text: string,
-    options: { sendTo: string | null; segments?: string[]; recordingId?: string },
+    options: { sendTo: string | null; segments?: string[] },
   ): void {
-    const { sendTo, segments, recordingId } = options;
+    const { sendTo, segments } = options;
     const recipient = findRecipient(targetKey);
     // Never send what the user has not had a chance to read, or to where they did not choose.
     const autoSend =
       sendTo !== null && recipient?.isOnScreen === true && recipient.target.sendsTo === sendTo;
     if (recipient) {
-      recipient.receiveTranscript(text, { autoSend, segments, recordingId });
+      recipient.receiveTranscript(text, { autoSend, segments });
     } else {
       deps.appendToDraft({ draftKey: targetKey, text, serverId });
     }
@@ -257,14 +260,22 @@ export function createDictationStore(deps: DictationStoreDeps): DictationStore {
           }
         },
         createKeeper: deps.recordingHistory
-          ? () => deps.recordingHistory!.createKeeper((error) =>
-              notify({ kind: "save_failed", reason: error instanceof Error ? error.message : String(error) }),
-            )
+          ? () =>
+              deps.recordingHistory!.createKeeper((error) =>
+                notify({
+                  kind: "save_failed",
+                  reason: error instanceof Error ? error.message : String(error),
+                }),
+              )
           : undefined,
         onFailedRecording: (recording) => {
           const recipient = findRecipient(targetKey);
-          if (recipient?.receiveFailedRecording) recipient.receiveFailedRecording(recording);
-          else deps.recordingHistory?.appendFailedToDraft(targetKey, recording);
+          const take = recipient
+            ? recipient.receiveFailedRecording
+            : (failed: DictationRecordingDelivery) =>
+                deps.recordingHistory?.appendFailedToDraft(targetKey, failed);
+          take?.(recording);
+          return take !== undefined;
         },
         onTranscript: (text, options) => deliverTranscript(targetKey, serverId, text, options),
         onEnded: () => removeSession(targetKey),

@@ -6,8 +6,9 @@ import { getIsElectron } from "@/constants/platform";
 import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
 import { useToast } from "@/contexts/toast-context";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
-import { useHostFeature } from "@/runtime/host-features";
-import { createWorkspaceTabSync } from "@/stores/workspace-tab-sync";
+import { useHostFeatureAvailability } from "@/runtime/host-features";
+import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
+import { createWorkspaceTabSync, openTabBeforeSync } from "@/stores/workspace-tab-sync";
 
 export function useWorkspaceTabSync(input: {
   serverId: string;
@@ -25,7 +26,8 @@ export function useWorkspaceTabSync(input: {
   const hasWorkspace = workspace !== null;
   const remoteLayout = workspace?.tabLayout;
   // COMPAT(workspaceTabSync): older daemons continue to use the device's local layout.
-  const enabled = useHostFeature(serverId, "workspaceTabSync");
+  const supported = useHostFeatureAvailability(serverId, "workspaceTabSync");
+  const enabled = supported === true;
   const permissions = useSessionStore((state) => state.sessions[serverId]?.serverInfo?.permissions);
   const canWrite = permissions?.includes("workspace.write") === true;
   const { config } = useDaemonConfig(
@@ -59,6 +61,15 @@ export function useWorkspaceTabSync(input: {
   }, [client, enabled, hydrated, workspaceId, workspaceKey]);
 
   useLayoutEffect(() => {
+    // Nothing takes the opens queued before this host said it keeps no shared tabs.
+    if (supported !== false || !workspaceKey) return;
+    const layout = useWorkspaceLayoutStore.getState();
+    if (layout.pendingSharedTabEditsByWorkspace[workspaceKey]) {
+      layout.setPendingSharedTabEdits(workspaceKey, []);
+    }
+  }, [supported, workspaceKey]);
+
+  useLayoutEffect(() => {
     controller.current?.update({
       connected,
       desktop,
@@ -88,5 +99,7 @@ export function useWorkspaceTabSync(input: {
   return {
     ready: hydrated && (!enabled || !connected || readyWorkspace === workspaceKey),
     allowsAutoOpenTerminal,
+    /** Until the host has answered, no controller records a tab that a link opens. */
+    openThrough: supported === null ? openTabBeforeSync : undefined,
   };
 }

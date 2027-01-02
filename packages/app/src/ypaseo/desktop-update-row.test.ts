@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 const forkVersion = vi.hoisted(() => ({ value: null as null | { name: string } }));
-vi.mock("@/utils/app-version", () => ({ resolveForkVersion: () => forkVersion.value }));
+vi.mock("@/utils/app-version", () => ({
+  resolveAppVersion: () => "0.0.0",
+  resolveForkVersion: () => forkVersion.value,
+}));
 vi.mock("@/styles/settings", () => ({ settingsStyles: {} }));
 
 import { desktopUpdateRowFor } from "./desktop-update-row";

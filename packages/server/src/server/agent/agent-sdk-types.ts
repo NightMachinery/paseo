@@ -166,7 +166,6 @@ export interface HistoryReply {
   status: "completed" | "unsuccessful" | "non_final";
 }
 
-
 /** YPaseo fork: see YPASEO.md (old recordings). */
 export interface WrittenOutRecordings {
   swapped: number;

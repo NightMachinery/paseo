@@ -43,17 +43,17 @@ async function openAgentSheet(page: Page, agentId: string, phone: boolean) {
 }
 
 async function openWorkspaceSheet(page: Page, workspaceId: string, phone: boolean) {
+  const key = `${getServerId()}:${workspaceId}`;
+  const row = page.getByTestId(`sidebar-workspace-row-${key}`).filter({ visible: true }).first();
   if (phone) {
     // The panel closes again when the chat finishes opening behind it.
     await expect(async () => {
-      if (!(await page.getByTestId("sidebar-sessions").isVisible()))
-        await openMobileAgentSidebar(page);
+      const box = (await row.count()) > 0 ? await row.boundingBox() : null;
+      if (!box || box.x < 0) await openMobileAgentSidebar(page);
       await page.waitForTimeout(700);
-      await expect(page.getByTestId("sidebar-sessions")).toBeInViewport({ ratio: 1, timeout: 500 });
+      await expect(row).toBeInViewport({ ratio: 1, timeout: 500 });
     }).toPass({ timeout: 20000 });
   }
-  const key = `${getServerId()}:${workspaceId}`;
-  const row = page.getByTestId(`sidebar-workspace-row-${key}`).filter({ visible: true }).first();
   if (phone) {
     await row.hover();
     await page.getByTestId(`sidebar-workspace-kebab-${key}`).filter({ visible: true }).click();

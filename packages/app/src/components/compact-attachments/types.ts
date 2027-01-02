@@ -5,7 +5,11 @@ import type { AttachmentMetadata } from "@/attachments/types";
 export type AttachmentLead =
   | { type: "icon"; icon: ReactNode }
   // `metadata` is null while the host's copy of the image is still being fetched.
-  | { type: "image"; metadata: AttachmentMetadata | null; comments?: AttachmentMetadata["comments"] };
+  | {
+      type: "image";
+      metadata: AttachmentMetadata | null;
+      comments?: AttachmentMetadata["comments"];
+    };
 
 /** What tapping an attachment does. Images open in the viewer the attachment views own. */
 export type AttachmentOpen =

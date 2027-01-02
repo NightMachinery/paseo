@@ -15,10 +15,12 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { removeTempDirSync } from "../../../test-utils/temp-dir.js";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import type { AgentClient, AgentSession } from "../agent-sdk-types.js";
 import { buildProviderRegistry } from "../provider-registry.js";
 
+// oxlint-disable-next-line paseo/no-raw-temp-fs -- Codex may always write to the temp folder, so this one is in the home folder.
 const root = realpathSync(mkdtempSync(path.join(os.homedir(), ".codex-config-mode-")));
 const home = path.join(root, "home");
 const cwd = path.join(root, "chat");
@@ -120,7 +122,7 @@ process.on("SIGTERM", () => codex.kill());
   });
   afterAll(() => {
     server.close();
-    rmSync(root, { recursive: true, force: true });
+    removeTempDirSync(root);
   });
 
   test("a new chat names nothing and stays in its folder", async () => {

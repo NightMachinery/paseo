@@ -65,6 +65,7 @@ export function asAgentManager(stub: {
     getAgentLocalWaitingOn: () => 0,
     reconcilePendingProviderSwitch: async () => undefined,
     waitForAgentClose: async () => undefined,
+    isAgentLoading: () => false,
     queryLiveAgentCommands: async () => ({ kind: "unavailable" as const }),
     ...stub,
   });

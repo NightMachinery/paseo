@@ -1561,7 +1561,7 @@ describe("uploadFileAttachments audio", () => {
     await expect(
       uploadFileAttachments({
         client: {
-        isRelayed: false,
+          isRelayed: false,
           uploadFile: async () => {
             sends++;
             throw new Error("unexpected send");
@@ -1584,7 +1584,7 @@ describe("uploadFileAttachments audio", () => {
     await expect(
       uploadFileAttachments({
         client: {
-        isRelayed: false,
+          isRelayed: false,
           uploadFile: async () => {
             throw new Error("unexpected send");
           },

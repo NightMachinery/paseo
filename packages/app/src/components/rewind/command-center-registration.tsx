@@ -96,7 +96,10 @@ export function RewindCommandCenterRegistration({
       : [];
     if (
       !message ||
-      !isRewindableMessage(message.messageId, saidInMessage(message.text, attachments).trim().length > 0)
+      !isRewindableMessage(
+        message.messageId,
+        saidInMessage(message.text, attachments).trim().length > 0,
+      )
     )
       return restore;
     const conversationHint = supported ? t("rewind.tooltip") : t("rewind.warning");

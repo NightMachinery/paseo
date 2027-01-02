@@ -2880,6 +2880,8 @@ interface PendingWorkspaceOpenReadiness {
   hasHydratedWorkspaces: boolean;
   workspaceExists: boolean;
   tabSyncReady?: boolean;
+  /** Opens the tab through this, when given. */
+  openThrough?: (workspaceKey: string, open: () => string | null) => string | null;
   onOpened: (workspaceKey: string, tabId: string) => void;
 }
 
@@ -2899,18 +2901,30 @@ export function useConsumePendingWorkspaceOpen({
   hasHydratedWorkspaces,
   workspaceExists,
   tabSyncReady,
+  openThrough,
   onOpened,
 }: PendingWorkspaceOpenReadiness): void {
   const pending = useWorkspaceLayoutStore((state) => state.pendingOpenByWorkspace[workspaceKey]);
   const layoutHydrated = useWorkspaceLayoutStoreHydrated();
   useLayoutEffect(() => {
     if (workspaceExists && layoutHydrated && tabSyncReady !== false && pending) {
-      const tabId = useWorkspaceLayoutStore
-        .getState()
-        .consumePendingOpen(workspaceKey, { workspaceConfirmed: hasHydratedWorkspaces });
+      const open = () =>
+        useWorkspaceLayoutStore
+          .getState()
+          .consumePendingOpen(workspaceKey, { workspaceConfirmed: hasHydratedWorkspaces });
+      const tabId = openThrough ? openThrough(workspaceKey, open) : open();
       if (tabId) {
         onOpened(workspaceKey, tabId);
       }
     }
-  }, [workspaceKey, hasHydratedWorkspaces, workspaceExists, layoutHydrated, tabSyncReady, pending, onOpened]);
+  }, [
+    workspaceKey,
+    hasHydratedWorkspaces,
+    workspaceExists,
+    layoutHydrated,
+    tabSyncReady,
+    pending,
+    openThrough,
+    onOpened,
+  ]);
 }

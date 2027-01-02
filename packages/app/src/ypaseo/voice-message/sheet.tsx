@@ -3,7 +3,12 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { Copy, FileMusic, Play, Square, TextCursorInput, X } from "lucide-react-native";
+import Copy from "lucide-react-native/icons/copy";
+import FileMusic from "lucide-react-native/icons/file-music";
+import Play from "lucide-react-native/icons/play";
+import Square from "lucide-react-native/icons/square";
+import TextCursorInput from "lucide-react-native/icons/text-cursor-input";
+import X from "lucide-react-native/icons/x";
 import { StyleSheet } from "react-native-unistyles";
 import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
 import { Button } from "@/components/ui/button";

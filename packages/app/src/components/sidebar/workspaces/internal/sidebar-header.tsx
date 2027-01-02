@@ -513,7 +513,8 @@ function GroupHeaderBody({
     header.chevron === "afterTitle" || (header.chevron === "adaptive" && isTouchSizing);
   const showTrailingChevron =
     header.chevron === "trailing" || (header.chevron === "adaptive" && !isTouchSizing);
-  const hasTrailingActions = create !== null || showTrailingChevron || Boolean(markReadRows?.length);
+  const hasTrailingActions =
+    create !== null || showTrailingChevron || Boolean(markReadRows?.length);
 
   let createAccessibilityLabel = "";
   if (create) {

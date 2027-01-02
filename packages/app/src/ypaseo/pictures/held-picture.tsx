@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md. What stands in the place of a picture from the internet until it is
 // tapped, if it has a line of its own.
 import { useCallback, useContext, useMemo, type MouseEvent } from "react";
-import { Image as ImageIcon } from "lucide-react-native";
+import ImageIcon from "lucide-react-native/icons/image";
 import {
   Text,
   View,

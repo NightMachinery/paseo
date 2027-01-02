@@ -1,5 +1,4 @@
-import { appendFile, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MAX_NATIVE_TRANSCRIPT_CHUNK_BYTES as CHUNK_BYTES } from "@getpaseo/protocol/messages";
@@ -8,14 +7,15 @@ import {
   resolveClaudeNativeTranscript,
   resolveCodexNativeTranscript,
 } from "./native-transcript-source.js";
+import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 
 const nativeId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 let home: string;
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), "native-transcript-"));
+  home = await createTempDir("native-transcript-", { cleanup: "manual" });
 });
 afterEach(async () => {
-  await rm(home, { recursive: true, force: true });
+  await removeTempDir(home);
 });
 
 async function fixture(name: string, data: string | Buffer) {

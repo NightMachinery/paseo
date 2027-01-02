@@ -235,7 +235,9 @@ function areRowOrdersEqual(a: RowOrder | null, b: RowOrder | null): boolean {
       areArraysShallowEqual(left.pinnedChats, right.pinnedChats) &&
       left.syncedHostIds === right.syncedHostIds &&
       left.effectiveSortKeyByKey.size === right.effectiveSortKeyByKey.size &&
-      [...left.effectiveSortKeyByKey].every(([key, rank]) => right.effectiveSortKeyByKey.get(key) === rank)
+      [...left.effectiveSortKeyByKey].every(
+        ([key, rank]) => right.effectiveSortKeyByKey.get(key) === rank,
+      )
     );
   }
   return true;

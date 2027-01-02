@@ -14,6 +14,7 @@ import { getServerId } from "../support/helpers/server-id";
 import { waitForWorkspaceInSidebar } from "../support/helpers/workspace-ui";
 import { removeDesk, seedDesk } from "../support/helpers/ypaseo-desk";
 import { buildHostWorkspaceRoute } from "../../src/utils/host-routes";
+import { expectComposerText } from "../support/helpers/composer";
 
 type ThemeName = "light" | "dark";
 
@@ -59,7 +60,7 @@ function shownComposer(page: Page): Locator {
 }
 
 function composerBox(page: Page): Locator {
-  return shownComposer(page).locator("textarea").first();
+  return shownComposer(page).locator("[data-prompt-editor]").first();
 }
 
 function workspaceKey(workspaceId: string): string {
@@ -143,7 +144,9 @@ async function expectNormalHolds(page: Page): Promise<void> {
   await expect(modeBadge(page)).toHaveText("NORMAL");
   await page.evaluate(() => {
     const boxes = [
-      ...document.querySelectorAll<HTMLElement>('[data-testid="message-input-root"] textarea'),
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="message-input-root"] [data-prompt-editor]',
+      ),
     ];
     boxes.find((box) => box.getClientRects().length > 0)?.focus();
   });
@@ -343,10 +346,10 @@ for (const theme of ["light", "dark"] as const) {
       ).not.toContainText("this agent");
       await shoot(page, testInfo, `${theme}-agent-id`);
       await pick(page, "kettle copper", seeded.kettleKey);
-      await expect(box).toHaveValue(`ask ${kettleId} please`);
+      await expectComposerText(box, `ask ${kettleId} please`);
       await expectInsertHolds(page);
       await page.keyboard.type("!");
-      await expect(box).toHaveValue(`ask ${kettleId}! please`);
+      await expectComposerText(box, `ask ${kettleId}! please`);
 
       // S-RET inserts and stays for another; ESC goes back to typing.
       await box.fill("");
@@ -360,7 +363,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect.poll(() => rowKeys(page)).toEqual([seeded.kettleKey]);
       await page.keyboard.press("Shift+Enter");
       await page.keyboard.press("Escape");
-      await expect(box).toHaveValue(`${kettleId} ${kettleId}`);
+      await expectComposerText(box, `${kettleId} ${kettleId}`);
       await expectInsertHolds(page);
 
       // From Normal, the desk: the node's agent goes in and the mode stays Normal.
@@ -379,7 +382,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.type("kettle");
       await page.keyboard.press("Enter");
       await expect(palette(page)).toHaveCount(0);
-      await expect(box).toHaveValue(kettleId);
+      await expectComposerText(box, kettleId);
       await expectNormalHolds(page);
 
       // A desk that cannot be read says so and gives the keys back.
@@ -397,7 +400,7 @@ for (const theme of ["light", "dark"] as const) {
 /** Every message box in the page, hidden tabs' too, by its text. */
 async function boxTexts(page: Page): Promise<string[]> {
   return page
-    .locator('[data-testid="message-input-root"] textarea')
+    .locator('[data-testid="message-input-root"] [data-prompt-editor]')
     .evaluateAll((boxes) => boxes.map((box) => (box as HTMLTextAreaElement).value));
 }
 
@@ -448,27 +451,27 @@ test("evil insert pickers: the id goes where the caret was, also in a box unload
     await goToTab("three spare");
     await expect.poll(() => boxTexts(page)).not.toContain("ask  please");
     await goToTab("harbor lights");
-    await expect(box).toHaveValue("ask  please");
+    await expectComposerText(box, "ask  please");
     await insertKettle();
-    await expect(box).toHaveValue(`ask ${kettleId} please`);
+    await expectComposerText(box, `ask ${kettleId} please`);
 
     // The app started again.
     await typeAroundCaret();
     await page.reload();
-    await expect(box).toHaveValue("ask  please", { timeout: 30_000 });
+    await expectComposerText(box, "ask  please", { timeout: 30_000 });
     await toNormal(page);
     await insertKettle();
-    await expect(box).toHaveValue(`ask ${kettleId} please`);
+    await expectComposerText(box, `ask ${kettleId} please`);
 
     // `i` goes back to typing there too.
     await typeAroundCaret();
     await page.reload();
-    await expect(box).toHaveValue("ask  please", { timeout: 30_000 });
+    await expectComposerText(box, "ask  please", { timeout: 30_000 });
     await toNormal(page);
     await page.keyboard.press("i");
     await expect(box).toBeFocused();
     await page.keyboard.type("me");
-    await expect(box).toHaveValue("ask me please");
+    await expectComposerText(box, "ask me please");
 
     // With a hidden tab's box before the shown one in the page, and no box left selected.
     await toNormal(page);
@@ -476,7 +479,7 @@ test("evil insert pickers: the id goes where the caret was, also in a box unload
     await page.keyboard.press("Escape");
     await toNormal(page);
     await insertKettle();
-    await expect(box).toHaveValue(kettleId);
+    await expectComposerText(box, kettleId);
   } finally {
     await seeded.workspace.cleanup();
   }

@@ -25,6 +25,7 @@ import {
 import { buildHostWorkspaceRoute } from "@/utils/host-routes";
 import { LayoutCommitDeferralProvider } from "@/utils/layout-commit-deferral";
 import { spyForwardRefRenders } from "@/test/spy-forward-ref-render";
+import { WithQueries } from "@/test/with-queries";
 import { workspaceRef, type WorkspaceRef } from "@/workspace/ref";
 import { darkTheme } from "@/styles/theme";
 import { paintTestColors } from "../../../test-stubs/react-native-unistyles";
@@ -196,7 +197,7 @@ function renderComposer(first: TextReplacement) {
       </ViewportProvider>
     </CoreRegistriesProvider>
   );
-  const view = render(composer(first));
+  const view = render(composer(first), { wrapper: WithQueries });
   return {
     owner,
     show: (next: TextReplacement) => view.rerender(composer(next)),
@@ -584,11 +585,13 @@ describe("workspace switch split leaks", () => {
             buildHostWorkspaceRoute(workspace.serverId, workspace.workspaceId),
           );
           root?.render(
-            <RouteLocationProvider store={routeStore}>
-              <PresentedWorkspaceProvider>
-                <Harness routeWorkspace={workspace} />
-              </PresentedWorkspaceProvider>
-            </RouteLocationProvider>,
+            <WithQueries>
+              <RouteLocationProvider store={routeStore}>
+                <PresentedWorkspaceProvider>
+                  <Harness routeWorkspace={workspace} />
+                </PresentedWorkspaceProvider>
+              </RouteLocationProvider>
+            </WithQueries>,
           );
         });
       },

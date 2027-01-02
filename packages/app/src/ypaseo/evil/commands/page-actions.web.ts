@@ -13,6 +13,7 @@ import {
   mainElement,
   stockDialogElement,
 } from "../engine/focus.web";
+import { deletePromptText, focusedPrompt } from "../engine/normal-paste.web";
 import { showEvilFeedback } from "../engine/store";
 import { pressTestId, primaryChord, sendKeyTo, visibleButtonNamed } from "./dom-actions.web";
 import { killBackwardStart } from "./kill-backward";
@@ -72,6 +73,9 @@ function killTarget(): HTMLInputElement | HTMLTextAreaElement | null {
  * the selection). Through execCommand, so undo works and React sees an input event.
  */
 function killWordBackward(count: number): boolean {
+  if (focusedPrompt()) {
+    return killWordBackwardInPrompt(count);
+  }
   const el = killTarget();
   if (!el) {
     return false;
@@ -88,6 +92,19 @@ function killWordBackward(count: number): boolean {
       el.setRangeText("", start, end, "end");
       el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteWordBackward" }));
     }
+  }
+  return true;
+}
+
+function killWordBackwardInPrompt(count: number): boolean {
+  for (let n = 0; n < count; n++) {
+    const prompt = focusedPrompt();
+    if (!prompt) return n > 0;
+    const { text, selection } = prompt.snapshot;
+    const isCaret = selection.start === selection.end;
+    const start = isCaret ? killBackwardStart(text, selection.end) : selection.start;
+    if (start === selection.end) break;
+    deletePromptText(prompt.box, start, selection.end);
   }
   return true;
 }
@@ -227,7 +244,7 @@ export const PAGE_ACTION_COMMANDS: readonly EvilCommandDefinition[] = [
     description:
       "In a text box: delete the blanks before the caret, else the line break, else the word or punctuation run, never past the start of the line (as in Doom)",
     aliases: ["backward kill word", "delete word"],
-    when: () => killTarget() !== null,
+    when: () => focusedPrompt() !== null || killTarget() !== null,
     need: "a text box",
     passWhenUnavailable: true,
     repeatable: true,

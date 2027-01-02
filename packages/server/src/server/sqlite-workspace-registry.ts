@@ -274,9 +274,13 @@ export class SqliteWorkspaceRegistry implements WorkspaceRegistry, WorkspaceLabe
       if (updates.length) this.writeRows(updates);
       return updates;
     });
-    await Promise.all(changed.filter((workspace) => !this.isBroadcastDeferred(workspace.workspaceId)).map((workspace) =>
-      this.notifyMutation({ kind: "upsert", workspaceId: workspace.workspaceId, workspace }),
-    ));
+    await Promise.all(
+      changed
+        .filter((workspace) => !this.isBroadcastDeferred(workspace.workspaceId))
+        .map((workspace) =>
+          this.notifyMutation({ kind: "upsert", workspaceId: workspace.workspaceId, workspace }),
+        ),
+    );
   }
 
   async upsert(

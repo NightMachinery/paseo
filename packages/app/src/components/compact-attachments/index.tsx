@@ -42,7 +42,7 @@ export function CompactAttachments({
   entries: readonly AttachmentEntry[];
   disabled?: boolean;
   room?: MeasuredWidthReader;
-  commentTarget?: import('@/ypaseo/image-comments/target').CommentTarget | null;
+  commentTarget?: import("@/ypaseo/image-comments/target").CommentTarget | null;
   /** Where the list opens from the summary on a wide screen. */
   listPlacement?: ComboboxDesktopPlacement;
 }) {
@@ -113,7 +113,11 @@ export function CompactAttachments({
         anchorRef={lineRef}
         placement={listPlacement}
       />
-      <AttachmentLightbox source={viewedImageSource} onClose={closeViewer} commentTarget={commentTarget} />
+      <AttachmentLightbox
+        source={viewedImageSource}
+        onClose={closeViewer}
+        commentTarget={commentTarget}
+      />
     </>
   );
 }

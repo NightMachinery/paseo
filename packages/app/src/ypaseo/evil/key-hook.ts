@@ -6,6 +6,10 @@ export function ypaseoEvilKeyDown(_input: KeyboardSourceInput): boolean {
   return false;
 }
 
+export function ypaseoEvilClaimKeyDown(_event: KeyboardSourceInput["event"]): boolean {
+  return false;
+}
+
 export function ypaseoEvilStockChord(_pending: boolean): void {}
 
 export function withYpaseoEvilWebviewKeys<Policy>(policy: Policy): Policy {

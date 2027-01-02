@@ -1,4 +1,5 @@
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
+import { ActionScope } from "@/actions";
 import { Modal } from "@/components/ui/modal";
 import { isNative } from "@/constants/platform";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -150,6 +151,20 @@ export function AttachmentLightbox({
     return null;
   }
 
+  // Inside the viewer's own scope, or the keys of a comment would do nothing below the overlay.
+  const scopedImage =
+    !failed && shownImage && source ? (
+      <ActionScope activation={overlayHandle.actionScope}>
+        <ShownImage
+          image={shownImage}
+          source={source}
+          target={commentTarget}
+          onClose={onClose}
+          leaveRef={leaveCommentRef}
+        />
+      </ActionScope>
+    ) : null;
+
   return (
     <Modal
       transparent
@@ -176,15 +191,7 @@ export function AttachmentLightbox({
                 {failed ? (
                   <Text style={styles.errorText}>{t("message.attachments.imageLoadFailed")}</Text>
                 ) : null}
-                {!failed && shownImage && source ? (
-                  <ShownImage
-                    image={shownImage}
-                    source={source}
-                    target={commentTarget}
-                    onClose={onClose}
-                    leaveRef={leaveCommentRef}
-                  />
-                ) : null}
+                {scopedImage}
               </LightboxImageArea>
             </View>
           </WindowChromeRootRegion>

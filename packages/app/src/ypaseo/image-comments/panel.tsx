@@ -8,15 +8,19 @@ import {
   type NativeSyntheticEvent,
   type TextInputKeyPressEventData,
 } from "react-native";
-import { Check, Mic, RotateCcw, Square, Trash2, X } from "lucide-react-native";
-import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import Check from "lucide-react-native/icons/check";
+import Mic from "lucide-react-native/icons/mic";
+import RotateCcw from "lucide-react-native/icons/rotate-ccw";
+import Square from "lucide-react-native/icons/square";
+import Trash2 from "lucide-react-native/icons/trash";
+import X from "lucide-react-native/icons/x";
+import { StyleSheet } from "react-native-unistyles";
 import type { ImageComments } from "@getpaseo/protocol/ypaseo/image-comments";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
 import { isNative, isWeb } from "@/constants/platform";
-import type { Theme } from "@/styles/theme";
 import { clock } from "@/ypaseo/speech/clock";
 import { useFittingBox } from "@/ypaseo/speech/exercise-focus";
 import { countOf, textOf, WHOLE, type CommentEdit } from "./edit";
@@ -175,7 +179,7 @@ function CommentField({
   const mark = edit.marks.findIndex(({ id }) => id === comment);
   const label = COMMENT_TEXT.placeholder(mark === -1 ? null : mark + 1);
   return (
-    <ThemedInput
+    <EditingTextInput
       ref={ref}
       initialValue={first}
       onChangeText={onWrite}
@@ -183,6 +187,7 @@ function CommentField({
       multiline
       numberOfLines={isNative ? undefined : 1}
       placeholder={label}
+      selectionColor={styles.selection.color}
       accessibilityLabel={label}
       style={styles.field}
       testID="image-comment-field"
@@ -243,11 +248,6 @@ function RoundButton({
   );
 }
 
-const ThemedInput = withUnistyles(EditingTextInput, (theme: Theme) => ({
-  placeholderTextColor: theme.colors.foregroundMuted,
-  selectionColor: theme.colors.accentBright,
-}));
-
 const styles = StyleSheet.create((theme) => {
   const choice = {
     minHeight: 32,
@@ -279,6 +279,7 @@ const styles = StyleSheet.create((theme) => {
     hint: { color: "rgba(255, 255, 255, 0.7)", fontSize: theme.fontSize.sm },
     sent: { color: "#fff", fontSize: theme.fontSize.base, textAlign: "center" },
     choices: { gap: theme.spacing[2] },
+    selection: { color: theme.colors.accentBright },
     choice,
     choiceOpen: {
       ...choice,

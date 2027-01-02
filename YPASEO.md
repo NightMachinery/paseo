@@ -59,6 +59,15 @@ is for. Read it before changing anything on this branch.
 - Before declaring a merge done: `npm ci`, `npm run build:app-deps:clean`,
   then typecheck `packages/app` and `packages/desktop`, and run the tests of
   every package a local change touches.
+- Compare the fork's lines in `patches/*.patch` before and after the merge. A
+  hunk dropped there conflicts with nothing and no type check sees it. After
+  editing a patched package, delete `packages/app/node_modules/.vite`: the test
+  runner keeps a bundled copy of the old code.
+- Upstream's browser tests press Linux keys, and expect New workspace to start
+  in the project you are in. To run them on a Mac, use a scratch clone where
+  `e2e/support/fixtures.ts` adds an init script that sets `navigator.platform`
+  to `Linux x86_64`, `NEW_WORKSPACE_STARTS_IN_SCRATCH` is false and
+  `isScratchWorkspaceDefault` returns false. Never commit those edits.
 
 ## Settled decisions
 
@@ -153,7 +162,7 @@ are. If a merge or a change cannot keep one, stop and ask the owner first.
   a check before each hand-out runs to see that nothing is contacted.
 - **The app:** `YPaseoVersion` in `Info.plist`; SIGTERM ends the app and the server it started.
 - **Codex under another program name:** no usage request goes to chatgpt.com (upstream's
-  `isWrapperLaunch` in `plugins/usage-sources/provider-env.ts`).
+  `isWrapperLaunch` in `packages/plugin/src/server/usage.ts`).
 
 ### New workspace and dictation notices (decided 2027-01-02)
 
@@ -459,18 +468,21 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Upstream draft on branch `android-bt-dictation`. Drop the recovery and
   the picker as upstream ships equivalent behavior.
 - **Dictation recorder grays out on silence.** `packages/app/src/dictation/pcm-level.ts`,
-  `silence-monitor.ts` (the hold timer, behind an injected clock) and the recorder UI.
-  The recorder shows as soon as dictation is started and stays gray until the first sound, which
+  `silence-monitor.ts` (the hold timer, behind an injected clock) and the recorder UI
+  (`silent` in `components/dictation-accent.tsx` and `dictation-controls.tsx`).
+  The recorder shows as soon as dictation is started (`starting` in `dictation/session.ts` reads as
+  recording) and stays gray until the first sound, which
   the web source reports as it comes (`onPeak`), not once its segment of a second is full.
   Upstream PR #8328; drop when merged.
-- **Web and desktop recordings open the microphone faster.** `hooks/use-dictation-audio-source.web.ts`:
+- **Web and desktop recordings open the microphone faster.** `dictation/audio-source.web.ts`, and
+  `hooks/use-dictation-audio-source.web.ts` for speaking exercises:
   the audio context has no output device (`sinkId: none`) and starts before the microphone. With an
   output it waited for a Bluetooth headset, which was just changing over to its microphone. That
   change itself (about 0.4 s on macOS) remains. Fork only; drop when upstream captures without an
   output.
 - **The microphone can stay open between recordings.** `packages/app/src/ypaseo/mic-hold/`: `hold.ts`
-  decides, `microphone.web.ts` is the browser's side, and `hooks/use-dictation-audio-source.web.ts`
-  takes a copy of the held stream and hands one over before it closes its own. Opening a Bluetooth
+  decides, `microphone.web.ts` is the browser's side, and the audio sources named above
+  take a copy of the held stream and hand one over before they close their own. Opening a Bluetooth
   headset's microphone means changing the headset over, which takes its time at every recording. Off by
   default (Settings > Voice > Dictation); the commands `microphone-hold`, `microphone-release` and
   `microphone-hold-after-recording-toggle` are in the command center and M-x. It ends by itself after
@@ -493,7 +505,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   it is edited as one piece, and sending asks before it leaves one out. The audio is the entry under
   "Recent dictations". `packages/app/src/ypaseo/failed-dictation/`; upstream lines touched:
   `hooks/use-dictation*.ts` (`onFailedRecording`), `dictation/recordings/keeper.ts` (`savedId`) and
-  `composer/input/input.tsx`. An empty result still shows in the recorder. Browser test
+  `composer/input/input.tsx`, and `dictation/store.ts` with `dictation/session.ts`, where a failed
+  recording ends the session (`handleFailedRecording`), so the next one can start. An empty result
+  still shows in the recorder. Browser test
   `ypaseo-failed-dictation.spec.ts`. Fork only; upstream not asked. Drop when upstream keeps a failed
   dictation in the draft.
 - **Text put into the box by the app grows it on Android.** Android measures a text input again only
@@ -521,7 +535,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Up in an empty composer edits the newest queued message.**
   `packages/app/src/composer/edit-newest-queued.ts` (the newest message the user queued, taken
   back through upstream's queue Edit action `editQueuedMessage`), `composer/recall.ts` and the
-  composer's key handler in `packages/app/src/composer/index.tsx`. Upstream PR #9202 (Discussion #9201);
+  composer's key handler in `packages/app/src/composer/index.tsx`; `enabled` in
+  `agent-queue/index.ts` keeps a new chat, which has no agent yet, from asking the host for a queue.
+  Upstream PR #9202 (Discussion #9201);
   drop when merged.
 - **Desktop About shows how YPaseo updates.** `packages/app/src/ypaseo/desktop-update-row.tsx`,
   chosen in `packages/app/src/screens/settings-screen.tsx`. Replaces upstream's
@@ -569,7 +585,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   another way.
 - **The tab strip lists every agent and terminal in the workspace.**
   `packages/app/src/ypaseo/workspace-activity*.ts(x)`, rendered by
-  `packages/app/src/screens/workspace/workspace-desktop-tabs-row.tsx` beside the pane
+  `packages/app/src/screens/workspace/tabs/workspace-tabs.tsx` beside the pane
   actions (main panes only). Running items first, then by last activity, including agents
   with no tab (such as those another agent launched); the focused tab is checked, and
   choosing an item opens or focuses its tab. Browser test
@@ -602,9 +618,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   new-workspace button and New worktree still preselect that project. The `git init` is
   daemon code: a daemon without it makes a plain directory, and fails when the scratch root
   does not exist. Browser test `packages/app/e2e/browser/ypaseo-scratch-workspace.spec.ts`.
-  Upstream browser specs that expect Cmd+N or the sidebar button to preselect the active
-  project (`new-workspace-preselect.spec.ts`, the first test of `new-workspace-entry.spec.ts`)
-  fail on this branch by design and are left unedited.
+  Upstream's browser steps that expect Cmd+N or the sidebar button to preselect the active
+  project (in `new-workspace-form.spec.ts`) fail on this branch by design and are left unedited.
   Upstream Discussion #9623; drop when upstream ships a default scratch project for new
   workspaces.
 - **A finished subagent in its own workspace does not ask for review.**
@@ -662,10 +677,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   layouts, warns once per client, and uses the existing unavailable panel when a plugin
   cannot supply its view. Filtering affects only the received copy. A pane that contains only the
   launcher opens the first tab it receives from another client. Viewers receive the shared
-  layout, offline edits replay when the workspace reconnects, and a remotely closed file
+  layout, offline edits replay when the workspace reconnects, a tab that a link opens before the
+  host's first answer counts as such an edit (`openTabBeforeSync`), and a remotely closed file
   stays open locally while its editor has unsaved changes. A failed tab request no longer stops
   later edits from syncing: the app retries with backoff, resends opens and closes, and never
-  resends a move. Proposed upstream in PR
+  resends a move. Navigation fills a first visit's tabs early, as upstream does, only while the
+  host has no shared tabs for the workspace (`navigateToWorkspace`). Proposed upstream in PR
   #10420 (Discussion #10419). Related work is in issue #5886 and PR #5887.
 - **Queued messages get their own turns, and steers leave the queue alone (queue-own-turn).**
   On upstream's durable queue: `agent-messages/delivery.ts` (`releaseAlone`, `batchablePrefix`,
@@ -804,7 +821,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   so it survives drafts and the queue. Before the image reaches the model,
   `packages/server/src/ypaseo/image-comments/` draws the numbered rings on a copy, and a text block right
   after that image says what belongs to which number (`prompt-attachments.ts`). The app's part is
-  `packages/app/src/ypaseo/image-comments/`, opened from `attachment-lightbox.tsx`;
+  `packages/app/src/ypaseo/image-comments/`, opened from `attachment-lightbox.tsx`; its comment field is
+  an `EditingTextInput` on the raw-text-input allowlist in `.oxlintrc.json` (never wrap that component in
+  `withUnistyles`: on the web the box loses its border and padding);
   `zoomable-viewport/` got presses on the content, an overlay, and places that keep their size
   (`unscaled*.tsx`). Gate: `server_info.features.imageComments`; without it the image only opens, and a
   message with comments is refused, not sent without them. Not for images in file panels. Fork only.
@@ -854,7 +873,10 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   queue loads the agent when it delivers it (`ypaseo/unloaded-agent-send.ts`, routed from
   `handleSendAgentMessageRequest` in `session.ts`). A steer or interrupt stays one, so it
   still starts a turn ahead of messages a Stop held; a retry of a message the queue holds
-  stays with the queue. After the answer the daemon loads the agent and gives an untitled
+  stays with the queue. Its commands come from the saved list, or, before
+  one was ever saved, from the stored config (`loadAgentCommands` in `agent/agent-loading.ts`), also while the agent
+  is loading (`isAgentLoading` in `agent/agent-manager.ts`), so a command list never waits for a load.
+  After the answer the daemon loads the agent and gives an untitled
   agent its provisional title. A failed load leaves a person's message held in the queue, also
   after a daemon restart: the fork's one change to upstream's `offerOutOfBand` (`delivery.ts`)
   holds a person's message the recipient never took instead of discarding it (an agent's message
@@ -881,8 +903,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `paseo-view-transcript` shell function. Registered-host downloads go through the
   local daemon, with progress and cancellation. An older destination daemon
   needs an update. The shell function lives in the owner's scripts repository.
-  Upstream's two "old Cmd/Ctrl+Shift+O open-project binding" unit cases are replaced by a comment in
-  `keyboard-shortcuts.test.ts`; on a merge conflict keep them out. Fork-only (a personal
+  Fork-only (a personal
   workflow, not offered upstream); permanent while this fork exists.
 - **Bare commands are spawned from their resolved PATH location.** `spawnProcess`
   (`packages/server/src/utils/spawn.ts`) resolves a bare command name through PATH with
@@ -1024,7 +1045,9 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     router; in `chordChanged`, `ypaseoEvilStockChord(next.step > 0)` leaves the keys of a
     half-typed stock chord to stock; at the end of `beforeResolve`,
     `if (ypaseoEvilKeyDown(input)) return false;` gives evil each key after stock overlays,
-    the IME guard and shortcut capture had first refusal.
+    the IME guard and shortcut capture had first refusal. The list of recent places is the
+    exception: `ypaseoEvilClaimKeyDown(event)`, beside `claimKeyDown` in `handleKeyDown`, gives it
+    its keys before the overlays, since a sidebar hover card under the pointer took its Escape.
   - `packages/app/src/app/_layout.tsx`: the import and `<YpaseoEvilHost />` after
     `{workspaceChrome}` in `AppContainer`'s `surface` (the status line row and the floating
     surfaces).
@@ -1049,12 +1072,11 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     item with a role. A main window that starts loading counts as modal keys off until its
     renderer reports them on again.
 
-  - `packages/app/src/keyboard/keyboard-shortcuts.ts`: the import, then two hooks. At the top
-    of `resolveShortcutKeysForAction`, `ypaseoEvilShortcutKeys(...)` returns the keys to show
-    while modal keys are on (undefined leaves it to stock). That one resolver feeds every
-    tooltip through `useShortcutKeys`, the command center's entries and the settings rows. In
-    `buildKeyboardShortcutHelpSections`, `chord:` goes through `ypaseoEvilHelpChord(...)` for
-    the shortcuts dialog. A stock combo whose first stroke evil reads itself (Cmd+N, Cmd+K)
+  - The keys shown for an action: `ypaseoEvilShortcutKeys(actionId, stock, platform)` wraps the
+    result of `displayKeysFor` in `packages/app/src/keyboard/internal/keybinding-registry.ts`
+    (every tooltip and badge, and the command center's entries) and the `chord` of a row in
+    `packages/app/src/core-actions/internal/sections.ts` (the shortcuts dialog and the settings
+    rows). It returns `stock` while modal keys are off. A stock combo whose first stroke evil reads itself (Cmd+N, Cmd+K)
     shows evil's key for the same action instead (Cmd+K for a new workspace), or no key when
     evil has none for it (the command center, the keyless `stock-command-center` in `M-x`),
     taken from the keymap in force, so a `keys.edn` remap shows; a combo evil leaves alone
@@ -1068,21 +1090,21 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
     press uses. If upstream renames `routeAndPerformShortcut` or splits `beforeResolve`, hook
     the equivalent spots; `e2e/browser/ypaseo-evil-core.spec.ts` and the stock
     `keyboard-shortcut-sequence.spec.ts` (modal keys off and on) show whether it still works.
-  - A new stock binding action, dispatcher action or static command-center entry: the
-    exhaustive maps in `ypaseo/evil/commands/stock.ts` fail the typecheck until it gets an
-    evil command or a reason (see the rule in `CLAUDE.md`). Command-center entries built at run
+  - A new registered action or command-center entry: `ypaseo/evil/engine/coverage.test.ts` fails
+    until the map in `ypaseo/evil/commands/core-action-commands.ts` (actions) or
+    `ypaseo/evil/commands/stock.ts` (command-center entries) gives it an evil command or a reason
+    (see the rule in `CLAUDE.md`). Command-center entries built at run
     time (the workspace's entries, git actions, agent controls, a new file that registers
-    entries) are checked by `ypaseo/evil/engine/coverage.test.ts` instead.
+    entries) are checked by the same test.
   - `index.web.ts` (the browser key policy): if upstream renames `publishKeyboardPolicy` or
     changes `BrowserKeyboardPolicy` or `BrowserShortcutPrefix`, keep the wrapper on whatever is
     sent, and update `ypaseo/evil/engine/webview-prefixes.ts`. The page test in
     `e2e/browser/ypaseo-evil-raw.spec.ts` shows whether the exit chord still gets through.
-  - `_layout.tsx`: the host must stay inside `CommandCenterProvider` and
-    `KeyboardActionDispatcherProvider`, in the column under the workspace chrome.
+  - `_layout.tsx`: the host must stay inside `CommandCenterProvider`, in the column under the workspace chrome.
   - The settings page: move the row beside the editor's vim switch wherever that goes.
   - `daemon-manager.ts`: keep the spread in whatever builds the desktop command table.
-  - `keyboard-shortcuts.ts`: keep the first hook at the top of whatever resolves a help id's
-    display keys, and the second on the dialog rows' chord. If the overrides move out of
+  - Shown keys: keep `ypaseoEvilShortcutKeys` around whatever resolves an action's display keys,
+    and around the dialog rows' chord. If the overrides move out of
     react-query (`hooks/use-keyboard-shortcut-overrides.ts`, key
     `["keyboard-shortcut-overrides"]`), update `stock-label-refresh.web.ts`;
     `e2e/browser/ypaseo-evil-labels.spec.ts` shows whether the labels still follow the switch.
@@ -1133,10 +1155,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Show more fills a long sidebar group in steps.** Upstream mounts every hidden row in one commit:
   with 200 workspaces and a slowed CPU nothing moved for 2.6 s. Groups of more than 30 rows now add
   ten at a time, and the button counts ("Loading… 57 of 432"); a press meanwhile folds the group
-  again. `packages/app/src/ypaseo/gradual-reveal.ts`; upstream lines, all in
-  `components/sidebar/`: `use-limited-sidebar-group.ts`, `revealed` in
-  `sidebar-group-visibility.ts`, `progress` in `sidebar-group-toggle-row.tsx`, passed on by
-  `sidebar-status-list.tsx` and `sidebar-workspace-list.tsx`. Test
+  again. `packages/app/src/ypaseo/gradual-reveal.ts`; upstream lines in
+  `components/sidebar/workspaces/internal/sidebar-section.tsx`. Test
   `e2e/browser/ypaseo-show-more.spec.ts`. An upstream bug too, not reported yet. Drop when upstream
   virtualizes the list or reveals it in steps.
 
@@ -1304,7 +1324,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Code: `packages/app/src/ypaseo/reading-place/` (`store.ts` the places, `find-row.ts` where a place
   is now, `use-reading-place.ts` opening there and the late way) and `jumpTo` in
   `ypaseo/prompt-pill/use-native-prompt-jump.ts`, which gives the place the same landing guard as a
-  prompt jump. Upstream lines touched, all in `agent-stream/` unless named:
+  prompt jump. Where a chat opens is decided in `follow-reply/native-stop.tsx` (`useNativeStart`) and
+  `reading-place/use-start-at-ref.web.ts`. Upstream lines touched, all in `agent-stream/` unless named:
   `view.tsx` (the two hooks, no route request to the end while a place is known, and
   `leaveReadingPlace` on jumps to the end), `strategy.ts` (`readingPlace`, `scrollToPlace`),
   `strategy-native.tsx` (`initialScrollIndex`, `reportPlace`, the guard in `handleListPlaced`),

@@ -6,13 +6,12 @@ import {
   fillComposerDraft,
 } from "../support/helpers/composer";
 import {
-  discardDictation,
-  expectDictationDecision,
   expectNoDictationToast,
   expectEmptyDictation,
   installSyntheticMicrophone,
   observeDictation,
   recordDictation,
+  removeFailedDictation,
   retryDictation,
 } from "../support/helpers/dictation";
 import { openAgentRoute, seedMockAgentWorkspace } from "../support/helpers/mock-agent";
@@ -91,6 +90,11 @@ test.describe("Dictation empty result", () => {
         await observed.waitForAudio();
         await page.keyboard.press("ControlOrMeta+d");
         await expectEmptyDictation(page);
+        // YPaseo fork: the whole notice is inside the bar.
+        const notice = await page.getByTestId("dictation-notice").boundingBox();
+        const bar = await page.getByTestId("dictation-bar").boundingBox();
+        expect(notice!.y).toBeGreaterThanOrEqual(bar!.y + 4);
+        expect(notice!.y + notice!.height).toBeLessThanOrEqual(bar!.y + bar!.height - 4);
         await page.keyboard.press("Escape");
         await expect(composerLocator(page)).toBeEditable();
         await expect(composerLocator(page)).toBeFocused();
@@ -102,7 +106,7 @@ test.describe("Dictation empty result", () => {
   });
 });
 
-test("shows the transcription failure inside the visible recorder", async ({ page }) => {
+test("a failed transcription leaves the recorder for the message", async ({ page }) => {
   const agent = await seedMockAgentWorkspace({
     repoPrefix: "dictation-error-",
     title: "Transcription error",
@@ -113,10 +117,11 @@ test("shows the transcription failure inside the visible recorder", async ({ pag
     await openAgentRoute(page, agent);
     await expectComposerVisible(page);
     await recordDictation(page, observed);
-    await expect(page.getByTestId('dictation-notice')).toBeVisible({ timeout: 20_000 });
+    // YPaseo fork: the failed recording waits in the message, not in the recorder.
+    await expect(page.getByTestId("failed-dictation")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("dictation-bar")).toHaveCount(0);
     await expectNoDictationToast(page);
-    await expectDictationDecision(page);
-    await discardDictation(page);
+    await removeFailedDictation(page);
     await expect(composerLocator(page)).toBeEditable();
   } finally {
     await agent.cleanup();

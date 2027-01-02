@@ -4,7 +4,7 @@
 import { useCallback, useState, type ReactElement } from "react";
 import { View, type GestureResponderEvent } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { CheckCheck } from "lucide-react-native";
+import CheckCheck from "lucide-react-native/icons/check-check";
 import { paneContentToolbarIconSize, ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative } from "@/constants/platform";

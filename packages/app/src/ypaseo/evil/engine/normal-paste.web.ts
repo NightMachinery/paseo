@@ -12,13 +12,16 @@
 // Images and files go to the same box's own paste handler, which attaches them as it does in
 // Insert mode. What it does not take (a copied folder) falls back to the clipboard's text.
 
-import type { PromptEditorHandle } from "@/rich-text";
+import type { PromptEditorHandle, PromptSnapshot } from "@/rich-text";
 import { detectMode, isVisible, mainElement, selectedTextBox } from "./focus.web";
 
 const COMPOSER_ROOT = '[data-testid="message-input-root"]';
 const editors = new WeakMap<HTMLElement, PromptEditorHandle>();
 
-export function registerEvilPromptEditor(element: HTMLElement, handle: PromptEditorHandle): () => void {
+export function registerEvilPromptEditor(
+  element: HTMLElement,
+  handle: PromptEditorHandle,
+): () => void {
   editors.set(element, handle);
   return () => editors.delete(element);
 }
@@ -26,7 +29,8 @@ export function registerEvilPromptEditor(element: HTMLElement, handle: PromptEdi
 function composerElement(box: Element | null): HTMLElement | null {
   const editor = box?.closest<HTMLElement>('[contenteditable="true"]');
   return editor && editor.closest(COMPOSER_ROOT) && isVisible(editor) && editors.has(editor)
-    ? editor : null;
+    ? editor
+    : null;
 }
 
 export function normalPasteTarget(): HTMLElement | null {
@@ -49,6 +53,38 @@ export function textBeforeCaret(box: HTMLElement): string {
   return snapshot?.text.slice(0, snapshot.selection.start) ?? "";
 }
 
+/** A prompt editor's whole text, its pills as what they stand for; null for any other element. */
+export function promptEditorText(element: Element): string | null {
+  return element instanceof HTMLElement ? (editors.get(element)?.getText() ?? null) : null;
+}
+
+/** The focused prompt editor's text and caret, or null when the focus is elsewhere. */
+export function focusedPrompt(): { box: HTMLElement; snapshot: PromptSnapshot } | null {
+  const box = document.activeElement;
+  const handle = box instanceof HTMLElement ? editors.get(box) : undefined;
+  return box instanceof HTMLElement && box.isContentEditable && handle
+    ? { box, snapshot: handle.getSnapshot() }
+    : null;
+}
+
+/**
+ * Deletes from `start` to `end` of a prompt editor as one undo step, as a cut that leaves the
+ * clipboard alone. A pill goes whole when the range begins inside it.
+ */
+export function deletePromptText(box: HTMLElement, start: number, end: number): void {
+  const handle = editors.get(box);
+  if (!handle) return;
+  let from = start;
+  const isEmpty = () => {
+    handle.setSelection({ start: from, end });
+    const { selection } = handle.getSnapshot();
+    return selection.start === selection.end;
+  };
+  while (isEmpty() && from > 0) from -= 1;
+  const clipboardData = new DataTransfer();
+  box.dispatchEvent(new ClipboardEvent("cut", { clipboardData, cancelable: true }));
+}
+
 export function insertAtCaret(box: HTMLElement, text: string): void {
   const clipboard = new DataTransfer();
   clipboard.setData("text/plain", text);
@@ -60,7 +96,9 @@ function onPaste(event: ClipboardEvent): void {
   if (event.defaultPrevented || !clipboardData || detectMode().mode !== "normal") return;
   const box = normalPasteTarget();
   if (!box) return;
-  const accepted = !box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  const accepted = !box.dispatchEvent(
+    new ClipboardEvent("paste", { clipboardData, cancelable: true }),
+  );
   if (accepted) event.preventDefault();
 }
 

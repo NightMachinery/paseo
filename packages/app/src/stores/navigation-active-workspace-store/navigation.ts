@@ -49,10 +49,9 @@ export function navigateToWorkspace(
     workspaces,
     workspaceId: input.workspaceId,
   });
-  const shouldDeferOpen =
-    !resolvedWorkspaceId ||
-    !deps.isWorkspaceLayoutHydrated() ||
-    deps.shouldWaitForTabSync(input.serverId);
+  const isListed = Boolean(resolvedWorkspaceId) && deps.isWorkspaceLayoutHydrated();
+  const waitsForTabSync = deps.shouldWaitForTabSync(input.serverId);
+  const shouldDeferOpen = !isListed || waitsForTabSync;
   const openTab: NavigateToWorkspaceDeps["openTab"] = (request) => {
     if (shouldDeferOpen) return deps.deferOpenTab(request);
     const tabId = deps.openTab(request);
@@ -67,7 +66,11 @@ export function navigateToWorkspace(
       input.surface,
     );
     const workspace = parseWorkspaceRef(input);
-    if (workspace && !shouldDeferOpen) deps.openFirstVisitTabs(workspace);
+    // YPaseo fork: tabs the host already shares come from the host. Without any, the ones opened
+    // here become its first, unless another device was quicker: then the host's answer replaces them.
+    const hasSharedTabs =
+      waitsForTabSync && Boolean(workspaces?.get(resolvedWorkspaceId ?? "")?.tabLayout);
+    if (workspace && isListed && !hasSharedTabs) deps.openFirstVisitTabs(workspace);
   }
 
   const route = buildHostWorkspaceRoute(input.serverId, input.workspaceId);

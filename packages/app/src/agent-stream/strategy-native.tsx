@@ -75,11 +75,11 @@ import {
 import { useNativePromptJump } from "@/ypaseo/prompt-pill/use-native-prompt-jump";
 import { createEndCheck, didContentGrowBelow } from "@/ypaseo/end-check/end-check";
 import {
-  nativeStartPlace,
   opensAtReply,
   ReplyStopContext,
   ReplyStopMark,
   useNativeReplyStop,
+  useNativeStart,
 } from "@/ypaseo/follow-reply/native-stop";
 import { ExerciseRoom } from "@/ypaseo/speech/exercise-room-view";
 
@@ -152,6 +152,8 @@ function distanceFromEnd(input: {
 }): number {
   return Math.max(0, input.contentHeight - input.viewportHeight - input.offsetY);
 }
+const viewportStyle: ViewStyle = { flex: 1 };
+
 function keyExtractor(item: { id: string }): string {
   return item.id;
 }
@@ -311,18 +313,13 @@ function NativeStreamViewport(
   const topOverlayInset = useStreamTopOverlayInset();
   // YPaseo fork: see YPASEO.md ("Reading place"). LegendList places its rows once, at the row the
   // reader left, or at the end.
-  const [startAt] = useState(() => {
-    const place = nativeStartPlace(readingPlace, topOverlayInset);
-    return place && rows.some((row) => row.id === place.rowId) ? { ...place, agentId } : null;
+  const { startAt, startMode, initialScroll, routeRequest } = useNativeStart({
+    readingPlace,
+    topOverlayInset,
+    rows,
+    agentId,
+    routeRequest: routeBottomAnchorRequest,
   });
-  const startIndex = startAt ? rows.findIndex((row) => row.id === startAt.rowId) : -1;
-  const initialScroll = useMemo(
-    () =>
-      startAt && startIndex >= 0
-        ? { index: startIndex, viewOffset: -startAt.offset, viewPosition: 0 }
-        : undefined,
-    [startAt, startIndex],
-  );
   const rowIndexById = useMemo(() => new Map(rows.map((item, index) => [item.id, index])), [rows]);
   const lastReadingAnchorRef = useRef<{ key: string; offset: number } | null>(null);
   const isEndPinnedRef = useRef(false);
@@ -458,11 +455,8 @@ function NativeStreamViewport(
   const bottomAnchorController = useBottomAnchorController({
     agentId,
     // YPaseo fork: see YPASEO.md ("Reading place"). Entering the chat asks for the end.
-    initialMode: startAt ? "detached" : "sticky-bottom",
-    routeRequest:
-      startAt && routeBottomAnchorRequest?.agentId === startAt.agentId
-        ? null
-        : routeBottomAnchorRequest,
+    initialMode: startMode,
+    routeRequest,
     isAuthoritativeHistoryReady,
     renderStrategy: "legend-stream",
     getTransportBehavior: getBottomAnchorTransportBehavior,
@@ -638,7 +632,11 @@ function NativeStreamViewport(
   // A new identity re-renders LegendList's scroll component, which is how the pin follows the mode.
   const renderScrollComponent = useCallback(
     (scrollProps: ScrollViewProps) => (
-      <EndPinnedScrollView {...scrollProps} endPinMode={endPinMode} stopsAtReply={followReply !== undefined} />
+      <EndPinnedScrollView
+        {...scrollProps}
+        endPinMode={endPinMode}
+        stopsAtReply={followReply !== undefined}
+      />
     ),
     [endPinMode, followReply],
   );
@@ -1100,64 +1098,64 @@ function NativeStreamViewport(
   return (
     <ReplyStopContext.Provider value={replyStop}>
       <ExerciseRoom listRef={listRef} header={topOverlayInset}>
-    <View style={{ flex: 1 }}>
-      <LegendList<StreamItem>
-        ref={listRef}
-        data={rows}
-        renderItem={renderItem}
-        extraData={renderHistoryMountedRow}
-        keyExtractor={keyExtractor}
-        testID="agent-chat-scroll"
-        nativeID="agent-chat-scroll-native-virtualized"
-        ListHeaderComponent={historyStartContent}
-        ListEmptyComponent={(listEmptyComponent ?? undefined) as ReactElement | undefined}
-        ListFooterComponent={liveAuxiliaryContent}
-        contentContainerStyle={listContentContainerStyle}
-        automaticallyAdjustContentInsets={false}
-        automaticallyAdjustsScrollIndicatorInsets={false}
-        contentInsetAdjustmentBehavior="never"
-        style={[listStyle, { opacity: historyStartVisible && !isPromptJumpHidden ? 1 : 0 }]}
-        onLayout={handleListLayout}
-        onScroll={handleScroll}
-        onScrollBeginDrag={handleScrollBeginDrag}
-        onScrollEndDrag={handleScrollEndDrag}
-        onMomentumScrollBegin={handleMomentumScrollBegin}
-        onMomentumScrollEnd={handleMomentumScrollEnd}
-        scrollEventThrottle={16}
-        keyboardDismissMode={scrollKeyboardDismiss.keyboardDismissMode}
-        keyboardShouldPersistTaps={HISTORY_KEYBOARD_PERSIST_TAPS}
-        onContentSizeChange={handleContentSizeChange}
-        onItemSizeChanged={handleItemSizeChanged}
-        onReady={handleListPlaced}
-        maintainVisibleContentPosition={maintainVisibleContentPosition}
-        // EndPinnedScrollView pins the native scroll offset on the UI thread; project LegendList's
-        // virtual window to the new end in the same commit so bottom rows mount before teleport.
-        projectWindowToEnd={pinsEnd}
-        nativeInitialEndPin={initialPinsEnd}
-        renderScrollComponent={renderScrollComponent}
-        // Keep per-item mounts: rows are heterogeneous (without getItemType) and hold local
-        // useState/useRef (PlanCard, TodoListCard, MarkdownRenderer, LabelShimmer); LegendList
-        // still reuses off-screen container slots (`normalCandidates`) while keying by itemKey.
-        recycleItems={false}
-        alignItemsAtEnd
-        initialScrollAtEnd={!initialScroll}
-        initialScrollIndex={initialScroll}
-        estimatedListSize={estimatedListSize}
-        suppressInitialHide={suppressInitialHide}
-        estimatedItemSize={ESTIMATED_NATIVE_STREAM_ITEM_SIZE}
-        drawDistance={drawDistance}
-        getEstimatedItemSize={getEstimatedItemSize}
-        scrollEnabled={scrollEnabled}
-        showsVerticalScrollIndicator
-      />
-      {watchdog ? <FirstCommitRows registry={rowLayoutSyncRegistry} /> : null}
-      {canManageDrawDistance ? (
-        <InitialDrawDistanceExpansion
-          schedule={drawDistanceExpansion.schedule}
-          collapse={drawDistanceExpansion.collapse}
-        />
-      ) : null}
-    </View>
+        <View style={viewportStyle}>
+          <LegendList<StreamItem>
+            ref={listRef}
+            data={rows}
+            renderItem={renderItem}
+            extraData={renderHistoryMountedRow}
+            keyExtractor={keyExtractor}
+            testID="agent-chat-scroll"
+            nativeID="agent-chat-scroll-native-virtualized"
+            ListHeaderComponent={historyStartContent}
+            ListEmptyComponent={(listEmptyComponent ?? undefined) as ReactElement | undefined}
+            ListFooterComponent={liveAuxiliaryContent}
+            contentContainerStyle={listContentContainerStyle}
+            automaticallyAdjustContentInsets={false}
+            automaticallyAdjustsScrollIndicatorInsets={false}
+            contentInsetAdjustmentBehavior="never"
+            style={[listStyle, { opacity: historyStartVisible && !isPromptJumpHidden ? 1 : 0 }]}
+            onLayout={handleListLayout}
+            onScroll={handleScroll}
+            onScrollBeginDrag={handleScrollBeginDrag}
+            onScrollEndDrag={handleScrollEndDrag}
+            onMomentumScrollBegin={handleMomentumScrollBegin}
+            onMomentumScrollEnd={handleMomentumScrollEnd}
+            scrollEventThrottle={16}
+            keyboardDismissMode={scrollKeyboardDismiss.keyboardDismissMode}
+            keyboardShouldPersistTaps={HISTORY_KEYBOARD_PERSIST_TAPS}
+            onContentSizeChange={handleContentSizeChange}
+            onItemSizeChanged={handleItemSizeChanged}
+            onReady={handleListPlaced}
+            maintainVisibleContentPosition={maintainVisibleContentPosition}
+            // EndPinnedScrollView pins the native scroll offset on the UI thread; project LegendList's
+            // virtual window to the new end in the same commit so bottom rows mount before teleport.
+            projectWindowToEnd={pinsEnd}
+            nativeInitialEndPin={initialPinsEnd}
+            renderScrollComponent={renderScrollComponent}
+            // Keep per-item mounts: rows are heterogeneous (without getItemType) and hold local
+            // useState/useRef (PlanCard, TodoListCard, MarkdownRenderer, LabelShimmer); LegendList
+            // still reuses off-screen container slots (`normalCandidates`) while keying by itemKey.
+            recycleItems={false}
+            alignItemsAtEnd
+            initialScrollAtEnd={!initialScroll}
+            initialScrollIndex={initialScroll}
+            estimatedListSize={estimatedListSize}
+            suppressInitialHide={suppressInitialHide}
+            estimatedItemSize={ESTIMATED_NATIVE_STREAM_ITEM_SIZE}
+            drawDistance={drawDistance}
+            getEstimatedItemSize={getEstimatedItemSize}
+            scrollEnabled={scrollEnabled}
+            showsVerticalScrollIndicator
+          />
+          {watchdog ? <FirstCommitRows registry={rowLayoutSyncRegistry} /> : null}
+          {canManageDrawDistance ? (
+            <InitialDrawDistanceExpansion
+              schedule={drawDistanceExpansion.schedule}
+              collapse={drawDistanceExpansion.collapse}
+            />
+          ) : null}
+        </View>
       </ExerciseRoom>
     </ReplyStopContext.Provider>
   );

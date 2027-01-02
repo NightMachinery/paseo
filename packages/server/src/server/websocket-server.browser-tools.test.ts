@@ -288,6 +288,7 @@ function createVoiceAssistantWebSocketServer(params: {
     setAgentAttentionCallback() {},
     subscribe: () => () => {},
     setRewindQueue: () => {}, // YPaseo fork: see YPASEO.md
+    compactionPrograms: () => ({}),
     onStop: () => () => {},
     setQueuedFollowUpHook() {},
     releasePendingTurnClaim() {},

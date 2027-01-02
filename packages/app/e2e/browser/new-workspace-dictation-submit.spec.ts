@@ -10,7 +10,6 @@ import type { Locator } from "@playwright/test";
 import { expect, test, type Page } from "../support/fixtures";
 import { gotoAppShell } from "../support/helpers/app";
 import { daemonWsRoutePattern } from "../support/helpers/daemon-port";
-import { parseWsJsonFrame } from "../support/helpers/ws-frames";
 import {
   checkOutStartingRef,
   openNewWorkspaceComposer,
@@ -29,10 +28,7 @@ import {
   expectComposerText,
 } from "../support/helpers/composer";
 import { waitForSidebarHydration } from "../support/helpers/workspace-ui";
-import {
-  enableDictationCapability,
-  sendSessionMessage,
-} from "../support/helpers/dictation";
+import { enableDictationCapability, sendSessionMessage } from "../support/helpers/dictation";
 import {
   seedTerminalProfiles,
   selectChatLaunch,
@@ -44,7 +40,7 @@ import {
 test.use({ channel: "chromium", launchOptions: { args: ["--use-fake-device-for-media-stream"] } });
 
 const TRANSCRIPT = "Keep this spoken prompt visible while creating the workspace";
-const WRAPPED_TRANSCRIPT = "```speech-to-text\n" + TRANSCRIPT + "\n```";
+const WRAPPED_TRANSCRIPT = "```speech-to-text\n" + TRANSCRIPT + "\n```\n";
 const CREATE_FAILURE = "Synthetic workspace creation failure";
 const PROMPT_PROFILE = {
   id: "echo-prompt",
@@ -199,7 +195,7 @@ test.describe("New Workspace dictation submit", () => {
     const harness = await installDictationFailureHarness(page, () => beforeFinal());
     const expectSavedToDraft = async () => {
       await expectDictationToast(page, "Transcription saved to draft");
-      await expectComposerText(composerLocator(page), TRANSCRIPT);
+      await expectComposerText(composerLocator(page), WRAPPED_TRANSCRIPT);
       await expect(composerLocator(page)).toBeEditable();
       await expect(page).toHaveURL(/\/new(?:\?.*)?$/);
     };
@@ -250,7 +246,7 @@ test.describe("New Workspace dictation submit", () => {
       await expect(page).toHaveURL(/\/new(?:\?.*)?$/);
 
       await selectChatLaunch(page);
-      await expectComposerText(composerLocator(page), TRANSCRIPT);
+      await expectComposerText(composerLocator(page), WRAPPED_TRANSCRIPT);
       await expect(composerLocator(page)).toBeEditable();
     });
 
@@ -258,19 +254,19 @@ test.describe("New Workspace dictation submit", () => {
       beforeFinal = async () => {};
       await fillComposerDraft(page, "Only for the chat");
       await selectLaunchOption(page, PROMPT_PROFILE.id);
-      await terminalPromptInput(page).press("Control+d");
+      await terminalPromptInput(page).press("ControlOrMeta+d");
       await expect(page.getByTestId("dictation-bar")).toBeVisible();
       await harness.waitForAudio(2);
       await selectChatLaunch(page);
       await insertFromPill(pill);
       await expectComposerText(composerLocator(page), "Only for the chat");
       await selectLaunchOption(page, PROMPT_PROFILE.id);
-      await expectComposerText(terminalPromptInput(page), TRANSCRIPT);
+      await expectComposerText(terminalPromptInput(page), WRAPPED_TRANSCRIPT);
     });
 
     await test.step("a profile that takes no prompt does not take it either", async () => {
       await terminalPromptInput(page).fill("");
-      await terminalPromptInput(page).press("Control+d");
+      await terminalPromptInput(page).press("ControlOrMeta+d");
       await expect(page.getByTestId("dictation-bar")).toBeVisible();
       await harness.waitForAudio(3);
       await selectLaunchOption(page, BARE_PROFILE.id);
@@ -280,7 +276,7 @@ test.describe("New Workspace dictation submit", () => {
       await insertFromPill(pill);
       await expect(terminalCommandPreview(page)).toHaveText("echo bare");
       await selectLaunchOption(page, PROMPT_PROFILE.id);
-      await expectComposerText(terminalPromptInput(page), TRANSCRIPT);
+      await expectComposerText(terminalPromptInput(page), WRAPPED_TRANSCRIPT);
     });
   });
 });
@@ -431,7 +427,7 @@ test("keeps Find focused when dictation finishes", async ({ page }) => {
     await composerLocator(page).press("ControlOrMeta+d");
     await harness.waitForAudio();
     await page.getByRole("button", { name: "Insert transcription", exact: true }).click();
-    await expectComposerText(page, TRANSCRIPT);
+    await expectComposerText(page, WRAPPED_TRANSCRIPT);
     await expect(find).toBeFocused();
   } finally {
     await agent.cleanup();

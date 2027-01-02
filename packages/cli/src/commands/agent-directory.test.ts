@@ -82,8 +82,10 @@ function directory() {
     connect: async () => ({
       ...lookup,
       async close() {},
-      async cancelAgent(id: string) {
+      // YPaseo fork: see YPASEO.md. Stopping also reports the messages it holds back.
+      async cancelAgentWithHeldQueue(id: string) {
         cancelled.push(id);
+        return [];
       },
       async getPaseoWorktreeList() {
         return {

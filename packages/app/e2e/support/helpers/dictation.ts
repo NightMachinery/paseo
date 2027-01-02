@@ -268,3 +268,30 @@ export async function retryDictation(page: Page) {
 export async function discardDictation(page: Page) {
   await page.getByRole("button", { name: "Discard recording", exact: true }).click();
 }
+
+// YPaseo fork: see YPASEO.md. Dictated words stand in a speech-to-text block, and a failed
+// dictation leaves the recorder for a mark and a pill in the message.
+
+/** A dictation's words the way they stand in the text box. */
+export function dictated(text: string): string {
+  return `\`\`\`speech-to-text\n${text}\n\`\`\`\n`;
+}
+
+function failedDictation(page: Page) {
+  return page.getByTestId("failed-dictation").filter({ visible: true });
+}
+
+export async function expectFailedDictation(page: Page, reason: string) {
+  await expect(failedDictation(page)).toHaveCount(1);
+  await expect(failedDictation(page)).toContainText(reason);
+  await expect(page.getByTestId("dictation-bar").filter({ visible: true })).toHaveCount(0);
+}
+
+export async function retryFailedDictation(page: Page) {
+  await failedDictation(page).getByTestId("failed-dictation-retry").click();
+}
+
+export async function removeFailedDictation(page: Page) {
+  await failedDictation(page).getByTestId("failed-dictation-remove").click();
+  await expect(failedDictation(page)).toHaveCount(0);
+}

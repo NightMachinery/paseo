@@ -103,7 +103,11 @@ const sayButtons = (page: Page): Locator => page.getByTestId("say-it");
 const exercise = (page: Page, index: number): Locator => page.getByTestId("exercise").nth(index);
 const status = (page: Page): Locator => page.getByTestId("say-it-status");
 const composer = (page: Page): Locator =>
-  page.getByTestId("message-input-root").filter({ visible: true }).locator("textarea").first();
+  page
+    .getByTestId("message-input-root")
+    .filter({ visible: true })
+    .locator("[data-prompt-editor]")
+    .first();
 
 async function record(page: Page, index: number): Promise<void> {
   await exercise(page, index).getByTestId("say-it").click();
@@ -135,7 +139,7 @@ test("the reader's voice goes out with the next message", async ({ page }) => {
     await expect(status(page)).toHaveText("0:02", { timeout: 15_000 });
     await shot(page, "say-it-recording");
     await exercise(page, 0).getByTestId("say-it").click();
-    await expect(composer(page)).toHaveAttribute("placeholder", "Send your answer");
+    await expect(composer(page)).toHaveAttribute("aria-placeholder", "Send your answer");
     await record(page, 0);
     await record(page, 1);
     // Written and said, then taken back.

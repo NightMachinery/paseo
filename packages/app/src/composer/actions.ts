@@ -5,8 +5,12 @@ import {
   prepareImageAttachmentsForSend,
   withRetainedAttachments,
 } from "@/attachments/service";
-import { AUDIO_UPLOAD_MAX_BYTES, assertUploadSize, getUploadMaxBytes } from "@/attachments/upload-limit";
-import type { AgentProvider, ProviderOptions } from "@getpaseo/protocol/agent-types";
+import {
+  AUDIO_UPLOAD_MAX_BYTES,
+  assertUploadSize,
+  getUploadMaxBytes,
+} from "@/attachments/upload-limit";
+import type { AgentProvider } from "@getpaseo/protocol/agent-types";
 import { resolveAudioMimeType } from "@/attachments/file-types";
 import { optimisticEnqueueAgentMessage } from "@/agent-queue";
 import type { SyncClient } from "@/sync";

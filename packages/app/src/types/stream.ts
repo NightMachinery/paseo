@@ -13,7 +13,11 @@ import type {
 } from "@getpaseo/protocol/agent-types";
 import { timelineItemIdentity } from "@getpaseo/protocol/timeline-identity";
 import { continuesAssistantReply } from "@getpaseo/protocol/timeline-turn";
-import type { AgentAttachment, AgentStreamEventPayload, UploadedFileAttachment } from "@getpaseo/protocol/messages";
+import type {
+  AgentAttachment,
+  AgentStreamEventPayload,
+  UploadedFileAttachment,
+} from "@getpaseo/protocol/messages";
 import type { AttachmentMetadata } from "@/attachments/types";
 import type { OverviewSummary } from "@/tool-calls/detail-level/overview/model";
 import { stampCompletedTurnMetrics } from "@/timeline/turn-metrics";
@@ -859,8 +863,10 @@ function reconcileReplacementHeadAgainstTail(
 }
 
 /** Whether a prompt has text or images to show on its own. */
-export function hasUserMessageContent(item: Pick<UserMessageItem, "text" | "images">): boolean {
-  return Boolean(item.text || item.images?.length);
+export function hasUserMessageContent(
+  item: Pick<UserMessageItem, "text" | "images" | "attachments">,
+): boolean {
+  return Boolean(item.text || item.images?.length || item.attachments?.length);
 }
 
 /** Insertion index for a committed provider switch: directly above trailing unacknowledged prompts. */

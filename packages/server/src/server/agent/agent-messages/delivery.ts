@@ -22,10 +22,22 @@ import {
 import { randomUUID } from "node:crypto";
 import { isCommentsBlock } from "../../../ypaseo/image-comments/index.js";
 import type { UploadedImage, UserMessageAuthor } from "@getpaseo/protocol/agent-types";
-import type { AgentAttachment, QueuedProviderSwitch, UploadedFileAttachment } from "@getpaseo/protocol/messages";
-import type { AgentPromptContentBlock, AgentPromptInput, AgentTimelineItem } from "../agent-sdk-types.js";
+import type {
+  AgentAttachment,
+  QueuedProviderSwitch,
+  UploadedFileAttachment,
+} from "@getpaseo/protocol/messages";
+import type {
+  AgentPromptContentBlock,
+  AgentPromptInput,
+  AgentTimelineItem,
+} from "../agent-sdk-types.js";
 import type { DeliveryEvidence, DeliveryKeys } from "../timeline/index.js";
-import { isAudioMimeType, resolveAgentPrompt, type ResolvedAgentPrompt } from "../prompt-attachments.js";
+import {
+  isAudioMimeType,
+  resolveAgentPrompt,
+  type ResolvedAgentPrompt,
+} from "../prompt-attachments.js";
 import {
   deliveryKeys,
   envelopeMessage,
@@ -1594,23 +1606,15 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     if (inOrder && currentProvider.slice(0, index).some((message) => !message.held)) return false;
     const behavior = urgent.urgency ?? "steer";
     const replaceActiveTurn = behavior === "interrupt" || isDirectUrgent(urgent);
-    if (running && behavior === "steer" && !replaceActiveTurn && !canSteer(recipientId)) {
-      // A provider that cannot steer keeps agent steers queued until the turn ends.
-      await clearUrgency(
-        recipientId,
-        currentProvider.filter(
-          (message) => isUrgent(message) && message.urgency === "steer" && !isDirectUrgent(message),
-        ),
-      );
+    const joins = running && behavior === "steer";
+    if (joins && !replaceActiveTurn && !canSteer(recipientId)) {
+      await keepSteersQueued(recipientId, currentProvider);
       return false;
     }
     const together = withRiders(urgent, currentProvider);
     // atomic-mode-start: a steer joins the running turn alone rather than carry riders that would
     // change its mode. They keep their place for the turn after it.
-    const batch =
-      running && behavior === "steer" && changesRunningMode(recipientId, together)
-        ? [urgent]
-        : together;
+    const batch = joins && changesRunningMode(recipientId, together) ? [urgent] : together;
     await deliver(recipientId, batch, stopped, {
       idleOnly: false,
       activeTurnBehavior:
@@ -1621,13 +1625,27 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       required: urgent,
       onDispatched,
     });
+    if (!isQueued(urgent)) afterLeftAlone(recipientId, urgent, stopped);
+    return true;
+  }
+
+  /** A provider that cannot steer keeps agent steers queued until the turn ends. */
+  async function keepSteersQueued(recipientId: string, messages: Admitted[]): Promise<void> {
+    await clearUrgency(
+      recipientId,
+      messages.filter(
+        (message) => isUrgent(message) && message.urgency === "steer" && !isDirectUrgent(message),
+      ),
+    );
+  }
+
+  /** What follows an urgent message that left the queue on its own. */
+  function afterLeftAlone(recipientId: string, urgent: Admitted, stopped: () => boolean): void {
     // Send now on a held queue released this message alone: the rest stays held.
-    if (urgent.promoted && !isQueued(urgent)) holdIfNothingReopensIt(recipientId);
+    if (urgent.promoted) holdIfNothingReopensIt(recipientId);
     // The next steer or interrupt ready now goes next, once this one left the queue.
     const inbox = inboxes.get(recipientId);
-    if (inbox && !isQueued(urgent) && !stopped() && inbox.messages.some(isUrgent))
-      nudge(recipientId, inbox);
-    return true;
+    if (inbox && !stopped() && inbox.messages.some(isUrgent)) nudge(recipientId, inbox);
   }
 
   /**
@@ -2203,6 +2221,11 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     return item;
   }
 
+  function refuseSteerModeChange(message: Message): void {
+    if (message.activeTurnBehavior !== "steer") return;
+    assertSteerMode(dependencies.getActiveTurnMode?.(message.recipientId), message.sessionMode);
+  }
+
   async function enqueueMessage(message: Message): Promise<AgentMessageReceipt> {
     if (closed) throw new Error("Agent message delivery is closed");
     const { recipientId, fingerprint } = message;
@@ -2214,10 +2237,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     const duplicate = findDuplicate(recipientId, id, fingerprint);
     if (duplicate) return await awaitDuplicate(duplicate);
 
-    assertSteerMode(
-      message.activeTurnBehavior === "steer" ? dependencies.getActiveTurnMode?.(recipientId) : undefined,
-      message.sessionMode,
-    );
+    refuseSteerModeChange(message);
     const item = buildAdmittedItem(message, id, attachments);
     const admitted = admit(item);
     item.saved = save(item);

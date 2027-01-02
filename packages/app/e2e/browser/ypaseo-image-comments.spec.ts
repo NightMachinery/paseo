@@ -15,6 +15,7 @@ import {
   attachImageFromMenu,
   composerLocator,
   expectComposerFocused,
+  expectComposerText,
   expectComposerVisible,
   openImageLightbox,
   submitMessage,
@@ -316,7 +317,7 @@ test("a comment can be dictated", async ({ page, workspace }) => {
   await page.getByTestId("image-comment-stop").click();
   await expect(field(page)).toHaveValue("Look: the red one is too big");
   await expect(field(page)).toBeFocused();
-  await expect(composerLocator(page)).toHaveValue("");
+  await expectComposerText(composerLocator(page), "");
   await page.keyboard.press("Escape");
   await expect(caption(page)).toContainText("1 comment goes");
 });
@@ -364,7 +365,7 @@ test("with modal keys, a comment needs no mouse", async ({ page, workspace }) =>
   await isClosed(page);
   // The image was opened in Normal mode, so that is the mode it leaves.
   await expect(composerLocator(page)).not.toBeFocused();
-  await expect(composerLocator(page)).toHaveValue("");
+  await expectComposerText(composerLocator(page), "");
   await page.keyboard.press("i");
   await expectComposerFocused(page);
   await expect(page.getByTestId("image-with-comments")).toContainText("jk typed, spoken words");

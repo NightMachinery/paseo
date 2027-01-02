@@ -145,7 +145,10 @@ export function createNativeAudioEngine(
         return;
       }
       if (event.data === "headset_mic_fallback") {
-        if (options?.captureMode === "dictation" && (startingDictation || refs.capture.kind === "active")) {
+        if (
+          options?.captureMode === "dictation" &&
+          (startingDictation || refs.capture.kind === "active")
+        ) {
           callbacks.onHeadsetMicrophoneFallback?.();
         }
         return;
@@ -312,12 +315,18 @@ export function createNativeAudioEngine(
         return;
       }
       let isRecording: boolean;
-      if (options?.captureMode === "dictation" && native.startDictationAsync && deps.readDeviceMicrophone) {
+      if (
+        options?.captureMode === "dictation" &&
+        native.startDictationAsync &&
+        deps.readDeviceMicrophone
+      ) {
         const nativeStart = native.startDictationAsync.bind(native);
         const start: NonNullable<typeof startingDictation> = (startingDictation ??= {
-          ready: deps.readDeviceMicrophone().then((useDeviceMicrophone) =>
-            refs.destroyed || start.cancelled ? false : nativeStart(useDeviceMicrophone),
-          ),
+          ready: deps
+            .readDeviceMicrophone()
+            .then((useDeviceMicrophone) =>
+              refs.destroyed || start.cancelled ? false : nativeStart(useDeviceMicrophone),
+            ),
           cancelled: false,
         });
         try {
