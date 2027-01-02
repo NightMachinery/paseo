@@ -345,7 +345,7 @@ async function* readPrefixRows(
 ): AsyncGenerator<CodexHistoryRow> {
   let index = 0;
   if (prefix.whole) {
-    for await (const row of readPaginatedHistory(client, prefix.threadId)) {
+    for await (const row of readPaginatedHistory(client, prefix.threadId, false)) {
       const id = userId(row.item);
       if (id !== null && id !== prefix.messageIds[index++]) break;
       yield row;
@@ -356,10 +356,10 @@ async function* readPrefixRows(
   const rows = prefix.sourcePrefixes
     ? withRewindPrefixes(
         client,
-        readPaginatedHistory(client, prefix.threadId),
+        readPaginatedHistory(client, prefix.threadId, false),
         prefix.sourcePrefixes,
       )
-    : readPaginatedHistory(client, prefix.threadId, prefix.turnId);
+    : readPaginatedHistory(client, prefix.threadId, false, false, prefix.turnId);
   for await (const row of rows) {
     if (!prefix.sourcePrefixes && row.turnId !== prefix.turnId) break;
     const id = userId(row.item);

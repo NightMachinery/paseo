@@ -14,7 +14,7 @@ interface GeneratedValidator<T> {
   safeParse(input: unknown): ValidationResult<T>;
 }
 
-// zod-aot emits runtime JavaScript from the envelope and message schemas but not its TypeScript surface.
+// The generated metadata wraps each schema as `{ schema }`, so narrow the emitted validators to the protocol types.
 // Protocol regression tests cover the compiler cases behind this boundary.
 const envelopeValidator = WSOutboundEnvelope as GeneratedValidator<WSOutboundMessage>;
 const sessionMessageValidators = SessionOutboundMessageValidators as Record<

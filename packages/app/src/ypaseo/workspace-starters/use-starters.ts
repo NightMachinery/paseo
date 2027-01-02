@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceStarter } from "@getpaseo/protocol/ypaseo/workspace-starters";
 import type { ComboboxOption } from "@/components/ui/combobox";
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { useStarterRequest } from "./starter-request";
@@ -43,9 +43,10 @@ export function useStarters(input: {
   const isConnected = useHostRuntimeIsConnected(serverId);
   const supported = useHostFeature(serverId, "workspaceStarters");
   const enabled = supported && isConnected && client !== null;
-  const { data: list = NONE, refetch } = useFetchQuery({
+  const { data: list = NONE, refetch } = useHostQuery({
+    serverId,
     queryKey: ["workspace-starters", serverId],
-    queryFn: () => client!.listWorkspaceStarters(),
+    read: (client) => client.listWorkspaceStarters(),
     enabled,
     dataShape: "list",
     staleTimeMs: 0,

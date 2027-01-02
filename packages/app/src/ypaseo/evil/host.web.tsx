@@ -11,7 +11,7 @@ import type { CommandCenterContribution } from "@/command-center/contributions";
 import { useCommandCenterActions, useCommandCenterContributions } from "@/command-center/provider";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useHardwareKeyboardPresent } from "@/keyboard";
-import { useKeyboardActionDispatcher } from "@/keyboard/keyboard-action-dispatcher-context";
+import { useActionRegistry } from "@/actions";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { setCommandCenterFocusRestoreElement } from "@/utils/command-center-focus-restore";
 import { attachRecentPlaces } from "./commands/recent-places.web";
@@ -68,14 +68,14 @@ function useAppStateBridge(): boolean {
   const pathname = usePathname();
   const workspace = useActiveWorkspaceSelection();
   const isCompact = useIsCompactFormFactor();
-  const dispatcher = useKeyboardActionDispatcher();
+  const registry = useActionRegistry();
   const { contributions } = useCommandCenterContributions();
   const serverId = workspace?.serverId ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
 
   useEffect(() => {
-    updateEvilAppState({ dispatcher, captureFocusRestore });
-  }, [dispatcher]);
+    updateEvilAppState({ registry, captureFocusRestore });
+  }, [registry]);
   useEffect(() => {
     updateEvilAppState({ contributions });
   }, [contributions]);

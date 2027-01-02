@@ -9,28 +9,11 @@ import {
   showUndo,
 } from "@/ypaseo/rewind";
 import { describe, expect, test } from "vitest";
-import { restoreComposerTextIfEmpty } from "./composer-restore";
+import type { AttachmentMetadata } from "@/attachments/types";
+import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
+import { splitComposerAttachmentsForSubmit } from "@/composer/attachments/submit";
+import { composeRewoundAttachments } from "./composer-restore";
 import { shouldRestoreComposerForRewindMode } from "./rewind-mode";
-
-describe("restoreComposerTextIfEmpty", () => {
-  test("restores the rewound message when the composer is empty", () => {
-    expect(
-      restoreComposerTextIfEmpty({
-        currentText: "",
-        rewoundText: "message before rewind",
-      }),
-    ).toBe("message before rewind");
-  });
-
-  test("preserves an existing composer draft", () => {
-    expect(
-      restoreComposerTextIfEmpty({
-        currentText: "keep this draft",
-        rewoundText: "message before rewind",
-      }),
-    ).toBe("keep this draft");
-  });
-});
 
 describe("shouldRestoreComposerForRewindMode", () => {
   test("restores only conversation-mutating rewind modes", () => {
@@ -86,7 +69,7 @@ describe("conversation rewind preview", () => {
         client: {
           previewRewind: async () => preview,
           rewindAgent: async (agentId, _target, _mode, token) => {
-            calls.push(token!);
+            calls.push(token!.confirmation!);
             if (calls.length === 1)
               throw Object.assign(new Error("refused"), {
                 name: "RewindWiderCutError",
@@ -119,7 +102,7 @@ describe("conversation rewind preview", () => {
           throw new Error("unexpected refresh");
         },
         rewindAgent: async (agentId, _target, _mode, token) => {
-          calls.push(token!);
+          calls.push(token!.confirmation!);
           return { requestId: "id", agentId, ok: true, error: null };
         },
       },
@@ -152,8 +135,8 @@ describe("conversation rewind preview", () => {
         },
         client: {
           previewRewind: async () => ({ ...preview, earlier: false, keepCount }),
-          rewindAgent: async (agentId, _target, _mode, _token, keep) => {
-            requests.push(keep);
+          rewindAgent: async (agentId, _target, _mode, options) => {
+            requests.push(options?.keepMessages);
             return { requestId: "id", agentId, ok: true, error: null };
           },
         },
@@ -199,5 +182,68 @@ describe("conversation rewind preview", () => {
     expect(clearRewoundText("B", null, "B")).toBe(false);
     expect(clearRewoundText("B changed", "B", "B")).toBe(false);
     expect(clearRewoundText("B", "B", "A")).toBe(false);
+  });
+});
+
+const image: AttachmentMetadata = {
+  id: "image-1",
+  mimeType: "image/png",
+  storageType: "web-indexeddb",
+  storageKey: "image-1",
+  fileName: "screenshot.png",
+  createdAt: 1,
+};
+const file: UploadedFileAttachment = {
+  type: "uploaded_file",
+  id: "file-1",
+  fileName: "notes.txt",
+  mimeType: "text/plain",
+  size: 5,
+  path: "/uploads/notes.txt",
+};
+
+describe("composeRewoundAttachments", () => {
+  test("restores images and uploaded files ready for resubmission", () => {
+    const restored = composeRewoundAttachments({
+      text: "Review these",
+      images: [image],
+      attachments: [file],
+    });
+    expect(restored).toEqual([
+      { kind: "image", metadata: image },
+      { kind: "file", attachment: file },
+    ]);
+    expect(splitComposerAttachmentsForSubmit(restored)).toEqual({
+      images: [image],
+      attachments: [file],
+    });
+  });
+
+  test("keeps a workspace file reference when resubmitting", () => {
+    const reference = {
+      type: "text",
+      mimeType: "text/plain",
+      title: "index.ts",
+      text: "Workspace file: src/index.ts",
+    } as const;
+    const restored = composeRewoundAttachments({ text: "", attachments: [reference] });
+    expect(splitComposerAttachmentsForSubmit(restored).attachments).toEqual([reference]);
+  });
+
+  test("restores an image-only message", () => {
+    expect(
+      composeRewoundAttachments({
+        text: "",
+        images: [image],
+      }),
+    ).toEqual([{ kind: "image", metadata: image }]);
+  });
+
+  test("keeps text-only messages free of attachments", () => {
+    expect(
+      composeRewoundAttachments({
+        text: "hello",
+      }),
+    ).toEqual([]);
   });
 });

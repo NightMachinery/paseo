@@ -74,8 +74,9 @@ async function removeStartedProjects(): Promise<void> {
   try {
     const { entries } = await client.fetchWorkspaces();
     const ids = entries
-      .filter(({ projectRootPath }) => projectRootPath.startsWith(root))
-      .map(({ projectId }) => projectId);
+      .flatMap(({ projectId, projectRootPath }) =>
+        projectId && projectRootPath?.startsWith(root) ? [projectId] : [],
+      );
     for (const id of new Set(ids)) await client.removeProject(id);
   } finally {
     await client.close();

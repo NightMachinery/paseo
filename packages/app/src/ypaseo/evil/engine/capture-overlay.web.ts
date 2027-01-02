@@ -63,6 +63,7 @@ function offerToCapture(event: KeyboardInputEvent): boolean {
 }
 
 const CAPTURE_ENTRY: OverlayEntry = {
+  manageFocus: false,
   getLayer: () => TOP_LAYER,
   getKeys: () => [],
   onKeyDown: offerToCapture,

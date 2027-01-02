@@ -1,5 +1,6 @@
 import { retainAttachmentForGarbageCollection } from "@/attachments/gc-retention";
 import { i18n } from "@/i18n/i18next";
+import { isDaemonConnectionLostError } from "@/utils/daemon-connection-error";
 
 export type AgentInputSubmitResult = "noop" | "queued" | "submitted" | "failed";
 
@@ -141,8 +142,12 @@ export async function submitAgentInput<TAttachment>(
     let ticket = shouldClearOnSubmit
       ? recordInOutbox(input, trimmedMessage, attachments, shouldQueue)
       : null;
-    // Clear immediately so the submitted timeline row and composer state stay in sync.
-    if (shouldClearOnSubmit) {
+    const originalRevision = input.getDraftRevision();
+    input.setSendError(null);
+    input.setIsProcessing(true);
+    if (ticket && !(await ticket.saved)) ticket = null;
+    const cleared = shouldClearOnSubmit && input.getDraftRevision() === originalRevision;
+    if (cleared) {
       input.setUserInput("");
       input.setAttachments([]);
     }
@@ -151,13 +156,10 @@ export async function submitAgentInput<TAttachment>(
       attachments,
       shouldQueue,
       shouldClearOnSubmit,
-      submittedRevision: shouldClearOnSubmit ? input.getDraftRevision() : null,
-      ticket: null,
+      submittedRevision: cleared ? input.getDraftRevision() : originalRevision,
+      cleared,
+      ticket,
     };
-    input.setSendError(null);
-    input.setIsProcessing(true);
-    if (ticket && !(await ticket.saved)) ticket = null;
-    sending.ticket = ticket;
     if (ticket?.deferred) {
       // An earlier message of this chat is still waiting; the outbox sends this one after it.
       return finishSent(input, sending);
@@ -176,6 +178,7 @@ interface SendingMessage<TAttachment> {
   shouldQueue: boolean;
   shouldClearOnSubmit: boolean;
   submittedRevision: number | null;
+  cleared: boolean;
   ticket: AgentInputOutboxTicket | null;
 }
 
@@ -211,18 +214,16 @@ async function deliverMessage<TAttachment>(
       // The outbox shows the message in the chat, waiting or failed, with its own actions.
       return finishSent(input, sending);
     }
-    if (sending.shouldClearOnSubmit) {
+    if (sending.cleared) {
       restoreFailedMessage(input, {
         message: sending.message,
         attachments: sending.attachments,
         typedMeanwhile: input.getDraftRevision() !== sending.submittedRevision,
       });
     }
-    input.setSendError(
-      error instanceof Error
-        ? error.message
-        : (input.failedToSendMessage ?? i18n.t("composer.errors.failedToSend")),
-    );
+    if (!(error instanceof SubmitErrorShownByCaller)) {
+      input.setSendError(describeSendError(error, input.failedToSendMessage));
+    }
     input.setIsProcessing(false);
     return "failed";
   }
@@ -267,4 +268,19 @@ export function appendComposerText(current: string, addition: string): string {
   if (!current.trim()) return addition;
   if (!addition) return current;
   return `${current.replace(/\s+$/, "")}\n\n${addition}`;
+}
+
+/**
+ * A rejection whose message the caller already shows through the composer's `error` prop. The
+ * composer restores the draft and keeps no copy of the message.
+ */
+export class SubmitErrorShownByCaller extends Error {}
+
+function describeSendError(error: unknown, fallback?: string): string {
+  if (isDaemonConnectionLostError(error)) {
+    return i18n.t("composer.errors.sendConnectionLost");
+  }
+  return error instanceof Error
+    ? error.message
+    : (fallback ?? i18n.t("composer.errors.failedToSend"));
 }

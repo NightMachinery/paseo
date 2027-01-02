@@ -15,6 +15,7 @@ vi.stubGlobal("React", React);
 
 const EMPTY_REPLACEMENT: TextReplacement = {
   kind: "initial",
+  documentKey: "paste-test",
   key: "initial:0",
   text: "",
 };
@@ -88,7 +89,7 @@ function renderComposer(options: {
             onSubmit={handleSubmit}
             attachments={EMPTY_ATTACHMENTS}
             cwd="/workspace"
-            attachmentMenuItems={EMPTY_MENU_ITEMS}
+            getAttachmentMenuItems={() => EMPTY_MENU_ITEMS}
             client={options.client ?? CONNECTED_CLIENT}
             disabled={options.disabled}
             isSubmitLoading={options.isSubmitLoading}
@@ -97,6 +98,8 @@ function renderComposer(options: {
             defaultSendBehavior="interrupt"
             sendShortcut="enter"
             textReplacement={EMPTY_REPLACEMENT}
+            dictationTarget={{ key: "paste-test", sendsTo: "paste-test", open: null }}
+            muteAudioWhileDictating={false}
           />
         </ComposerKeyboardScopeProvider>
       </ToastProvider>

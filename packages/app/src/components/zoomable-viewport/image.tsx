@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Image } from "expo-image";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { ContentPress, ViewportFitOptions, ViewportPoint, ViewportSize } from "./geometry";
 import { measureImage } from "./image-size";
@@ -92,9 +92,14 @@ export function ZoomableImage({
       wheelActivation={wheelActivation}
     >
       <ViewportImage
+        // Expo Image leaves web draggable unset, so <img> starts a native browser drag that
+        // cancels pointer panning; disabling it here keeps pointer events intact for context menus.
+        draggable={false}
         // No transition, so the image appears together with its toolbar.
         transition={null}
-        contentFit="contain"
+        // The viewport already fits the image's aspect ratio. On Android, fill selects
+        // Expo Image's bitmap size cap while preserving detail below that cap for zoom.
+        contentFit={Platform.OS === "android" ? "fill" : "contain"}
         onError={onError}
         onLoad={handleLoad}
         source={source}

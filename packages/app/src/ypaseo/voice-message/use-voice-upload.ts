@@ -21,6 +21,7 @@ export type TakeVoice = (recording: VoiceRecording, send: VoiceSend | null) => P
 interface PendingFile {
   id: number;
   file: SelectedFile;
+  targetKey: string;
 }
 
 /** Pasted recordings apart from other files, for a model that hears. */
@@ -36,12 +37,14 @@ export function splitPasted<F extends { type: string; name: string }>(files: F[]
 export function useVoiceUpload({
   client,
   setPendingFiles,
+  targetKey,
   nextPendingFileId,
   addFiles,
   send,
 }: {
   client: DaemonClient | null;
   setPendingFiles: Dispatch<SetStateAction<PendingFile[]>>;
+  targetKey: string;
   nextPendingFileId: RefObject<number>;
   addFiles: (files: UserComposerAttachment[]) => void;
   send: SendVoice;
@@ -56,6 +59,7 @@ export function useVoiceUpload({
     ) => {
       const pending: PendingFile = {
         id: nextPendingFileId.current++,
+        targetKey,
         file: { ...audio, readBytes: async () => audio.bytes },
       };
       setPendingFiles((files) => [...files, pending]);
@@ -72,7 +76,7 @@ export function useVoiceUpload({
         setPendingFiles((files) => files.filter((file) => file !== pending));
       }
     },
-    [client, nextPendingFileId, setPendingFiles, toast],
+    [client, nextPendingFileId, setPendingFiles, targetKey, toast],
   );
 
   const addAudio = useCallback(
@@ -93,7 +97,7 @@ export function useVoiceUpload({
     async (files: SelectedFile[]) => {
       for (const { fileName, mimeType, readBytes } of files) {
         const type = resolveAudioMimeType({ mimeType, path: fileName }) ?? mimeType;
-        const bytes = await readBytes();
+        const bytes = await readBytes(25 * 1024 * 1024);
         await addAudio(recognizeAudio({ fileName, mimeType: type, bytes }));
       }
     },

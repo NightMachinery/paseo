@@ -4,6 +4,7 @@ import type { SidebarWorkspaceEntry } from "@/hooks/sidebar-workspaces-view-mode
 
 import { DISCONNECTED_LABEL } from "@/ypaseo/disconnected-hosts/state";
 
+/** A group in status grouping. A row is in the group named by its own status, and no other. */
 export type StatusBucket = SidebarWorkspaceEntry["statusBucket"];
 
 export { STATUS_BUCKET_ORDER };
@@ -13,6 +14,7 @@ const STATUS_BUCKET_LABEL_KEYS = {
   failed: "sidebar.statusBucket.failed",
   attention: "sidebar.statusBucket.readyToReview",
   running: "sidebar.statusBucket.working",
+  waiting: "sidebar.statusBucket.waiting",
   done: "sidebar.statusBucket.done",
 } as const satisfies Record<Exclude<StatusBucket, "disconnected">, string>;
 
@@ -35,7 +37,7 @@ export function buildStatusGroups(
   const bucketRows = new Map<StatusBucket, SidebarWorkspaceEntry[]>();
 
   for (const ws of workspaces) {
-    const bucket: StatusBucket = ws.statusBucket;
+    const bucket = ws.statusBucket;
     let rows = bucketRows.get(bucket);
     if (!rows) {
       rows = [];
@@ -57,7 +59,27 @@ export function buildStatusGroups(
   return groups;
 }
 
-function compareStatusRows(
+const STATUS_BUCKET_RANK = new Map<StatusBucket, number>(
+  STATUS_BUCKET_ORDER.map((bucket, index) => [bucket, index]),
+);
+
+/**
+ * Single ordering owner shared by Status grouping and flat Status sort: status bucket order
+ * first (`STATUS_BUCKET_ORDER`), then `compareStatusRows` (`statusEnteredAt` descending).
+ */
+export function compareWorkspacesByStatus(
+  a: SidebarWorkspaceEntry,
+  b: SidebarWorkspaceEntry,
+  projectNamesByViewKey: Map<string, string>,
+): number {
+  const rankDiff =
+    (STATUS_BUCKET_RANK.get(a.statusBucket) ?? STATUS_BUCKET_ORDER.length) -
+    (STATUS_BUCKET_RANK.get(b.statusBucket) ?? STATUS_BUCKET_ORDER.length);
+  if (rankDiff !== 0) return rankDiff;
+  return compareStatusRows(a, b, projectNamesByViewKey);
+}
+
+export function compareStatusRows(
   a: SidebarWorkspaceEntry,
   b: SidebarWorkspaceEntry,
   projectNamesByViewKey: Map<string, string>,
@@ -73,8 +95,10 @@ function compareStatusRows(
     return 1;
   }
 
-  const aProject = projectNamesByViewKey.get(a.projectViewKey) ?? "";
-  const bProject = projectNamesByViewKey.get(b.projectViewKey) ?? "";
+  const aProject =
+    a.projectViewKey === null ? "" : (projectNamesByViewKey.get(a.projectViewKey) ?? "");
+  const bProject =
+    b.projectViewKey === null ? "" : (projectNamesByViewKey.get(b.projectViewKey) ?? "");
   const projectCmp = aProject.localeCompare(bProject);
   if (projectCmp !== 0) return projectCmp;
 

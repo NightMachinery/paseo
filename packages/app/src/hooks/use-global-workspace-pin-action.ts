@@ -1,35 +1,63 @@
 import { useCallback } from "react";
-import { useKeyboardActionHandler } from "@/hooks/use-keyboard-action-handler";
-import { useWorkspacePinToggle } from "@/hooks/use-workspace-pin-toggle";
-import type { KeyboardActionId } from "@/keyboard/keyboard-action-dispatcher";
-import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
+import { useActionHandler } from "@/actions";
+import { useSidebarWorkspacePinController } from "@/hooks/use-sidebar-workspace-pin";
+import { useGetCurrentRouteLocation } from "@/navigation/route-location";
+import { selectHostFeature } from "@/runtime/host-features";
+import { useSessionStore } from "@/stores/session-store";
+import { selectWorkspace } from "@/stores/session-store-hooks/selectors";
+import { buildWorkspaceTabPersistenceKey } from "@/workspace-tabs/model";
 
-const WORKSPACE_PIN_ACTIONS: readonly KeyboardActionId[] = ["workspace.pin"];
+function resolvePinTarget(selection: { serverId: string; workspaceId: string } | null) {
+  if (!selection) return null;
+  const sessionState = useSessionStore.getState();
+  if (!selectHostFeature(sessionState, selection.serverId, "workspacePinning")) {
+    return null;
+  }
+  const workspace = selectWorkspace(sessionState, selection.serverId, selection.workspaceId);
+  if (!workspace) return null;
+  return {
+    serverId: selection.serverId,
+    workspaceId: workspace.id,
+    pinnedAt: workspace.pinnedAt ?? null,
+  };
+}
 
 // The pin shortcut used to live on the sidebar row, so it disappeared whenever the row was not
 // rendered — a collapsed project or status group, a collapsed Pinned section, or focus mode.
 // It belongs here instead: one registration keyed on the active route selection.
 //
-// "Active workspace" means the route selection, not a focused pane. Those are equivalent today
-// (panes belong to the routed workspace, and /settings parses to no selection, which correctly
-// disables the handler). Revisit this if panes ever span workspaces.
+// Reads the live route and session store imperatively on shortcut evaluation/dispatch so switching
+// workspaces does not re-render this headless shortcut host during the route commit.
 export function useGlobalWorkspacePinAction() {
-  const selection = useActiveWorkspaceSelection();
-  const pin = useWorkspacePinToggle(selection?.serverId ?? null, selection?.workspaceId ?? null);
+  const getRouteLocation = useGetCurrentRouteLocation();
+  const togglePin = useSidebarWorkspacePinController();
 
   const handle = useCallback(() => {
-    if (!pin) {
-      return false;
+    const target = resolvePinTarget(getRouteLocation().activeWorkspace);
+    if (!target) {
+      return { handled: false } as const;
     }
-    pin.toggle();
-    return true;
-  }, [pin]);
+    const workspaceKey = buildWorkspaceTabPersistenceKey({
+      serverId: target.serverId,
+      workspaceId: target.workspaceId,
+    });
+    if (!workspaceKey) {
+      return { handled: false } as const;
+    }
+    togglePin({
+      serverId: target.serverId,
+      workspaceId: target.workspaceId,
+      workspaceKey,
+      pinnedAt: target.pinnedAt,
+    });
+  }, [getRouteLocation, togglePin]);
 
-  useKeyboardActionHandler({
-    handlerId: "workspace-pin-global",
-    actions: WORKSPACE_PIN_ACTIONS,
-    enabled: pin !== null,
-    priority: 0,
-    handle,
+  const isEnabled = useCallback(
+    () => resolvePinTarget(getRouteLocation().activeWorkspace) !== null,
+    [getRouteLocation],
+  );
+
+  useActionHandler("paseo.workspace.pin", handle, {
+    enabled: isEnabled,
   });
 }

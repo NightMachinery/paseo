@@ -155,6 +155,18 @@ are. If a merge or a change cannot keep one, stop and ask the owner first.
 - **Codex under another program name:** no usage request goes to chatgpt.com (upstream's
   `isWrapperLaunch` in `plugins/usage-sources/provider-env.ts`).
 
+### New workspace and dictation notices (decided 2027-01-02)
+
+Both decisions preserve ledger entries whose drop conditions are still open. The owner was
+told and may change them.
+
+- **New workspace:** generic launches preselect Scratch workspace, including from a
+  projectless workspace and on an empty Home. Upstream's No project stays available in
+  the picker and from its own sidebar group action.
+- **Dictation notices:** while the recorder is visible, a pause, empty result or failure
+  replaces its meter and time. Upstream's toast reports it when the recorder is out of
+  view. App-wide events such as a WAV save failure still use toasts.
+
 ## Building
 
 The desktop app is built with `PASEO_DESKTOP_BUILDER_CONFIG=electron-builder.ypaseo.yml`
@@ -228,7 +240,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   which text and meanings, also of the parts of a word, the reader opened on `hidden` and `quiz` cards
   (`speech/card-state.ts`, `speech/opened-cards.ts`). Host chat find skips covered text
   (`packages/server/src/ypaseo/searchable-gloss.ts`, called by
-  `packages/server/src/server/agent/chat-search/index.ts`).
+  `packages/server/src/server/agent/timeline/internal/search.ts`).
   `assistant-file-links/provider.tsx` carries the `agentId` and the `replyId`, both set in
   `agent-stream/view.tsx`. A program registered in `$PASEO_HOME/ipa-checks` corrects the
   pronunciations and fills in missing ones (`packages/server/src/ypaseo/ipa-check.ts`,
@@ -525,7 +537,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
 - **Files pasted in the desktop app are attached.** A PDF or other non-image file copied in
   Finder used to paste only its name. Upstream PR #13801 (sheng143998), adopted without its
   newer test providers: `collectNonImageFilesFromClipboardData` in
-  `utils/image-attachments-from-files.ts`, called from `composer/input/input.tsx`. A copied
+  `utils/image-attachments-from-files.ts`, called by the rich prompt editor before
+  the paste reaches `composer/input/input.tsx`. A copied
   folder still pastes its name (upstream #11177). Drop when upstream closes #13780.
 - **Up in an empty composer edits the newest queued message.**
   `packages/app/src/composer/edit-newest-queued.ts` (the newest message the user queued, taken
@@ -628,7 +641,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   stops cross-workspace subagents from flooding Ready to review.
 - **"Mark all as read" on the sidebar's Ready to review group.**
   `packages/app/src/ypaseo/mark-all-read.ts` and `status-group-actions.tsx`, rendered by
-  `StatusGroupHeader` in `packages/app/src/components/sidebar/sidebar-status-list.tsx`. A
+  `SidebarSectionView` and `SidebarHeader` under `packages/app/src/components/sidebar/workspaces/internal/`. A
   hover-revealed button (always shown on touch layouts) that sends one `workspace.clear_attention`
   request per host with all of the group's workspaces, the request a row's own Mark as read uses.
   Browser test `packages/app/e2e/browser/ypaseo-ready-to-review.spec.ts`, which also covers the
@@ -758,7 +771,7 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   Claude tool call makes Claude Code tell the agent its tool call was rejected and to stop. In
   the daemon an agent's send without a behavior is queued (`agentSenderBehavior` in
   `session.ts`, the agent-scoped MCP default in `tools/paseo-tools.ts`), and finish
-  notifications are queued (`finish-subscriptions/index.ts`), so they never enter a running
+  notifications are queued (`agent-subscriptions/index.ts`), so they never enter a running
   turn. The client advertises `agent_active_turn_behaviors`, so an agent's explicit steer joins
   the running turn. The `--behavior` and MCP help, `public-docs/cli.md`, `cli.zh-CN.md`,
   `docs/agent-lifecycle.md`, `docs/glossary.md` and `skills/paseo/SKILL.md` say so.
@@ -851,12 +864,12 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   reloaded config, and the key is listed as reloadable (`daemon-config-store.ts`); the getter is
   passed to sessions (`websocket-server.ts`, used by `agentSenderBehavior` in `session.ts`) and
   to the agent-scoped MCP tool (`bootstrap.ts`, `tools/paseo-tools.ts`). Finish notices resolve
-  the same way (`noticeBehavior` in `finish-subscriptions/index.ts`, wired in `bootstrap.ts`);
+  the same way (`finishNoticeBehavior` in `agent-subscriptions/index.ts`, wired in `bootstrap.ts`);
   change-request updates keep their own `queue`. The published config schema
   (`packages/website/public/schemas/paseo.config.v1.json`) is regenerated. Docs:
   `public-docs/cli.md`, `cli.zh-CN.md`, `docs/agent-lifecycle.md`, `skills/paseo/SKILL.md`, the
   `--behavior` and MCP help. Tests `ypaseo/send-default.test.ts`, `daemon-config-store.test.ts`,
-  `session.test.ts`, `finish-subscriptions.test.ts`, `mcp-server.test.ts` (a finish notice steers,
+  `session.test.ts`, `agent-subscriptions.test.ts`, `mcp-server.test.ts` (a finish notice steers,
   or waits when the recipient's own setting is `queue`). Permanent while this fork exists.
 - **Requests to an unloaded agent do not wait for its history replay.** Upstream
   PR #10140 (branch `unloaded-agent-requests`), part of issue #8314.
@@ -885,9 +898,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   ships equivalent send and history-load behavior.
 - **Cmd+Shift+O opens the focused agent's transcript (desktop, local or registered host).**
   `packages/app/src/ypaseo/open-transcript*.ts(x)`: the binding (Ctrl+Shift+O off macOS,
-  rebindable, listed under General) is spread into `SHORTCUT_BINDINGS` in
-  `keyboard/keyboard-shortcuts.ts`, the action id is added to `keyboard/actions.ts`,
-  `keyboard-action-dispatcher.ts` and `route-shortcut.ts`, and `OpenTranscriptHost` (the handler
+  rebindable) is registered with the core bindings in `core-actions/internal/bindings.ts`.
+  The action is registered in `core-actions/internal/actions.ts`, and `OpenTranscriptHost` (the handler
   and a command center action) is mounted in `app/_layout.tsx`. It targets the focused tab of the
   active workspace and looks up the label and server ID for remote workspaces.
   Desktop side `packages/desktop/src/ypaseo-open-transcript.ts`, registered in
@@ -1013,8 +1025,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   `ypaseo/draft-caret.ts` saves each draft's caret in local storage as its box goes, and
   `composer/input/input.tsx` puts it back, or at the end of a text that changed meanwhile. That
   part works with modal keys off too. Images and files go to the
-  composer's own paste handler through a second, non-bubbling paste event. Upstream's rich-text
-  composer (#13971) replaces the textarea this looks for: adapt it when a tag brings that in.
+  rich-text prompt editor's own paste handler through a second, non-bubbling paste event.
+  The editor registers its DOM node and kept caret so modal commands can target it without focusing it.
   Code: `packages/app/src/ypaseo/evil/` (renderer) and
   `packages/desktop/src/ypaseo-evil-keymap-file.ts` (Electron main). Off by default; on with
   Settings > Chat and panes > Modal keys, `SPC t k`, or the command center's "Toggle modal
@@ -1295,7 +1307,8 @@ Each entry: what it is, where it lives, upstream link, when to drop it.
   before it had one, then forgot them. Shown later, the last rows were missing from the content
   height, so the turn footer lay over them; in some orders the list retried measuring such a row
   without end. It also gave up on opening at the end after 8 hidden frames. Both are fixed in
-  `patches/@legendapp+list+3.7.1.patch` (changes 15 and 16). Test:
+  `patches/@legendapp+list+3.7.1.patch`. On v0.23.0, upstream waits for initial layout
+  before starting the frame ticker, and the fork remembers data skipped while hidden. Test:
   `agent-stream/legend-list-hidden-mount.browser.test.tsx`. Not yet reported to LegendApp or
   upstream. Drop when a LegendList release fixes them.
 - **A chat that follows its end is at its end (phones).** The end pin holds the end in the frame a

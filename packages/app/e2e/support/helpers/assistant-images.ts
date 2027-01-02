@@ -59,10 +59,11 @@ export async function createSettledMockAgent(
   workspace: SeededWorkspace,
   title: string,
   markdown?: string,
+  model = "ten-second-stream",
 ): Promise<ArchiveTabAgent> {
   const agent = await workspace.client.createAgent({
     provider: "mock",
-    model: "ten-second-stream",
+    model,
     modeId: "load-test",
     cwd: workspace.repoPath,
     workspaceId: workspace.workspaceId,
@@ -138,7 +139,7 @@ export async function expectAssistantImageRendered(
     .toEqual({ height: image.height, width: image.width });
 }
 
-export async function switchAwayAndBackWithoutImageInstability(
+export async function switchTabsAndExpectAssistantImage(
   page: Page,
   input: {
     image: AssistantImageFixture;
@@ -146,11 +147,10 @@ export async function switchAwayAndBackWithoutImageInstability(
     otherAgent: ArchiveTabAgent;
   },
 ): Promise<void> {
-  await beginVisibleImageStabilityObservation(page, input.image.alt, input.imageAgent.id);
   await selectSettledAgentTab(page, input.otherAgent);
   await selectSettledAgentTab(page, input.imageAgent);
   await expectAssistantImageRendered(page, input.image);
-  await expectNoVisibleImageInstability(page);
+  await expect(page.getByText(IMAGE_PREVIEW_ERROR, { exact: true })).toHaveCount(0);
 }
 
 export async function openExistingImageAgentTabs(

@@ -15,7 +15,7 @@ export function knownAgents(): KnownAgent[] {
             serverId,
             disconnected: session.hostDisconnected,
             workspace: workspace ? (workspace.title ?? workspace.name) : null,
-            project: workspace
+            project: workspace?.projectRootPath && workspace.projectDisplayName
               ? {
                   name: workspace.projectCustomName ?? workspace.projectDisplayName,
                   path: workspace.projectRootPath,

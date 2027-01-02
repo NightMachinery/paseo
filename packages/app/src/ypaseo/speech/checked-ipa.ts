@@ -4,7 +4,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAssistantFileLinkEnvironment } from "@/assistant-file-links/provider";
 import { MarkdownStreamingContext } from "@/components/markdown/streaming-context";
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
@@ -51,9 +51,10 @@ export function useCheckedIpa(
   const supported = useHostFeature(serverId, "ipaCheck");
   const canAsk = supported && connected && client !== null && gloss.sentence !== "";
   // Asked with no words, the host only says whether it has a program for the language.
-  const { data: known } = useFetchQuery({
+  const { data: known } = useHostQuery({
+    serverId,
     queryKey: ["ypaseo", "ipa-language", serverId, language],
-    queryFn: async () => (await client!.checkIpa({ language, words: [], ipa: [] })).ipa !== null,
+    read: async (client) => (await client.checkIpa({ language, words: [], ipa: [] })).ipa !== null,
     enabled: canAsk,
     dataShape: "value",
     staleTimeMs: KNOWN_FOR_MS,
@@ -63,9 +64,10 @@ export function useCheckedIpa(
   });
   const settled = useIsSettled(gloss);
   const question = useMemo(() => questionOf(gloss, language), [gloss, language]);
-  const { data, isError, refetch } = useFetchQuery({
+  const { data, isError, refetch } = useHostQuery({
+    serverId,
     queryKey: answerKey(serverId, question),
-    queryFn: () => client!.checkIpa(question),
+    read: (client) => client.checkIpa(question),
     enabled: canAsk && known === true && settled,
     dataShape: "value",
     // One that lacks a word is asked about again when it comes back into view.

@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { GitBranch } from "lucide-react-native";
+import GitBranch from "lucide-react-native/icons/git-branch";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { Theme } from "@/styles/theme";
@@ -14,12 +14,15 @@ import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-
 import { useSessionStore } from "@/stores/session-store";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { invalidateCheckoutGitQueriesForClient } from "./query-keys";
+import { workspaceBaseBranchLabel } from "./workspace-base-branch-label";
 
 interface Props {
   serverId: string;
   workspaceId?: string | null;
   cwd: string;
   baseRef: string;
+  /** The checkout has origin, so a local base needs telling apart from origin's branch. */
+  hasRemote: boolean;
 }
 
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
@@ -30,7 +33,13 @@ function refLabel(ref: string): string {
   return ref.replace(/^refs\/(heads|remotes)\//, "");
 }
 
-export function WorkspaceBaseBranchPicker({ serverId, workspaceId, cwd, baseRef }: Props) {
+export function WorkspaceBaseBranchPicker({
+  serverId,
+  workspaceId,
+  cwd,
+  baseRef,
+  hasRemote,
+}: Props) {
   const { t } = useTranslation();
   const client = useHostRuntimeClient(serverId);
   const connected = useHostRuntimeIsConnected(serverId);
@@ -43,11 +52,11 @@ export function WorkspaceBaseBranchPicker({ serverId, workspaceId, cwd, baseRef 
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const query = useDebouncedValue(search, 200);
-  const branches = useFetchQuery({
+  const branches = useHostQuery({
+    serverId,
     queryKey: ["workspaceBaseBranches", serverId, cwd, query],
-    queryFn: async () => {
-      if (!client) throw new Error(t("common.errors.daemonClientUnavailable"));
-      const result = await client.getBranchSuggestions({
+    read: async (hostClient) => {
+      const result = await hostClient.getBranchSuggestions({
         cwd,
         refMode: "exact",
         query,
@@ -56,7 +65,7 @@ export function WorkspaceBaseBranchPicker({ serverId, workspaceId, cwd, baseRef 
       if (result.error) throw new Error(result.error);
       return result.branches;
     },
-    enabled: open && supported && connected && Boolean(client),
+    enabled: open && supported,
     retry: false,
     dataShape: "value",
     staleTimeMs: 0,
@@ -77,7 +86,7 @@ export function WorkspaceBaseBranchPicker({ serverId, workspaceId, cwd, baseRef 
   );
   const error = mutation.error ?? branches.error;
   const title = t("workspace.git.diff.baseBranch.title");
-  const label = refLabel(baseRef).replace(/^origin\//, "");
+  const label = workspaceBaseBranchLabel(baseRef, { hasRemote });
 
   const { reset, mutate, isPending } = mutation;
   const { refetch, isError } = branches;

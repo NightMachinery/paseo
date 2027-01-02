@@ -7,7 +7,7 @@ import { canReadDesk, fetchDeskNodes } from "@/ypaseo/agent-mention/desk-nodes";
 import { knownAgents } from "@/ypaseo/agent-mention/known-agents";
 import { getEvilAppState } from "../engine/app-state";
 import { focusedTabIn } from "../engine/focus.web";
-import { composerForText, insertAtCaret } from "../engine/normal-paste.web";
+import { composerForText, insertAtCaret, textBeforeCaret } from "../engine/normal-paste.web";
 import { closePalette, fillPalette, openPalette } from "../engine/palette.web";
 import { showEvilFeedback } from "../engine/store";
 import { deskNodeRows, mainAgentRows, spacedId, type AgentRow } from "./agent-ids";
@@ -28,7 +28,7 @@ function currentAgentId(): string | null {
 }
 
 /** Rows that insert into the box the picker was opened over. */
-function insertingInto(box: HTMLTextAreaElement, rows: readonly AgentRow[]): PlaceEntry[] {
+function insertingInto(box: HTMLElement, rows: readonly AgentRow[]): PlaceEntry[] {
   return rows.map((row) => ({
     ...row,
     aliases: [...row.aliases, row.agentId],
@@ -36,19 +36,13 @@ function insertingInto(box: HTMLTextAreaElement, rows: readonly AgentRow[]): Pla
   }));
 }
 
-function insertId(opened: HTMLTextAreaElement, id: string): void {
+function insertId(opened: HTMLElement, id: string): void {
   const box = opened.isConnected ? opened : composerForText();
   if (!box) {
     showEvilFeedback(TEXT.composerGone);
     return;
   }
-  const text = spacedId(box.value.slice(0, box.selectionStart), id);
-  // Typed into a focused box, it can be undone; the picker still holds the focus after S-RET.
-  const typed =
-    document.activeElement === box && box.ownerDocument.execCommand("insertText", false, text);
-  if (!typed) {
-    insertAtCaret(box, text);
-  }
+  insertAtCaret(box, spacedId(textBeforeCaret(box), id));
   showEvilFeedback(`${TEXT.inserted} ${id}`);
 }
 

@@ -1,91 +1,54 @@
-// YPaseo fork: see YPASEO.md (comments on images). Speaks a comment instead of typing it. The words
-// go to the comment that was open when the recording began.
-import { useCallback, useRef, useState } from "react";
+// YPaseo fork: a recording belongs to the comment open when it started.
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { dictationStore } from "@/dictation";
 import { useDictation } from "@/hooks/use-dictation";
 import { useIsDictationReady } from "@/hooks/use-is-dictation-ready";
-import {
-  useHostRuntimeAgentDirectoryStatus,
-  useHostRuntimeClient,
-  useHostRuntimeIsConnected,
-} from "@/runtime/host-runtime";
+import { useStableEvent } from "@/hooks/use-stable-event";
 import { COMMENT_TEXT } from "./text";
 
 export function useCommentDictation(
   serverId: string,
   onWords: (comment: string, words: string) => void,
 ) {
-  const client = useHostRuntimeClient(serverId);
-  const isAvailable = useIsDictationReady({
-    serverId,
-    isConnected: useHostRuntimeIsConnected(serverId),
-    agentDirectoryStatus: useHostRuntimeAgentDirectoryStatus(serverId),
-  });
+  const id = useId();
+  const target = useMemo(() => ({ key: "image-comment:" + id, sendsTo: id, open: null }), [id]);
+  const isAvailable = useIsDictationReady({ serverId });
   const comment = useRef<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const isConnected = useCallback(() => {
-    if (client?.isConnected) return true;
-    setProblem(COMMENT_TEXT.notConnected);
-    return false;
-  }, [client]);
-  const {
-    isRecording,
-    isRecordingActive,
-    isProcessing,
-    duration,
-    status,
-    startDictation,
-    cancelDictation,
-    confirmDictation,
-    retryFailedDictation,
-    discardFailedDictation,
-  } = useDictation({
-    client,
-    onTranscript: useCallback(
-      (text: string) => {
-        const words = text.trim();
-        if (words && comment.current) onWords(comment.current, words);
-      },
-      [onWords],
-    ),
-    onError: useCallback((error: Error) => setProblem(error.message), []),
-    canStart: isConnected,
-    canConfirm: isConnected,
-    enableDuration: true,
+  const dictation = useDictation({ target, serverId, muteAudioWhileDictating: false });
+  const receiveTranscript = useStableEvent((text: string) => {
+    const words = text.trim();
+    if (words && comment.current) onWords(comment.current, words);
   });
-  const start = useCallback(
-    (into: string) => {
-      comment.current = into;
-      setProblem(null);
-      discardFailedDictation();
-      void startDictation();
-    },
-    [discardFailedDictation, startDictation],
-  );
-  const stop = useCallback(() => void confirmDictation(), [confirmDictation]);
-  const cancel = useCallback(() => void cancelDictation(), [cancelDictation]);
-  const retry = useCallback(() => {
-    setProblem(null);
-    void retryFailedDictation();
-  }, [retryFailedDictation]);
+  const cancel = useStableEvent(() => void dictation.cancelDictation());
+  useEffect(() => {
+    const detach = dictationStore.attachComposer(target, { isOnScreen: true, receiveTranscript });
+    return () => {
+      cancel();
+      detach();
+    };
+  }, [cancel, receiveTranscript, target]);
+  const start = useCallback((into: string) => {
+    comment.current = into;
+    void dictation.startDictation();
+  }, [dictation.startDictation]);
+  const stop = useStableEvent(() => void dictation.confirmDictation());
+  const status = dictation.status.kind;
+  const isRecording = status === "recording" || status === "paused";
   return {
-    /** False while the host cannot write speech down. */
     isAvailable,
     isRecording,
-    isRecordingActive,
-    isProcessing,
-    duration,
-    problem: dictationProblem(status) ?? problem,
-    canRetry: status === "failed",
+    isRecordingActive: () => isRecording,
+    isProcessing: status === "uploading",
+    duration: dictation.duration,
+    problem: status === "failed" ? COMMENT_TEXT.dictationFailed
+      : status === "empty" ? COMMENT_TEXT.nothingHeard
+      : dictation.startError ? COMMENT_TEXT.notConnected : null,
+    canRetry: status === "failed" || status === "empty",
     start,
     stop,
     cancel,
-    retry,
+    retry: dictation.retryDictation,
   };
-}
-
-function dictationProblem(status: string): string | null {
-  if (status === "failed") return COMMENT_TEXT.dictationFailed;
-  return status === "empty" ? COMMENT_TEXT.nothingHeard : null;
 }
 
 export type CommentDictation = ReturnType<typeof useCommentDictation>;

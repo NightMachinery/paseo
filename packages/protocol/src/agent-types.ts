@@ -6,7 +6,9 @@ import type {
   AgentOptionControlSchema,
   AgentOptionSelectControlSchema,
   AgentOptionToggleControlSchema,
+  UserMessageAuthorSchema,
 } from "./messages.js";
+import type { ProviderInstanceSettingsSnapshot } from "./provider-config.js";
 import type { z } from "zod";
 
 export type AgentProvider = string;
@@ -70,12 +72,21 @@ export interface McpSseServerConfig {
  */
 export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig | McpSseServerConfig;
 
+/**
+ * Closed, ordered security tiers for MCP mode-ceiling checks (lowest to highest).
+ * Separate from display `colorTier` and orthogonal to `isUnattended`.
+ */
+export const AGENT_MODE_PERMISSION_TIERS = ["planning", "safe", "moderate", "dangerous"] as const;
+
+export type AgentModePermissionTier = (typeof AGENT_MODE_PERMISSION_TIERS)[number];
+
 export interface AgentMode {
   id: string;
   label: string;
   description?: string;
   icon?: string;
   colorTier?: string;
+  isUnattended?: boolean;
 }
 
 export type ProviderStatus = "ready" | "loading" | "error" | "unavailable";
@@ -127,11 +138,13 @@ export function normalizeAgentModelCatalog(models: AgentModelDefinition[]): Agen
 }
 
 export interface ProviderSnapshotEntry {
+  authentication?: { sourceId: string; credentialType?: string };
   supportsNoTools?: boolean; // YPaseo fork: see YPASEO.md
   provider: AgentProvider;
   status: ProviderStatus;
   enabled: boolean;
   source?: "builtin" | "custom";
+  extends?: string;
   error?: string;
   models?: AgentModelDefinition[];
   modes?: AgentMode[];
@@ -146,6 +159,13 @@ export interface ProviderSnapshotEntry {
   launchWrap?: boolean;
   /** User-picked model IDs, in display order. Pickers show these first and fold the rest. */
   shownModels?: string[];
+  /**
+   * Settings schema, non-secret values and secret presence for provider instances.
+   * Absent when the provider declares no instance settings.
+   */
+  instanceSettings?: ProviderInstanceSettingsSnapshot;
+  /** A line to paste into a terminal on the host to sign this instance in. Holds no secret. */
+  signInCommand?: string;
 }
 
 export interface AgentFeatureToggle {
@@ -213,6 +233,14 @@ export interface AgentPersistenceHandle {
 export type AgentPromptContentBlock =
   | { type: "text"; text: string }
   | { type: "image"; data: string; mimeType: string }
+  | {
+      type: "audio";
+      data: string;
+      mimeType: string;
+      fileName?: string;
+      /** YPaseo fork: see YPASEO.md. Text fallback for a session that cannot hear. */
+      transcript?: string;
+    }
   | AgentAttachment;
 
 export type AgentPromptInput = string | AgentPromptContentBlock[];
@@ -336,6 +364,8 @@ export type ToolCallDetail =
       subAgentType?: string;
       description?: string;
       childSessionId?: string;
+      // COMPAT(subagent-log): added in v0.14.1, remove after 2027-04-30. Apps before v0.14.1
+      // require `log`; every producer sends it empty and carries the same tag.
       log?: string;
       actions?: Array<{
         index: number;
@@ -360,11 +390,15 @@ export type ToolCallDetail =
     };
 
 interface ToolCallBase {
+  /** Set when the row is a delivered agent message rather than a provider tool call. */
   agentMessage?: AgentMessage;
   [key: string]: unknown;
   type: "tool_call";
   callId: string;
+  /** The provider's own name for the tool. */
   name: string;
+  /** Set when the call is to an MCP tool. */
+  mcp?: McpToolIdentity;
   detail: ToolCallDetail;
   metadata?: Record<string, unknown>;
 }
@@ -458,6 +492,8 @@ export interface UploadedAudio extends UploadedImage {
   wordsLater?: boolean;
 }
 
+export type UserMessageAuthor = z.infer<typeof UserMessageAuthorSchema>;
+
 export type AgentTimelineItem =
   | {
       type: "user_message";
@@ -465,6 +501,8 @@ export type AgentTimelineItem =
       messageId?: string;
       clientMessageId?: string;
       images?: UploadedImage[];
+      /** The account that sent it, stamped by the daemon and never taken from a client. */
+      author?: UserMessageAuthor;
       audio?: UploadedAudio[];
     }
   | { type: "assistant_message"; text: string; messageId?: string }
@@ -490,6 +528,7 @@ export type AgentStreamEvent =
       usage?: AgentUsage;
       turnId?: string;
       metrics?: AgentMetric[];
+      nextTurnPending?: boolean;
     }
   | { type: "usage_updated"; provider: AgentProvider; usage: AgentUsage; turnId?: string }
   | {
@@ -512,7 +551,13 @@ export type AgentStreamEvent =
       diagnostic?: string;
       turnId?: string;
     }
-  | { type: "turn_canceled"; provider: AgentProvider; reason: string; turnId?: string }
+  | {
+      type: "turn_canceled";
+      provider: AgentProvider;
+      reason: string;
+      turnId?: string;
+      nextTurnPending?: boolean;
+    }
   | {
       type: "timeline";
       item: AgentTimelineItem;
@@ -560,6 +605,8 @@ export interface AgentPermissionRequest {
   id: string;
   provider: AgentProvider;
   name: string;
+  /** Set when the request is for an MCP tool. */
+  mcp?: McpToolIdentity;
   kind: AgentPermissionRequestKind;
   title?: string;
   description?: string;
@@ -602,14 +649,40 @@ export type JsonValue =
 
 export type ProviderOptions = Record<string, unknown>;
 
-export interface McpToolRef {
-  kind: "mcp";
+/**
+ * Which MCP server and tool a call goes to. Providers spell this differently in tool names, so each
+ * one reads it at its own edge. `server` is the name the server is configured under.
+ */
+export interface McpToolIdentity {
   server: string;
   tool: string;
 }
 
+export interface McpToolRef extends McpToolIdentity {
+  kind: "mcp";
+}
+
+/** A tool the provider reports without an MCP identity, by the provider's own name for it. */
+export interface NativeToolRef {
+  kind: "tool";
+  name: string;
+}
+
+export type ToolRef = McpToolRef | NativeToolRef;
+
+export type UnmatchedPermissionBehavior = "ask" | "deny";
+
+/**
+ * How the daemon answers the permission requests and questions an agent raises. It sits on top of
+ * the provider's mode: it only decides requests the provider sends to the daemon.
+ */
 export interface ToolPolicy {
-  preapproved: McpToolRef[];
+  /** Approved without asking anyone. */
+  preapproved: ToolRef[];
+  /** What happens to every other request. Defaults to "ask". */
+  unmatched?: UnmatchedPermissionBehavior;
+  /** What the agent is told when "deny" refuses a request. */
+  denyMessage?: string;
 }
 
 export interface AgentSessionConfig {

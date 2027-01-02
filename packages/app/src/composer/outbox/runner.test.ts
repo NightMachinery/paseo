@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { afterEach, describe, expect, it } from "vitest";
 import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
 import type { ComposerSendClient, MessageSubmissionWriter } from "@/composer/actions";
@@ -41,6 +42,10 @@ function fakeHost() {
       return answer ? await answer(record) : {};
     },
     uploadFile: async () => ({ requestId: "r", file: null, error: "no uploads in this test" }),
+    isRelayed: false,
+    switchAgentProvider: vi.fn(),
+    switchAgentProviderAndSendLegacy: vi.fn(),
+    listAgentQueue: vi.fn(),
     getLastServerInfoMessage: () => null,
   };
   const submission: MessageSubmissionWriter = {

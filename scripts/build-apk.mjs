@@ -43,7 +43,7 @@ if (gradleStateDir && existsSync(gradleStateDir)) {
   cpSync(gradleStateDir, androidGradleDir, { recursive: true });
 }
 // Gradle does not track Metro's environment flags. Always regenerate the JS artifact
-// so a previous ordinary release cannot silently bypass the profiling renderer.
+// so a previous build cannot leave behind a bundle with a different React renderer.
 rmSync(path.join(app, "android/app/build/generated/assets"), { recursive: true, force: true });
 // A fork's builds can add Gradle flags (signing, cache locations). One that names a
 // default's option replaces it, because Gradle rejects an option given twice.

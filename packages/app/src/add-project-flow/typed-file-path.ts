@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { useFetchQuery } from "@/data/query";
+import { useLocalQuery } from "@/data/query";
 
 // A path pasted from a terminal or editor often names a file. Directory search offers that
 // file's directory instead, so Enter opens the project that contains it.
@@ -80,7 +80,7 @@ export function useTypedFilePath(input: {
     }),
     [client, hostId],
   );
-  const lookup = useFetchQuery({
+  const lookup = useLocalQuery({
     ...lookupOptions(query),
     enabled: Boolean(client && enabled && locateTypedPath(query)),
     dataShape: "value",

@@ -8,10 +8,14 @@ import { Buffer } from "buffer";
 export const DICTATION_SILENCE_PEAK_THRESHOLD = 300;
 
 export function pcm16PeakFromBase64(base64Pcm: string): number {
-  const bytes = Buffer.from(base64Pcm, "base64");
+  return pcm16PeakFromBytes(Buffer.from(base64Pcm, "base64"));
+}
+
+export function pcm16PeakFromBytes(bytes: Uint8Array): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let peak = 0;
   for (let offset = 0; offset + 1 < bytes.length; offset += 2) {
-    const sample = Math.abs(bytes.readInt16LE(offset));
+    const sample = Math.abs(view.getInt16(offset, true));
     if (sample > peak) {
       peak = sample;
     }

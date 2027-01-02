@@ -5,7 +5,7 @@
  */
 import { useEffect } from "react";
 import { createMessageSubmissionWriter } from "@/composer/submission/writer";
-import { settleStagedProviderSwitch } from "@/composer/provider-switch";
+import { captureStagedProviderSwitch, settleStagedProviderSwitch } from "@/composer/provider-switch";
 import { getHostRuntimeStore, isHostRuntimeConnected } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
 import { normalizeAgentSnapshot } from "@/utils/agent-snapshots";
@@ -33,12 +33,18 @@ function createAppOutboxRunnerHost(): OutboxRunnerHost {
         );
       }
       if (entry.providerSwitch) {
-        settleStagedProviderSwitch(entry.serverId, entry.agentId, entry.providerSwitch);
+        const captured = captureStagedProviderSwitch(entry.serverId, entry.agentId);
+        if (captured && JSON.stringify(captured.snapshot) === JSON.stringify(entry.providerSwitch)) {
+          settleStagedProviderSwitch(entry.serverId, entry.agentId, captured);
+        }
       }
     },
     onProviderSwitchQueued: (entry) => {
       if (entry.providerSwitch) {
-        settleStagedProviderSwitch(entry.serverId, entry.agentId, entry.providerSwitch);
+        const captured = captureStagedProviderSwitch(entry.serverId, entry.agentId);
+        if (captured && JSON.stringify(captured.snapshot) === JSON.stringify(entry.providerSwitch)) {
+          settleStagedProviderSwitch(entry.serverId, entry.agentId, captured);
+        }
       }
     },
   };

@@ -107,6 +107,20 @@ describe("YPaseo: paseo send --batchable", () => {
   });
 });
 
+describe("runSendCommand prompt sources", () => {
+  const daemonTarget = { kind: "endpoint" as const, host: "example.test:12345" };
+
+  it.each([
+    { prompt: "hello", options: { prompt: "again" } },
+    { prompt: "hello", options: { promptFile: "prompt.txt" } },
+    { prompt: undefined, options: { prompt: "hello", promptFile: "prompt.txt" } },
+  ])("rejects more than one: $prompt $options", async ({ prompt, options }) => {
+    await expect(
+      runSendCommand(agentId, prompt, { ...options, daemonTarget }, new Command()),
+    ).rejects.toMatchObject({ code: "CONFLICTING_PROMPT_INPUT" });
+  });
+});
+
 describe("buildNoWaitResult", () => {
   it("reports the behavior the host applied to an agent's message", () => {
     expect(
@@ -120,6 +134,24 @@ describe("buildNoWaitResult", () => {
       status: "queued",
       activeTurnBehavior: "steer",
       message: "The agent is idle, so your message starts a turn now.",
+    });
+  });
+
+  it("reports dispatched disposition and post-attempt guidance when not queued", () => {
+    expect(
+      buildNoWaitResult(agentId, {
+        disposition: "steered",
+        activeTurnBehavior: "steer",
+        guidance:
+          "Steered the running turn. The agent reads your message at its next step and keeps working.",
+      }),
+    ).toEqual({
+      agentId,
+      status: "sent",
+      disposition: "steered",
+      activeTurnBehavior: "steer",
+      message:
+        "Steered the running turn. The agent reads your message at its next step and keeps working.",
     });
   });
 

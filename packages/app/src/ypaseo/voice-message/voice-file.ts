@@ -42,7 +42,7 @@ export function voiceFile({ segments, transcript }: VoiceRecording, at = new Dat
 }
 
 export async function uploadVoice(
-  client: Pick<DaemonClient, "uploadFile">,
+  client: Pick<DaemonClient, "uploadFile" | "isRelayed">,
   { fileName, mimeType, bytes, transcript, durationMs }: VoiceFile,
   wordsLater = false,
 ) {

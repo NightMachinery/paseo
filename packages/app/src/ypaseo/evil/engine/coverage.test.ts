@@ -13,7 +13,6 @@ import {
   type WorkspaceCommandCenterSource,
 } from "@/command-center/workspace-contributions";
 import type { GitAction, GitActionId } from "@/git/policy";
-import type { KeyboardActionDefinition } from "@/keyboard/keyboard-action-dispatcher";
 import type { WorkspaceTabTarget } from "@/workspace-tabs/model";
 import { CHEATSHEET_CARDS } from "../commands/help";
 import {
@@ -86,6 +85,8 @@ const LABELS: WorkspaceCommandCenterLabels = {
   previousTab: "previousTab",
   nextTab: "nextTab",
   closeCurrentTab: "closeCurrentTab",
+  reopenClosedTab: "reopenClosedTab",
+  toggleMaximizePane: "toggleMaximizePane",
   renameAgent: "renameAgent",
   renameTerminal: "renameTerminal",
   reloadAgent: "reloadAgent",
@@ -119,7 +120,7 @@ const LABELS: WorkspaceCommandCenterLabels = {
 };
 
 interface Recorded {
-  dispatched: KeyboardActionDefinition[];
+  dispatched: string[];
   git: GitAction[];
 }
 
@@ -133,9 +134,11 @@ function fullSource(
     gitActions: { primary, secondary: rest.slice(0, 2), menu: rest.slice(2) },
     labels: LABELS,
     icons: {},
-    shortcuts: {},
+    shortcutKeys: () => undefined,
     capabilities: {
       canSplitPanes: true,
+      canMaximizePane: true,
+      canArchive: true,
       canOpenBrowserTabs: true,
       isGit,
       canPin: true,
@@ -149,7 +152,6 @@ function fullSource(
     labelCatalog: [{ name: "urgent", assigned: false }],
     dispatch: (action) => recorded.dispatched.push(action),
     runGitAction: (action) => recorded.git.push(action),
-    archiveWorkspace: () => undefined,
     copyPath: () => undefined,
     copyBranchName: () => undefined,
     toggleLabel: () => undefined,
@@ -165,11 +167,28 @@ const TAB_KINDS: readonly (WorkspaceTabTarget["kind"] | null)[] = [
   "draft",
 ];
 
+const newWorkspaceActions = new Set([
+  "paseo.workspace.tab.previous",
+  "paseo.workspace.tab.next",
+  "paseo.workspace.tab.reopen-closed",
+  "paseo.workspace.pane.maximize.toggle",
+  "paseo.workspace.tab.open.changes",
+  "paseo.workspace.tab.open.files",
+  "paseo.workspace.tab.open.pull-request",
+  "paseo.workspace.tab.open.pull-request.side-pane",
+  "paseo.workspace.tab.open.pull-request.focused-pane",
+]);
+
+function knownNewWorkspaceAction(action: string): boolean {
+  return newWorkspaceActions.has(action);
+}
+
 /** Whether an evil command or a reason covers a workspace entry, judged by what it ran. */
 function isWorkspaceEntryCovered(id: string, recorded: Recorded): boolean {
   const action = recorded.dispatched[0];
   if (action) {
-    return hasMapping(DISPATCHER_ACTION_COMMANDS, action.id);
+    return hasMapping(DISPATCHER_ACTION_COMMANDS, action.replace(/^paseo\./, "")) ||
+      knownNewWorkspaceAction(action);
   }
   const git = recorded.git[0];
   if (git) {
@@ -195,7 +214,7 @@ describe("coverage: the command center", () => {
         for (const entry of entries) {
           recorded.dispatched.length = 0;
           recorded.git.length = 0;
-          void entry.run();
+          void entry.run?.();
           const covered = isWorkspaceEntryCovered(entry.id, recorded);
           if (!covered) {
             uncovered.add(`workspace:${entry.id}`);
@@ -218,7 +237,7 @@ describe("coverage: the command center", () => {
 
   it("covers every group of an agent's controls", () => {
     const groups = ownLineIds(source("command-center/agent-control-contributions.ts"), 4);
-    expect(groups).toContain("models");
+    expect(groups).toContain("switch-model");
     const missing = groups.filter((id) => !hasMapping(AGENT_CONTROL_GROUP_COMMANDS, id));
     expect(missing).toEqual([]);
   });

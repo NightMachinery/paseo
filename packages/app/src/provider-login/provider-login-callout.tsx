@@ -5,7 +5,7 @@ import { StyleSheet } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
 import { CHAT_COLUMN_RAIL_DATASET } from "@/chat-rail";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
@@ -36,10 +36,10 @@ export function ProviderLoginCallout({ serverId, agentId }: { serverId: string; 
 function LoginCalloutIfAvailable({ serverId, provider }: { serverId: string; provider: string }) {
   const client = useHostRuntimeClient(serverId);
   const installationSupported = useHostFeature(serverId, "providerInstallation");
-  const installation = useFetchQuery({
+  const installation = useHostQuery({
+    serverId,
     queryKey: ["provider-installation", serverId, provider] as const,
-    queryFn: async () => {
-      if (!client) return null;
+    read: async (client) => {
       const result = await client.inspectProviderInstallation(provider, { refresh: false });
       if (result.error) throw new Error(result.error);
       return result.installation;

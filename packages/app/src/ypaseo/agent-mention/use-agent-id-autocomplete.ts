@@ -67,6 +67,7 @@ export function useAgentIdAutocomplete(input: {
   );
   const { selectedIndex, onKeyPress } = useAutocomplete({
     isVisible,
+    scope: agentId,
     options,
     query,
     onSelectOption: onSelectByKey,

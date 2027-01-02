@@ -11,7 +11,7 @@ import type { HostProjectListItem } from "@/projects/host-projects";
 import { i18n } from "@/i18n/i18next";
 import { useHostFeature } from "@/runtime/host-features";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
-import { useNewWorkspaceProjectPicker } from "@/screens/new-workspace/project-picker";
+import { NO_PROJECT_OPTION_ID, useNewWorkspaceProjectPicker } from "@/screens/new-workspace/project-picker";
 import { useSessionStore } from "@/stores/session-store";
 import { toErrorMessage } from "@/utils/error-messages";
 import {
@@ -114,9 +114,10 @@ export function useYpaseoNewWorkspaceProjectPicker(input: PickerInput): PickerSt
 } {
   const picker = useNewWorkspaceProjectPicker(input);
   const { selectedServerId, routeProjectContextViewKey, isScreenFocused } = input;
+  const placeContext = input.noProject.requested ? NO_PROJECT_OPTION_ID : routeProjectContextViewKey;
   const { place, setPlace } = usePlace(
     selectedServerId,
-    routeProjectContextViewKey,
+    placeContext,
     isScreenFocused,
   );
   const ypaseoScratchWorkspace = usePlaceProject(selectedServerId, place);
@@ -165,11 +166,16 @@ export function useYpaseoNewWorkspaceProjectPicker(input: PickerInput): PickerSt
         setPlace({ serverId: selectedServerId, starter: found.starter, item: found.item });
         return;
       }
+      if (id === NO_PROJECT_OPTION_ID && input.noProject.supported) {
+        setPlace(null);
+        selectProject(id);
+        return;
+      }
       if (!picker.projectByOptionId.has(id)) return;
       setPlace(null);
       selectProject(id);
     },
-    [picker.projectByOptionId, selectProject, selectedServerId, setPlace, starters.list],
+    [input.noProject.supported, picker.projectByOptionId, selectProject, selectedServerId, setPlace, starters.list],
   );
   const own = {
     projectPickerOptions,
@@ -182,13 +188,12 @@ export function useYpaseoNewWorkspaceProjectPicker(input: PickerInput): PickerSt
   const { target } = ypaseoScratchWorkspace;
   return {
     ...own,
+    choice: target ? { kind: "project", project: target.project } : { kind: "unset" },
     selectedProject: target?.project ?? null,
     selectedSourceDirectory: target?.sourceDirectory ?? starter?.item.cwd ?? null,
     selectedProjectOptionId: starter
       ? starterOptionId(starter.starter.id)
       : SCRATCH_WORKSPACE_OPTION_ID,
-    projectTriggerLabel:
-      starter?.item.title ?? target?.project.projectName ?? SCRATCH_WORKSPACE_LABEL,
   };
 }
 

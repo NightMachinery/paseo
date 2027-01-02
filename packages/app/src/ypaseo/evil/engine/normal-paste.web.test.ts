@@ -16,13 +16,30 @@ vi.mock("./focus.web", () => ({
   selectedTextBox: () => state.selected,
 }));
 
-const { attachNormalPaste } = await import("./normal-paste.web");
+const { attachNormalPaste, registerEvilPromptEditor } = await import("./normal-paste.web");
 
 function composer(value: string): HTMLTextAreaElement {
   const root = document.createElement("div");
   root.dataset.testid = "message-input-root";
   const box = document.createElement("textarea");
   box.value = value;
+  box.setAttribute("contenteditable", "true");
+  registerEvilPromptEditor(box, {
+    getSnapshot: () => ({ text: box.value, selection: { start: box.selectionStart, end: box.selectionEnd } }),
+    getText: () => box.value,
+    focus: () => box.focus(),
+    blur: () => box.blur(),
+    isFocused: () => document.activeElement === box,
+    reset: () => { box.value = ""; },
+    replaceText: (text) => { box.value = text; },
+    setSelection: ({ start, end }) => box.setSelectionRange(start, end),
+  });
+  box.addEventListener("paste", (event) => {
+    if (event.defaultPrevented) return;
+    const text = (event as ClipboardEvent).clipboardData?.getData("text/plain");
+    if (text) box.setRangeText(text, box.selectionStart, box.selectionEnd, "end");
+    event.preventDefault();
+  });
   root.append(box);
   state.pane?.append(root);
   return box;
@@ -72,7 +89,7 @@ describe("a paste in Normal mode", () => {
     expect(box.value).toBe("hello big world");
     expect(box.selectionStart).toBe(10);
     expect(event.defaultPrevented).toBe(true);
-    expect(inputs).toEqual(["insertFromPaste"]);
+    expect(inputs).toEqual([]);
     expect(document.activeElement).not.toBe(box);
   });
 
@@ -99,7 +116,7 @@ describe("a paste in Normal mode", () => {
     box.addEventListener("paste", (event) => {
       seen.push((event as ClipboardEvent).clipboardData);
       event.preventDefault();
-    });
+    }, { capture: true });
     const event = paste("shot.png", ["text/plain", "Files"]) as ClipboardEvent;
     expect(seen).toEqual([event.clipboardData]);
     expect(event.defaultPrevented).toBe(true);
@@ -126,7 +143,7 @@ describe("a paste in Normal mode", () => {
     const event = paste("text");
     expect(event.defaultPrevented).toBe(false);
     const box = composer("");
-    box.readOnly = true;
+    box.setAttribute("contenteditable", "false");
     expect(paste("text").defaultPrevented).toBe(false);
   });
 });

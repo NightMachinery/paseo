@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Undo2 } from "lucide-react-native";
@@ -65,13 +65,14 @@ function UndoRow(target: Target) {
   const { t } = useTranslation();
   const { agentId, serverId } = target;
   const { client, supported, undo, isPending } = useUndoRewind(target);
-  const { data, refetch, isFetching, isError } = useFetchQuery({
+  const { data, refetch, isFetching, isError } = useHostQuery({
+    serverId,
     dataShape: "value",
     staleTimeMs: 0,
     queryKey: ["undo-rewind", serverId, agentId],
     enabled: supported && !!client,
     retry: false,
-    queryFn: () => client!.previewRewind(agentId),
+    read: (client) => client.previewRewind(agentId),
   });
   useEffect(() => {
     if (!supported || !client) return;

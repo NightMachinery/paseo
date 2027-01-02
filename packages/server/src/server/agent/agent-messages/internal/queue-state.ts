@@ -47,6 +47,9 @@ export function cloneQueuedMessage(record: PersistedQueuedMessage): PersistedQue
     held: record.held,
     state: record.state,
   };
+  if (record.author !== undefined) {
+    cloned.author = structuredClone(record.author);
+  }
   if (record.sessionMode !== undefined) {
     cloned.sessionMode = record.sessionMode;
   }
@@ -158,6 +161,7 @@ export function enqueueIntoQueue(
     urgency: input.urgency,
     held: input.held,
     state: "queued",
+    ...(input.author !== undefined ? { author: structuredClone(input.author) } : {}),
     ...(input.sessionMode !== undefined ? { sessionMode: input.sessionMode } : {}),
     ...(input.providerSwitch !== undefined
       ? { providerSwitch: structuredClone(input.providerSwitch) }
@@ -165,25 +169,9 @@ export function enqueueIntoQueue(
     ...(input.fingerprint !== undefined ? { fingerprint: input.fingerprint } : {}),
   };
 
-  if (insertIndex >= 0) {
-    items.splice(insertIndex, 0, record);
-    for (let index = insertIndex + 1; index < items.length; index += 1) {
-      items[index]!.seq = Math.max(items[index]!.seq, items[index - 1]!.seq + 1);
-    }
-    const maxSeq = items[items.length - 1]!.seq;
-    return {
-      nextState: {
-        nextSeq: Math.max(current.nextSeq + 1, maxSeq + 1),
-        items,
-      },
-      changed: true,
-      result: { status: "inserted", record: cloneQueuedMessage(record) },
-    };
-  }
-
   return {
     nextState: {
-      nextSeq: current.nextSeq + 1,
+      nextSeq: Math.max(current.nextSeq, items.at(-1)?.seq ?? 0, seq) + 1,
       items: sortQueuedMessages([...items, record]),
     },
     changed: true,

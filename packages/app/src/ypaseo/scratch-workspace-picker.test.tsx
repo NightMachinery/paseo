@@ -33,6 +33,11 @@ vi.mock("@/runtime/host-runtime", async (importOriginal) => ({
   }),
   useHostRuntimeClient: () => client,
   useHostRuntimeIsConnected: () => true,
+  useHostRuntimeConnectionStatus: () => 'online',
+  useHostRuntimeStore: () => ({
+    getClient: () => client,
+    getSnapshot: () => ({ connectionStatus: 'online' }),
+  }),
 }));
 
 function project(projectId: string, projectName: string): HostProjectListItem {
@@ -60,6 +65,7 @@ const beta = project("beta", "Beta");
 function pickerInput(routeProject: HostProjectListItem | null) {
   return {
     selectedServerId: "host",
+    noProject: { supported: false, requested: false, projectsLoaded: true, label: "No project" },
     projects: [alpha, beta],
     routeProject,
     routeProjectContextViewKey: routeProject?.viewKey ?? null,
@@ -104,7 +110,7 @@ describe("useYpaseoNewWorkspaceProjectPicker", () => {
       description: "New git repository in ~/tmp/paseo-workspaces",
     });
     expect(result.current.selectedProjectOptionId).toBe(SCRATCH_WORKSPACE_OPTION_ID);
-    expect(result.current.projectTriggerLabel).toBe("Scratch workspace");
+    expect(result.current.ypaseoScratchWorkspace.selected).toBe(true);
     expect(result.current.selectedProject).toBeNull();
     expect(result.current.selectedSourceDirectory).toBeNull();
     expect(result.current.ypaseoScratchWorkspace.selected).toBe(true);
@@ -132,7 +138,7 @@ describe("useYpaseoNewWorkspaceProjectPicker", () => {
 
     act(() => result.current.handleSelectProjectOption(SCRATCH_WORKSPACE_OPTION_ID));
     expect(result.current.selectedProject).toBeNull();
-    expect(result.current.projectTriggerLabel).toBe("Scratch workspace");
+    expect(result.current.ypaseoScratchWorkspace.selected).toBe(true);
   });
 });
 
@@ -238,7 +244,7 @@ describe("useYpaseoScratchWorkspaceSubmit", () => {
     act(() => result.current.picker.ypaseoStarters.onSearchProjects("bre"));
     const bread = result.current.picker.projectPickerOptions.find((o) => o.label === "Bread")!;
     act(() => result.current.picker.handleSelectProjectOption(bread.id));
-    expect(result.current.picker.projectTriggerLabel).toBe("Bread");
+    expect(result.current.picker.selectedProjectOptionId).toBe(bread.id);
     expect(result.current.picker.selectedSourceDirectory).toBe("/recipes/bread");
 
     await submitAndWait(result.current.submit, "hi", () => expect(submitted).toHaveLength(1));

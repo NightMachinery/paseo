@@ -104,6 +104,7 @@ const STATUS_TEXT: Record<Bucket, string> = {
   needs_input: "needs you",
   failed: "failed",
   running: "working",
+  waiting: 'Waiting',
   attention: "finished",
   done: "idle",
   disconnected: "disconnected",
@@ -463,6 +464,7 @@ const DOT_STYLE = {
   needs_input: "dotNeedsInput",
   failed: "dotFailed",
   running: "dotRunning",
+  waiting: "dotRunning",
   attention: "dotAttention",
   done: "dotDone",
 } as const satisfies Record<Exclude<Bucket, "disconnected">, string>;

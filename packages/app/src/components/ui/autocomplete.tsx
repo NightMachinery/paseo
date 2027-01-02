@@ -9,18 +9,16 @@ import {
 } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
-import {
-  Archive,
-  Bot,
-  CircleAlert,
-  File,
-  Folder,
-  Puzzle,
-  RotateCw,
-  Sparkles,
-  SquarePen,
-  SquareSlash,
-} from "lucide-react-native";
+import Archive from "lucide-react-native/icons/archive";
+import CircleAlert from "lucide-react-native/icons/circle-alert";
+import File from "lucide-react-native/icons/file";
+import Folder from "lucide-react-native/icons/folder";
+import Puzzle from "lucide-react-native/icons/puzzle";
+import RotateCw from "lucide-react-native/icons/rotate-cw";
+import Sparkles from "lucide-react-native/icons/sparkles";
+import SquarePen from "lucide-react-native/icons/square-pen";
+import SquareSlash from "lucide-react-native/icons/square-slash";
+import Bot from "lucide-react-native/icons/bot";
 import type { MatchRange } from "@getpaseo/protocol/search/text-match";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { RowNotes, type AutocompleteNote } from "@/ypaseo/agent-mention/row-notes"; // YPaseo fork: see YPASEO.md ("@@").
@@ -172,10 +170,11 @@ const AutocompleteRow = memo(function AutocompleteRow({
 
 function AutocompleteStatusRow({ status }: { status: AutocompleteStatus }) {
   const { t } = useTranslation();
+  const testID = `composer-autocomplete-${status.kind}`;
 
   if (status.kind === "error") {
     return (
-      <View style={styles.statusRow} testID="composer-autocomplete-error">
+      <View style={styles.statusRow} testID={testID}>
         <View style={styles.itemIcon}>
           <ErrorIcon size={ROW_ICON_SIZE} />
         </View>
@@ -199,10 +198,7 @@ function AutocompleteStatusRow({ status }: { status: AutocompleteStatus }) {
   }
 
   return (
-    <View
-      style={styles.statusRow}
-      testID={status.kind === "loading" ? "composer-autocomplete-loading" : undefined}
-    >
+    <View style={styles.statusRow} testID={testID}>
       {status.kind === "loading" ? (
         <View style={styles.itemIcon}>
           <ThemedLoadingSpinner size={ROW_ICON_SIZE} />

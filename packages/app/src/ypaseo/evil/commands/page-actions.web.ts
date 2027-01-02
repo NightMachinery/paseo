@@ -129,7 +129,7 @@ function runGitAction(action: string): boolean {
   if (!contribution) {
     return false;
   }
-  void contribution.run();
+  void contribution.run?.();
   return true;
 }
 

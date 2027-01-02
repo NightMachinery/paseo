@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { createJiti } from "jiti";
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
+import { compileValidationAot, loadZodAotCompiler } from "../../scripts/compile-validation-aot.mjs";
 import { PluginRpcInvokeResponseSchema, WSOutboundMessageSchema } from "../../src/messages.js";
 import { validateWSOutboundMessage } from "../../src/validation/ws-outbound.js";
 import {
@@ -21,12 +21,9 @@ const generatedWSOutboundPath = resolve(
   protocolRoot,
   "src/generated/validation/ws-outbound.aot.ts",
 );
-const require = createRequire(import.meta.url);
 
 async function compileInlineSchema(sourceSchema: string): Promise<GeneratedSchema> {
-  // Inside the package so the generated source resolves zod-aot even when npm nests it under
-  // packages/protocol/node_modules instead of hoisting it to the repo root.
-  const scratchRoot = resolve(protocolRoot, ".tmp");
+  const scratchRoot = resolve(protocolRoot, "codegen/generated");
   await mkdir(scratchRoot, { recursive: true });
   const tempDir = await mkdtemp(join(scratchRoot, "paseo-zod-aot-"));
 
@@ -45,20 +42,9 @@ async function compileInlineSchema(sourceSchema: string): Promise<GeneratedSchem
       ].join("\n"),
     );
 
-    const zodAotEntry = require.resolve("zod-aot");
-    const zodAotRoot = resolve(dirname(zodAotEntry), "..");
-    const [{ discoverSchemas }, { compileSchemas }, { generateCompiledFileContent }] =
-      await Promise.all([
-        import(pathToFileURL(resolve(zodAotRoot, "dist/discovery.js")).href),
-        import(pathToFileURL(resolve(zodAotRoot, "dist/core/pipeline.js")).href),
-        import(pathToFileURL(resolve(zodAotRoot, "dist/cli/emitter.js")).href),
-      ]);
-
+    const { discoverSchemas } = await loadZodAotCompiler();
     const schemas = await discoverSchemas(sourcePath, { cacheBust: true });
-    const compiled = compileSchemas(schemas, { mode: "inline" });
-    const content = generateCompiledFileContent(compiled, "./schema.source.js", {
-      zodCompat: false,
-    });
+    const content = await compileValidationAot(schemas, "./schema.source.js");
     await writeFile(outputPath, content);
 
     const jiti = createJiti(import.meta.url, { moduleCache: false });
@@ -74,11 +60,14 @@ describe("WS outbound zod-aot validation", () => {
     const visited = new Set<z.ZodType>();
     const unsupported: string[] = [];
 
-    function hasLiteralTag(option: z.ZodType, tag: string): boolean {
+    function hasFiniteTag(option: z.ZodType, tag: string): boolean {
       if (option instanceof z.ZodDiscriminatedUnion) {
-        return option.options.every((branch) => hasLiteralTag(branch, tag));
+        return option.options.every((branch) => hasFiniteTag(branch, tag));
       }
-      return option instanceof z.ZodObject && option.shape[tag] instanceof z.ZodLiteral;
+      if (option instanceof z.ZodPipe) return hasFiniteTag(option.in, tag);
+      if (!(option instanceof z.ZodObject)) return false;
+      const discriminator = option.shape[tag];
+      return discriminator instanceof z.ZodLiteral || discriminator instanceof z.ZodEnum;
     }
 
     // Walk the schemas actually passed to the compiler, including through wrappers and aliases.
@@ -89,7 +78,7 @@ describe("WS outbound zod-aot validation", () => {
         if (value instanceof z.ZodDiscriminatedUnion) {
           const tag = value.def.discriminator;
           for (const [index, option] of value.options.entries()) {
-            if (!hasLiteralTag(option, tag)) {
+            if (!hasFiniteTag(option, tag)) {
               unsupported.push(`${path}.options[${index}] (${tag})`);
             }
           }
@@ -539,6 +528,62 @@ const SourceSchema = z.object({
       message: { payload: { agent: { capabilities: { supportsRewindConversation: false } } } },
     });
   });
+
+  it("strips unknown keys on plain object schemas to match Zod while preserving passthrough fields", () => {
+    const withPassthrough = {
+      type: "session",
+      extraEnvelopeKey: "drop-me",
+      message: {
+        type: "set_daemon_config_response",
+        extraMessageKey: "drop-me-too",
+        payload: {
+          requestId: "req-config",
+          config: {
+            mcp: { injectIntoAgents: false, extraMcpField: "keep-via-passthrough" },
+            extraConfigField: "keep-via-passthrough",
+          },
+          extraPayloadField: "keep-via-passthrough",
+        },
+      },
+    };
+    const withPlainPayload = {
+      type: "session",
+      extraEnvelopeKey: "drop-me",
+      message: {
+        type: "project.remove.response",
+        extraMessageKey: "drop-me-too",
+        payload: {
+          requestId: "req-remove",
+          projectId: "proj-1",
+          accepted: true,
+          error: null,
+          extraPayloadField: "drop-me-too",
+        },
+      },
+    };
+
+    for (const input of [withPassthrough, withPlainPayload]) {
+      const result = validateWSOutboundMessage(structuredClone(input));
+      const expected = WSOutboundMessageSchema.safeParse(structuredClone(input));
+
+      expect(expected.success).toBe(true);
+      expect(result).toEqual({ ...expected, skipped: [] });
+    }
+    expect(validateWSOutboundMessage(structuredClone(withPassthrough))).toMatchObject({
+      success: true,
+      data: {
+        message: {
+          payload: {
+            config: {
+              mcp: { extraMcpField: "keep-via-passthrough" },
+              extraConfigField: "keep-via-passthrough",
+            },
+            extraPayloadField: "keep-via-passthrough",
+          },
+        },
+      },
+    });
+  });
 });
 
 it("accepts omitted RPC output so the receiving client can apply schema defaults", () => {
@@ -619,6 +664,61 @@ it("validates agent.queue outbound responses and update events via zod-aot", () 
         deliveryStatus: "queued",
         messageId: "msg-1",
         error: null,
+      },
+    },
+  ]) {
+    const envelope = { type: "session", message };
+    expect(validateWSOutboundMessage(envelope)).toEqual({
+      success: true,
+      data: envelope,
+      skipped: [],
+    });
+  }
+});
+
+it("validates heartbeat.live outbound responses and update events via zod-aot", () => {
+  const heartbeat = {
+    id: "hb-1",
+    name: "Daily probe",
+    prompt: "Check upstream",
+    cadence: { type: "cron", expression: "0 8 * * *" },
+    target: { type: "agent", agentId: "11111111-1111-4111-8111-111111111111" },
+    status: "active",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    nextRunAt: "2026-12-09T08:00:00.000Z",
+    lastRunAt: null,
+    pausedAt: null,
+    expiresAt: null,
+    maxRuns: null,
+  };
+  for (const message of [
+    {
+      type: "heartbeat.live.sync.response",
+      payload: {
+        requestId: "req-1",
+        subscriptionId: "sub-1",
+        sync: { mode: "snapshot", epoch: "epoch-1", headSeq: 1, reason: "no_cursor" },
+        snapshot: { items: [{ seq: 1, value: heartbeat }], meta: null },
+        error: null,
+      },
+    },
+    {
+      type: "heartbeat.live.sync.response",
+      payload: {
+        requestId: "req-2",
+        error: "Not allowed",
+        errorCode: "forbidden",
+      },
+    },
+    {
+      type: "heartbeat.live.update",
+      payload: {
+        subscriptionId: "sub-1",
+        epoch: "epoch-1",
+        prevSeq: 1,
+        seq: 2,
+        event: { upserts: [], removals: [{ id: "hb-1", seq: 2 }] },
       },
     },
   ]) {

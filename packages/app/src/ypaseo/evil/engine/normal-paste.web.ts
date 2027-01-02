@@ -12,79 +12,58 @@
 // Images and files go to the same box's own paste handler, which attaches them as it does in
 // Insert mode. What it does not take (a copied folder) falls back to the clipboard's text.
 
+import type { PromptEditorHandle } from "@/rich-text";
 import { detectMode, isVisible, mainElement, selectedTextBox } from "./focus.web";
 
 const COMPOSER_ROOT = '[data-testid="message-input-root"]';
+const editors = new WeakMap<HTMLElement, PromptEditorHandle>();
 
-function takesText(box: Element | null | undefined): box is HTMLTextAreaElement {
-  return (
-    box instanceof HTMLTextAreaElement &&
-    box.closest(COMPOSER_ROOT) !== null &&
-    isVisible(box) &&
-    !box.disabled &&
-    !box.readOnly
-  );
+export function registerEvilPromptEditor(element: HTMLElement, handle: PromptEditorHandle): () => void {
+  editors.set(element, handle);
+  return () => editors.delete(element);
 }
 
-/** The composer a Normal-mode paste goes into, or null. */
-export function normalPasteTarget(): HTMLTextAreaElement | null {
-  const selected = selectedTextBox();
-  if (takesText(selected)) {
-    return selected;
+function composerElement(box: Element | null): HTMLElement | null {
+  const editor = box?.closest<HTMLElement>('[contenteditable="true"]');
+  return editor && editor.closest(COMPOSER_ROOT) && isVisible(editor) && editors.has(editor)
+    ? editor : null;
+}
+
+export function normalPasteTarget(): HTMLElement | null {
+  const selected = composerElement(selectedTextBox());
+  if (selected) return selected;
+  const boxes = mainElement()?.querySelectorAll(COMPOSER_ROOT + ' [contenteditable="true"]') ?? [];
+  for (const box of boxes) {
+    const editor = composerElement(box);
+    if (editor) return editor;
   }
-  // The pane also holds the composers of its hidden tabs, which may come first.
-  const boxes = mainElement()?.querySelectorAll(`${COMPOSER_ROOT} textarea`) ?? [];
-  return [...boxes].find(takesText) ?? null;
+  return null;
 }
 
-/** The composer text goes into now: the one being typed in, else where a Normal-mode paste goes. */
-export function composerForText(): HTMLTextAreaElement | null {
-  const active = document.activeElement;
-  return takesText(active) ? active : normalPasteTarget();
+export function composerForText(): HTMLElement | null {
+  return composerElement(document.activeElement) ?? normalPasteTarget();
 }
 
-/** Puts text at the box's caret (over its selection) and tells React, without focusing it. */
-export function insertAtCaret(box: HTMLTextAreaElement, text: string): void {
-  const end = box.selectionEnd ?? box.value.length;
-  const start = box.selectionStart ?? end;
-  box.setRangeText(text, start, end, "end");
-  box.setSelectionRange(start + text.length, start + text.length);
-  box.dispatchEvent(
-    new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: text }),
-  );
+export function textBeforeCaret(box: HTMLElement): string {
+  const snapshot = editors.get(box)?.getSnapshot();
+  return snapshot?.text.slice(0, snapshot.selection.start) ?? "";
 }
 
-/** Hands pasted files to the box's own paste handler; whether it took them. */
-function attachFiles(box: HTMLTextAreaElement, clipboardData: DataTransfer): boolean {
-  if (!clipboardData.types.includes("Files")) {
-    return false;
-  }
-  // It does not bubble: only the composer should see it, not this module's own listener.
-  return !box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+export function insertAtCaret(box: HTMLElement, text: string): void {
+  const clipboard = new DataTransfer();
+  clipboard.setData("text/plain", text);
+  box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: clipboard, cancelable: true }));
 }
 
 function onPaste(event: ClipboardEvent): void {
   const { clipboardData } = event;
-  if (event.defaultPrevented || !clipboardData || detectMode().mode !== "normal") {
-    return;
-  }
+  if (event.defaultPrevented || !clipboardData || detectMode().mode !== "normal") return;
   const box = normalPasteTarget();
-  if (!box) {
-    return;
-  }
-  if (attachFiles(box, clipboardData)) {
-    event.preventDefault();
-    return;
-  }
-  const text = clipboardData.getData("text/plain");
-  if (!text) {
-    return;
-  }
-  event.preventDefault();
-  insertAtCaret(box, text);
+  if (!box) return;
+  const accepted = !box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  if (accepted) event.preventDefault();
 }
 
-/** Starts handling Normal-mode pastes; returns the stop function. */
 export function attachNormalPaste(): () => void {
   document.addEventListener("paste", onPaste);
   return () => document.removeEventListener("paste", onPaste);

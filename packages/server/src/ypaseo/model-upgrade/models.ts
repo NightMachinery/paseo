@@ -1,6 +1,6 @@
 import type { AgentModelDefinition as Model } from "../../server/agent/agent-sdk-types.js";
 import type { StoredAgentRecord } from "../../server/agent/agent-storage.js";
-import { claudeManifestModelSupportsFastMode } from "../../server/agent/providers/claude/model-manifest.js";
+import { resolveClaudeModelCapabilities } from "../../server/agent/providers/claude/models.js";
 
 export function parseModel(base: string, id: string) {
   if (base === "claude") {
@@ -70,7 +70,7 @@ export function preferences(
   const tier = options.service_tier;
   const fastDisabled =
     base === "claude"
-      ? options.fast_mode === true && !claudeManifestModelSupportsFastMode(model.id)
+      ? options.fast_mode === true && !resolveClaudeModelCapabilities(model.id).supportsFastMode
       : (tier === "priority" || tier === "fast") &&
         !(Array.isArray(tiers) && tiers.some((id) => id === "priority" || id === "fast"));
   const off = base === "claude" ? { fast_mode: false } : { service_tier: "default" };

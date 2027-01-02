@@ -204,7 +204,7 @@ function agentSheetCommand(kind: AgentSheetKind, label: string, need: string) {
     run: () => {
       const action = find();
       if (!action) return false;
-      void action.run();
+      void action.run?.();
       return true;
     },
   };
@@ -254,7 +254,7 @@ export const STOCK_COMMANDS: readonly EvilCommandDefinition[] = [
     run: () => {
       const action = undoRewindAction();
       if (!action) return false;
-      void action.run();
+      void action.run?.();
       return true;
     },
   },

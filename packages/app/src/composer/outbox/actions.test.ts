@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { getStagedProviderSwitch, useStagedProviderSwitchStore } from "@/composer/provider-switch";
+import { captureStagedProviderSwitch, useStagedProviderSwitchStore } from "@/composer/provider-switch";
 import { i18n } from "@/i18n/i18next";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { useDraftStore } from "@/stores/draft-store";
@@ -85,7 +85,7 @@ describe("outbox actions", () => {
     };
     await recordOutboxEntry(failed({ providerSwitch }));
     editOutboxEntry("m1");
-    expect(getStagedProviderSwitch("server", "agent")).toEqual(providerSwitch);
+    expect(captureStagedProviderSwitch("server", "agent")?.snapshot).toEqual(providerSwitch);
   });
 
   it("retries a refused message as pending and discards on request", async () => {

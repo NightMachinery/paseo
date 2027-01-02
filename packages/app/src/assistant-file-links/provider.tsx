@@ -10,11 +10,12 @@ import {
 import React from "react";
 import type { ToastApi } from "@/components/toast-host";
 import type { OpenFileDisposition } from "@/workspace/file-open";
+import type { WorkspaceRef } from "@/workspace/ref";
 import type { InlinePathTarget } from "./parse";
 import type { AssistantFileLinkContext, GetDirectorySuggestions } from "./resolver";
 
 export interface AssistantFileLinkDaemonClient {
-  readFile?: import("@getpaseo/client/internal/daemon-client").DaemonClient["readFile"];
+  readFileConditional?: import("@getpaseo/client/internal/daemon-client").DaemonClient["readFileConditional"];
   getDirectorySuggestions: GetDirectorySuggestions;
   /** Without it, a link to a folder is taken for a file. */
   listDirectory?: (root: string, path: string) => Promise<unknown>;
@@ -28,7 +29,7 @@ export interface AssistantFileLinkResolverConfig {
   /** YPaseo fork: see YPASEO.md. The reply the Markdown is, for cards opened in it. */
   replyId?: string;
   /** The workspace the Markdown belongs to, for actions that change its panes. */
-  workspaceId?: string;
+  workspace?: WorkspaceRef;
   workspaceRoot?: string;
   relativePathBase?: string;
   onOpenWorkspaceFile?: (target: InlinePathTarget, disposition: OpenFileDisposition) => void;
@@ -65,7 +66,7 @@ export function AssistantFileLinkResolverProvider({
   serverId,
   agentId,
   replyId,
-  workspaceId,
+    workspace,
   workspaceRoot,
   relativePathBase,
   onOpenWorkspaceFile,
@@ -78,7 +79,7 @@ export function AssistantFileLinkResolverProvider({
     serverId,
     agentId,
     replyId,
-    workspaceId,
+        workspace,
     workspaceRoot,
     relativePathBase,
     onOpenWorkspaceFile,
@@ -90,7 +91,7 @@ export function AssistantFileLinkResolverProvider({
     serverId,
     agentId,
     replyId,
-    workspaceId,
+        workspace,
     workspaceRoot,
     relativePathBase,
     onOpenWorkspaceFile,

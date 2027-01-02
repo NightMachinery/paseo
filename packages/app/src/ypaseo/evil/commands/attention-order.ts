@@ -7,6 +7,7 @@ export type AttentionBucket =
   | "needs_input"
   | "failed"
   | "running"
+  | "waiting"
   | "attention"
   | "done"
   | "disconnected";

@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { afterEach, describe, expect, it } from "vitest";
 import { DaemonConnectionError } from "@getpaseo/client/internal/daemon-client";
 import type { UploadedFileAttachment } from "@getpaseo/protocol/messages";
@@ -70,6 +71,10 @@ describe("sendOutboxEntry", () => {
         uploads += 1;
         return { requestId: "r", file: null, error: "must not upload" };
       },
+      isRelayed: false,
+      switchAgentProvider: vi.fn(),
+      switchAgentProviderAndSendLegacy: vi.fn(),
+      listAgentQueue: vi.fn(),
       getLastServerInfoMessage: () => ({ features: { uploadedImageAttachments: true } }),
     };
     const entry: OutboxEntry = {

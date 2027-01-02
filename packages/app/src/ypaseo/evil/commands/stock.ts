@@ -17,6 +17,7 @@ import type {
 } from "@/keyboard/keyboard-action-dispatcher";
 import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
 import { getEvilAppState } from "../engine/app-state";
+import { dispatchLegacyAction } from "./stock-actions";
 import { getYpaseoShortcutRunner } from "./stock-runner";
 
 export type StockMapping = { command: string } | { command: null; reason: string };
@@ -169,6 +170,9 @@ export type StaticContributionId =
   | "root:copy-browser-host-name"
   | "root:keyboard-shortcuts"
   | "root:sidebar-grouping"
+  | "root:switch-recent-workspace"
+  | "root:plugins"
+  | "root:change-theme"
   | "workspace:workspace:archive"
   | "workspace:workspace:pin"
   | "workspace:workspace:rename"
@@ -197,6 +201,9 @@ export const STATIC_CONTRIBUTION_COMMANDS: Record<StaticContributionId, StockMap
   "root:copy-browser-host-name": to("yank-browser-host"),
   "root:keyboard-shortcuts": to("stock-shortcuts"),
   "root:sidebar-grouping": to("sidebar-grouping"),
+  "root:switch-recent-workspace": none("upstream opens its recent workspace picker through the command center"),
+  "root:plugins": none("opens the command center's plugin list"),
+  "root:change-theme": to("theme-cycle"),
   "workspace:workspace:archive": to("workspace-archive"),
   "workspace:workspace:pin": to("workspace-pin"),
   "workspace:workspace:rename": to("workspace-rename"),
@@ -223,9 +230,14 @@ export const GIT_ACTION_COMMANDS: Record<GitActionId, StockMapping> = {
   commit: to("git-commit"),
   push: to("git-push"),
   pull: to("git-pull"),
-  "archive-workspace": to("workspace-archive"),
-  "pull-and-push": GIT_MENU_ITEM,
-  pr: GIT_MENU_ITEM,
+  fetch: GIT_MENU_ITEM,
+  "pull-rebase": GIT_MENU_ITEM,
+  "force-push": GIT_MENU_ITEM,
+  sync: GIT_MENU_ITEM,
+  "commit-and-push": GIT_MENU_ITEM,
+  "commit-push-and-create-pr": GIT_MENU_ITEM,
+  "create-pr": GIT_MENU_ITEM,
+  "view-pr": GIT_MENU_ITEM,
   "merge-pr-squash": GIT_MENU_ITEM,
   "merge-pr-merge": GIT_MENU_ITEM,
   "merge-pr-rebase": GIT_MENU_ITEM,
@@ -240,6 +252,8 @@ export const GIT_ACTION_COMMANDS: Record<GitActionId, StockMapping> = {
 /** The choice groups of an agent's or draft's controls (command-center/agent-control-contributions.ts). */
 export const AGENT_CONTROL_GROUP_COMMANDS: Record<string, StockMapping> = {
   models: to("model-picker"),
+  "switch-model": to("model-picker"),
+  "apply-profile": none("opens the agent profiles list in the command center"),
   thinking: to("effort-cycle"),
   modes: to("mode-cycle"),
   profiles: none(
@@ -275,14 +289,14 @@ export function runBindingAction(action: BindingActionId, payload: KeyboardShort
 
 /** Dispatches a stock dispatcher action; false when no live handler took it. */
 export function dispatchAction(action: KeyboardActionDefinition): boolean {
-  const dispatcher = getEvilAppState().dispatcher;
-  return dispatcher ? dispatcher.dispatch(action) : false;
+  const registry = getEvilAppState().registry;
+  return registry ? dispatchLegacyAction(registry, action) : false;
 }
 
 /** Runs a live command-center contribution by its published id; false when it is absent. */
 export function runContribution(id: StaticContributionId): boolean {
   const contribution = getEvilAppState().contributions.find((c) => c.id === id);
-  if (!contribution) {
+  if (!contribution?.run || contribution.disabled) {
     return false;
   }
   void contribution.run();
@@ -292,6 +306,6 @@ export function runContribution(id: StaticContributionId): boolean {
 /** Opens the stock command center on one of its tabs. */
 export function openCommandCenter(tab: CommandCenterTab): boolean {
   getEvilAppState().captureFocusRestore();
-  useKeyboardShortcutsStore.getState().setCommandCenterOpen(true, tab);
+  useKeyboardShortcutsStore.getState().setCommandCenterOpen(true, { tab });
   return true;
 }

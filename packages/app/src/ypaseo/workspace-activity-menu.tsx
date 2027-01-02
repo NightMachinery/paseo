@@ -15,7 +15,8 @@ import {
 import { useMenuContext } from "@/components/ui/menu";
 import { ToolbarButton, ToolbarControls } from "@/components/ui/pane-content-toolbar";
 import { workspaceTerminalsPushRoute } from "@/data/push-router";
-import { useReplicaQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
+import { workspaceRef } from "@/workspace/ref";
 import { useCompactTimeAgo } from "@/hooks/use-time-ago";
 import {
   WorkspaceTabIcon,
@@ -106,18 +107,20 @@ function useWorkspaceTerminals(serverId: string, workspaceId: string) {
   const enabled = Boolean(client && workspaceDirectory);
   // The workspace screen's own query (key, push route and fetch), so the cache and its live
   // updates are shared with it.
-  const query = useReplicaQuery({
+  const query = useHostQuery({
+    serverId,
+    dataShape: 'value',
+    staleTimeMs: 'untilInvalidated',
     queryKey: buildTerminalsQueryKey(serverId, workspaceDirectory, workspaceId),
     enabled,
-    pushEvent: "terminals_changed",
     meta: workspaceTerminalsPushRoute({
       enabled,
       serverId,
       cwd: workspaceDirectory ?? "",
       workspaceId,
     }),
-    queryFn: async (): Promise<ListTerminalsPayload> => {
-      if (!client || !workspaceDirectory) {
+    read: async (client): Promise<ListTerminalsPayload> => {
+      if (!workspaceDirectory) {
         throw new Error("Workspace directory not found");
       }
       return await client.listTerminals(workspaceDirectory, undefined, { workspaceId });
@@ -239,7 +242,7 @@ function WorkspaceActivityRow({
   const ago = useCompactTimeAgo(item.activityAt > 0 ? new Date(item.activityAt) : null);
   const handleSelect = useCallback(() => onOpen(item), [item, onOpen]);
   return (
-    <WorkspaceTabPresentationResolver tab={tab} serverId={serverId} workspaceId={workspaceId}>
+    <WorkspaceTabPresentationResolver tab={tab} workspace={workspaceRef(serverId, workspaceId)}>
       {(presentation) => (
         <WorkspaceActivityRowItem
           item={item}

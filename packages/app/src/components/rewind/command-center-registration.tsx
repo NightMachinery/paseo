@@ -1,9 +1,9 @@
-import { saidInMessage, voiceOf } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md (voice messages)
+import { saidInMessage } from "@getpaseo/protocol/ypaseo/voice-text"; // YPaseo fork: see YPASEO.md (voice messages)
 import type { AgentAttachment } from "@getpaseo/protocol/messages";
 import { useWithWords } from "@/ypaseo/voice-message/late-words"; // YPaseo fork: see YPASEO.md (voice messages)
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Undo2 } from "lucide-react-native";
+import Undo2 from "lucide-react-native/icons/undo-2";
 import type { AgentCapabilityFlags } from "@getpaseo/protocol/agent-types";
 import type { CommandCenterContribution } from "@/command-center/contributions";
 import { getCommandCenterIcon } from "@/command-center/icon";
@@ -67,6 +67,8 @@ export function RewindCommandCenterRegistration({
     agentId,
     client,
     messageId: message?.messageId,
+    images: message?.images,
+    attachments: message?.attachments,
   });
   const items = useRewindMenuItems(capabilities);
   // YPaseo fork: see YPASEO.md
@@ -94,7 +96,7 @@ export function RewindCommandCenterRegistration({
       : [];
     if (
       !message ||
-      !isRewindableMessage(message.messageId, saidInMessage(message.text, attachments))
+      !isRewindableMessage(message.messageId, saidInMessage(message.text, attachments).trim().length > 0)
     )
       return restore;
     const conversationHint = supported ? t("rewind.tooltip") : t("rewind.warning");
@@ -119,7 +121,6 @@ export function RewindCommandCenterRegistration({
               await rewindAgent({
                 mode: item.mode,
                 rewoundText: message.text,
-                rewoundVoice: voiceOf(attachments), // YPaseo fork: see YPASEO.md (voice messages)
               });
             } catch {
               // The mutation reports the failure through the app toast.

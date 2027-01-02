@@ -11,6 +11,7 @@ vi.mock("@getpaseo/expo-two-way-audio", () => ({
   tearDown: vi.fn(),
   startDictationAsync: vi.fn(async () => true),
   startDictation: vi.fn(() => true),
+  stopRecording: vi.fn(async () => undefined),
   toggleRecording: vi.fn((value: boolean) => value),
   releaseAudioSession: vi.fn(),
   getMicrophonePermissionsAsync: vi.fn(async () => ({ granted: true })),

@@ -1,7 +1,7 @@
 // YPaseo fork: see YPASEO.md ("@@"). agent-desk's unfinished nodes, from every connected host that
 // can read a desk. The desks of several machines sync, so one node can come from more than one.
 import type { DeskNode } from "@getpaseo/protocol/ypaseo/desk-nodes";
-import { useFetchQuery } from "@/data/query";
+import { useLocalQuery } from "@/data/query";
 import { getHostRuntimeStore, isHostRuntimeConnected } from "@/runtime/host-runtime";
 import { mergeDeskNodes } from "@/ypaseo/evil/commands/agent-ids";
 
@@ -40,7 +40,7 @@ const NONE: DeskNode[] = [];
 
 /** The nodes, read again each time it turns on; those of the last time show meanwhile. */
 export function useDeskNodes(enabled: boolean): readonly DeskNode[] {
-  const { data } = useFetchQuery({
+  const { data } = useLocalQuery({
     queryKey: ["ypaseo", "desk-nodes"],
     queryFn: fetchDeskNodes,
     enabled,

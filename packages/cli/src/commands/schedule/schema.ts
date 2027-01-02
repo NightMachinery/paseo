@@ -1,5 +1,5 @@
 import { displayFields } from "../../ypaseo/no-tools.js"; // YPaseo fork: see YPASEO.md
-import type { OutputSchema } from "../../output/index.js";
+import { inspectId, type InspectRow, type OutputSchema } from "../../output/index.js";
 import { formatCadence, formatTarget, type ScheduleRow } from "./shared.js";
 import type { ScheduleRecord, ScheduleRunRecord } from "./types.js";
 
@@ -15,16 +15,9 @@ export const scheduleSchema: OutputSchema<ScheduleRow> = {
   ],
 };
 
-export interface ScheduleInspectRow {
-  key: string;
-  value: string;
-}
-
-export function createScheduleInspectSchema(
-  record: ScheduleRecord,
-): OutputSchema<ScheduleInspectRow> {
+export function createScheduleInspectSchema(record: ScheduleRecord): OutputSchema<InspectRow> {
   return {
-    idField: "key",
+    idField: inspectId,
     columns: [
       { header: "KEY", field: "key", width: 18 },
       { header: "VALUE", field: "value", width: 80 },
@@ -65,9 +58,9 @@ export function toScheduleLogRow(run: ScheduleRunRecord): ScheduleLogRow {
   };
 }
 
-export function createScheduleInspectRows(schedule: ScheduleRecord): ScheduleInspectRow[] {
+export function createScheduleInspectRows(schedule: ScheduleRecord): InspectRow[] {
   return [
-    { key: "Id", value: schedule.id },
+    { key: "Id", value: schedule.id, isId: true },
     { key: "Name", value: schedule.name ?? "null" },
     { key: "Prompt", value: schedule.prompt },
     {

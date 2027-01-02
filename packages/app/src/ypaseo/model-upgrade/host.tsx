@@ -8,7 +8,7 @@ import type { CommandCenterContribution } from "@/command-center/contributions";
 import { getCommandCenterIcon } from "@/command-center/icon";
 import { useCommandCenterActions } from "@/command-center/provider";
 import { useSidebarCallouts } from "@/contexts/sidebar-callout-context";
-import { useFetchQuery } from "@/data/query";
+import { useHostQuery } from "@/data/host-query";
 import { daemonConfigQueryKey } from "@/data/daemon-config";
 import { schedulesQueryBaseKey } from "@/schedules/aggregated-schedules";
 import { useHosts, useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
@@ -48,12 +48,13 @@ function usePreview(serverId: string) {
     (!permissions ||
       (permissions.includes("workspace.write") && permissions.includes("workspace.read"))),
   );
-  const query = useFetchQuery({
+  const query = useHostQuery({
+    serverId,
     queryKey: previewKey(serverId),
     enabled,
     dataShape: "value",
     staleTimeMs: 30000,
-    queryFn: () => client!.previewModelUpgrades(),
+    read: (client) => client.previewModelUpgrades(),
   });
   return { enabled, client, query };
 }

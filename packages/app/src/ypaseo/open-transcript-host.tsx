@@ -10,14 +10,11 @@ import { useCommandCenterActions } from "@/command-center/provider";
 import { useToast } from "@/contexts/toast-context";
 import { isElectronRuntime } from "@/desktop/host";
 import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
-import { useKeyboardActionHandler } from "@/hooks/use-keyboard-action-handler";
-import { useKeyboardShortcutOverrides } from "@/hooks/use-keyboard-shortcut-overrides";
-import { usesDesktopBindings } from "@/keyboard";
-import { resolveShortcutKeysForAction } from "@/keyboard/keyboard-shortcuts";
+import { useActionHandler } from "@/actions";
+import { displayKeysFor, getDisplayPlatform, useKeybindings } from "@/keyboard";
 import { useHosts } from "@/runtime/host-runtime";
 import { useActiveWorkspaceSelection } from "@/stores/navigation-active-workspace-store";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
-import { getShortcutOs } from "@/utils/shortcut-platform";
 import {
   describeOpenTranscriptFailure,
   focusedWorkspaceTabTarget,
@@ -27,11 +24,9 @@ import {
 } from "./open-transcript";
 import {
   OPEN_TRANSCRIPT_ACTION,
-  OPEN_TRANSCRIPT_HELP_ID,
   OPEN_TRANSCRIPT_LABEL,
 } from "./open-transcript-shortcut";
 
-const OPEN_TRANSCRIPT_ACTIONS = [OPEN_TRANSCRIPT_ACTION] as const;
 const TranscriptIcon = getCommandCenterIcon(ScrollText);
 
 export function OpenTranscriptHost(): null {
@@ -41,7 +36,7 @@ export function OpenTranscriptHost(): null {
   const localServerId = useLocalDaemonServerId();
   const hosts = useHosts();
   const isDesktop = isElectronRuntime();
-  const { overrides } = useKeyboardShortcutOverrides();
+  const bindings = useKeybindings();
 
   const open = useCallback(() => {
     const target = resolveOpenTranscriptTarget({
@@ -71,24 +66,10 @@ export function OpenTranscriptHost(): null {
     });
   }, [hosts, isDesktop, localServerId, selection, toast]);
 
-  useKeyboardActionHandler({
-    handlerId: "ypaseo-open-transcript",
-    actions: OPEN_TRANSCRIPT_ACTIONS,
-    enabled: true,
-    priority: 0,
-    handle: () => {
-      open();
-      return true;
-    },
-  });
-
+  useActionHandler(OPEN_TRANSCRIPT_ACTION, open, { enabled: isDesktop });
   const shortcutKeys = useMemo(
-    () =>
-      resolveShortcutKeysForAction(OPEN_TRANSCRIPT_HELP_ID, overrides, {
-        isMac: getShortcutOs() === "mac",
-        usesDesktopBindings,
-      }) ?? undefined,
-    [overrides],
+    () => displayKeysFor(bindings, OPEN_TRANSCRIPT_ACTION, getDisplayPlatform()) ?? undefined,
+    [bindings],
   );
   const actions = useMemo<CommandCenterContribution[]>(
     () => [

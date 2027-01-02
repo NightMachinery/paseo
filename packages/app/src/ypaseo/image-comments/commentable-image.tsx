@@ -10,9 +10,8 @@ import type { AttachmentMetadata } from "@/attachments/types";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import type { ZoomableViewportAction } from "@/components/zoomable-viewport/types";
 import { isWeb } from "@/constants/platform";
-import { useKeyboardActionHandler } from "@/hooks/use-keyboard-action-handler";
+import { useActionHandler } from "@/actions";
 import { useStableEvent } from "@/hooks/use-stable-event";
-import type { KeyboardActionDefinition } from "@/keyboard/keyboard-action-dispatcher";
 import {
   openComment,
   pressImage,
@@ -37,13 +36,6 @@ type ShownImage = Omit<
   Parameters<typeof ZoomableImage>[0],
   "onPressContent" | "keptPlace" | "overlay"
 >;
-
-const DICTATION_ACTIONS = [
-  "message-input.dictation-toggle",
-  "message-input.dictation-cancel",
-] as const;
-/** Before the message box's own. */
-const OVER_MESSAGE_BOX = 1000;
 
 interface CommentableImageProps {
   target: CommentTarget;
@@ -109,25 +101,14 @@ export function CommentableImage({
     };
   }, [leave, leaveRef]);
 
-  const onDictationKey = useStableEvent(({ id }: KeyboardActionDefinition) => {
-    if (id === "message-input.dictation-cancel") {
-      if (!dictation.isRecordingActive()) return false;
-      dictation.cancel();
-    } else if (dictation.isRecordingActive()) {
+  useActionHandler("paseo.message-input.dictation-toggle", () => {
+    if (dictation.isRecordingActive()) {
       dictation.stop();
     } else if (dictation.isAvailable && !dictation.isProcessing) {
       const comment = edit.open ?? WHOLE;
       open(comment);
       dictation.start(comment);
     }
-    return true;
-  });
-  useKeyboardActionHandler({
-    handlerId: "image-comment-dictation",
-    actions: DICTATION_ACTIONS,
-    enabled: true,
-    priority: OVER_MESSAGE_BOX,
-    handle: onDictationKey,
   });
 
   const { actions: given } = image;

@@ -30,8 +30,22 @@ class AudioEngine (private val context: Context) {
     private val SAMPLE_RATE = 16000
     private val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
     private val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
+    private val STOP_DRAIN_TIMEOUT_MS = 250L
 
-    @Volatile private lateinit var audioRecord: AudioRecord
+    private enum class RecordingState { IDLE, RECORDING, DRAINING }
+
+    private data class RetiredRecording(
+        val recorder: AudioRecord?,
+        val completions: List<() -> Unit>,
+    )
+
+    private val recordingLock = Any()
+    private val eventOrderLock = Any()
+    private var recordingState = RecordingState.IDLE
+    private var stopGeneration = 0L
+    @Volatile private var activeRecorder: AudioRecord? = null
+    private val drainCompletions = mutableListOf<() -> Unit>()
+
     private lateinit var audioManager: AudioManager
     private lateinit var audioTrack: AudioTrack
     @Volatile private var audioFocusRequest: AudioFocusRequest? = null
@@ -91,13 +105,14 @@ class AudioEngine (private val context: Context) {
     } else null
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
-            synchronized(this@AudioEngine) {
-                if (!isRecording || !::audioRecord.isInitialized) return
-                val config = configs.firstOrNull { it.clientAudioSessionId == audioRecord.audioSessionId }
-                    ?: return
-                logRecordingConfiguration(config)
-                setCaptureSilenced(config.isClientSilenced)
+            val sessionId = synchronized(recordingLock) {
+                if (recordingState != RecordingState.RECORDING) return
+                activeRecorder?.audioSessionId ?: return
             }
+            val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
+                ?: return
+            logRecordingConfiguration(config)
+            setCaptureSilenced(config.isClientSilenced)
         }
     }
     private val deviceCallback = object : android.media.AudioDeviceCallback() {
@@ -126,7 +141,8 @@ class AudioEngine (private val context: Context) {
     private var playbackWrites = 0
     private var playbackWriteBytes = 0L
 
-    @Volatile var isRecording = false
+    val isRecording: Boolean
+        get() = synchronized(recordingLock) { recordingState != RecordingState.IDLE }
     private var isRecordingBeforePause = false
     var isPlaying = false
 
@@ -419,7 +435,7 @@ class AudioEngine (private val context: Context) {
             return
         }
         if (isRecording) {
-            stopRecording()
+            stopRecordingImmediate()
         }
         audioFocusRequest?.let { request ->
             audioManager.abandonAudioFocusRequest(request)
@@ -431,110 +447,133 @@ class AudioEngine (private val context: Context) {
         releaseCommunicationRoute()
         audioSampleQueue.clear()
         isPlaying = false
-        isRecordingBeforePause = false
+        synchronized(recordingLock) {
+            isRecordingBeforePause = false
+        }
         onOutputVolumeCallback?.invoke(0.0F)
         onAudioInterruptionCallback?.let { it("blocked") }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     @SuppressLint("MissingPermission")
-    private fun startRecording(): Boolean {
-        captureRequestedAtMs = SystemClock.elapsedRealtime()
-        captureStartedAtMs = 0L
-        activateCommunicationRoute()
-        if (!requestAudioFocus()) {
+    private fun startRecording(
+        requestFocus: Boolean = true,
+        expectedStopGeneration: Long? = null,
+    ): Boolean {
+        val startGeneration = expectedStopGeneration ?: synchronized(recordingLock) { stopGeneration }
+        if (requestFocus) {
+            captureRequestedAtMs = SystemClock.elapsedRealtime()
+            captureStartedAtMs = 0L
+            activateCommunicationRoute()
+        }
+        if (requestFocus && !requestAudioFocus()) {
             handleAudioFocusBlocked()
             if (captureMode == CaptureMode.CONVERSATION) return false
         }
 
-        return try {
-            openRecorder()
-            true
-        } catch (error: Exception) {
-            releaseAudioSession()
-            throw error
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.Q)
-    @SuppressLint("MissingPermission")
-    private fun openRecorder() {
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        // Before the recorder, in the order the mic test's M1 method used.
         startSilentPlaybackIfWanted()
-        audioRecord = try {
-            AudioRecord(
-                if (usingDeviceMicrophone) MediaRecorder.AudioSource.VOICE_RECOGNITION
-                else MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                SAMPLE_RATE,
-                CHANNEL_CONFIG,
-                AUDIO_FORMAT,
-                bufferSize
-            )
-        } catch (error: Exception) {
+        val recorder = AudioRecord(
+            if (usingDeviceMicrophone) MediaRecorder.AudioSource.VOICE_RECOGNITION
+            else MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            SAMPLE_RATE,
+            CHANNEL_CONFIG,
+            AUDIO_FORMAT,
+            bufferSize
+        )
+
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
             stopSilentPlayback()
-            throw error
+            throw RuntimeException("Audio Record can't initialize!")
         }
 
-        try {
-            check(audioRecord.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord could not initialize" }
-            if (usingDeviceMicrophone) {
-                val mic = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
-                check(mic != null && audioRecord.setPreferredDevice(mic)) {
-                    "Built-in microphone could not be selected"
-                }
+        if (usingDeviceMicrophone) {
+            val mic = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+            if (mic == null || !recorder.setPreferredDevice(mic)) {
+                recorder.release()
+                stopSilentPlayback()
+                error("Built-in microphone could not be selected")
             }
-            configureRecorder()
-        } catch (error: Exception) {
-            releaseRecorder()
-            isRecording = false
-            throw error
         }
-    }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
-    @SuppressLint("MissingPermission")
-    private fun configureRecorder() {
+        var tapEchoCanceler: AcousticEchoCanceler? = null
         if (!usingDeviceMicrophone && AcousticEchoCanceler.isAvailable()){
-            echoCanceler = AcousticEchoCanceler.create(audioRecord.audioSessionId)
-            if (echoCanceler != null) {
-                echoCanceler?.enabled = true
+            tapEchoCanceler = AcousticEchoCanceler.create(recorder.audioSessionId)
+            if (tapEchoCanceler != null) {
+                tapEchoCanceler.enabled = true
                 Log.i("AudioEngine", "Echo Canceler enabled")
             }
         }
 
+        var tapNoiseSuppressor: NoiseSuppressor? = null
         if (!usingDeviceMicrophone && NoiseSuppressor.isAvailable()){
-            noiseSuppressor = NoiseSuppressor.create(audioRecord.audioSessionId)
-            if (noiseSuppressor != null) {
-                noiseSuppressor?.enabled = true
+            tapNoiseSuppressor = NoiseSuppressor.create(recorder.audioSessionId)
+            if (tapNoiseSuppressor != null) {
+                tapNoiseSuppressor.enabled = true
                 Log.i("AudioEngine", "Noise Suppressor enabled")
             }
         }
 
-        audioRecord.addOnRoutingChangedListener(recordRoutingListener, mainHandler)
-        audioRecord.startRecording()
-        check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-            "AudioRecord could not start"
+        val routed = try {
+            recorder.addOnRoutingChangedListener(recordRoutingListener, mainHandler)
+            recorder.startRecording()
+            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                "AudioRecord could not start"
+            }
+            recorder.routedDevice.also {
+                check(!usingDeviceMicrophone || it == null || it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC) {
+                    "AudioRecord routed away from the built-in microphone"
+                }
+            }
+        } catch (error: Exception) {
+            recorder.release()
+            tapEchoCanceler?.release()
+            tapNoiseSuppressor?.release()
+            stopSilentPlayback()
+            throw error
         }
-        val routed = audioRecord.routedDevice
-        check(!usingDeviceMicrophone || routed == null || routed.type == AudioDeviceInfo.TYPE_BUILTIN_MIC) {
-            "AudioRecord routed away from the built-in microphone"
+        val cancelledByStop = synchronized(recordingLock) {
+            if (stopGeneration != startGeneration) {
+                true
+            } else {
+                activeRecorder = recorder
+                echoCanceler = tapEchoCanceler
+                noiseSuppressor = tapNoiseSuppressor
+                recordingState = RecordingState.RECORDING
+                captureSilenced = false
+                false
+            }
+        }
+        if (cancelledByStop) {
+            try {
+                if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    recorder.stop()
+                }
+            } catch (_: Exception) {}
+            try {
+                recorder.release()
+            } catch (_: Exception) {}
+            tapEchoCanceler?.release()
+            tapNoiseSuppressor?.release()
+            releaseAudioSession()
+            return false
         }
         routedInputId = routed?.id
         routedInputIsHeadset = routed?.isHeadsetMicrophone()
         captureStartedAtMs = SystemClock.elapsedRealtime()
-        isRecording = true
-        Log.i("AudioEngine", "input started route=${audioRecord.routedDevice.description()} ${captureTiming()}")
-        val config = audioRecord.activeRecordingConfiguration
+        Log.i("AudioEngine", "input started route=${routed.description()} ${captureTiming()}")
+        val config = recorder.activeRecordingConfiguration
         config?.let { logRecordingConfiguration(it) }
         setCaptureSilenced(config?.isClientSilenced ?: false)
-        startMicSampleTap(audioRecord)
+        startMicSampleTap(recorder, tapEchoCanceler, tapNoiseSuppressor)
+        return true
     }
 
     @Synchronized
     private fun onInputRouteChanged(recorder: AudioRecord) {
-        if (!isRecording || audioRecord !== recorder) return
+        if (!isCurrentRecording(recorder)) return
         val routed = recorder.routedDevice
         Log.i("AudioEngine", "input route=${routed.description()} ${captureTiming()}")
         if (captureMode != CaptureMode.DICTATION || routed == null) return
@@ -545,19 +584,34 @@ class AudioEngine (private val context: Context) {
         }
         val previous = routedInputId
         routedInputId = routed.id
-        if (previous != null && previous != routed.id) replaceDictationRecorder()
+        if (previous != null && previous != routed.id) replaceDictationRecorder(recorder)
     }
 
+    private fun isCurrentRecording(recorder: AudioRecord): Boolean =
+        synchronized(recordingLock) {
+            activeRecorder === recorder && recordingState == RecordingState.RECORDING
+        }
+
     @SuppressLint("NewApi")
-    private fun replaceDictationRecorder() {
-        isRecording = false
-        // Runs on the main thread; the old recorder's route may be stalled.
-        releaseRecorder(inBackground = true)
+    private fun replaceDictationRecorder(recorder: AudioRecord) {
+        val generation = synchronized(recordingLock) {
+            if (!isCurrentRecording(recorder)) return
+            retireRecorder(recorder)
+            stopGeneration
+        }
+        resetCaptureReadout()
+        // Stop the old read without blocking the replacement or releasing the tap's resources twice.
+        recorderReleaseExecutor.execute {
+            try {
+                if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+            } catch (error: Exception) {
+                Log.w("AudioEngine", "Could not stop the previous recorder", error)
+            }
+        }
         try {
-            openRecorder()
+            startRecording(requestFocus = false, expectedStopGeneration = generation)
         } catch (error: Exception) {
             Log.e("AudioEngine", "Could not restart dictation input", error)
-            setCaptureSilenced(false)
             releaseAudioSession()
             onAudioInterruptionCallback?.invoke("blocked")
         }
@@ -565,15 +619,15 @@ class AudioEngine (private val context: Context) {
 
     @Synchronized
     private fun handleRecorderFailure(recorder: AudioRecord) {
-        if (!isRecording || audioRecord !== recorder) return
-        stopRecording()
+        if (!isCurrentRecording(recorder)) return
+        stopRecordingImmediate()
         releaseAudioSession()
         onAudioInterruptionCallback?.invoke("blocked")
     }
 
     @Synchronized
     private fun fallBackFromSilentHeadset(recorder: AudioRecord, reads: Int) {
-        if (!isRecording || audioRecord !== recorder || usingDeviceMicrophone || captureSilenced) return
+        if (!isCurrentRecording(recorder) || usingDeviceMicrophone || captureSilenced) return
         if (!(routedInputIsHeadset ?: expectedHeadset) ||
             audioManager.isMicrophoneMute) return
         Log.i(
@@ -584,7 +638,7 @@ class AudioEngine (private val context: Context) {
         rememberSilentHeadset(recorder)
         usingDeviceMicrophone = true
         releaseCaptureRoute()
-        replaceDictationRecorder()
+        replaceDictationRecorder(recorder)
         if (isRecording) onAudioInterruptionCallback?.invoke("headset_mic_fallback")
     }
 
@@ -596,8 +650,15 @@ class AudioEngine (private val context: Context) {
     }
 
     private fun setCaptureSilenced(silenced: Boolean) {
-        if (captureSilenced == silenced) return
-        captureSilenced = silenced
+        val changed = synchronized(recordingLock) {
+            if (recordingState != RecordingState.RECORDING || captureSilenced == silenced) {
+                false
+            } else {
+                captureSilenced = silenced
+                true
+            }
+        }
+        if (!changed) return
         if (!silenced) restartHeadsetSilenceTimer()
         if (silenced) onInputVolumeCallback?.invoke(0.0F)
         onAudioInterruptionCallback?.invoke(if (silenced) "capture_paused" else "capture_resumed")
@@ -633,7 +694,7 @@ class AudioEngine (private val context: Context) {
     @Synchronized
     private fun onHeadsetSilenceTimer(recorder: AudioRecord, watch: HeadsetSilenceWatch, timer: Runnable) {
         if (headsetSilenceTimer !== timer) return
-        if (!isRecording || audioRecord !== recorder || usingDeviceMicrophone) {
+        if (!isCurrentRecording(recorder) || usingDeviceMicrophone) {
             cancelHeadsetSilenceTimer()
             return
         }
@@ -651,12 +712,60 @@ class AudioEngine (private val context: Context) {
         }
     }
 
+    private fun emitMicData(recorder: AudioRecord, data: ByteArray, includeVolume: Boolean) {
+        synchronized(eventOrderLock) {
+            if (activeRecorder !== recorder) return
+            micEvents += 1
+            micBytes += data.size.toLong()
+            flushBridgeStats("mic")
+            if (includeVolume) {
+                val micVolume = calculateRMSLevel(data)
+                onInputVolumeCallback?.invoke(micVolume)
+            }
+            onMicDataCallback?.invoke(data)
+        }
+    }
+
+    private fun retireRecorder(expectedRecorder: AudioRecord? = null): RetiredRecording? {
+        synchronized(recordingLock) {
+            if (expectedRecorder != null) {
+                if (activeRecorder !== expectedRecorder) return null
+            } else if (recordingState == RecordingState.IDLE) {
+                return null
+            }
+            val retired = RetiredRecording(
+                recorder = activeRecorder,
+                completions = drainCompletions.toList(),
+            )
+            activeRecorder = null
+            echoCanceler = null
+            noiseSuppressor = null
+            recordingState = RecordingState.IDLE
+            captureSilenced = false
+            drainCompletions.clear()
+            return retired
+        }
+    }
+
+    private fun finishRetiredRecording(completions: List<() -> Unit>) {
+        synchronized(eventOrderLock) {
+            onInputVolumeCallback?.invoke(0.0F)
+            for (completion in completions) {
+                completion()
+            }
+        }
+    }
+
     @Synchronized
     private fun onHeadsetSound(watch: HeadsetSilenceWatch) {
         if (headsetSilenceWatch === watch) cancelHeadsetSilenceTimer()
     }
 
-    private fun startMicSampleTap(recorder: AudioRecord) {
+    private fun startMicSampleTap(
+        recorder: AudioRecord,
+        tapEchoCanceler: AcousticEchoCanceler?,
+        tapNoiseSuppressor: NoiseSuppressor?,
+    ) {
         val isDictation = captureMode == CaptureMode.DICTATION
         val silenceWatch = if (isDictation) HeadsetSilenceWatch() else null
         if (silenceWatch != null && !usingDeviceMicrophone) armHeadsetSilenceTimer(recorder, silenceWatch)
@@ -664,11 +773,23 @@ class AudioEngine (private val context: Context) {
             val buffer = ByteArray(1024)
             val stats = if (isDictation) DictationCaptureStats() else null
             var statsStartMs = SystemClock.elapsedRealtime()
+            var failed = false
             try {
-                while (isRecording && audioRecord === recorder) {
+                while (true) {
+                    val state = synchronized(recordingLock) {
+                        if (activeRecorder !== recorder) null else recordingState
+                    }
+                    if (state != RecordingState.RECORDING) break
+
                     val read = recorder.read(buffer, 0, buffer.size)
-                    if (!isRecording || audioRecord !== recorder) break
-                    if (read < 0) throw IllegalStateException("AudioRecord read failed: $read")
+                    if (activeRecorder !== recorder) break
+                    if (read < 0) {
+                        val stillRecording = synchronized(recordingLock) {
+                            activeRecorder === recorder && recordingState == RecordingState.RECORDING
+                        }
+                        if (!stillRecording) break
+                        throw IllegalStateException("AudioRecord read failed: $read")
+                    }
                     val silenced = captureSilenced
                     if (read > 0 && stats != null) {
                         val zero = stats.add(buffer, read, silenced)
@@ -682,38 +803,131 @@ class AudioEngine (private val context: Context) {
                             statsStartMs = now
                         }
                     }
-                    if (read > 0 && !silenced && isRecording && audioRecord === recorder) {
-                        val data = buffer.copyOf(read)
-                        micEvents += 1
-                        micBytes += data.size.toLong()
-                        flushBridgeStats("mic")
-                        val micVolume = calculateRMSLevel(data)
-                        onInputVolumeCallback?.invoke(micVolume)
-                        onMicDataCallback?.invoke(data)
+                    if (read > 0 && !silenced) {
+                        val includeVolume = synchronized(recordingLock) {
+                            activeRecorder === recorder && recordingState == RecordingState.RECORDING
+                        }
+                        emitMicData(recorder, buffer.copyOf(read), includeVolume)
+                    }
+                }
+
+                val shouldDrain = synchronized(recordingLock) {
+                    activeRecorder === recorder && recordingState == RecordingState.DRAINING
+                }
+                if (shouldDrain) {
+                    val deadlineMs = SystemClock.elapsedRealtime() + STOP_DRAIN_TIMEOUT_MS
+                    while (SystemClock.elapsedRealtime() < deadlineMs) {
+                        val keepDraining = synchronized(recordingLock) {
+                            activeRecorder === recorder && recordingState == RecordingState.DRAINING
+                        }
+                        if (!keepDraining) break
+                        val read = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
+                        if (read <= 0) break
+                        if (!captureSilenced) {
+                            emitMicData(recorder, buffer.copyOf(read), includeVolume = false)
+                        }
                     }
                 }
                 Log.d("AudioEngine", "Mic sample tap stopped.")
-            }catch (e: Exception){
+            } catch (e: Exception) {
+                failed = true
                 Log.e("AudioEngine", "Error reading mic sample data", e)
-                mainHandler.post { handleRecorderFailure(recorder) }
+            } finally {
+                try {
+                    if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        recorder.stop()
+                    }
+                } catch (_: Exception) {}
+                try {
+                    recorder.removeOnRoutingChangedListener(recordRoutingListener)
+                    recorder.release()
+                } catch (_: Exception) {}
+                tapEchoCanceler?.release()
+                tapNoiseSuppressor?.release()
+
+                val retired = retireRecorder(expectedRecorder = recorder)
+                if (retired != null) {
+                    finishRetiredRecording(retired.completions)
+                    mainHandler.post {
+                        synchronized(this) {
+                            if (activeRecorder == null && pendingDictation == null) {
+                                resetCaptureReadout()
+                                if (failed) {
+                                    releaseAudioSession()
+                                    onAudioInterruptionCallback?.invoke("blocked")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
-    private fun stopRecording() {
+    private fun takePendingDictation(): ((Boolean?) -> Unit)? {
         val pending = pendingDictation
         clearRouteWait()
         pendingDictation = null
-        pending?.invoke(null)
-        if (!isRecording) return
-        isRecording = false
-        releaseRecorder()
-        // The next capture decides on its own route, not on this one's last input.
+        return pending
+    }
+
+    private fun resetCaptureReadout() {
+        cancelHeadsetSilenceTimer()
+        stopSilentPlayback()
+        routedInputId = null
         routedInputIsHeadset = null
-        captureRequestedAtMs = 0L
-        captureStartedAtMs = 0L
-        setCaptureSilenced(false)
-        onInputVolumeCallback?.invoke(0.0F)
+    }
+
+    @Synchronized
+    fun stopRecordingAsync(onComplete: () -> Unit): Boolean {
+        takePendingDictation()?.let { pending ->
+            synchronized(recordingLock) { stopGeneration += 1 }
+            pending(null)
+            resetCaptureReadout()
+            return false
+        }
+        val recorderToStop: AudioRecord?
+        synchronized(recordingLock) {
+            isRecordingBeforePause = false
+            stopGeneration += 1
+            when (recordingState) {
+                RecordingState.IDLE -> return false
+                RecordingState.DRAINING -> {
+                    drainCompletions.add(onComplete)
+                    return true
+                }
+                RecordingState.RECORDING -> {
+                    recordingState = RecordingState.DRAINING
+                    drainCompletions.add(onComplete)
+                    recorderToStop = activeRecorder
+                }
+            }
+        }
+        try {
+            if (recorderToStop?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                recorderToStop.stop()
+            }
+        } catch (e: Exception) {
+            Log.w("AudioEngine", "Error stopping AudioRecord during drain", e)
+        }
+        return true
+    }
+
+    private fun stopRecordingImmediate() {
+        synchronized(recordingLock) {
+            stopGeneration += 1
+        }
+        takePendingDictation()?.invoke(null)
+        resetCaptureReadout()
+        val retired = retireRecorder() ?: return
+        try {
+            if (retired.recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                retired.recorder.stop()
+            }
+        } catch (e: Exception) {
+            Log.w("AudioEngine", "Error stopping AudioRecord", e)
+        }
+        finishRetiredRecording(retired.completions)
     }
 
     private fun startSilentPlaybackIfWanted() {
@@ -734,35 +948,13 @@ class AudioEngine (private val context: Context) {
         silentPlayback = null
     }
 
-    private fun releaseRecorder(inBackground: Boolean = false) {
-        cancelHeadsetSilenceTimer()
-        stopSilentPlayback()
-        val recorder = audioRecord
-        val effects = listOfNotNull(echoCanceler, noiseSuppressor)
-        echoCanceler = null
-        noiseSuppressor = null
-        recorder.removeOnRoutingChangedListener(recordRoutingListener)
-        val release = {
-            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                recorder.stop()
-            }
-            recorder.release()
-            effects.forEach { it.release() }
-        }
-        if (!inBackground) return release()
-        recorderReleaseExecutor.execute {
-            try {
-                release()
-            } catch (error: Exception) {
-                Log.w("AudioEngine", "Could not release the previous recorder", error)
-            }
-        }
-    }
-
     @Synchronized
     @RequiresApi(Build.VERSION_CODES.Q)
     fun startDictationAsync(useDeviceMicrophone: Boolean, onComplete: (Boolean?) -> Unit) {
         isRecordingBeforePause = false
+        if (synchronized(recordingLock) { recordingState == RecordingState.DRAINING }) {
+            stopRecordingImmediate()
+        }
         if (tornDown || micTestRunning || pendingDictation != null || isRecording) {
             onComplete(isRecording && captureMode == CaptureMode.DICTATION)
             return
@@ -837,8 +1029,7 @@ class AudioEngine (private val context: Context) {
             audioManager.isBluetoothScoOn = true
         }
         val started = try {
-            openRecorder()
-            true
+            startRecording(requestFocus = false)
         } catch (error: Exception) {
             Log.e("AudioEngine", "Could not start dictation input", error)
             releaseAudioSession()
@@ -851,9 +1042,15 @@ class AudioEngine (private val context: Context) {
     @Synchronized
     @RequiresApi(Build.VERSION_CODES.Q)
     fun startDictation(): Boolean {
-        isRecordingBeforePause = false
-        if (isRecording) return true
         if (tornDown || micTestRunning || pendingDictation != null) return false
+        val state = synchronized(recordingLock) {
+            isRecordingBeforePause = false
+            recordingState
+        }
+        if (state == RecordingState.RECORDING) return true
+        if (state == RecordingState.DRAINING) {
+            stopRecordingImmediate()
+        }
         captureMode = CaptureMode.DICTATION
         usingDeviceMicrophone = false
         return startRecording()
@@ -862,20 +1059,23 @@ class AudioEngine (private val context: Context) {
     @Synchronized
     @RequiresApi(Build.VERSION_CODES.Q)
     fun toggleRecording(value: Boolean): Boolean {
-        isRecordingBeforePause = false
         if (tornDown || (value && (micTestRunning || pendingDictation != null))) return false
-        if (value == isRecording && pendingDictation == null) return isRecording
-
+        val state = synchronized(recordingLock) {
+            isRecordingBeforePause = false
+            recordingState
+        }
         if (value) {
+            if (state == RecordingState.RECORDING) return true
+            if (state == RecordingState.DRAINING) {
+                stopRecordingImmediate()
+            }
             captureMode = CaptureMode.CONVERSATION
             usingDeviceMicrophone = false
             return startRecording()
         } else {
-            stopRecording()
+            stopRecordingImmediate()
+            return false
         }
-
-        isRecording = value
-        return isRecording
     }
 
     @SuppressLint("NewApi")
@@ -933,21 +1133,20 @@ class AudioEngine (private val context: Context) {
     }
 
     fun bypassVoiceProcessing(bypass: Boolean) {
-        if (bypass) {
-            echoCanceler?.enabled = false
-            noiseSuppressor?.enabled = false
-        } else {
-            echoCanceler?.enabled = true
-            noiseSuppressor?.enabled = true
+        synchronized(recordingLock) {
+            echoCanceler?.enabled = !bypass
+            noiseSuppressor?.enabled = !bypass
         }
     }
 
     @Synchronized
     @RequiresApi(Build.VERSION_CODES.Q)
     fun pauseRecordingAndPlayer() {
-        isRecordingBeforePause = isRecording
         val wasStarting = pendingDictation != null
-        stopRecording()
+        synchronized(recordingLock) {
+            isRecordingBeforePause = (recordingState == RecordingState.RECORDING)
+        }
+        stopRecordingImmediate()
         audioTrack.pause()
         if (wasStarting) releaseAudioSession()
     }
@@ -955,7 +1154,11 @@ class AudioEngine (private val context: Context) {
     @Synchronized
     @RequiresApi(Build.VERSION_CODES.Q)
     fun resumeRecordingAndPlayer() {
-        val wasRecordingBeforePause = isRecordingBeforePause
+        val (wasRecordingBeforePause, resumeGeneration) = synchronized(recordingLock) {
+            val shouldResume = isRecordingBeforePause
+            isRecordingBeforePause = false
+            Pair(shouldResume, stopGeneration)
+        }
         // Only take the session back if something was actually live when we backgrounded. The
         // activity lifecycle listener calls this on every onResume, so requesting
         // AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE unconditionally re-paused the user's music every
@@ -963,7 +1166,6 @@ class AudioEngine (private val context: Context) {
         if (!wasRecordingBeforePause && !isPlaying) {
             return
         }
-        isRecordingBeforePause = false
         if (wasRecordingBeforePause) {
             // Returning from music controls must not pause music the user explicitly resumed.
             if (captureMode == CaptureMode.DICTATION) {
@@ -972,7 +1174,7 @@ class AudioEngine (private val context: Context) {
                 }
                 return
             }
-            if (!startRecording()) return
+            if (!startRecording(expectedStopGeneration = resumeGeneration)) return
         } else {
             activateCommunicationRoute()
             if (!requestAudioFocus()) {
@@ -1035,7 +1237,7 @@ class AudioEngine (private val context: Context) {
     @Synchronized
     fun tearDown() {
         tornDown = true
-        stopRecording()
+        stopRecordingImmediate()
         audioTrack.stop()
         releaseCommunicationRoute()
         audioFocusRequest?.let { request ->

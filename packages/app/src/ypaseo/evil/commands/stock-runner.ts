@@ -13,7 +13,7 @@ export type StockShortcutRunner = (input: StockShortcutRun) => boolean;
 
 let runner: StockShortcutRunner | null = null;
 
-export function setYpaseoShortcutRunner(next: StockShortcutRunner): void {
+export function setYpaseoShortcutRunner(next: StockShortcutRunner | null): void {
   runner = next;
 }
 

@@ -5,14 +5,13 @@ import { useCallback, useState, type ReactElement } from "react";
 import { View, type GestureResponderEvent } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { CheckCheck } from "lucide-react-native";
-import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
 import { paneContentToolbarIconSize, ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative } from "@/constants/platform";
 import { useToast } from "@/contexts/toast-context";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import type { Theme } from "@/styles/theme";
-import { markWorkspacesRead } from "./mark-all-read";
+import { markWorkspacesRead, type MarkReadRow } from "./mark-all-read";
 
 // Fork-only text, in English only (YPASEO.md: no locale files).
 const MARK_ALL_READ_LABEL = "Mark all as read";
@@ -22,21 +21,21 @@ const ThemedCheckCheck = withUnistyles(CheckCheck);
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
 export function StatusGroupHeaderActions({
-  group,
+  rows,
   hovered,
 }: {
-  group: SidebarWorkspaceGroup;
+  rows?: readonly MarkReadRow[];
   hovered: boolean;
 }): ReactElement | null {
-  if (group.leading.bucket !== "attention" || group.rows.length === 0) return null;
-  return <MarkAllReadButton rows={group.rows} hovered={hovered} />;
+  if (!rows?.length) return null;
+  return <MarkAllReadButton rows={rows} hovered={hovered} />;
 }
 
 function MarkAllReadButton({
   rows,
   hovered,
 }: {
-  rows: SidebarWorkspaceGroup["rows"];
+  rows: readonly MarkReadRow[];
   hovered: boolean;
 }): ReactElement {
   const toast = useToast();

@@ -187,12 +187,12 @@ class AgyFullAccessACPAgentClient extends GenericACPAgentClient {
     overrides?: Partial<AgentSessionConfig>,
     launchContext?: AgentLaunchContext,
     options?: AgentResumeSessionOptions,
-  ): Promise<AgentSession> {
+  ): ReturnType<GenericACPAgentClient["resumeSession"]> {
     const session = await super.resumeSession(handle, overrides, launchContext, options);
     return this.track(session, launchContext?.agentId);
   }
 
-  private async track(session: AgentSession, agentId: string | undefined): Promise<AgentSession> {
+  private async track<T extends AgentSession>(session: T, agentId: string | undefined): Promise<T> {
     const { markers, agentIds } = this;
     const sessionId = session.id;
     if (agentId && sessionId) agentIds.set(sessionId, agentId);

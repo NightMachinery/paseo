@@ -1,16 +1,14 @@
 // YPaseo fork: see YPASEO.md. What the app tells evil, kept outside React so key handling and
 // commands read it at the moment a key arrives. The host component (host.web.tsx) writes it.
 import type { CommandCenterContribution } from "@/command-center/contributions";
-import type { createKeyboardActionDispatcher } from "@/keyboard/keyboard-action-dispatcher";
+import type { ActionRegistry } from "@/actions";
 import type { ActiveWorkspaceSelection } from "@/stores/last-workspace-selection";
-
-export type EvilDispatcher = ReturnType<typeof createKeyboardActionDispatcher>;
 
 export interface EvilAppState {
   pathname: string;
   workspace: ActiveWorkspaceSelection | null;
   isCompact: boolean;
-  dispatcher: EvilDispatcher | null;
+  registry: ActionRegistry | null;
   contributions: readonly CommandCenterContribution[];
   /** Remembers what to focus again when a stock palette that evil opened closes. */
   captureFocusRestore: () => void;
@@ -22,7 +20,7 @@ let appState: EvilAppState = {
   pathname: "/",
   workspace: null,
   isCompact: false,
-  dispatcher: null,
+  registry: null,
   contributions: [],
   captureFocusRestore: noop,
 };

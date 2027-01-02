@@ -378,7 +378,7 @@ function insertAndStay(state: EvilPaletteState, row: PaletteRow): void {
   }
   const history = recordMx(state.history, row.entry.key, state.query);
   saveMxHistory(history, storage(), historyKey(state.purpose));
-  row.entry.run();
+  row.entry.run?.();
   setPalette({ query: "", index: 0, historyAt: -1, draft: "", history });
 }
 
@@ -549,13 +549,13 @@ export function pickPaletteRow(row: PaletteRow): void {
   const entry = row.entry;
   if (entry.kind === "place") {
     closePalette(state.opened === "insert" ? "dismissed" : "picked");
-    entry.run();
+    entry.run?.();
     return;
   }
   closePalette("picked");
   if (entry.kind === "command") {
     runEvilCommand(entry.command.id, state.count);
   } else {
-    void entry.contribution.run();
+    void entry.contribution.run?.();
   }
 }
