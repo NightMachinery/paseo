@@ -1109,8 +1109,7 @@ describe("observed workspace placement", () => {
 
     // The daemon awaits start(); a root that never answers must not hold it.
     await observed.startWithoutWaitingForWatches();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(observed.watchedRoots()).toEqual(["healthy"]);
+    await vi.waitFor(() => expect(observed.watchedRoots()).toEqual(["healthy"]));
 
     // The probe gives up: no watch, and no retry before the next rescan.
     hung.answer("timeout");

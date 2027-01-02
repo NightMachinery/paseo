@@ -330,6 +330,10 @@ describe("Luna Reserve fallback", () => {
 
       const stop = t.session.interrupt();
       t.appServer.startsTurn({ threadId: "thread-1", turnId: "native-2" });
+      await vi.waitFor(() => expect(t.appServer.requests()).toContainEqual(
+        expect.objectContaining({ method: "turn/interrupt" }),
+      ));
+      t.appServer.completeTurn({ status: "interrupted" });
       await stop;
 
       const interrupts = t.appServer
@@ -395,10 +399,12 @@ test("history leaves out a Luna Reserve continuation", async () => {
   const internals = session as unknown as {
     connectionState: string;
     currentThreadId: string;
+    savedThreadId: string;
     client: { request: (method: string, params: unknown) => Promise<unknown> };
   };
   internals.connectionState = "connected";
   internals.currentThreadId = "thread-1";
+  internals.savedThreadId = "thread-1";
   internals.client = {
     request: async (method, params) => {
       if (method !== "thread/read") {

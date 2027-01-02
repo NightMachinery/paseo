@@ -367,7 +367,7 @@ describe("ScheduleService", () => {
     const command = (script: string) => ({ argv: [process.execPath, "-e", script] });
     const before = command("process.stdout.write('release @note')");
     const after = command("process.stdout.write(require('fs').readFileSync(0,'utf8'))");
-    function fixture(answer = '{"email":"a@b"}') {
+    async function fixture(answer = '{"email":"a@b"}') {
       const manager = new AgentManager({
         logger: createTestLogger(),
         clients: createTestAgentClients(),
@@ -414,10 +414,12 @@ describe("ScheduleService", () => {
           cadence: { type: "every", everyMs: 60000 },
           target: { type: "new-agent", config: { provider: "claude", cwd: tempDir, ...fields } },
         });
+      await service.start();
+      onTestFinished(() => service.stop());
       return { service, create, run };
     }
     test("commands receive bounded data and the exact checked answer, legacy edits preserve all fields", async () => {
-      const { service, create, run } = fixture();
+      const { service, create, run } = await fixture();
       const fields = { noTools: true, before, after, answerSchema: schema };
       const { id } = await create(fields);
       expect(
@@ -445,7 +447,7 @@ describe("ScheduleService", () => {
       });
     });
     test("invalid combinations never reach the provider", async () => {
-      const { create, service } = fixture();
+      const { create, service } = await fixture();
       for (const fields of [
         { before },
         { after },
@@ -477,7 +479,7 @@ describe("ScheduleService", () => {
       ).rejects.toThrow("new-agent");
     });
     test("MCP protects every input of a command schedule under the write lock", async () => {
-      const { create, service } = fixture();
+      const { create, service } = await fixture();
       const { id } = await create({ noTools: true, before, after, answerSchema: schema });
       const help =
         "Use `paseo schedule create` or `paseo schedule update` in a shell. If you have no shell access, ask the user or an agent that has it.";
@@ -502,7 +504,7 @@ describe("ScheduleService", () => {
       ["process.stdout.write('a'.repeat(524289))", "512 KiB"],
       ["process.stdout.write(Buffer.from([255]))", "UTF-8"],
     ])("before fails closed for %s", async (script, error) => {
-      const { create, service, run } = fixture();
+      const { create, service, run } = await fixture();
       const { id } = await create({
         noTools: true,
         before: { ...command(script), timeoutSeconds: 1 },
@@ -514,7 +516,7 @@ describe("ScheduleService", () => {
       expect(run).not.toHaveBeenCalled();
     });
     test("empty before skips the agent", async () => {
-      const { create, service, run } = fixture();
+      const { create, service, run } = await fixture();
       const { id } = await create({ noTools: true, before: command("console.log('  ')") });
       expect((await service.runOnce(id)).runs[0]).toMatchObject({
         status: "succeeded",
@@ -524,7 +526,7 @@ describe("ScheduleService", () => {
     });
     test("an after command need not read the answer", async () => {
       // Larger than a pipe's buffer, so the write is still pending when the command exits.
-      const { create, service } = fixture(JSON.stringify({ email: "x".repeat(300_000) }));
+      const { create, service } = await fixture(JSON.stringify({ email: "x".repeat(300_000) }));
       const { id } = await create({
         noTools: true,
         answerSchema: schema,
@@ -537,7 +539,7 @@ describe("ScheduleService", () => {
       ["not json", "JSON"],
       ['{"email":"ok"}', "exit 8"],
     ])("checks %s before after", async (answer, error) => {
-      const { create, service } = fixture(answer);
+      const { create, service } = await fixture(answer);
       const { id } = await create({
         noTools: true,
         answerSchema: schema,
@@ -1237,24 +1239,6 @@ describe("ScheduleService", () => {
     recovery.resumePending();
     await recovery.waitForResume(agent.id, new AbortController().signal);
     expect(resumed).toEqual([]);
-    expect(steerOrReplace).toHaveBeenCalledTimes(1);
-    expect(steerOrReplace.mock.calls[0]).toEqual([
-      agent.id,
-      expect.stringContaining(`Schedule fired (id=${schedule.id}, run=`),
-      {
-        caller: {
-          account: {
-            id: "schedule",
-            service: true,
-            label: "Schedule",
-            permissions: [],
-            metadata: {},
-          },
-          origin: { scheduleId: schedule.id },
-        },
-      },
-      expect.any(ForegroundPromptStart),
-    ]);
     expect(steerOrReplace).not.toHaveBeenCalled();
     expect(replaceRun).not.toHaveBeenCalled();
   });

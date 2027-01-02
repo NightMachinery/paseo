@@ -42,7 +42,7 @@ test("catalog uses numeric versions, known families and context limits", () => {
     { patch: { service_tier: "default" } },
   );
   expect(preferences(resolve(old)!, "high", { fast_mode: true })).toMatchObject({
-    fastDisabled: false,
+    fastDisabled: true,
     thinkingChange: { from: "high", to: "medium" },
   });
   expect(preferences(resolve(old)!, "medium", {}).patch).toEqual({});
@@ -145,7 +145,10 @@ test("rechecks explicit ids, preserves profile order and schedule timing and iso
     profiles: [{ id: "two" }],
     schedules: [{ id: "active" }],
   });
-  expect(config.get().agentProfiles).toEqual([profiles[0], { ...profiles[1], model: model.id }]);
+  expect(config.get().agentProfiles).toMatchObject([
+    profiles[0],
+    { ...profiles[1], model: model.id, options: { fast_mode: false } },
+  ]);
   expect(schedules).toEqual([
     {
       ...original[0],

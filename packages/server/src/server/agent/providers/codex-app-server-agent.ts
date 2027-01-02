@@ -4222,6 +4222,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     foregroundTurnId: string;
     promise: Promise<string | null>;
     resolve: (turnId: string | null) => void;
+    awaitBeforeInterrupt?: boolean;
   } | null = null;
   private pendingForegroundStart: {
     promise: Promise<void>;
@@ -6766,6 +6767,10 @@ export class CodexAppServerAgentSession implements AgentSession {
     let overrideTurnId: string | null = null;
     let mismatchRetried = false;
     let startupWaitRetried = false;
+    const pending = this.pendingForegroundTurnIdentification;
+    if (pending?.awaitBeforeInterrupt) {
+      await Promise.race([settled, pending.promise]);
+    }
 
     for (;;) {
       if (!stillOwnsTurn()) return;
@@ -8483,6 +8488,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         resolveIdentification = resolve;
       }),
       resolve: (turnId) => resolveIdentification(turnId),
+      awaitBeforeInterrupt: true,
     };
     const limits = await this.readAccountRateLimits();
     if (stopped()) return "stopped";

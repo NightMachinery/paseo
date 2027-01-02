@@ -83,7 +83,7 @@ vi.mock("./providers/claude/agent.js", async () => {
       readonly provider = "claude";
       readonly runtimeSettings?: unknown;
       // Stands in for the real login command, which resolves from these runtime settings.
-      readonly login = { resolve: async () => this.runtimeSettings };
+      async resolveUsageLaunch() { return this.runtimeSettings; }
 
       constructor(options: { runtimeSettings?: unknown }) {
         this.runtimeSettings = options.runtimeSettings;
@@ -638,7 +638,8 @@ test("a profile extending claude logs in with the profile's environment", async 
 
   const client = registry["claude-work"].createClient(logger);
 
-  await expect(client.login?.resolve()).resolves.toMatchObject({
+  expect(registry["claude-work"].authentication).toEqual({ sourceId: "provider:claude-work" });
+  await expect(client.resolveUsageLaunch?.()).resolves.toMatchObject({
     env: { CLAUDE_CONFIG_DIR: "/tmp/claude-work" },
   });
 });

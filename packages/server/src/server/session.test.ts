@@ -7202,6 +7202,7 @@ test("send_agent_message reports a conflicting mode steer and leaves the queue i
     messages,
     agentMessages,
     agentManager: {
+      ensureInteractiveSession: async () => ({}),
       waitForAgentClose: async () => undefined,
       getActiveTurnMode: () => "mode-a",
       getAgent: () => ({ id: "agent-1", config: { title: "Existing title" } }),
@@ -8745,7 +8746,7 @@ describe("session agent_update and agent_stream ordering", () => {
     };
   }
 
-  test("agent-originated send_agent_message defaults omitted activeTurnBehavior to steer for modern clients and keeps explicit queue", async () => {
+  test("agent-originated send_agent_message queues by default for modern clients and honors an explicit steer", async () => {
     const dispatched: Array<{ activeTurnBehavior: string; idleOnly: boolean }> = [];
     const fixture = createModernAgentSteerFixture({
       prefix: "paseo-agent-default-steer-",
@@ -8764,38 +8765,38 @@ describe("session agent_update and agent_stream ordering", () => {
         requestId: "req-default",
         agentId: "agent-1",
         sourceAgentId: "sender-1",
-        text: "Steer by default",
-        messageId: "msg-steer-default",
+        text: "Queue by default",
+        messageId: "msg-queue-default",
       });
       const defaultResponse = findByType(fixture.messages, "send_agent_message_response");
       expect(defaultResponse).toMatchObject({
         payload: {
           requestId: "req-default",
           accepted: true,
-          disposition: "steered",
-          activeTurnBehavior: "steer",
-          guidance: expect.stringContaining("Steered the running turn."),
+          deliveryStatus: "queued",
+          activeTurnBehavior: "queue",
+          guidance: expect.stringContaining("Queued"),
         },
       });
-      expect(defaultResponse?.payload).not.toHaveProperty("deliveryStatus");
-      expect(dispatched).toEqual([{ activeTurnBehavior: "steer", idleOnly: false }]);
+      expect(defaultResponse?.payload).not.toHaveProperty("disposition");
+      expect(dispatched).toEqual([]);
 
       fixture.messages.length = 0;
       await fixture.session.handleMessage({
         type: "send_agent_message_request",
-        requestId: "req-explicit-queue",
+        requestId: "req-explicit-steer",
         agentId: "agent-1",
         sourceAgentId: "sender-1",
-        text: "Wait explicitly",
-        messageId: "msg-explicit-queue",
-        activeTurnBehavior: "queue",
+        text: "Steer explicitly",
+        messageId: "msg-explicit-steer",
+        activeTurnBehavior: "steer",
       });
       expect(findByType(fixture.messages, "send_agent_message_response")).toMatchObject({
         payload: {
-          requestId: "req-explicit-queue",
+          requestId: "req-explicit-steer",
           accepted: true,
-          deliveryStatus: "queued",
-          activeTurnBehavior: "queue",
+          disposition: "steered",
+          activeTurnBehavior: "steer",
         },
       });
     } finally {
@@ -8830,6 +8831,7 @@ describe("session agent_update and agent_stream ordering", () => {
         agentId: "agent-1",
         sourceAgentId: "sender-1",
         text: "Steer once",
+        activeTurnBehavior: "steer",
         messageId: "msg-idem-steer",
       });
       const second = fixture.session.handleMessage({
@@ -8838,6 +8840,7 @@ describe("session agent_update and agent_stream ordering", () => {
         agentId: "agent-1",
         sourceAgentId: "sender-1",
         text: "Steer once",
+        activeTurnBehavior: "steer",
         messageId: "msg-idem-steer",
       });
       await vi.waitFor(() => expect(dispatchCount).toBe(1));

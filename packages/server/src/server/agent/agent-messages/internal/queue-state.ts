@@ -145,6 +145,11 @@ export function enqueueIntoQueue(
   let seq = current.nextSeq;
   if (insertIndex >= 0) {
     seq = items[insertIndex]!.seq;
+    let previous = seq;
+    for (const item of items.slice(insertIndex)) {
+      item.seq = Math.max(item.seq, previous + 1);
+      previous = item.seq;
+    }
   }
 
   const record: PersistedQueuedMessage = {

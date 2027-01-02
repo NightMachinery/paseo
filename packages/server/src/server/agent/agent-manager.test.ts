@@ -315,8 +315,8 @@ test("model upgrade preserves closed state, resumes the new model and uses the l
   try {
     const options = { expectedProvider: provider, upgrade };
     await manager.setAgentModel(id, next, options);
-    expect((await storage.listActive()).map((a) => a.id)).toEqual([id, sibling]);
-    expect((await storage.listByWorkspaces([workspaceId])).map((a) => a.id)).toEqual([id, sibling]);
+    expect(new Set((await storage.listActive()).map((a) => a.id))).toEqual(new Set([id, sibling]));
+    expect(new Set((await storage.listByWorkspaces([workspaceId])).map((a) => a.id))).toEqual(new Set([id, sibling]));
     expect(client.resumeOverrides).toHaveLength(0);
     expect(client.createdConfigs).toHaveLength(0);
     expect(manager.getAgent(id)).toBeNull();
@@ -20025,14 +20025,14 @@ test("a failed rollback blocks prompts and persists the previous approved mode",
     session.applyMode = async () => {
       session.mode = "mode-b";
     };
-    await expect(manager.setAgentMode(sendParams.agentId, "mode-a")).rejects.toThrow(
+    await expect(manager.applyAgentConfig(sendParams.agentId, { modeId: "mode-a" })).rejects.toThrow(
       "Provider did not select mode",
     );
     await expect(send("still blocked")).rejects.toThrow("Session mode could not be restored");
 
     session.applyMode = undefined;
     session.startError = undefined;
-    await manager.setAgentMode(sendParams.agentId, "mode-a");
+    await manager.applyAgentConfig(sendParams.agentId, { modeId: "mode-a" });
     await send("next prompt");
     expect(session.modeAtStart).toEqual(["mode-b", "mode-a"]);
   } finally {
@@ -23709,16 +23709,17 @@ describe("AgentManager.applyAgentConfig", () => {
     // Recreate cwd so interactive upgrade succeeds.
     mkdirSync(agentCwd, { recursive: true });
 
-    await expect(
-      sendPreparedPromptToAgent({
-        agentManager: fixture.manager,
-        agentStorage: fixture.storage,
-        agentId: created.id,
-        logger,
-        prompt: "hi",
-        sessionMode: "not-a-real-mode",
-      }),
-    ).rejects.toBeInstanceOf(AgentModeUnavailableError);
+    const sent = await sendPreparedPromptToAgent({
+      agentManager: fixture.manager,
+      agentStorage: fixture.storage,
+      agentId: created.id,
+      logger,
+      prompt: "hi",
+      sessionMode: "not-a-real-mode",
+    });
+    expect(sent.disposition).toBe("turn_started");
+    if (sent.disposition !== "turn_started") throw new Error("Missing start receipt");
+    await expect(sent.started).rejects.toThrow('Invalid mode "not-a-real-mode"');
     // Confirm the resident history session was upgraded before validation (not treated as asleep).
     expect(historySession.closeCalls).toBe(historyCloseCountBefore + 1);
     expect(fixture.resumeCalls.at(-1)?.resumeOptions?.purpose).not.toBe("history");

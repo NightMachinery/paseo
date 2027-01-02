@@ -5287,6 +5287,7 @@ export class AgentManager {
     agent: ActiveManagedAgent;
     modeId: string;
   }): Promise<AgentProviderNotice | null> {
+    assertModeListed(agent, modeId);
     const notice = (await agent.session.setMode(modeId)) ?? null;
     await this.drainSessionEvents(agent.id);
     const observedMode = await agent.session.getCurrentMode();
@@ -9878,7 +9879,7 @@ export class AgentManager {
     if (
       (event.type === "turn_completed" || event.type === "turn_canceled") &&
       terminalDisposition !== "stale" &&
-      terminalDisposition === "untracked" &&
+      !isForegroundEvent &&
       !agent.activeForegroundTurnId &&
       agent.lifecycle !== "idle" &&
       agent.pendingTurnClaim !== "replacement"
@@ -9893,6 +9894,9 @@ export class AgentManager {
       agent.lastSettledTurnId = settledTurnId;
     }
     this.runs.settleTerminalRun(agent.id, eventTurnId, settledTurnId);
+    if (!isForegroundEvent && terminalDisposition !== "stale") {
+      this.recordTurnTerminalAtShutdown(agent, event.type, agent.pendingTurnClaim === "replacement");
+    }
     const outcome = { type: event.type, turnId: eventTurnId };
     if (isForegroundEvent) {
       return this.finalizeForegroundTurn(agent, outcome);
@@ -10196,15 +10200,6 @@ export class AgentManager {
     // data accumulated during streaming isn't lost when the provider omits
     // it from the completion event.
     agent.lastError = agent.historySaveError;
-    if (
-      terminalDisposition === "untracked" &&
-      !agent.activeForegroundTurnId &&
-      agent.lifecycle !== "idle" &&
-      !agent.pendingTurnClaim
-    ) {
-      this.recordTurnTerminalAtShutdown(agent, "turn_completed", false);
-      (agent as ActiveManagedAgent).lifecycle = agent.historySaveError ? "error" : "idle";
-    }
     void this.refreshRuntimeInfo(agent);
   }
 

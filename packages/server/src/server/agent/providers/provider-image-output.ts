@@ -13,25 +13,6 @@ import {
 import { resolvePaseoHome } from "../../paseo-home.js";
 import type { AgentTimelineItem } from "../agent-sdk-types.js";
 
-function getImageExtension(mimeType: string): string {
-  switch (mimeType) {
-    case "image/jpeg":
-      return "jpg";
-    case "image/png":
-      return "png";
-    case "image/webp":
-      return "webp";
-    case "image/gif":
-      return "gif";
-    case "image/bmp":
-      return "bmp";
-    case "image/tiff":
-      return "tiff";
-    default:
-      return "bin";
-  }
-}
-
 export interface ProviderImageOutput {
   path?: string | null;
   url?: string | null;
@@ -145,7 +126,10 @@ export async function materializeProviderImage(image: {
   }
   const hash = createHash("sha256");
   for await (const bytes of decodeImage(data)) hash.update(bytes);
-  const filename = providerImageFileName(hash.digest("hex"), getImageExtension(mimeType));
+  const filename = providerImageFileName(
+    hash.digest("hex"),
+    getAttachmentExtension(mimeType.toLowerCase()),
+  );
   const directory = getMaterializedImageAttachmentDir();
   const dir = await directory;
   try {
@@ -175,7 +159,7 @@ export async function materializedAudioPath(bytes: Uint8Array, mimeType: string)
   const name = createHash("sha256").update(bytes).digest("hex");
   return path.join(
     await getMaterializedImageAttachmentDir(),
-    `${name}.${getAttachmentExtension(mimeType)}`,
+    providerImageFileName(name, getAttachmentExtension(mimeType.toLowerCase())),
   );
 }
 

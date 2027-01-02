@@ -19,6 +19,7 @@ import {
   ROWS_BEFORE_SQL,
   ROWS_BEFORE_UNBOUNDED_SQL,
   SqliteTimelineBackend,
+  timelineSchema,
 } from "./internal/sqlite-backend.js";
 // YPaseo fork: see YPASEO.md
 import {
@@ -31,7 +32,6 @@ import {
 import { ypaseoRewindUndoSchema } from "../../../ypaseo/rewind-schema.js";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { openDaemonDatabase, type SchemaModule } from "../../database/index.js";
-import { SqliteTimelineBackend, timelineSchema } from "./internal/sqlite-backend.js";
 import { nextTestDatabasePath } from "../../test-utils/test-database-path.js";
 import {
   DeferredTimelineBackend,
@@ -537,7 +537,7 @@ describe("SQLite timeline durability", () => {
     );
     await expect(timeline.restoreRewind(scope, pending.undoSeq!)).rejects.toThrow("crash");
     await restart();
-    expect(await timeline.readRows(scope)).toHaveLength(2);
+    expect(await readAllTimelineRows(timeline, scope)).toHaveLength(2);
     database.write((sql) => sql.exec("DROP TRIGGER fail_undo"));
     await timeline.restoreRewind(scope, pending.undoSeq!);
     await restart();

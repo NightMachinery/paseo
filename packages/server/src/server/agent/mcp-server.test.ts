@@ -976,7 +976,7 @@ async function createAgentMcpServer(
       store,
       messages: () => messages,
       callerIsActive: async (id) => !(await options.agentStorage.get(id))?.archivedAt,
-      noticeBehavior: async (id) =>
+      finishNoticeBehavior: async (id) =>
         resolveAgentSendBehavior(
           undefined,
           options.agentSendDefault,
@@ -1124,8 +1124,10 @@ describe("bundled Paseo skill", () => {
         ["thinkingOptionId", "settings.thinkingOptionId"],
         ["systemPrompt", "settings.systemPrompt"],
         ["options", "settings.features"],
+        ["compactAt", "compactAt"],
+        ["compactAfterReply", "compactAfterReply"],
       ];
-      const instructions = tool.description!.split("create_agent")[1]!.split(/\.\s/)[0]!;
+      const instructions = tool.description!.split("map it into create_agent")[1]!.split(/\.\s/)[0]!;
       const mappingFields = (clause: string) =>
         [...clause.matchAll(/`([^`]+)`/g)]
           .map((match) => match[1]!.replace(/^create_agent\./, ""))
@@ -4921,7 +4923,7 @@ describe("send_agent_prompt MCP tool", () => {
           },
         );
         vi.spyOn(client.sessions[1]!, "getCurrentMode").mockResolvedValue("mode-a");
-        await manager.setAgentMode(child.id, "mode-a");
+        await manager.applyAgentConfig(child.id, { modeId: "mode-a" });
         const server = await createAgentMcpServer({
           serverId: "steer-mode-test",
           agentManager: manager,
@@ -4970,7 +4972,7 @@ describe("send_agent_prompt MCP tool", () => {
       applied: "queue",
       outcome: "queued",
       guidance:
-        'or "interrupt" (it stops the turn and starts a new one). This queued message stays',
+        'Do not send this message again. This queued message stays',
     },
     {
       agentScoped: true,
@@ -4987,7 +4989,7 @@ describe("send_agent_prompt MCP tool", () => {
       applied: "queue",
       outcome: "queued",
       guidance:
-        'or "interrupt" (it stops the turn and starts a new one). This queued message stays',
+        'Do not send this message again. This queued message stays',
     },
     {
       agentScoped: true,
@@ -5169,15 +5171,14 @@ describe("send_agent_prompt MCP tool", () => {
       await invokeToolWithParsedInput(tool, {
         agentId: child.id,
         prompt: "Original work",
-        notifyOnFinish: false,
       });
       expect(parentSession.prompts).toHaveLength(1);
       expect(childSession.prompts).toHaveLength(1);
 
+      await invokeToolWithParsedInput(registeredTool(server, "subscribe_agent"), { agentId: child.id });
       const configured = await invokeToolWithParsedInput(tool, {
         agentId: child.id,
         prompt: "Steered by configuration",
-        notifyOnFinish: true,
       });
       expect(configured.structuredContent).toMatchObject({ activeTurnBehavior: "steer" });
       expect(childSession.steeredPrompts).toHaveLength(1);
@@ -5186,7 +5187,7 @@ describe("send_agent_prompt MCP tool", () => {
       await manager.setLabels(child.id, { "ypaseo.agent-send-behavior": "queue" });
       const recipient = await invokeToolWithParsedInput(
         tool,
-        { agentId: child.id, prompt: "Recipient queues", batchable: false, notifyOnFinish: false },
+        { agentId: child.id, prompt: "Recipient queues", batchable: false },
         false,
       );
       expect(recipient.structuredContent).toMatchObject({ activeTurnBehavior: "queue" });
@@ -5363,14 +5364,14 @@ describe("send_agent_prompt MCP tool", () => {
       );
       // YPaseo fork: see YPASEO.md (Settled decisions, agent to agent).
       expect(response.structuredContent).toMatchObject({
-        disposition: "turn_started",
-        activeTurnBehavior: "steer",
+        deliveryStatus: "queued",
+        activeTurnBehavior: "queue",
       });
-      expect(response.structuredContent).not.toHaveProperty("deliveryStatus");
+      expect(response.structuredContent).not.toHaveProperty("disposition");
       expect(response.structuredContent.guidance).toContain(
-        "Started a new turn with your message.",
+        "The agent is idle",
       );
-      expect(client.sessions[1]!.prompts).toHaveLength(1);
+      await vi.waitFor(() => expect(client.sessions[1]!.prompts).toHaveLength(1), { timeout: 5000 });
     } finally {
       await removeAgentStateDir(manager, storage, workdir);
     }
@@ -5576,7 +5577,7 @@ describe("send_agent_prompt MCP tool", () => {
 
     const unsubscribedResponse = await tool.handler(parsed.data as Record<string, unknown>);
     expect(unsubscribedResponse.structuredContent).toMatchObject({
-      disposition: "turn_started",
+      deliveryStatus: "queued",
       subscribed: false,
     });
     expect(unsubscribedResponse.structuredContent.guidance).toContain("subscribe_agent");
@@ -5587,7 +5588,7 @@ describe("send_agent_prompt MCP tool", () => {
     });
     const subscribedResponse = await tool.handler(parsed.data as Record<string, unknown>);
     expect(subscribedResponse.structuredContent).toMatchObject({
-      disposition: "turn_started",
+      deliveryStatus: "queued",
       subscribed: true,
     });
     expect(subscribedResponse.structuredContent.guidance).toContain(
@@ -5690,6 +5691,7 @@ describe("send_agent_prompt MCP tool", () => {
         const response = await invokeToolWithParsedInput(tool, {
           agentId: child.id,
           prompt: "Retry now",
+          activeTurnBehavior: "steer",
         });
         unsubscribe();
         expect(response.structuredContent).toMatchObject({
@@ -5800,14 +5802,16 @@ describe("send_agent_prompt MCP tool", () => {
               "Error: Requested turn could not start",
             );
           });
-          // The next message carries the held one, and the durable subscription reports its completion.
+          // A separate interrupt starts recovery. The held message follows in its own turn.
           await invokeToolWithParsedInput(tool, {
             agentId: child.id,
             prompt: "Recovery",
+            activeTurnBehavior: "interrupt",
           });
-          expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Replacement task");
           expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Recovery");
           expect(String(childClient.sessions[0]!.prompts.at(-1))).not.toContain("Replacement task");
+          childClient.sessions[0]!.finishTurn();
+          await vi.waitFor(() => expect(String(childClient.sessions[0]!.prompts.at(-1))).toContain("Replacement task"), { timeout: 5000 });
           childClient.sessions[0]!.finishTurn("Recovered");
           await vi.waitFor(() => {
             const combined = parentClient.sessions[0]!.prompts.join("\n");
@@ -5861,12 +5865,13 @@ describe("send_agent_prompt MCP tool", () => {
       });
       const response = await pending;
       expect(response.structuredContent).toMatchObject({
-        disposition: "turn_started",
+        deliveryStatus: "queued",
         subscribed: true,
         guidance: expect.stringContaining("You are subscribed to this agent"),
       });
       expect(response.structuredContent).not.toHaveProperty("lastMessage");
 
+      await vi.waitFor(() => expect(childClient.sessions[0]!.prompts).toHaveLength(1), { timeout: 5000 });
       childClient.sessions[0]!.finishTurn();
 
       await vi.waitFor(() => {
@@ -6000,10 +6005,10 @@ describe("send_agent_prompt MCP tool", () => {
 
       expect(response.structuredContent).toMatchObject({
         success: true,
-        disposition: "turn_started",
-        status: "running",
+        deliveryStatus: "queued",
+        status: "idle",
       });
-      expect(agentManager.getAgent(child.id)?.lifecycle).toBe("running");
+      await vi.waitFor(() => expect(agentManager.getAgent(child.id)?.lifecycle).toBe("running"));
 
       childSession.finishTurn();
       await vi.waitFor(() => {
@@ -6070,6 +6075,7 @@ describe("send_agent_prompt MCP tool", () => {
         {
           agentId: child.id,
           prompt: "Fast reply",
+          activeTurnBehavior: "steer",
         },
       );
       unsubscribe();
@@ -6524,9 +6530,7 @@ describe("message order for one recipient", () => {
       await stopping;
       await person;
       await Promise.all([skipped, stopAfter]);
-      await recipient.settled();
-
-      expect(recipient.session.prompts).toHaveLength(3);
+      await vi.waitFor(() => expect(recipient.session.prompts).toHaveLength(3));
       expect(recipient.prompt(2)).toEqual([
         { from: recipient.senderId, text: "Stop after the schema step" },
       ]);
@@ -7098,7 +7102,7 @@ describe("send_agent_prompt MCP tool to an OMP child", () => {
         expect(agentManager.getAgent(childId)?.activeTurnId).toBe(activeTurnId);
         expect(response.structuredContent).toMatchObject({
           success: true,
-          disposition: "out_of_band",
+          deliveryStatus: "queued",
           status: "running",
         });
         expect(ompSession.abortRequested).toBe(false);
@@ -7166,8 +7170,8 @@ describe("send_agent_prompt MCP tool to an OMP child", () => {
 
       expect(response.structuredContent).toMatchObject({
         success: true,
-        disposition: "out_of_band",
-        status: "running",
+        deliveryStatus: "queued",
+        status: "idle",
       });
       await vi.waitFor(() => {
         expect(ompSession.prompts).toEqual([
@@ -7214,8 +7218,8 @@ describe("update_agent MCP tool", () => {
     spies.agentManager.getAgent.mockReturnValue({ provider: "codex" } as ManagedAgent);
     const input = { agentId: "agent-1", agentSendBehavior: "steer", instantDelivery: "on" };
     await invokeToolWithParsedInput(tool, input);
-    expect(spies.agentManager.setAgentOptions).toHaveBeenCalledWith("agent-1", {
-      instant_delivery: true,
+    expect(spies.agentManager.applyAgentConfig).toHaveBeenCalledWith("agent-1", {
+      options: { instant_delivery: true },
     });
     expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledWith("agent-1", {
       labels: { "ypaseo.agent-send-behavior": "steer" },
@@ -7225,8 +7229,8 @@ describe("update_agent MCP tool", () => {
       agentSendBehavior: "default",
       instantDelivery: "default",
     });
-    expect(spies.agentManager.setAgentOptions).toHaveBeenCalledWith("agent-1", {
-      instant_delivery: null,
+    expect(spies.agentManager.applyAgentConfig).toHaveBeenCalledWith("agent-1", {
+      options: { instant_delivery: null },
     });
     expect(spies.agentManager.updateAgentMetadata).toHaveBeenCalledWith("agent-1", {
       labels: { "ypaseo.agent-send-behavior": "default" },
@@ -9291,6 +9295,7 @@ describe("agent snapshot MCP serialization", () => {
 
       expect(status.structuredContent).toEqual({
         status: "idle",
+        queue: { held: false, items: [] },
         compaction: { compactAt: {}, compactAfterReply: {} }, // YPaseo fork: see YPASEO.md
         snapshot: expect.objectContaining({
           status: "idle",

@@ -44,6 +44,7 @@ import {
   type ToolHosts,
 } from "../host-operations/index.js";
 import { resolvePaseoHome } from "../../paseo-home.js";
+import { knownAppSchema } from "@getpaseo/protocol/ypaseo/known-apps";
 import { listKnownApps } from "../../../ypaseo/known-apps.js";
 import { AgentDirectory } from "../directory.js";
 import { randomUUID } from "node:crypto";
@@ -1721,6 +1722,7 @@ function createToolCatalog(
       description:
         "List the phone, desktop and web apps that have connected to this host in the last 90 days, with the YPaseo version (`yVersion`) each had when last seen. Use it to check that every app the user works with knows a feature before relying on it. A null `yVersion` is an app older than version 3 or an official one.",
       inputSchema: {},
+      outputSchema: { apps: z.array(knownAppSchema), yVersion: z.number().int() },
     },
     async () => ({
       content: [],
@@ -4294,7 +4296,7 @@ function createToolCatalog(
         "delegating, then map it into create_agent (there is no `profile` parameter): " +
         "`provider` and `model` combined as `provider/model` go to `provider`, `modeId` to " +
         "`settings.modeId`, `thinkingOptionId` to `settings.thinkingOptionId`, `systemPrompt` " +
-        "to `settings.systemPrompt`, `options` to `settings.features`, and `compactAt` and `compactAfterReply` to the corresponding create_agent fields. " +
+        "to `settings.systemPrompt`, `options` to `settings.features`, `compactAt` to `create_agent.compactAt`, `compactAfterReply` to `create_agent.compactAfterReply`. " +
         "Returns an empty list if none are configured. When host usage reporting is enabled, " +
         "usage is keyed by report ID and matching profiles reference it in usageReportIds. " +
         "Factor usage, exhaustion, reset times and staleness into profile choice alongside notes.",

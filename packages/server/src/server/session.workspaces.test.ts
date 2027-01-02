@@ -11743,7 +11743,9 @@ test("checkout.rename_branch.request renames the branch without a denormalized b
 
 test("workspace creation includes inline image count in the naming context", async () => {
   const generateWorkspaceName = vi.fn(async () => null);
-  const session = createSessionForWorkspaceTests({ generateWorkspaceName });
+  const paseoHome = mkdtempSync(path.join(tmpdir(), "workspace-with-screenshot-"));
+  onTestFinished(() => rmSync(paseoHome, { recursive: true, force: true }));
+  const session = createSessionForWorkspaceTests({ generateWorkspaceName, paseoHome });
   await session.handleMessage({
     type: "workspace.create.request",
     requestId: "create-with-screenshot",

@@ -691,13 +691,10 @@ describe("workspace registries", () => {
   });
 
   test("atomically applies only changed keys for active pinned workspaces", async () => {
-    const filePath = path.join(tmpDir, "projects", "workspaces.json");
     let writes = 0;
-    const registry = new FileBackedWorkspaceRegistry(filePath, logger, {
-      writeRecords: async (target, records) => {
-        writes++;
-        await writeJsonFileAtomic(target, records);
-      },
+    const registry = createTestWorkspaceRegistry({
+      paseoHome: tmpDir,
+      database: interceptDatabase(database, { beforeWrite: () => { writes++; } }),
     });
     const pinnedAt = "2026-03-01T00:00:00.000Z";
     const keys = { a: `${pinnedAt}A`, b: `${pinnedAt}B` };
@@ -733,7 +730,7 @@ describe("workspace registries", () => {
       ["b", keys.b],
     ]);
 
-    const reopened = new FileBackedWorkspaceRegistry(filePath, logger);
+    const reopened = createTestWorkspaceRegistry({ paseoHome: tmpDir, database });
     expect(
       Object.fromEntries(
         (await reopened.listAll()).map((workspace) => [
@@ -745,7 +742,7 @@ describe("workspace registries", () => {
   });
 
   test("migrates 19 ranked pins and unranked pins in display order on the first successful load", async () => {
-    const filePath = path.join(tmpDir, "projects", "workspaces.json");
+    const { filePath } = workspaceRegistryFiles(tmpDir);
     const rankedCount = 19;
     const record = (index: number, pinnedOrder: number | undefined) => {
       const at = new Date(Date.UTC(2026, 2, 1, 0, 0, Math.floor(index / 2))).toISOString();
@@ -778,13 +775,20 @@ describe("workspace registries", () => {
       )
       .map(({ workspaceId }) => workspaceId);
 
-    let writes = 0;
-    const writeRecords = async (target: string, records: readonly PersistedWorkspaceRecord[]) => {
-      if (++writes === 1) throw new Error("write unavailable");
-      await writeJsonFileAtomic(target, records);
-    };
-    const reopened = new FileBackedWorkspaceRegistry(filePath, logger, { writeRecords });
-    await expect(reopened.initialize()).rejects.toThrow("write unavailable");
+    let failed = false;
+    const reopened = createTestWorkspaceRegistry({
+      paseoHome: tmpDir,
+      database: interceptDatabase(database, {
+        beforeWrite: () => {
+          if (failed) return;
+          failed = true;
+          throw new Error("write unavailable");
+        },
+      }),
+    });
+    await expect(reopened.initialize()).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: "write unavailable" }),
+    });
     expect(JSON.parse(readFileSync(filePath, "utf8"))).toEqual(
       JSON.parse(JSON.stringify([...legacy, archived])),
     );
@@ -793,15 +797,15 @@ describe("workspace registries", () => {
       reopened.listAll(),
       reopened.initialize(),
     ]);
-    expect(writes).toBe(2);
     expect(
       active
         .sort((a, b) => (a.pinnedSortKey! < b.pinnedSortKey! ? 1 : -1))
         .map(({ workspaceId }) => workspaceId),
     ).toEqual(sortedLegacyIds);
     expect(new Set(active.map(({ pinnedSortKey }) => pinnedSortKey)).size).toBe(legacy.length);
-    expect(readFileSync(filePath, "utf8")).not.toContain('"pinnedOrder"');
-    const reloaded = new FileBackedWorkspaceRegistry(filePath, logger, { writeRecords });
+    expect(existsSync(filePath)).toBe(false);
+    expect(active.every((record) => record.pinnedOrder === undefined)).toBe(true);
+    const reloaded = createTestWorkspaceRegistry({ paseoHome: tmpDir, database });
     expect(
       (await reloaded.listActive())
         .map(({ workspaceId, pinnedSortKey }) => [workspaceId, pinnedSortKey])
@@ -811,11 +815,9 @@ describe("workspace registries", () => {
       archivedAt: archived.archivedAt,
     });
     expect((await reloaded.get(archived.workspaceId))?.pinnedSortKey).toBeUndefined();
-    expect(writes).toBe(2);
   });
 
   test("publishes no sort keys when the registry cannot persist a reorder", async () => {
-    const filePath = path.join(tmpDir, "projects", "workspaces.json");
     const pinnedAt = "2026-03-01T00:00:00.000Z";
     for (const workspaceId of ["a", "b"]) {
       await workspaceRegistry.upsert(
@@ -831,10 +833,11 @@ describe("workspace registries", () => {
         }),
       );
     }
-    const failing = new FileBackedWorkspaceRegistry(filePath, logger, {
-      writeRecords: async () => {
-        throw new Error("write unavailable");
-      },
+    const failing = createTestWorkspaceRegistry({
+      paseoHome: tmpDir,
+      database: interceptDatabase(database, {
+        beforeWrite: () => { throw new Error("write unavailable"); },
+      }),
     });
     const updates: WorkspaceMutation[] = [];
     failing.subscribeToMutations((event) => {
@@ -850,7 +853,7 @@ describe("workspace registries", () => {
       undefined,
     ]);
     expect(
-      (await new FileBackedWorkspaceRegistry(filePath, logger).get("b"))?.pinnedSortKey,
+      (await createTestWorkspaceRegistry({ paseoHome: tmpDir, database }).get("b"))?.pinnedSortKey,
     ).toBeUndefined();
   });
 

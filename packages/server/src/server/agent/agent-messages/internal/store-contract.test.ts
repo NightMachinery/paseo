@@ -383,7 +383,7 @@ describe.each(adapters)("AgentMessageQueueStore contract ($name)", (adapter) => 
     expect(promoted.status).toBe("promoted");
     if (promoted.status === "promoted") {
       // YPaseo fork: see YPASEO.md (queue-own-turn). Send now promotes the target alone.
-      expect(promoted.promoted.map((item) => item.id)).toEqual([trickyId]);
+      expect(promoted.promoted.map((item) => item.id)).toEqual([secondId]);
     }
 
     const marked = await store.markDispatching("agent-1", [trickyId], "2026-11-30T07:05:00.000Z");

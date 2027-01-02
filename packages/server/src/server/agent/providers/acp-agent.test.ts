@@ -108,6 +108,8 @@ describe("buildACPClientCapabilities", () => {
   });
 });
 
+const ACP_TEST_DIRECTORY = path.join(tmpdir(), "paseo-acp-test");
+
 interface ACPSessionInternals {
   sessionId: string | null;
   connection: {
@@ -180,7 +182,7 @@ function createSession(
   return new ACPAgentSession(
     {
       provider: "claude-acp",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
     },
     {
       provider: "claude-acp",
@@ -238,7 +240,7 @@ function createSessionWithConfig(
   return new ACPAgentSession(
     {
       provider: config.provider ?? "claude-acp",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       modeId: config.modeId ?? undefined,
       model: config.model ?? undefined,
       providerOptions: config.providerOptions,
@@ -267,7 +269,7 @@ function createKiroSession(
   return new ACPAgentSession(
     {
       provider: "kiro",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
     },
     {
       provider: "kiro",
@@ -339,7 +341,7 @@ function createCopilotSessionWithConfig(
   return new ACPAgentSession(
     {
       provider: "copilot",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       modeId: modeId ?? undefined,
       ...(providerOptions ? { providerOptions } : {}),
     },
@@ -2153,7 +2155,7 @@ describe("ACPAgentSession against an ACP agent", () => {
       options: [copilotAgentConfigOption(input.agent ?? ""), thoughtOption("low")],
       ...input.scenario,
     };
-    await mkdir("/tmp/paseo-acp-test", { recursive: true });
+    await mkdir(ACP_TEST_DIRECTORY, { recursive: true });
     const session = createCopilotSessionWithConfig(null, input.providerOptions, [
       process.execPath,
       fakeAgentPath,
@@ -2369,9 +2371,9 @@ describe("ACPAgentSession recorded model with combined model ids", () => {
       ],
       modelLevels,
     };
-    await mkdir("/tmp/paseo-acp-test", { recursive: true });
+    await mkdir(ACP_TEST_DIRECTORY, { recursive: true });
     const session = new ACPAgentSession(
-      { provider: "acp", cwd: "/tmp/paseo-acp-test" },
+      { provider: "acp", cwd: ACP_TEST_DIRECTORY },
       {
         provider: "acp",
         logger: createTestLogger(),
@@ -4076,7 +4078,7 @@ describe("ACPAgentSession slash commands", () => {
     const session = new ACPAgentSession(
       {
         provider: "claude-acp",
-        cwd: "/tmp/paseo-acp-test",
+        cwd: ACP_TEST_DIRECTORY,
       },
       {
         provider: "claude-acp",
@@ -4102,7 +4104,7 @@ describe("ACPAgentSession slash commands", () => {
     const session = new ACPAgentSession(
       {
         provider: "claude-acp",
-        cwd: "/tmp/paseo-acp-test",
+        cwd: ACP_TEST_DIRECTORY,
       },
       {
         provider: "claude-acp",
@@ -4270,7 +4272,7 @@ describe("ACPAgentSession", () => {
     const session = new ACPAgentSession(
       {
         provider: "no-mcp-acp",
-        cwd: "/tmp/paseo-acp-test",
+        cwd: ACP_TEST_DIRECTORY,
         mcpServers: {
           paseo: {
             type: "http",
@@ -4351,7 +4353,7 @@ describe("ACPAgentSession", () => {
 
     const unsupported = new CapabilityTestSession(false, {
       provider: "test-acp",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers,
     });
     await unsupported.initializeNewSession();
@@ -4359,13 +4361,13 @@ describe("ACPAgentSession", () => {
     expect(unsupported.capabilities.supportsMcpServers).toBe(true);
     expect(unsupported.capabilities.supportsHttpMcpServers).toBe(false);
     expect(newSession).toHaveBeenLastCalledWith({
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers: [{ name: "local", command: "node", args: ["mcp.js"], env: [] }],
     });
 
     const supported = new CapabilityTestSession(true, {
       provider: "test-acp",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers,
     });
     await supported.initializeNewSession();
@@ -4373,7 +4375,7 @@ describe("ACPAgentSession", () => {
     expect(supported.capabilities.supportsMcpServers).toBe(true);
     expect(supported.capabilities.supportsHttpMcpServers).toBe(true);
     expect(newSession).toHaveBeenLastCalledWith({
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers: [
         {
           type: "http",
@@ -5176,7 +5178,7 @@ describe("ACPAgentSession", () => {
     });
     expect(agentConnection.signal.aborted).toBe(false);
     const sessionResponse = await connection.newSession({
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers: [],
     });
     const turnFailed = new Promise<Extract<AgentStreamEvent, { type: "turn_failed" }>>(
@@ -5260,7 +5262,7 @@ describe("ACPAgentSession", () => {
       clientInfo: { name: "Paseo test", version: "dev" },
     });
     const { sessionId } = await connection.newSession({
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers: [],
     });
     return {
@@ -5558,7 +5560,7 @@ describe("ACPAgentSession initialization cleanup", () => {
     }
 
     const session = new FailingNewSession(
-      { provider: "copilot", cwd: "/tmp/paseo-acp-test" },
+      { provider: "copilot", cwd: ACP_TEST_DIRECTORY },
       {
         provider: "copilot",
         logger: createTestLogger(),
@@ -5594,7 +5596,7 @@ describe("ACPAgentSession initialization cleanup", () => {
     }
 
     const session = new FailingLoadSession(
-      { provider: "cursor", cwd: "/tmp/paseo-acp-test" },
+      { provider: "cursor", cwd: ACP_TEST_DIRECTORY },
       {
         provider: "cursor",
         logger: createTestLogger(),
@@ -5942,7 +5944,7 @@ describe("ACP session/load invariant — cwd and mcpServers always passed", () =
 
     // Pass handle through the typed constructor option (no private-field casts).
     const session = new TestSession(
-      { provider: "claude-acp", cwd: "/tmp/paseo-acp-test" },
+      { provider: "claude-acp", cwd: ACP_TEST_DIRECTORY },
       {
         provider: "claude-acp",
         logger: createTestLogger(),
@@ -5974,7 +5976,7 @@ describe("ACP session/load invariant — cwd and mcpServers always passed", () =
 
     expect(loadSession).toHaveBeenCalledWith({
       sessionId: "session-1",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers: [],
     });
   });
@@ -6228,7 +6230,7 @@ describe("ACP session/load invariant — cwd and mcpServers always passed", () =
     // Even with supportsMcpServers=false, mcpServers: [] must still be passed
     expect(loadSession).toHaveBeenCalledWith({
       sessionId: "session-1",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers: [],
     });
   });
@@ -6243,7 +6245,7 @@ describe("ACP session/load invariant — cwd and mcpServers always passed", () =
 
     expect(unstableResumeSession).toHaveBeenCalledWith({
       sessionId: "session-1",
-      cwd: "/tmp/paseo-acp-test",
+      cwd: ACP_TEST_DIRECTORY,
       mcpServers: [],
     });
   });
@@ -7250,7 +7252,7 @@ describe("ACPAgentSession MCP tool identity", () => {
     return new ACPAgentSession(
       {
         provider: "claude-acp",
-        cwd: "/tmp/paseo-acp-test",
+        cwd: ACP_TEST_DIRECTORY,
         mcpServers: { test_mcp: { type: "stdio", command: "echo-mcp" } },
       },
       {

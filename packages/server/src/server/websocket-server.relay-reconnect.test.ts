@@ -279,6 +279,7 @@ function createServer(options?: {
     createStub<AgentManager>({
       subscribe: vi.fn(() => () => {}),
       setRewindQueue: () => {}, // YPaseo fork: see YPASEO.md
+      compactionPrograms: () => ({}),
       onStop: () => () => {},
       setQueuedFollowUpHook: vi.fn(),
       releasePendingTurnClaim: vi.fn(),

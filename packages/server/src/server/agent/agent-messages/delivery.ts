@@ -175,6 +175,8 @@ interface Admitted extends QueuedContent {
   held: boolean;
   /** True when explicitly released by Send now (`promote`) and allowed to replace a non-steering turn. */
   promoted: boolean;
+  /** True when an interrupt replaces a pending restart resume. */
+  replacesResume?: boolean;
   /** True when an urgent non-replacing steer was refused with AgentTurnBusyError. */
   steerRefused: boolean;
   outOfBandDeclined: boolean;
@@ -1588,7 +1590,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     const running = isRunning(recipientId);
     // Idle, nothing is running to join: the queue goes in admission order, each in its own turn.
     // Messages a Stop held wait for this one, which reopens the queue. Send now goes first.
-    const inOrder = !running && !urgent.promoted;
+    const inOrder = !running && !urgent.promoted && !urgent.replacesResume;
     if (inOrder && currentProvider.slice(0, index).some((message) => !message.held)) return false;
     const behavior = urgent.urgency ?? "steer";
     const replaceActiveTurn = behavior === "interrupt" || isDirectUrgent(urgent);
@@ -2225,9 +2227,12 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     }
     await item.saved;
     announceEnqueued(recipientId, id, item.source);
-    if (message.acknowledgeBeforeDispatch) return item.receipt;
     const asksForTurn = isRequest(item.source) && !isOwnCommand(item);
     const released = asksForTurn ? takeOver(recipientId) : null;
+    if (released && admitted.kind === "restoring" && item.urgency === "interrupt") {
+      item.replacesResume = true;
+    }
+    if (message.acknowledgeBeforeDispatch) return item.receipt;
     if (isDispatched(item)) {
       return item.receipt;
     }
