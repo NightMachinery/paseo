@@ -5,6 +5,7 @@ const features = { agentMessageQueue: true, agentQueueResume: true };
 
 vi.mock("../../utils/client.js", () => ({
   buildDaemonConnectionCommandError: vi.fn(),
+  defaultConnectTimeout: () => 1_500,
   connectToDaemon: vi.fn(async () => ({
     isConnected: true,
     getDaemonStatus: async () => ({ version: "1.2.3", pid: 42, providers: [] }),

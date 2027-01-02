@@ -72,7 +72,7 @@ describe("canonical CLI surface", () => {
         newWorkspace: "local",
       },
     },
-    { line: "run -d prompt", command: "run", args: ["prompt"], options: { background: true } },
+    { line: "run -d prompt", command: "run", args: ["prompt"], options: { d: true } },
     {
       line: "-q send --no-wait --host localhost:1 --prompt hello abc123",
       command: "send",

@@ -3,8 +3,6 @@ import { compactionFacts } from "../../ypaseo/compaction.js";
 import { hearsAudio } from "../../ypaseo/hears-audio.js"; // YPaseo fork: see YPASEO.md (voice messages)
 import { stripVTControlCharacters } from "node:util";
 import type { Command } from "commander";
-import { PARENT_AGENT_ID_LABEL } from "@getpaseo/protocol/agent-labels";
-import type { AgentSnapshotPayload } from "@getpaseo/protocol/messages";
 import { shortenHomePath } from "../../utils/paths.js";
 import { summarizeAgentQueue } from "@getpaseo/protocol/agent-queue";
 import { queueSourceLabel } from "./queue.js";
